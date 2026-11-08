@@ -9,10 +9,21 @@ import { SuperadminDashboardView } from './superadmin/views/SuperadminDashboardV
 import { UserRole, NavItemKey } from './types';
 
 export default function App() {
-  const [currentRole, setCurrentRole] = useState<UserRole>('student');
-  const [activeNav, setActiveNav] = useState<NavItemKey>('learning-program');
+  const [currentRole, setCurrentRole] = useState<UserRole>('admin');
+  const [activeNav, setActiveNav] = useState<NavItemKey>('program-management');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isSidebarHovered, setIsSidebarHovered] = useState(false);
+
+  const handleRoleChange = (newRole: UserRole) => {
+    setCurrentRole(newRole);
+    if (newRole === 'admin') {
+      setActiveNav('program-management');
+    } else if (newRole === 'student') {
+      setActiveNav('home');
+    } else {
+      setActiveNav('home');
+    }
+  };
 
   const renderDashboardContent = () => {
     if (currentRole === 'admin') {
@@ -33,21 +44,22 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased">
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans text-slate-800 antialiased">
       {/* Top Main Navbar with Hamburger Toggle */}
       <Header
         currentRole={currentRole}
-        onRoleChange={setCurrentRole}
+        onRoleChange={handleRoleChange}
         onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
         isSidebarCollapsed={isSidebarCollapsed}
       />
 
       {/* Main Body: Seamless Sidebar & Content */}
-      <div className="flex flex-1 items-start relative pb-16">
+      <div className="flex flex-1 items-start relative pb-8">
         {/* Sidebar with Icon-only Rail on Collapse + Hover to Auto-Expand */}
         <Sidebar
           activeKey={activeNav}
           onSelect={setActiveNav}
+          currentRole={currentRole}
           isCollapsed={isSidebarCollapsed}
           isHovered={isSidebarHovered}
           onMouseEnter={() => {
@@ -59,15 +71,17 @@ export default function App() {
         />
 
         {/* Dashboard Main View */}
-        <main className="flex-1 min-w-0 bg-slate-50/60 p-2 sm:p-4">
-          <div className="max-w-[1540px] mx-auto bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
+        <main className="flex-1 min-w-0 bg-[#F8FAFC] p-2 sm:p-4">
+          <div className="max-w-[1560px] mx-auto bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
             {renderDashboardContent()}
           </div>
         </main>
       </div>
 
-      {/* Floating Bottom Navigation Dock */}
-      <FloatingBottomNav activeKey={activeNav} onSelect={setActiveNav} />
+      {/* Floating Bottom Navigation Dock (Visible only for student role) */}
+      {currentRole === 'student' && (
+        <FloatingBottomNav activeKey={activeNav} onSelect={setActiveNav} />
+      )}
     </div>
   );
 }

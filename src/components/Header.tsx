@@ -19,7 +19,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   const roleLabels: Record<UserRole, { name: string; title: string; avatar: string }> = {
     student: { name: 'Rina Wijaya', title: 'Learner', avatar: '/image/avatar-rina.png' },
-    admin: { name: 'Dr. Budi Santoso', title: 'Program Coordinator', avatar: '/image/avatar-alya.png' },
+    admin: { name: 'Karin Sari Saputra', title: 'Program Manager', avatar: '/image/avatar-rina.png' },
     superadmin: { name: 'Admin Elingway', title: 'System Administrator', avatar: '/image/avatar-alya.png' },
   };
 
@@ -53,6 +53,21 @@ export const Header: React.FC<HeaderProps> = ({
             </p>
           </div>
         </div>
+
+        {/* Institution Dropdown Selector (Active for Admin as shown in design) */}
+        {currentRole === 'admin' && (
+          <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 ml-2 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-slate-100/80 transition-colors cursor-pointer select-none">
+            <img
+              src="/image/ush-logo.png"
+              alt="USH Logo"
+              className="w-5 h-5 object-contain rounded-full shadow-2xs"
+            />
+            <span className="text-xs font-bold text-slate-700">
+              Universitas Sugeng Hartono (USH)
+            </span>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+          </div>
+        )}
       </div>
 
       {/* Center Search Input */}
