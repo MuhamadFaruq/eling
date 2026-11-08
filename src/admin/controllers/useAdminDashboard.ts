@@ -1,37 +1,45 @@
 import { useState } from 'react';
 import {
-  initialAdminMetrics,
-  initialGroupProgress,
-  initialRecentActivities,
-  initialInsight,
-  AdminMetric,
-  GroupProgressItem,
-  RecentActivityItem,
-  ElingInsight
+  initialAdminStats,
+  initialProgramActions,
+  initialProgramStatusList,
+  initialRecentActivitiesList,
+  initialMilestonesList,
+  AdminStatItem,
+  ProgramActionCard,
+  ProgramStatusItem,
+  RecentActivityTimelineItem,
+  UpcomingMilestoneItem,
 } from '../models/adminModel';
 
 export function useAdminDashboard() {
-  const [metrics] = useState<AdminMetric[]>(initialAdminMetrics);
-  const [groupProgress] = useState<GroupProgressItem[]>(initialGroupProgress);
-  const [activities, setActivities] = useState<RecentActivityItem[]>(initialRecentActivities);
-  const [insight] = useState<ElingInsight>(initialInsight);
-  const [selectedSemester, setSelectedSemester] = useState('Semester 2 (2024/2025)');
+  const [stats] = useState<AdminStatItem[]>(initialAdminStats);
+  const [programActions] = useState<ProgramActionCard[]>(initialProgramActions);
+  const [programs, setPrograms] = useState<ProgramStatusItem[]>(initialProgramStatusList);
+  const [activities] = useState<RecentActivityTimelineItem[]>(initialRecentActivitiesList);
+  const [milestones] = useState<UpcomingMilestoneItem[]>(initialMilestonesList);
+  const [activeActionId, setActiveActionId] = useState<string | null>(null);
 
-  const filterByStatus = (status?: string) => {
-    if (!status) {
-      setActivities(initialRecentActivities);
+  const handleSelectAction = (id: string) => {
+    setActiveActionId(id === activeActionId ? null : id);
+  };
+
+  const handleFilterProgram = (status?: string) => {
+    if (!status || status === 'All') {
+      setPrograms(initialProgramStatusList);
     } else {
-      setActivities(initialRecentActivities.filter(a => a.status === status));
+      setPrograms(initialProgramStatusList.filter((p) => p.status === status));
     }
   };
 
   return {
-    metrics,
-    groupProgress,
+    stats,
+    programActions,
+    programs,
     activities,
-    insight,
-    selectedSemester,
-    setSelectedSemester,
-    filterByStatus
+    milestones,
+    activeActionId,
+    handleSelectAction,
+    handleFilterProgram,
   };
 }

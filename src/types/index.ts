@@ -12,7 +12,15 @@ export type NavItemKey =
   | 'progress'
   | 'calendar'
   | 'announcements'
-  | 'help';
+  | 'help'
+  // Admin Navigation Keys
+  | 'program-management'
+  | 'course-content'
+  | 'learners'
+  | 'tutors'
+  | 'classes-scheduling'
+  | 'reports-analytics'
+  | 'settings';
 
 export interface UserProfile {
   name: string;
