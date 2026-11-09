@@ -1,0 +1,554 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Archive,
+  BookOpen,
+  CircleCheck,
+  ClipboardCheck,
+  Clock,
+  CloudUpload,
+  Download,
+  FileText,
+  Folder,
+  Mic,
+  Plus,
+  Puzzle,
+  Tag,
+  Upload,
+  Video,
+} from 'lucide-react';
+import { useSuperadminStore } from '../controllers/SuperadminContext';
+import { useTableControls } from '../controllers/useTableControls';
+import {
+  contentCategories,
+  ContentItemType,
+  initialContentRecords,
+} from '../models/superadminModel';
+import {
+  Badge,
+  CategoryList,
+  DataTable,
+  FilterBar,
+  KpiGrid,
+  PageHero,
+  Pagination,
+  Panel,
+  QuickActionList,
+  SuperadminPage,
+  TabBar,
+  useToast,
+} from './ui';
+
+type ContentTab =
+  | 'all'
+  | 'Learning Materials'
+  | 'Multimedia'
+  | 'Assessments'
+  | 'Supporting Resources'
+  | 'Templates';
+
+const initialPublishedBaseline = initialContentRecords.filter(
+  (c) => c.status === 'Published',
+).length;
+const initialDraftContentBaseline = initialContentRecords.filter(
+  (c) => c.status === 'Draft',
+).length;
+const initialArchivedContentBaseline = initialContentRecords.filter(
+  (c) => c.status === 'Archived',
+).length;
+
+function typeIcon(type: ContentItemType) {
+  switch (type) {
+    case 'Video':
+      return <Video />;
+    case 'PDF':
+    case 'Template':
+    case 'Reading':
+      return <FileText />;
+    case 'Interactive':
+      return <Puzzle />;
+    case 'Audio':
+      return <Mic />;
+    case 'Quiz':
+      return <ClipboardCheck />;
+    case 'Resource':
+      return <Folder />;
+  }
+}
+
+export const ContentManagementView: React.FC = () => {
+  const notify = useToast();
+  const { contentRecords: records, setContentRecords: setRecords } = useSuperadminStore();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<ContentTab>('all');
+  const [programFilter, setProgramFilter] = useState('All');
+  const [typeFilter, setTypeFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('All');
+
+  const kpiCounts = useMemo(() => {
+    const pubNow = records.filter((c) => c.status === 'Published').length;
+    const draftNow = records.filter((c) => c.status === 'Draft').length;
+    const archNow = records.filter((c) => c.status === 'Archived').length;
+    return {
+      total: (1842 + (records.length - initialContentRecords.length)).toLocaleString('en-US'),
+      published: Math.max(0, 1560 + (pubNow - initialPublishedBaseline)).toLocaleString('en-US'),
+      drafts: Math.max(0, 182 + (draftNow - initialDraftContentBaseline)).toLocaleString('en-US'),
+      archived: Math.max(0, 100 + (archNow - initialArchivedContentBaseline)).toLocaleString(
+        'en-US',
+      ),
+    };
+  }, [records]);
+
+  const table = useTableControls({
+    rows: records,
+    getRowId: (r) => r.id,
+    virtualTotal: 1842,
+    initialPageSize: 8,
+    matches: (row, q) => {
+      if (activeTab !== 'all' && row.tabGroup !== activeTab) return false;
+      if (programFilter !== 'All' && row.program !== programFilter) return false;
+      if (typeFilter !== 'All' && row.type !== typeFilter) return false;
+      if (statusFilter !== 'All' && row.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        row.title.toLowerCase().includes(q) ||
+        row.description.toLowerCase().includes(q) ||
+        row.program.toLowerCase().includes(q) ||
+        row.type.toLowerCase().includes(q)
+      );
+    },
+  });
+
+  const selected = (selectedId ? records.find((r) => r.id === selectedId) : null) ?? records[0]!;
+
+  const activeFilterCount =
+    (programFilter !== 'All' ? 1 : 0) +
+    (typeFilter !== 'All' ? 1 : 0) +
+    (statusFilter !== 'All' ? 1 : 0);
+
+  return (
+    <SuperadminPage
+      aside={
+        <>
+          {/* Quick Actions */}
+          <Panel title="Quick Actions">
+            <QuickActionList
+              actions={[
+                {
+                  label: 'Add New Content',
+                  icon: <Plus />,
+                  tone: 'blue',
+                  primary: true,
+                  onClick: () => notify('Opening New Content editor...'),
+                },
+                {
+                  label: 'Bulk Upload Content',
+                  icon: <CloudUpload />,
+                  tone: 'purple',
+                  onClick: () => notify('Opening bulk media uploader...'),
+                },
+                {
+                  label: 'Manage Categories',
+                  icon: <Tag />,
+                  tone: 'green',
+                  onClick: () => notify('Opening Content Categories...'),
+                },
+                {
+                  label: 'Manage Tags',
+                  icon: <Folder />,
+                  tone: 'amber',
+                  onClick: () => notify('Opening Content Tag Manager...'),
+                },
+                {
+                  label: 'Import Content',
+                  icon: <Download />,
+                  tone: 'red',
+                  onClick: () => notify('Select a SCORM/JSON package to import.'),
+                },
+                {
+                  label: 'Export Content List',
+                  icon: <Upload />,
+                  tone: 'blue',
+                  onClick: () => notify('Exporting content inventory to CSV...', 'success'),
+                },
+              ]}
+            />
+          </Panel>
+
+          {/* Content Categories */}
+          <Panel
+            title="Content Categories"
+            action={{
+              label: 'Manage',
+              withArrow: false,
+              onClick: () => notify('Opening Content Category Manager...'),
+            }}
+          >
+            <CategoryList
+              items={contentCategories}
+              activeLabel={activeTab === 'all' ? null : activeTab}
+              onSelect={(label) => {
+                setActiveTab((prev) => (prev === label ? 'all' : (label as ContentTab)));
+                table.resetPage();
+              }}
+            />
+          </Panel>
+
+          {/* Content Preview */}
+          <Panel
+            title="Content Preview"
+            action={{
+              label: 'View Full',
+              withArrow: false,
+              onClick: () => notify(`Opening full preview for "${selected.title}".`),
+            }}
+          >
+            <div className="flex items-start gap-3">
+              {selected.thumbnail ? (
+                <img
+                  src={selected.thumbnail}
+                  alt=""
+                  aria-hidden
+                  className="w-20 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
+                />
+              ) : (
+                <div className="w-20 h-14 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 [&>svg]:w-6 [&>svg]:h-6">
+                  {typeIcon(selected.type)}
+                </div>
+              )}
+              <div className="min-w-0">
+                <h3 className="text-xs font-extrabold text-[#111C4E] leading-snug">
+                  {selected.title}
+                </h3>
+                <div className="mt-1">
+                  <Badge tone={selected.typeTone} icon={typeIcon(selected.type)}>
+                    {selected.type}
+                  </Badge>
+                </div>
+                <p className="text-[10.5px] text-slate-500 mt-1.5 leading-relaxed">
+                  {selected.description}
+                </p>
+              </div>
+            </div>
+
+            <dl className="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5 text-[11px]">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-slate-500">Program</dt>
+                <dd className="font-semibold text-slate-800 truncate">{selected.program}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-slate-500">Level</dt>
+                <dd className="font-medium text-slate-700">{selected.level}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-slate-500">Duration</dt>
+                <dd className="font-medium text-slate-700">{selected.duration}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-slate-500">File Size</dt>
+                <dd className="font-medium text-slate-700">{selected.fileSize}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-slate-500">Last Updated</dt>
+                <dd className="font-medium text-slate-700">
+                  {selected.lastUpdatedDate} {selected.lastUpdatedAuthor}
+                </dd>
+              </div>
+            </dl>
+          </Panel>
+        </>
+      }
+    >
+      {/* Hero Banner */}
+      <PageHero
+        icon={<BookOpen />}
+        iconTone="purple"
+        title="Content Management"
+        description="Manage all learning content across programs, including learning materials, multimedia, quizzes, and supporting resources."
+        image="/image/superadmin/hero-content.png"
+        imageAlt="Quality Content for Better Learning"
+      />
+
+      {/* 4 KPI Cards */}
+      <KpiGrid
+        items={[
+          {
+            label: 'Total Content',
+            value: kpiCounts.total,
+            icon: <FileText />,
+            tone: 'blue',
+            trend: { direction: 'up', value: '+12%', text: 'from last month', tone: 'green' },
+          },
+          {
+            label: 'Published',
+            value: kpiCounts.published,
+            icon: <CircleCheck />,
+            tone: 'green',
+            trend: { direction: 'up', value: '85%', text: 'of total', tone: 'green' },
+          },
+          {
+            label: 'Drafts',
+            value: kpiCounts.drafts,
+            icon: <Clock />,
+            tone: 'amber',
+            trend: { direction: 'up', value: '10%', text: 'of total', tone: 'amber' },
+          },
+          {
+            label: 'Archived',
+            value: kpiCounts.archived,
+            icon: <Archive />,
+            tone: 'red',
+            trend: { direction: 'up', value: '5%', text: 'of total', tone: 'red' },
+          },
+        ]}
+      />
+
+      {/* Main Table Panel */}
+      <Panel className="space-y-4">
+        <TabBar
+          ariaLabel="Filter content by category"
+          tabs={[
+            { key: 'all', label: 'All Content', icon: <FileText /> },
+            { key: 'Learning Materials', label: 'Learning Materials', icon: <BookOpen /> },
+            { key: 'Multimedia', label: 'Multimedia', icon: <Video /> },
+            { key: 'Assessments', label: 'Assessments', icon: <ClipboardCheck /> },
+            { key: 'Supporting Resources', label: 'Supporting Resources', icon: <Folder /> },
+            { key: 'Templates', label: 'Templates', icon: <FileText /> },
+          ]}
+          active={activeTab}
+          onChange={(k) => {
+            setActiveTab(k);
+            table.resetPage();
+          }}
+        />
+
+        <FilterBar
+          search={{
+            value: table.search,
+            onChange: table.setSearch,
+            placeholder: 'Search content by title, keyword, or tag...',
+          }}
+          filters={[
+            {
+              id: 'program',
+              label: 'Program',
+              value: programFilter,
+              options: [
+                { value: 'All', label: 'All Programs' },
+                { value: 'General English Program', label: 'General English Program' },
+                { value: 'Academic English for Lecturers', label: 'Academic English' },
+                { value: 'SNBT English Literacy', label: 'SNBT English Literacy' },
+                { value: 'TOEFL ITP Preparation', label: 'TOEFL ITP Preparation' },
+              ],
+              onChange: (v) => {
+                setProgramFilter(v);
+                table.resetPage();
+              },
+            },
+            {
+              id: 'type',
+              label: 'Content Type',
+              value: typeFilter,
+              options: [
+                { value: 'All', label: 'All Types' },
+                { value: 'Video', label: 'Video' },
+                { value: 'PDF', label: 'PDF' },
+                { value: 'Interactive', label: 'Interactive' },
+                { value: 'Audio', label: 'Audio' },
+                { value: 'Quiz', label: 'Quiz' },
+                { value: 'Template', label: 'Template' },
+                { value: 'Reading', label: 'Reading' },
+                { value: 'Resource', label: 'Resource' },
+              ],
+              onChange: (v) => {
+                setTypeFilter(v);
+                table.resetPage();
+              },
+            },
+            {
+              id: 'status',
+              label: 'Status',
+              value: statusFilter,
+              options: [
+                { value: 'All', label: 'All Status' },
+                { value: 'Published', label: 'Published' },
+                { value: 'Draft', label: 'Draft' },
+                { value: 'Archived', label: 'Archived' },
+              ],
+              onChange: (v) => {
+                setStatusFilter(v);
+                table.resetPage();
+              },
+            },
+          ]}
+          activeFilterCount={activeFilterCount}
+          onClear={() => {
+            setProgramFilter('All');
+            setTypeFilter('All');
+            setStatusFilter('All');
+            table.resetPage();
+          }}
+        />
+
+        <DataTable
+          caption="Learning content items"
+          rows={table.visibleRows}
+          getRowId={(r) => r.id}
+          getRowLabel={(r) => r.title}
+          selection={table.selection}
+          activeRowId={selectedId ?? undefined}
+          onRowClick={(r) => setSelectedId(r.id)}
+          onResetFilters={() => {
+            table.setSearch('');
+            setActiveTab('all');
+            setProgramFilter('All');
+            setTypeFilter('All');
+            setStatusFilter('All');
+            table.resetPage();
+          }}
+          bulkActions={[
+            {
+              label: 'Publish Selected',
+              icon: <CircleCheck className="w-3.5 h-3.5" />,
+              onClick: (ids) => {
+                const idSet = new Set(ids);
+                setRecords((prev) =>
+                  prev.map((c) => (idSet.has(c.id) ? { ...c, status: 'Published' } : c)),
+                );
+                table.selection.onClear?.();
+                notify(`Published ${ids.length} content item(s).`, 'success');
+              },
+            },
+            {
+              label: 'Archive Selected',
+              icon: <Archive className="w-3.5 h-3.5" />,
+              danger: true,
+              onClick: (ids) => {
+                const idSet = new Set(ids);
+                setRecords((prev) =>
+                  prev.map((c) => (idSet.has(c.id) ? { ...c, status: 'Archived' } : c)),
+                );
+                table.selection.onClear?.();
+                notify(`Archived ${ids.length} content item(s).`, 'info');
+              },
+            },
+          ]}
+          columns={[
+            {
+              key: 'title',
+              header: 'Title',
+              render: (r) => (
+                <div className="flex items-center gap-3 min-w-[230px]">
+                  {r.thumbnail ? (
+                    <img
+                      src={r.thumbnail}
+                      alt=""
+                      aria-hidden
+                      className="w-12 h-8 rounded-lg object-cover border border-slate-200/70 shrink-0"
+                    />
+                  ) : (
+                    <div
+                      className={`w-12 h-8 rounded-lg flex items-center justify-center shrink-0 [&>svg]:w-4 [&>svg]:h-4 ${
+                        r.type === 'Audio'
+                          ? 'bg-blue-50 text-blue-600'
+                          : r.type === 'Quiz'
+                            ? 'bg-amber-50 text-amber-500'
+                            : r.type === 'Template'
+                              ? 'bg-slate-100 text-slate-600'
+                              : 'bg-blue-50 text-blue-600'
+                      }`}
+                      aria-hidden
+                    >
+                      {typeIcon(r.type)}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-800 leading-tight">{r.title}</p>
+                    <p className="text-[10.5px] text-slate-500 mt-0.5 line-clamp-2 max-w-[220px]">
+                      {r.description}
+                    </p>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'type',
+              header: 'Type',
+              render: (r) => (
+                <Badge tone={r.typeTone} icon={typeIcon(r.type)}>
+                  {r.type}
+                </Badge>
+              ),
+            },
+            {
+              key: 'program',
+              header: 'Program',
+              render: (r) => <span className="text-slate-700 font-medium">{r.program}</span>,
+            },
+            {
+              key: 'updated',
+              header: 'Last Updated',
+              render: (r) => (
+                <div className="leading-tight text-slate-600">
+                  <p>{r.lastUpdatedDate}</p>
+                  <p className="text-[10.5px] text-slate-400">{r.lastUpdatedAuthor}</p>
+                </div>
+              ),
+            },
+            {
+              key: 'status',
+              header: 'Status',
+              align: 'center',
+              render: (r) => (
+                <Badge
+                  tone={
+                    r.status === 'Published' ? 'green' : r.status === 'Draft' ? 'amber' : 'slate'
+                  }
+                >
+                  {r.status}
+                </Badge>
+              ),
+            },
+            {
+              key: 'views',
+              header: 'View',
+              align: 'right',
+              render: (r) => (
+                <span className="font-semibold text-slate-700 tabular-nums">
+                  {r.views.toLocaleString('en-US')}
+                </span>
+              ),
+            },
+          ]}
+          rowActions={(r) => [
+            { label: 'Preview Content', onClick: () => setSelectedId(r.id) },
+            { label: 'Edit Metadata', onClick: () => notify(`Editing ${r.title}...`) },
+            {
+              label: r.status === 'Published' ? 'Archive Item' : 'Publish Item',
+              danger: r.status === 'Published',
+              onClick: () => {
+                const nextStatus = r.status === 'Published' ? 'Archived' : 'Published';
+                setRecords((prev) =>
+                  prev.map((c) => (c.id === r.id ? { ...c, status: nextStatus } : c)),
+                );
+                notify(`${r.title} marked as ${nextStatus}.`, 'success');
+              },
+            },
+          ]}
+        />
+
+        <Pagination
+          from={table.from}
+          to={table.to}
+          total={table.total}
+          noun="content items"
+          page={table.page}
+          pageCount={table.pageCount}
+          onPageChange={table.setPage}
+          pageSize={table.pageSize}
+          pageSizeOptions={[8, 10, 20]}
+          onPageSizeChange={table.setPageSize}
+        />
+      </Panel>
+    </SuperadminPage>
+  );
+};

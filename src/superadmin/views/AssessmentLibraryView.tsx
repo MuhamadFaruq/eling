@@ -1,0 +1,571 @@
+import React, { useState } from 'react';
+import {
+  BookOpen,
+  ChartColumn,
+  ClipboardCheck,
+  ClipboardList,
+  FileQuestionMark,
+  FileText,
+  Headphones,
+  Layers,
+  Plus,
+  Tag,
+  Upload,
+} from 'lucide-react';
+import { useSuperadminStore } from '../controllers/SuperadminContext';
+import { useTableControls } from '../controllers/useTableControls';
+import {
+  AssessmentRecord,
+  assessmentSkillFilters,
+  sampleAssessmentPreview,
+} from '../models/superadminModel';
+import {
+  Badge,
+  DataTable,
+  FilterBar,
+  KpiGrid,
+  PageHero,
+  Pagination,
+  Panel,
+  QuickActionList,
+  SuperadminPage,
+  TabBar,
+  useToast,
+} from './ui';
+
+type AssessmentTab = 'all' | 'Question Bank' | 'Test Package' | 'Rubric' | 'analysis';
+
+export const AssessmentLibraryView: React.FC = () => {
+  const notify = useToast();
+  const { assessmentRecords: records, setAssessmentRecords: setRecords } = useSuperadminStore();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<AssessmentTab>('all');
+  const [programFilter, setProgramFilter] = useState('All');
+  const [typeFilter, setTypeFilter] = useState('All');
+  const [difficultyFilter, setDifficultyFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [selectedSkills, setSelectedSkills] = useState<Set<string>>(() => new Set());
+  const [selectedOption, setSelectedOption] = useState<string>('');
+
+  const selectedRecord = (selectedId ? records.find((r) => r.id === selectedId) : null) ?? records[0];
+
+  const toggleSkill = (skill: string) => {
+    setSelectedSkills((prev) => {
+      const next = new Set(prev);
+      if (next.has(skill)) next.delete(skill);
+      else next.add(skill);
+      return next;
+    });
+  };
+
+  const table = useTableControls({
+    rows: records,
+    getRowId: (r) => r.id,
+    virtualTotal: 12846,
+    initialPageSize: 8,
+    matches: (row, q) => {
+      if (activeTab !== 'all' && activeTab !== 'analysis' && row.type !== activeTab) return false;
+      if (programFilter !== 'All' && row.program !== programFilter) return false;
+      if (typeFilter !== 'All' && row.type !== typeFilter) return false;
+      if (difficultyFilter !== 'All' && row.difficulty !== difficultyFilter) return false;
+      if (statusFilter !== 'All' && row.status !== statusFilter) return false;
+      if (
+        selectedSkills.size > 0 &&
+        !row.skills.some((s) => selectedSkills.has(s.label))
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        row.title.toLowerCase().includes(q) ||
+        row.description.toLowerCase().includes(q) ||
+        row.program.toLowerCase().includes(q) ||
+        row.skills.some((s) => s.label.toLowerCase().includes(q))
+      );
+    },
+  });
+
+  const activeFilterCount =
+    (programFilter !== 'All' ? 1 : 0) +
+    (typeFilter !== 'All' ? 1 : 0) +
+    (difficultyFilter !== 'All' ? 1 : 0) +
+    (statusFilter !== 'All' ? 1 : 0) +
+    selectedSkills.size;
+
+  const rowIcon = (row: AssessmentRecord) => {
+    if (row.title.includes('Listening')) {
+      return (
+        <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+          <Headphones className="w-4 h-4" />
+        </span>
+      );
+    }
+    if (row.type === 'Quiz') {
+      return (
+        <span className="w-8 h-8 rounded-lg bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
+          <FileQuestionMark className="w-4 h-4" />
+        </span>
+      );
+    }
+    if (row.type === 'Rubric') {
+      return (
+        <span className="w-8 h-8 rounded-lg bg-rose-50 text-rose-500 flex items-center justify-center shrink-0">
+          <FileText className="w-4 h-4" />
+        </span>
+      );
+    }
+    return (
+      <span className="w-8 h-8 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
+        <ClipboardList className="w-4 h-4" />
+      </span>
+    );
+  };
+
+  return (
+    <SuperadminPage
+      aside={
+        <>
+          {/* Quick Actions */}
+          <Panel title="Quick Actions">
+            <QuickActionList
+              actions={[
+                {
+                  label: 'Add New Question',
+                  icon: <Plus />,
+                  tone: 'blue',
+                  onClick: () => notify('Opening Question Builder...'),
+                },
+                {
+                  label: 'Create Test Package',
+                  icon: <Layers />,
+                  tone: 'purple',
+                  onClick: () => notify('Opening Test Package Creator...'),
+                },
+                {
+                  label: 'Manage Rubrics',
+                  icon: <Tag />,
+                  tone: 'green',
+                  onClick: () => notify('Opening Rubric Library...'),
+                },
+                {
+                  label: 'Import Items',
+                  icon: <Upload />,
+                  tone: 'amber',
+                  onClick: () => notify('Select a QTI/CSV file to import assessment items.'),
+                },
+              ]}
+            />
+          </Panel>
+
+          {/* Filters by Skill Focus */}
+          <Panel title="Filters by Skill Focus">
+            <ul className="space-y-1.5 text-[11.5px]">
+              {assessmentSkillFilters.map((sf) => {
+                const checked = selectedSkills.has(sf.label);
+                return (
+                  <li key={sf.label}>
+                    <label className="flex items-center justify-between gap-2 py-0.5 cursor-pointer select-none">
+                      <span className="flex items-center gap-2 text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            toggleSkill(sf.label);
+                            table.resetPage();
+                          }}
+                          className="w-3.5 h-3.5 rounded border-slate-300 accent-blue-600 cursor-pointer"
+                        />
+                        <span>{sf.label}</span>
+                      </span>
+                      <span className="font-semibold text-slate-700 tabular-nums">
+                        {sf.count.toLocaleString('en-US')}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
+
+          {/* Item Preview */}
+          <Panel
+            title="Item Preview"
+            action={{
+              label: 'View Full',
+              withArrow: false,
+              onClick: () =>
+                notify(
+                  `Opening full question preview for "${selectedRecord?.title ?? 'Sample'}"...`,
+                ),
+            }}
+          >
+            {selectedRecord && (
+              <p className="text-[10.5px] font-bold text-blue-600 mb-1.5 truncate">
+                {selectedRecord.title}
+              </p>
+            )}
+            <div className="flex items-center gap-2 flex-wrap">
+              <Badge tone="blue">
+                {selectedRecord?.skills[0]?.label ?? sampleAssessmentPreview.skillBadge}
+              </Badge>
+              <Badge tone="amber">
+                {selectedRecord?.difficulty ?? sampleAssessmentPreview.difficultyBadge}
+              </Badge>
+            </div>
+            <h3 className="text-xs font-extrabold text-[#111C4E] mt-2.5">Sample Question</h3>
+            <p className="text-[11px] text-slate-600 leading-relaxed mt-1">
+              {sampleAssessmentPreview.passage}
+            </p>
+            <p className="text-[11.5px] font-bold text-slate-800 mt-2.5">
+              {sampleAssessmentPreview.question}
+            </p>
+            <fieldset className="mt-2 space-y-1.5">
+              <legend className="sr-only">{sampleAssessmentPreview.question}</legend>
+              {sampleAssessmentPreview.options.map((opt) => {
+                const active = selectedOption === opt.id;
+                return (
+                  <label
+                    key={opt.id}
+                    className="flex items-center gap-2 text-[11px] text-slate-700 cursor-pointer select-none"
+                  >
+                    <input
+                      type="radio"
+                      name="sample-assessment-option"
+                      checked={active}
+                      onChange={() => setSelectedOption(opt.id)}
+                      className="w-3.5 h-3.5 accent-blue-600 cursor-pointer"
+                    />
+                    <span className={active ? 'font-semibold text-slate-900' : ''}>{opt.text}</span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          </Panel>
+        </>
+      }
+    >
+      {/* Hero Banner */}
+      <PageHero
+        icon={<BookOpen />}
+        iconTone="purple"
+        title="Assessment Library"
+        description="Manage all assessment items, question banks, rubrics, and test packages across programs and institutions."
+        image="/image/superadmin/hero-assessment.png"
+        imageAlt="Reliable Assessment for Meaningful Learning"
+      />
+
+      {/* 4 KPI Cards */}
+      <KpiGrid
+        items={[
+          {
+            label: 'Total Items',
+            value: '12,846',
+            icon: <FileText />,
+            tone: 'blue',
+            trend: { direction: 'up', value: '+8%', text: 'from last month', tone: 'green' },
+          },
+          {
+            label: 'Question Banks',
+            value: '36',
+            icon: <Layers />,
+            tone: 'purple',
+            trend: { direction: 'up', value: '+3', text: 'new this month', tone: 'green' },
+          },
+          {
+            label: 'Test Packages',
+            value: '28',
+            icon: <ClipboardCheck />,
+            tone: 'amber',
+            trend: { direction: 'up', value: '+2', text: 'new this month', tone: 'green' },
+          },
+          {
+            label: 'Rubrics',
+            value: '18',
+            icon: <ChartColumn />,
+            tone: 'red',
+            trend: { direction: 'up', value: '+1', text: 'new this month', tone: 'green' },
+          },
+        ]}
+      />
+
+      {/* Main Table Panel */}
+      <Panel className="space-y-4">
+        <TabBar
+          ariaLabel="Filter assessments by type"
+          tabs={[
+            { key: 'all', label: 'All Assessments', icon: <ClipboardList /> },
+            { key: 'Question Bank', label: 'Question Banks', icon: <Layers /> },
+            { key: 'Test Package', label: 'Test Packages', icon: <ClipboardCheck /> },
+            { key: 'Rubric', label: 'Rubrics', icon: <FileText /> },
+            { key: 'analysis', label: 'Item Analysis', icon: <ChartColumn /> },
+          ]}
+          active={activeTab}
+          onChange={(k) => {
+            setActiveTab(k);
+            table.resetPage();
+          }}
+        />
+
+        <FilterBar
+          search={{
+            value: table.search,
+            onChange: table.setSearch,
+            placeholder: 'Search assessment by title, keyword, skill, or tag...',
+          }}
+          filters={[
+            {
+              id: 'program',
+              label: 'Program',
+              value: programFilter,
+              options: [
+                { value: 'All', label: 'All Programs' },
+                { value: 'TOEFL ITP Preparation', label: 'TOEFL ITP Preparation' },
+                { value: 'TOEFL iBT Preparation', label: 'TOEFL iBT Preparation' },
+                { value: 'General English Program', label: 'General English Program' },
+                { value: 'SNBT English Literacy', label: 'SNBT English Literacy' },
+              ],
+              onChange: (v) => {
+                setProgramFilter(v);
+                table.resetPage();
+              },
+            },
+            {
+              id: 'type',
+              label: 'Assessment Type',
+              value: typeFilter,
+              options: [
+                { value: 'All', label: 'All Types' },
+                { value: 'Test Package', label: 'Test Package' },
+                { value: 'Question Bank', label: 'Question Bank' },
+                { value: 'Quiz', label: 'Quiz' },
+                { value: 'Rubric', label: 'Rubric' },
+              ],
+              onChange: (v) => {
+                setTypeFilter(v);
+                table.resetPage();
+              },
+            },
+            {
+              id: 'difficulty',
+              label: 'Difficulty Level',
+              value: difficultyFilter,
+              options: [
+                { value: 'All', label: 'All Levels' },
+                { value: 'Beginner', label: 'Beginner' },
+                { value: 'Intermediate', label: 'Intermediate' },
+                { value: 'Advanced', label: 'Advanced' },
+              ],
+              onChange: (v) => {
+                setDifficultyFilter(v);
+                table.resetPage();
+              },
+            },
+            {
+              id: 'status',
+              label: 'Status',
+              value: statusFilter,
+              options: [
+                { value: 'All', label: 'All Status' },
+                { value: 'Published', label: 'Published' },
+                { value: 'Draft', label: 'Draft' },
+                { value: 'Archived', label: 'Archived' },
+              ],
+              onChange: (v) => {
+                setStatusFilter(v);
+                table.resetPage();
+              },
+            },
+          ]}
+          activeFilterCount={activeFilterCount}
+          onClear={() => {
+            setProgramFilter('All');
+            setTypeFilter('All');
+            setDifficultyFilter('All');
+            setStatusFilter('All');
+            setSelectedSkills(new Set());
+            table.resetPage();
+          }}
+        />
+
+        {activeTab === 'analysis' && (
+          <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/70 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+              <p className="text-[10.5px] font-bold text-slate-500 uppercase">
+                Avg Item Discrimination (r_pb)
+              </p>
+              <p className="text-base font-extrabold text-[#111C4E] mt-0.5">0.41 (Strong)</p>
+              <p className="text-[10.5px] text-emerald-600 font-semibold">
+                94.2% items above 0.25 threshold
+              </p>
+            </div>
+            <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+              <p className="text-[10.5px] font-bold text-slate-500 uppercase">
+                Avg Difficulty Index (p-value)
+              </p>
+              <p className="text-base font-extrabold text-[#111C4E] mt-0.5">0.64 (Balanced)</p>
+              <p className="text-[10.5px] text-blue-600 font-semibold">
+                Calibrated across CEFR A1-C1
+              </p>
+            </div>
+            <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+              <p className="text-[10.5px] font-bold text-slate-500 uppercase">
+                Test Reliability (Cronbach alpha)
+              </p>
+              <p className="text-base font-extrabold text-[#111C4E] mt-0.5">0.89 (High)</p>
+              <p className="text-[10.5px] text-slate-500">
+                3 flagged items queued for psychometric review
+              </p>
+            </div>
+          </div>
+        )}
+
+        <DataTable
+          caption="Assessment library items"
+          rows={table.visibleRows}
+          getRowId={(r) => r.id}
+          getRowLabel={(r) => r.title}
+          selection={table.selection}
+          activeRowId={selectedId ?? undefined}
+          onRowClick={(r) => setSelectedId(r.id)}
+          onResetFilters={() => {
+            table.setSearch('');
+            setActiveTab('all');
+            setProgramFilter('All');
+            setTypeFilter('All');
+            setDifficultyFilter('All');
+            setStatusFilter('All');
+            setSelectedSkills(new Set());
+            table.resetPage();
+          }}
+          bulkActions={[
+            {
+              label: 'Publish Selected',
+              icon: <ClipboardCheck className="w-3.5 h-3.5" />,
+              onClick: (ids) => {
+                const idSet = new Set(ids);
+                setRecords((prev) =>
+                  prev.map((a) => (idSet.has(a.id) ? { ...a, status: 'Published' } : a)),
+                );
+                table.selection.onClear?.();
+                notify(`Published ${ids.length} assessment item(s).`, 'success');
+              },
+            },
+          ]}
+          columns={[
+            {
+              key: 'title',
+              header: 'Title',
+              render: (r) => (
+                <div className="flex items-center gap-3 min-w-[210px]">
+                  {rowIcon(r)}
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-800 leading-tight">{r.title}</p>
+                    <p className="text-[10.5px] text-slate-500 mt-0.5 line-clamp-2 max-w-[200px]">
+                      {r.description}
+                    </p>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              key: 'type',
+              header: 'Type',
+              render: (r) => <Badge tone={r.typeTone}>{r.type}</Badge>,
+            },
+            {
+              key: 'skill',
+              header: 'Skill Focus',
+              render: (r) => (
+                <div className="flex flex-col items-start gap-1">
+                  {r.skills.map((s) => (
+                    <Badge key={s.label} tone={s.tone}>
+                      {s.label}
+                    </Badge>
+                  ))}
+                </div>
+              ),
+            },
+            {
+              key: 'program',
+              header: 'Program',
+              render: (r) => <span className="text-slate-700 font-medium">{r.program}</span>,
+            },
+            {
+              key: 'items',
+              header: 'Items',
+              align: 'center',
+              render: (r) => (
+                <span className="font-semibold text-slate-700">
+                  {r.itemsCount !== null ? r.itemsCount : '-'}
+                </span>
+              ),
+            },
+            {
+              key: 'difficulty',
+              header: 'Difficulty',
+              align: 'center',
+              render: (r) =>
+                r.difficulty && r.difficultyTone ? (
+                  <Badge tone={r.difficultyTone}>{r.difficulty}</Badge>
+                ) : (
+                  <span className="text-slate-400">-</span>
+                ),
+            },
+            {
+              key: 'status',
+              header: 'Status',
+              align: 'center',
+              render: (r) => (
+                <Badge
+                  tone={
+                    r.status === 'Published' ? 'green' : r.status === 'Draft' ? 'amber' : 'red'
+                  }
+                >
+                  {r.status}
+                </Badge>
+              ),
+            },
+            {
+              key: 'updated',
+              header: 'Last Updated',
+              render: (r) => (
+                <div className="leading-tight text-slate-600">
+                  <p>{r.lastUpdatedDate}</p>
+                  <p className="text-[10.5px] text-slate-400">{r.lastUpdatedAuthor}</p>
+                </div>
+              ),
+            },
+          ]}
+          rowActions={(r) => [
+            { label: 'Preview Items', onClick: () => setSelectedId(r.id) },
+            { label: 'Edit Assessment', onClick: () => notify(`Editing ${r.title}...`) },
+            {
+              label: r.status === 'Published' ? 'Archive Assessment' : 'Publish Assessment',
+              danger: r.status === 'Published',
+              onClick: () => {
+                const nextStatus = r.status === 'Published' ? 'Archived' : 'Published';
+                setRecords((prev) =>
+                  prev.map((a) => (a.id === r.id ? { ...a, status: nextStatus } : a)),
+                );
+                notify(`${r.title} marked as ${nextStatus}.`, 'success');
+              },
+            },
+          ]}
+        />
+
+        <Pagination
+          from={table.from}
+          to={table.to}
+          total={table.total}
+          noun="assessment items"
+          page={table.page}
+          pageCount={table.pageCount}
+          onPageChange={table.setPage}
+          pageSize={table.pageSize}
+          pageSizeOptions={[8, 10, 20]}
+          onPageSizeChange={table.setPageSize}
+        />
+      </Panel>
+    </SuperadminPage>
+  );
+};

@@ -10,29 +10,37 @@ import {
   BarChart3,
   Calendar,
   HelpCircle,
+  Landmark,
+  BookOpenText,
+  FileText,
+  ClipboardList,
+  Settings,
+  ChartColumn,
+  Headset,
+  ShieldCheck,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
-import { NavItemKey } from '../types';
+import { NavItemKey, UserRole } from '../types';
 
 interface SidebarProps {
+  currentRole: UserRole;
   activeKey: NavItemKey;
   onSelect: (key: NavItemKey) => void;
   isCollapsed: boolean;
-  isHovered: boolean;
-  onMouseEnter: () => void;
-  onMouseLeave: () => void;
+  onToggleCollapse: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
+  currentRole,
   activeKey,
   onSelect,
   isCollapsed,
-  isHovered,
-  onMouseEnter,
-  onMouseLeave,
+  onToggleCollapse,
 }) => {
-  const isExpanded = !isCollapsed || isHovered;
+  const isSuperadmin = currentRole === 'superadmin';
 
-  const navItems: { key: NavItemKey; label: string; icon: React.ReactNode }[] = [
+  const studentNavItems: { key: NavItemKey; label: string; icon: React.ReactNode }[] = [
     { key: 'home', label: 'Home', icon: <Home className="w-4 h-4 shrink-0" /> },
     { key: 'learning-program', label: 'My Learning Program', icon: <BookOpen className="w-4 h-4 shrink-0" /> },
     { key: 'learnspace', label: 'LearnSpace', icon: <LayoutGrid className="w-4 h-4 shrink-0" /> },
@@ -45,51 +53,93 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { key: 'help', label: 'Help & Support', icon: <HelpCircle className="w-4 h-4 shrink-0" /> },
   ];
 
+  const superadminNavItems: { key: NavItemKey; label: string; icon: React.ReactNode }[] = [
+    { key: 'dashboard', label: 'Dashboard', icon: <Home className="w-4 h-4 shrink-0" /> },
+    { key: 'institutions', label: 'Institutions', icon: <Landmark className="w-4 h-4 shrink-0" /> },
+    { key: 'user-management', label: 'User Management', icon: <Users className="w-4 h-4 shrink-0" /> },
+    { key: 'program-catalogue', label: 'Program Catalogue', icon: <BookOpenText className="w-4 h-4 shrink-0" /> },
+    { key: 'content-management', label: 'Content Management', icon: <FileText className="w-4 h-4 shrink-0" /> },
+    { key: 'assessment-library', label: 'Assessment Library', icon: <ClipboardList className="w-4 h-4 shrink-0" /> },
+    { key: 'system-settings', label: 'System Settings', icon: <Settings className="w-4 h-4 shrink-0" /> },
+    { key: 'analytics', label: 'Analytics', icon: <ChartColumn className="w-4 h-4 shrink-0" /> },
+    { key: 'support-helpdesk', label: 'Support & Helpdesk', icon: <Headset className="w-4 h-4 shrink-0" /> },
+    { key: 'logs-security', label: 'Logs & Security', icon: <ShieldCheck className="w-4 h-4 shrink-0" /> },
+  ];
+
+  const navItems = isSuperadmin ? superadminNavItems : studentNavItems;
+
   return (
-    <aside
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
-      className={`shrink-0 pt-3 pb-6 px-2.5 flex flex-col justify-between transition-all duration-300 ease-in-out select-none min-h-[calc(100vh-65px)] ${
-        isExpanded ? 'w-56' : 'w-16'
-      } ${
-        isCollapsed && isHovered
-          ? 'shadow-xl bg-white/98 z-30 border-r border-slate-200/80'
-          : 'bg-white'
-      }`}
-    >
-      {/* Top Nav Items */}
-      <nav className="space-y-1">
-        {navItems.map((item) => {
-          const isActive = activeKey === item.key;
-          return (
-            <button
-              key={item.key}
-              onClick={() => onSelect(item.key)}
-              title={!isExpanded ? item.label : undefined}
-              className={`w-full flex items-center rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                isExpanded ? 'px-3 py-2 gap-3' : 'px-0 py-2.5 justify-center'
+    <>
+      {!isCollapsed && (
+        <div
+          aria-hidden
+          onClick={onToggleCollapse}
+          className="fixed inset-0 top-14 bg-slate-900/25 backdrop-blur-[1px] z-20 md:hidden"
+        />
+      )}
+      <aside
+        className={`h-full overflow-y-auto overflow-x-hidden shrink-0 pt-3 pb-4 px-2.5 flex flex-col justify-between bg-white border-r border-slate-100/80 select-none transition-all duration-300 ease-in-out z-30 fixed md:static inset-y-14 md:inset-y-0 left-0 ${
+          isCollapsed
+            ? '-translate-x-full md:translate-x-0 w-52 md:w-16'
+            : 'translate-x-0 w-52 shadow-xl md:shadow-none'
+        }`}
+      >
+        {/* Top Nav Items */}
+        <nav aria-label="Main navigation" className="space-y-1">
+          {navItems.map((item) => {
+            const isActive = activeKey === item.key;
+            const activeClasses = isSuperadmin
+              ? 'bg-[#EDE9FE] text-[#5B21B6] font-bold shadow-[0_1px_2px_rgba(91,33,182,0.08)]'
+              : 'bg-[#E3F4EA] text-[#1E7E44] font-bold shadow-2xs';
+            const activeIconClass = isSuperadmin ? 'text-[#5B21B6]' : 'text-[#1E7E44]';
+
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  onSelect(item.key);
+                  if (typeof window !== 'undefined' && window.innerWidth < 768 && !isCollapsed) {
+                    onToggleCollapse();
+                  }
+                }}
+                title={isCollapsed ? item.label : undefined}
+              aria-label={isCollapsed ? item.label : undefined}
+              aria-current={isActive ? 'page' : undefined}
+              className={`group relative w-full flex items-center rounded-xl text-xs font-medium transition-all duration-200 cursor-pointer ${
+                isCollapsed ? 'px-0 py-2.5 justify-center' : 'px-3 py-2.5 gap-3'
               } ${
                 isActive
-                  ? 'bg-[#E3F4EA] text-[#1E7E44] font-bold shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                  ? activeClasses
+                  : 'text-slate-700 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
-              <span className={isActive ? 'text-[#1E7E44]' : 'text-slate-400'}>
+              {isActive && (
+                <span
+                  aria-hidden
+                  className={`absolute left-0 top-2 bottom-2 w-1 rounded-r-full ${
+                    isSuperadmin ? 'bg-[#5B21B6]' : 'bg-[#1E7E44]'
+                  }`}
+                />
+              )}
+              <span
+                className={`transition-transform duration-200 group-hover:scale-110 ${
+                  isActive ? activeIconClass : 'text-slate-600'
+                }`}
+              >
                 {item.icon}
               </span>
-              {isExpanded && (
-                <span className="truncate whitespace-nowrap animate-in fade-in duration-150">
-                  {item.label}
-                </span>
+              {!isCollapsed && (
+                <span className="truncate whitespace-nowrap">{item.label}</span>
               )}
             </button>
           );
         })}
       </nav>
 
-      {/* Prominent "Your Learning Journey" Card with Girl Image (visible when expanded) */}
-      {isExpanded && (
-        <div className="mt-4 pt-2">
+      {/* Bottom Section: Student Mascot Card (when expanded) + Collapse/Expand Toggle */}
+      <div className="mt-4 pt-2 space-y-2.5">
+        {!isCollapsed && !isSuperadmin && (
           <div className="rounded-2xl bg-gradient-to-b from-[#EBF5EF] to-[#D9ECE0] border border-emerald-100/90 p-3.5 relative overflow-hidden flex flex-col shadow-2xs">
             <div>
               <h4 className="text-xs sm:text-sm font-extrabold text-[#0D4D2B] leading-tight">
@@ -107,8 +157,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
               />
             </div>
           </div>
-        </div>
-      )}
-    </aside>
+        )}
+
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          title={isCollapsed ? 'Buka Sidebar' : 'Sembunyikan Teks Sidebar'}
+          aria-label={isCollapsed ? 'Buka Sidebar' : 'Sembunyikan Teks Sidebar'}
+          className={`w-full flex items-center rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100/80 border border-transparent hover:border-slate-200/70 transition-all cursor-pointer ${
+            isCollapsed ? 'px-0 py-2.5 justify-center' : 'px-3 py-2 gap-2.5'
+          }`}
+        >
+          {isCollapsed ? (
+            <PanelLeftOpen className="w-4 h-4 shrink-0" />
+          ) : (
+            <>
+              <PanelLeftClose className="w-4 h-4 shrink-0" />
+              <span className="truncate whitespace-nowrap">Hide Sidebar</span>
+            </>
+          )}
+        </button>
+      </div>
+      </aside>
+    </>
   );
 };

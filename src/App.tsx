@@ -1,25 +1,139 @@
-import { useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { FloatingBottomNav } from './components/FloatingBottomNav';
-import { StudentDashboardView } from './student/views/StudentDashboardView';
-import { LearningProgramView } from './student/views/LearningProgramView';
-import { AdminDashboardView } from './admin/views/AdminDashboardView';
-import { SuperadminDashboardView } from './superadmin/views/SuperadminDashboardView';
-import { UserRole, NavItemKey } from './types';
+import { CommandPalette, ToastProvider } from './superadmin/views/ui';
+import { SuperadminProvider, useSuperadminStore } from './superadmin/controllers/SuperadminContext';
+import { DEFAULT_NAV_BY_ROLE, NavItemKey, UserRole } from './types';
 
-export default function App() {
-  const [currentRole, setCurrentRole] = useState<UserRole>('student');
-  const [activeNav, setActiveNav] = useState<NavItemKey>('learning-program');
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [isSidebarHovered, setIsSidebarHovered] = useState(false);
+const StudentDashboardView = lazy(() =>
+  import('./student/views/StudentDashboardView').then((m) => ({ default: m.StudentDashboardView })),
+);
+const LearningProgramView = lazy(() =>
+  import('./student/views/LearningProgramView').then((m) => ({ default: m.LearningProgramView })),
+);
+const AdminDashboardView = lazy(() =>
+  import('./admin/views/AdminDashboardView').then((m) => ({ default: m.AdminDashboardView })),
+);
+const SuperadminDashboardView = lazy(() =>
+  import('./superadmin/views/SuperadminDashboardView').then((m) => ({
+    default: m.SuperadminDashboardView,
+  })),
+);
+const InstitutionsView = lazy(() =>
+  import('./superadmin/views/InstitutionsView').then((m) => ({ default: m.InstitutionsView })),
+);
+const UserManagementView = lazy(() =>
+  import('./superadmin/views/UserManagementView').then((m) => ({ default: m.UserManagementView })),
+);
+const ProgramCatalogueView = lazy(() =>
+  import('./superadmin/views/ProgramCatalogueView').then((m) => ({
+    default: m.ProgramCatalogueView,
+  })),
+);
+const ContentManagementView = lazy(() =>
+  import('./superadmin/views/ContentManagementView').then((m) => ({
+    default: m.ContentManagementView,
+  })),
+);
+const AssessmentLibraryView = lazy(() =>
+  import('./superadmin/views/AssessmentLibraryView').then((m) => ({
+    default: m.AssessmentLibraryView,
+  })),
+);
+const SystemSettingsView = lazy(() =>
+  import('./superadmin/views/SystemSettingsView').then((m) => ({ default: m.SystemSettingsView })),
+);
+const AnalyticsView = lazy(() =>
+  import('./superadmin/views/AnalyticsView').then((m) => ({ default: m.AnalyticsView })),
+);
+const SupportHelpdeskView = lazy(() =>
+  import('./superadmin/views/SupportHelpdeskView').then((m) => ({
+    default: m.SupportHelpdeskView,
+  })),
+);
+const LogsSecurityView = lazy(() =>
+  import('./superadmin/views/LogsSecurityView').then((m) => ({ default: m.LogsSecurityView })),
+);
+
+function readInitialRoute(): { role: UserRole; nav: NavItemKey } {
+  if (typeof window === 'undefined') {
+    return { role: 'superadmin', nav: 'dashboard' };
+  }
+  const params = new URLSearchParams(window.location.search);
+  const roleParam = params.get('role') as UserRole | null;
+  const validRole: UserRole =
+    roleParam === 'student' || roleParam === 'admin' || roleParam === 'superadmin'
+      ? roleParam
+      : 'superadmin';
+  const navParam = (params.get('nav') as NavItemKey | null) || DEFAULT_NAV_BY_ROLE[validRole];
+  return { role: validRole, nav: navParam };
+}
+
+function AppShell() {
+  const initialRoute = readInitialRoute();
+  const [currentRole, setCurrentRole] = useState<UserRole>(initialRoute.role);
+  const [activeNav, setActiveNav] = useState<NavItemKey>(initialRoute.nav);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false,
+  );
+  const mainRef = useRef<HTMLElement>(null);
+  const { setCommandPaletteOpen } = useSuperadminStore();
+
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('role', currentRole);
+      url.searchParams.set('nav', activeNav);
+      window.history.replaceState({}, '', url.toString());
+    }
+  }, [currentRole, activeNav]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = readInitialRoute();
+      setCurrentRole(next.role);
+      setActiveNav(next.nav);
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const handleRoleChange = (role: UserRole) => {
+    setCurrentRole(role);
+    setActiveNav(DEFAULT_NAV_BY_ROLE[role]);
+  };
 
   const renderDashboardContent = () => {
     if (currentRole === 'admin') {
       return <AdminDashboardView />;
     }
+
     if (currentRole === 'superadmin') {
-      return <SuperadminDashboardView />;
+      switch (activeNav) {
+        case 'institutions':
+          return <InstitutionsView />;
+        case 'user-management':
+          return <UserManagementView />;
+        case 'program-catalogue':
+          return <ProgramCatalogueView />;
+        case 'content-management':
+          return <ContentManagementView />;
+        case 'assessment-library':
+          return <AssessmentLibraryView />;
+        case 'system-settings':
+          return <SystemSettingsView />;
+        case 'analytics':
+          return <AnalyticsView />;
+        case 'support-helpdesk':
+          return <SupportHelpdeskView />;
+        case 'logs-security':
+          return <LogsSecurityView />;
+        case 'dashboard':
+        default:
+          return <SuperadminDashboardView onNavigate={(nav) => setActiveNav(nav)} />;
+      }
     }
 
     // Student Views
@@ -33,41 +147,80 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-800 antialiased">
+    <div className="h-screen overflow-hidden bg-slate-50 flex flex-col font-sans text-slate-800 antialiased">
       {/* Top Main Navbar with Hamburger Toggle */}
       <Header
         currentRole={currentRole}
-        onRoleChange={setCurrentRole}
+        onRoleChange={handleRoleChange}
         onToggleSidebar={() => setIsSidebarCollapsed((prev) => !prev)}
         isSidebarCollapsed={isSidebarCollapsed}
+        onOpenSearch={() => setCommandPaletteOpen(true)}
       />
 
-      {/* Main Body: Seamless Sidebar & Content */}
-      <div className="flex flex-1 items-start relative pb-16">
-        {/* Sidebar with Icon-only Rail on Collapse + Hover to Auto-Expand */}
+      {/* Main Body: Fixed Sidebar & Independently Scrollable Content */}
+      <div className="flex flex-1 min-h-0 overflow-hidden relative">
+        {/* Hideable Sidebar */}
         <Sidebar
+          currentRole={currentRole}
           activeKey={activeNav}
           onSelect={setActiveNav}
           isCollapsed={isSidebarCollapsed}
-          isHovered={isSidebarHovered}
-          onMouseEnter={() => {
-            if (isSidebarCollapsed) setIsSidebarHovered(true);
-          }}
-          onMouseLeave={() => {
-            setIsSidebarHovered(false);
-          }}
+          onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
         />
 
         {/* Dashboard Main View */}
-        <main className="flex-1 min-w-0 bg-slate-50/60 p-2 sm:p-4">
-          <div className="max-w-[1540px] mx-auto bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden">
-            {renderDashboardContent()}
+        <main
+          ref={mainRef}
+          className={`flex-1 min-w-0 h-full overflow-y-auto bg-slate-50/60 p-2 sm:p-4 ${
+            currentRole !== 'superadmin' ? 'pb-20' : 'pb-6'
+          }`}
+        >
+          <div
+            key={`${currentRole}-${activeNav}`}
+            className="animate-page-enter max-w-[1540px] mx-auto bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden"
+          >
+            <Suspense
+              fallback={
+                <div className="p-6 space-y-4">
+                  <div className="h-28 rounded-2xl bg-slate-100/80 animate-pulse" />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="h-24 rounded-2xl bg-slate-100/80 animate-pulse" />
+                    <div className="h-24 rounded-2xl bg-slate-100/80 animate-pulse" />
+                    <div className="h-24 rounded-2xl bg-slate-100/80 animate-pulse" />
+                    <div className="h-24 rounded-2xl bg-slate-100/80 animate-pulse" />
+                  </div>
+                  <div className="h-96 rounded-2xl bg-slate-100/80 animate-pulse" />
+                </div>
+              }
+            >
+              {renderDashboardContent()}
+            </Suspense>
           </div>
         </main>
       </div>
 
-      {/* Floating Bottom Navigation Dock */}
-      <FloatingBottomNav activeKey={activeNav} onSelect={setActiveNav} />
+      {/* Floating Bottom Navigation Dock (Student / Admin only) */}
+      {currentRole !== 'superadmin' && (
+        <FloatingBottomNav activeKey={activeNav} onSelect={setActiveNav} />
+      )}
+
+      {/* Global Command Palette (⌘K / Ctrl+K) */}
+      <CommandPalette
+        onNavigate={(nav) => {
+          setCurrentRole('superadmin');
+          setActiveNav(nav);
+        }}
+      />
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ToastProvider>
+      <SuperadminProvider>
+        <AppShell />
+      </SuperadminProvider>
+    </ToastProvider>
   );
 }

@@ -1,0 +1,893 @@
+import React, { useState } from 'react';
+import {
+  Activity,
+  Award,
+  Bell,
+  BookOpen,
+  CheckCircle2,
+  Database,
+  Download,
+  Globe,
+  Link,
+  MessagesSquare,
+  Pencil,
+  RotateCcw,
+  Save,
+  Search,
+  Settings,
+  Settings2,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Trash2,
+  Upload,
+  Video,
+} from 'lucide-react';
+import { useSuperadminStore } from '../controllers/SuperadminContext';
+import {
+  FeatureSettingItem,
+  GeneralSettingsForm,
+  initialFeatureSettings,
+  initialGeneralSettings,
+} from '../models/superadminModel';
+import {
+  Badge,
+  PageHero,
+  Panel,
+  QuickActionList,
+  SelectField,
+  SuperadminPage,
+  TabBar,
+  Toggle,
+  toneClasses,
+  useToast,
+} from './ui';
+
+type SettingsTab =
+  | 'general'
+  | 'platform'
+  | 'learning'
+  | 'notifications'
+  | 'integration'
+  | 'security'
+  | 'backup';
+
+export const SystemSettingsView: React.FC = () => {
+  const notify = useToast();
+  const [activeTab, setActiveTab] = useState<SettingsTab>('general');
+  const {
+    generalSettings: form,
+    setGeneralSettings: setForm,
+    featureSettings: features,
+    setFeatureSettings: setFeatures,
+  } = useSuperadminStore();
+
+  const [sectionPolicies, setSectionPolicies] = useState({
+    maintenanceMode: false,
+    selfRegistration: true,
+    tenantSubdomains: true,
+    adaptivePlacement: true,
+    speakingAiRubric: true,
+    cefrAutoIssue: true,
+    emailAlerts: true,
+    whatsappReminders: true,
+    slaEscalationAlerts: true,
+    zoomLtiConnected: true,
+    googleWorkspaceSso: true,
+    webhookEvents: false,
+    enforceAdmin2FA: true,
+    sessionTimeoutMinutes: '30 Minutes',
+    ipAllowlistStrict: false,
+    autoDailyBackup: true,
+    backupRetention: '90 Days',
+  });
+
+  const togglePolicy = (key: keyof typeof sectionPolicies, value: boolean | string) => {
+    setSectionPolicies((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const updateField = <K extends keyof GeneralSettingsForm>(
+    key: K,
+    value: GeneralSettingsForm[K],
+  ) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const toggleFeature = (id: string, enabled: boolean) => {
+    setFeatures((prev) => prev.map((f) => (f.id === id ? { ...f, enabled } : f)));
+  };
+
+  const featureIcon = (icon: FeatureSettingItem['icon']) => {
+    switch (icon) {
+      case 'globe':
+        return <Globe className="w-4 h-4" />;
+      case 'video':
+        return <Video className="w-4 h-4" />;
+      case 'forum':
+        return <MessagesSquare className="w-4 h-4" />;
+      case 'sparkles':
+        return <Sparkles className="w-4 h-4" />;
+      case 'award':
+        return <Award className="w-4 h-4" />;
+      case 'smartphone':
+        return <Smartphone className="w-4 h-4" />;
+    }
+  };
+
+  return (
+    <SuperadminPage
+      aside={
+        <>
+          {/* Platform Identity */}
+          <Panel
+            title="Platform Identity"
+            headerRight={
+              <button
+                type="button"
+                onClick={() => notify('Editing Platform Identity...')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                <Pencil className="w-3 h-3" />
+                Edit
+              </button>
+            }
+          >
+            <div className="py-3 px-2 rounded-xl bg-slate-50/70 border border-slate-100 flex items-center justify-center gap-2.5">
+              <img
+                src="/image/logo-1-new.png"
+                alt="Elingway Logo"
+                className="w-11 h-11 object-contain"
+              />
+              <div>
+                <p className="text-xl font-black tracking-tight bg-gradient-to-r from-amber-500 via-amber-600 to-emerald-600 bg-clip-text text-transparent">
+                  ELINGWAY
+                </p>
+                <p className="text-[8px] font-bold tracking-wider text-emerald-700 uppercase -mt-0.5">
+                  LEARNING ANY LANGUAGE DIFFERENTLY
+                </p>
+              </div>
+            </div>
+            <p className="text-[10.5px] text-slate-500 text-center mt-2">
+              Recommended size: 400 x 100 px (PNG/SVG)
+            </p>
+            <button
+              type="button"
+              onClick={() => notify('Select a PNG or SVG file to upload a new logo.')}
+              className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-[#111C4E] cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5 text-blue-600" />
+              Change Logo
+            </button>
+          </Panel>
+
+          {/* System Status */}
+          <Panel title="System Status">
+            <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-100 flex items-start gap-2.5">
+              <span className="relative flex h-3 w-3 shrink-0 mt-1" aria-hidden>
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
+              </span>
+              <div>
+                <p className="text-xs font-bold text-emerald-700">All Systems Operational</p>
+                <p className="text-[10.5px] text-slate-500 mt-0.5">
+                  Last checked: Mar 15, 2025 14:20
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => notify('All 6 core services passed health checks (99.9% uptime).', 'success')}
+              className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50/70 hover:bg-blue-100/70 border border-blue-100 text-xs font-bold text-blue-700 cursor-pointer"
+            >
+              <Activity className="w-3.5 h-3.5" />
+              View System Health
+            </button>
+          </Panel>
+
+          {/* Quick Actions */}
+          <Panel title="Quick Actions">
+            <QuickActionList
+              actions={[
+                {
+                  label: 'Clear System Cache',
+                  icon: <Trash2 />,
+                  tone: 'red',
+                  onClick: () => notify('Application and CDN caches cleared.', 'success'),
+                },
+                {
+                  label: 'Rebuild Search Index',
+                  icon: <Search />,
+                  tone: 'blue',
+                  onClick: () => notify('Search index rebuild started in background.', 'success'),
+                },
+                {
+                  label: 'Reset Default Settings',
+                  icon: <RotateCcw />,
+                  tone: 'amber',
+                  onClick: () => {
+                    setForm(initialGeneralSettings);
+                    setFeatures(initialFeatureSettings);
+                    notify('Settings restored to platform defaults.');
+                  },
+                },
+                {
+                  label: 'Export System Configuration',
+                  icon: <Download />,
+                  tone: 'green',
+                  onClick: () => notify('Downloading elingway-config.json...', 'success'),
+                },
+                {
+                  label: 'Import System Configuration',
+                  icon: <Upload />,
+                  tone: 'purple',
+                  onClick: () => notify('Select a configuration JSON file to import.'),
+                },
+              ]}
+            />
+          </Panel>
+        </>
+      }
+    >
+      {/* Hero Banner */}
+      <PageHero
+        icon={<Settings />}
+        iconTone="blue"
+        title="System Settings"
+        description="Configure platform settings, customize features, and manage system preferences for the Elingway platform."
+        image="/image/superadmin/hero-settings.png"
+        imageAlt="A Flexible System for A Better Learning Experience"
+      />
+
+      {/* Settings Sub-Navigation Tabs */}
+      <div className="bg-white border border-slate-200/70 rounded-2xl px-4 pt-1">
+        <TabBar
+          ariaLabel="System settings sections"
+          accent="blue"
+          tabs={[
+            { key: 'general', label: 'General', icon: <Settings /> },
+            { key: 'platform', label: 'Platform Settings', icon: <Settings2 /> },
+            { key: 'learning', label: 'Learning Settings', icon: <BookOpen /> },
+            { key: 'notifications', label: 'Notification Settings', icon: <Bell /> },
+            { key: 'integration', label: 'Integration', icon: <Link /> },
+            { key: 'security', label: 'Security', icon: <ShieldCheck /> },
+            { key: 'backup', label: 'Backup & Maintenance', icon: <Database /> },
+          ]}
+          active={activeTab}
+          onChange={setActiveTab}
+        />
+      </div>
+
+      {activeTab === 'general' && (
+        <>
+          {/* General Settings Form */}
+          <Panel>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-3">
+                <span className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <Settings className="w-5 h-5" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-extrabold text-[#111C4E]">General Settings</h2>
+                  <p className="text-[11px] text-slate-500">
+                    Basic information and global configuration for the Elingway platform.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => notify('General settings saved successfully.', 'success')}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                Save Changes
+              </button>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                notify('General settings saved successfully.', 'success');
+              }}
+              className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-xs"
+            >
+              {/* Platform Name */}
+              <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-2">
+                <label htmlFor="platformName" className="font-semibold text-slate-700 sm:pt-2">
+                  Platform Name
+                </label>
+                <div>
+                  <input
+                    id="platformName"
+                    type="text"
+                    value={form.platformName}
+                    onChange={(e) => updateField('platformName', e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
+                  />
+                  <p className="text-[10.5px] text-slate-400 mt-1">
+                    This name will be displayed across the platform.
+                  </p>
+                </div>
+              </div>
+
+              {/* Platform URL */}
+              <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] items-start gap-2">
+                <label htmlFor="platformUrl" className="font-semibold text-slate-700 sm:pt-2">
+                  Platform URL
+                </label>
+                <div>
+                  <input
+                    id="platformUrl"
+                    type="url"
+                    value={form.platformUrl}
+                    onChange={(e) => updateField('platformUrl', e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
+                  />
+                  <p className="text-[10.5px] text-slate-400 mt-1">
+                    Main access URL for the platform.
+                  </p>
+                </div>
+              </div>
+
+              {/* Platform Tagline */}
+              <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-2">
+                <label htmlFor="platformTagline" className="font-semibold text-slate-700 sm:pt-2">
+                  Platform Tagline
+                </label>
+                <div>
+                  <input
+                    id="platformTagline"
+                    type="text"
+                    value={form.platformTagline}
+                    onChange={(e) => updateField('platformTagline', e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
+                  />
+                  <p className="text-[10.5px] text-slate-400 mt-1">
+                    Short tagline for the platform.
+                  </p>
+                </div>
+              </div>
+
+              {/* Support Email */}
+              <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] items-start gap-2">
+                <label htmlFor="supportEmail" className="font-semibold text-slate-700 sm:pt-2">
+                  Support Email
+                </label>
+                <div>
+                  <input
+                    id="supportEmail"
+                    type="email"
+                    value={form.supportEmail}
+                    onChange={(e) => updateField('supportEmail', e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
+                  />
+                  <p className="text-[10.5px] text-slate-400 mt-1">
+                    Email for system notifications and user support.
+                  </p>
+                </div>
+              </div>
+
+              {/* Default Language */}
+              <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-2">
+                <span className="font-semibold text-slate-700 sm:pt-2">Default Language</span>
+                <div>
+                  <SelectField
+                    label="Default Language"
+                    hideLabel
+                    value={form.defaultLanguage}
+                    options={[
+                      { value: 'English', label: 'English' },
+                      { value: 'Bahasa Indonesia', label: 'Bahasa Indonesia' },
+                      { value: 'Mandarin', label: 'Mandarin' },
+                    ]}
+                    onChange={(v) => updateField('defaultLanguage', v)}
+                  />
+                  <p className="text-[10.5px] text-slate-400 mt-1">
+                    Default language for system interface.
+                  </p>
+                </div>
+              </div>
+
+              {/* Contact Number */}
+              <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] items-start gap-2">
+                <label htmlFor="contactNumber" className="font-semibold text-slate-700 sm:pt-2">
+                  Contact Number
+                </label>
+                <div>
+                  <input
+                    id="contactNumber"
+                    type="text"
+                    value={form.contactNumber}
+                    onChange={(e) => updateField('contactNumber', e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
+                  />
+                  <p className="text-[10.5px] text-slate-400 mt-1">Main contact number.</p>
+                </div>
+              </div>
+
+              {/* Default Timezone */}
+              <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] items-start gap-2">
+                <span className="font-semibold text-slate-700 sm:pt-2">Default Timezone</span>
+                <div>
+                  <SelectField
+                    label="Default Timezone"
+                    hideLabel
+                    value={form.defaultTimezone}
+                    options={[
+                      { value: '(GMT+7) Asia/Jakarta', label: '(GMT+7) Asia/Jakarta' },
+                      { value: '(GMT+8) Asia/Makassar', label: '(GMT+8) Asia/Makassar' },
+                      { value: '(GMT+9) Asia/Jayapura', label: '(GMT+9) Asia/Jayapura' },
+                    ]}
+                    onChange={(v) => updateField('defaultTimezone', v)}
+                  />
+                  <p className="text-[10.5px] text-slate-400 mt-1">
+                    Used for dates, schedules, and notifications.
+                  </p>
+                </div>
+              </div>
+
+              {/* Address */}
+              <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] items-start gap-2">
+                <label htmlFor="platformAddress" className="font-semibold text-slate-700 sm:pt-2">
+                  Address
+                </label>
+                <div>
+                  <textarea
+                    id="platformAddress"
+                    rows={2}
+                    value={form.address}
+                    onChange={(e) => updateField('address', e.target.value)}
+                    className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 resize-none"
+                  />
+                  <p className="text-[10.5px] text-slate-400 mt-1">
+                    Institution address displayed in footer and official documents.
+                  </p>
+                </div>
+              </div>
+            </form>
+          </Panel>
+
+          {/* Feature Settings */}
+          <Panel>
+            <div className="flex items-center gap-3 pb-4 border-b border-slate-100">
+              <span className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Settings className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="text-sm font-extrabold text-[#111C4E]">Feature Settings</h2>
+                <p className="text-[11px] text-slate-500">
+                  Enable or disable platform features based on your organization&apos;s needs.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+              {features.map((feat) => (
+                <div
+                  key={feat.id}
+                  className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200/70 bg-slate-50/40"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${toneClasses[feat.tone].tile}`}
+                      aria-hidden
+                    >
+                      {featureIcon(feat.icon)}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-xs font-extrabold text-[#111C4E]">{feat.title}</h3>
+                      <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+                        {feat.description}
+                      </p>
+                    </div>
+                  </div>
+                  <Toggle
+                    checked={feat.enabled}
+                    onChange={(next) => toggleFeature(feat.id, next)}
+                    label={feat.title}
+                  />
+                </div>
+              ))}
+            </div>
+          </Panel>
+        </>
+      )}
+
+      {activeTab === 'platform' && (
+        <Panel>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Settings2 className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="text-sm font-extrabold text-[#111C4E]">Platform Settings</h2>
+                <p className="text-[11px] text-slate-500">
+                  Multi-tenant provisioning, maintenance windows, and institutional routing.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => notify('Platform settings saved.', 'success')}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Save Changes
+            </button>
+          </div>
+          <div className="mt-4 space-y-3 text-xs">
+            {[
+              {
+                key: 'tenantSubdomains' as const,
+                title: 'Custom Institutional Subdomains',
+                desc: 'Allow partner institutions to use dedicated subdomains (e.g., ush.elingway.com)',
+              },
+              {
+                key: 'selfRegistration' as const,
+                title: 'Verified Domain Self-Registration',
+                desc: 'Allow learners with institutional email domains to register automatically',
+              },
+              {
+                key: 'maintenanceMode' as const,
+                title: 'Scheduled Maintenance Mode',
+                desc: 'Restrict non-superadmin access during platform database upgrades',
+              },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className="p-3.5 rounded-xl border border-slate-200/70 bg-slate-50/40 flex items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="font-extrabold text-[#111C4E]">{item.title}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
+                </div>
+                <Toggle
+                  label={item.title}
+                  checked={Boolean(sectionPolicies[item.key])}
+                  onChange={(v) => {
+                    togglePolicy(item.key, v);
+                    notify(`Updated ${item.title}.`, 'success');
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      {activeTab === 'learning' && (
+        <Panel>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <BookOpen className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="text-sm font-extrabold text-[#111C4E]">Learning &amp; Pedagogy Settings</h2>
+                <p className="text-[11px] text-slate-500">
+                  CEFR grading scales, adaptive placement rules, and certificate issuance.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => notify('Learning settings saved.', 'success')}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Save Changes
+            </button>
+          </div>
+          <div className="mt-4 space-y-3 text-xs">
+            {[
+              {
+                key: 'adaptivePlacement' as const,
+                title: 'Adaptive CEFR Placement Engine',
+                desc: 'Automatically calibrate initial learner track (A1-C2) from diagnostic test',
+              },
+              {
+                key: 'speakingAiRubric' as const,
+                title: 'AI Pronunciation & Fluency Co-Grader',
+                desc: 'Provide instant acoustic feedback alongside tutor rubric scoring',
+              },
+              {
+                key: 'cefrAutoIssue' as const,
+                title: 'Automated Digital Certificate Issuance',
+                desc: 'Issue verifiable QR certificates upon reaching >= 75% mastery threshold',
+              },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className="p-3.5 rounded-xl border border-slate-200/70 bg-slate-50/40 flex items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="font-extrabold text-[#111C4E]">{item.title}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
+                </div>
+                <Toggle
+                  label={item.title}
+                  checked={Boolean(sectionPolicies[item.key])}
+                  onChange={(v) => {
+                    togglePolicy(item.key, v);
+                    notify(`Updated ${item.title}.`, 'success');
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      {activeTab === 'notifications' && (
+        <Panel>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Bell className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="text-sm font-extrabold text-[#111C4E]">Notification Settings</h2>
+                <p className="text-[11px] text-slate-500">
+                  Configure email, WhatsApp, and helpdesk SLA escalation channels.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => notify('Notification preferences saved.', 'success')}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Save Changes
+            </button>
+          </div>
+          <div className="mt-4 space-y-3 text-xs">
+            {[
+              {
+                key: 'emailAlerts' as const,
+                title: 'Transactional Email Dispatch (SMTP / SES)',
+                desc: 'Send enrollment confirmations, password resets, and weekly digests',
+              },
+              {
+                key: 'whatsappReminders' as const,
+                title: 'Live Session Reminder Alerts',
+                desc: 'Notify learners and tutors 30 minutes prior to scheduled speaking classes',
+              },
+              {
+                key: 'slaEscalationAlerts' as const,
+                title: 'High-Priority Helpdesk Escalation',
+                desc: 'Page on-call system administrators when High priority tickets exceed 2h SLA',
+              },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className="p-3.5 rounded-xl border border-slate-200/70 bg-slate-50/40 flex items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="font-extrabold text-[#111C4E]">{item.title}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
+                </div>
+                <Toggle
+                  label={item.title}
+                  checked={Boolean(sectionPolicies[item.key])}
+                  onChange={(v) => {
+                    togglePolicy(item.key, v);
+                    notify(`Updated ${item.title}.`, 'success');
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      {activeTab === 'integration' && (
+        <Panel>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-full bg-violet-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Link className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="text-sm font-extrabold text-[#111C4E]">External Integrations &amp; LTI</h2>
+                <p className="text-[11px] text-slate-500">
+                  Manage connected video conferencing, SSO identity providers, and webhooks.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="mt-4 space-y-3 text-xs">
+            {[
+              {
+                key: 'zoomLtiConnected' as const,
+                title: 'Zoom & Google Meet LTI 1.3 Bridge',
+                desc: 'Auto-provision live classroom links and sync attendance records',
+                status: 'Connected',
+              },
+              {
+                key: 'googleWorkspaceSso' as const,
+                title: 'Google Workspace & Microsoft Entra SSO',
+                desc: 'Federated OAuth 2.0 / OIDC login for partner universities and schools',
+                status: 'Connected',
+              },
+              {
+                key: 'webhookEvents' as const,
+                title: 'SIS / Academic ERP Webhook Stream',
+                desc: 'Push real-time gradebook & completion events to institutional endpoints',
+                status: 'Optional',
+              },
+            ].map((item) => (
+              <div
+                key={item.key}
+                className="p-3.5 rounded-xl border border-slate-200/70 bg-slate-50/40 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="font-extrabold text-[#111C4E]">{item.title}</p>
+                    <Badge tone={sectionPolicies[item.key] ? 'green' : 'slate'}>
+                      {sectionPolicies[item.key] ? 'Active' : 'Disabled'}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
+                </div>
+                <Toggle
+                  label={item.title}
+                  checked={Boolean(sectionPolicies[item.key])}
+                  onChange={(v) => {
+                    togglePolicy(item.key, v);
+                    notify(`Updated ${item.title}.`, 'success');
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      {activeTab === 'security' && (
+        <Panel>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-full bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <ShieldCheck className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="text-sm font-extrabold text-[#111C4E]">Security &amp; Access Control</h2>
+                <p className="text-[11px] text-slate-500">
+                  Multi-factor authentication, session policies, and IP restrictions.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => notify('Security policies updated.', 'success')}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Save Security Policy
+            </button>
+          </div>
+          <div className="mt-4 space-y-3 text-xs">
+            <div className="p-3.5 rounded-xl border border-slate-200/70 bg-slate-50/40 flex items-center justify-between gap-3">
+              <div>
+                <p className="font-extrabold text-[#111C4E]">
+                  Mandatory 2FA for System &amp; Institution Admins
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Require TOTP authenticator verification for all privileged accounts
+                </p>
+              </div>
+              <Toggle
+                label="Mandatory 2FA"
+                checked={sectionPolicies.enforceAdmin2FA}
+                onChange={(v) => {
+                  togglePolicy('enforceAdmin2FA', v);
+                  notify('Updated Mandatory 2FA policy.', 'success');
+                }}
+              />
+            </div>
+            <div className="p-3.5 rounded-xl border border-slate-200/70 bg-slate-50/40 flex items-center justify-between gap-3">
+              <div>
+                <p className="font-extrabold text-[#111C4E]">Strict Admin IP Allowlist</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Restrict Superadmin console access to verified institutional CIDR ranges
+                </p>
+              </div>
+              <Toggle
+                label="Strict Admin IP Allowlist"
+                checked={sectionPolicies.ipAllowlistStrict}
+                onChange={(v) => {
+                  togglePolicy('ipAllowlistStrict', v);
+                  notify('Updated IP Allowlist policy.', 'success');
+                }}
+              />
+            </div>
+            <div className="p-3.5 rounded-xl border border-slate-200/70 bg-slate-50/40 flex items-center justify-between gap-3">
+              <div>
+                <p className="font-extrabold text-[#111C4E]">Idle Session Timeout</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Automatically lock inactive administrative sessions
+                </p>
+              </div>
+              <SelectField
+                label="Idle Session Timeout"
+                hideLabel
+                value={sectionPolicies.sessionTimeoutMinutes}
+                options={[
+                  { value: '15 Minutes', label: '15 Minutes' },
+                  { value: '30 Minutes', label: '30 Minutes' },
+                  { value: '60 Minutes', label: '60 Minutes' },
+                ]}
+                onChange={(v) => {
+                  togglePolicy('sessionTimeoutMinutes', v);
+                  notify(`Session timeout set to ${v}.`, 'success');
+                }}
+                className="w-36"
+              />
+            </div>
+          </div>
+        </Panel>
+      )}
+
+      {activeTab === 'backup' && (
+        <Panel>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <Database className="w-5 h-5" />
+              </span>
+              <div>
+                <h2 className="text-sm font-extrabold text-[#111C4E]">Backup &amp; Maintenance</h2>
+                <p className="text-[11px] text-slate-500">
+                  Automated database snapshots, point-in-time recovery, and retention policies.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                notify('Manual encrypted snapshot initiated (elingway-db-20250315.sql.gz).', 'success')
+              }
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Create Snapshot Now
+            </button>
+          </div>
+          <div className="mt-4 space-y-3 text-xs">
+            <div className="p-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/40 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <div>
+                  <p className="font-extrabold text-emerald-950">
+                    Last Automated Snapshot: Today at 03:00 WIB (2.4 GB)
+                  </p>
+                  <p className="text-[11px] text-emerald-700 mt-0.5">
+                    Checksum verified · Encrypted AES-256 · Multi-region replica synced
+                  </p>
+                </div>
+              </div>
+              <Badge tone="green">Healthy</Badge>
+            </div>
+            <div className="p-3.5 rounded-xl border border-slate-200/70 bg-slate-50/40 flex items-center justify-between gap-3">
+              <div>
+                <p className="font-extrabold text-[#111C4E]">Daily Automated Snapshots (03:00 WIB)</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Run zero-downtime PostgreSQL &amp; media storage backups every night
+                </p>
+              </div>
+              <Toggle
+                label="Daily Automated Snapshots"
+                checked={sectionPolicies.autoDailyBackup}
+                onChange={(v) => {
+                  togglePolicy('autoDailyBackup', v);
+                  notify('Updated automated backup schedule.', 'success');
+                }}
+              />
+            </div>
+          </div>
+        </Panel>
+      )}
+    </SuperadminPage>
+  );
+};
