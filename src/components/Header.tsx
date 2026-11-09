@@ -1,5 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Mail, ChevronDown, Check, Menu, Search, ShieldCheck } from 'lucide-react';
+import {
+  Bell,
+  Mail,
+  ChevronDown,
+  Check,
+  Menu,
+  Search,
+  ShieldCheck,
+} from 'lucide-react';
 import { UserRole } from '../types';
 
 interface HeaderProps {
@@ -23,32 +31,49 @@ export const Header: React.FC<HeaderProps> = ({
 
   useEffect(() => {
     if (!roleMenuOpen) return;
+
     const handleMouseDown = (e: MouseEvent) => {
       const target = e.target as Node;
+
       if (
         roleMenuRef.current &&
         !roleMenuRef.current.contains(target) &&
-        (!contextPillRef.current || !contextPillRef.current.contains(target))
+        (!contextPillRef.current ||
+          !contextPillRef.current.contains(target))
       ) {
         setRoleMenuOpen(false);
       }
     };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setRoleMenuOpen(false);
       }
     };
+
     document.addEventListener('mousedown', handleMouseDown);
     document.addEventListener('keydown', handleKeyDown);
+
     return () => {
       document.removeEventListener('mousedown', handleMouseDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [roleMenuOpen]);
 
-  const roleLabels: Record<UserRole, { name: string; title: string; avatar: string }> = {
-    student: { name: 'Rina Wijaya', title: 'Learner', avatar: '/image/avatar-rina.png' },
-    admin: { name: 'Dr. Budi Santoso', title: 'Program Coordinator', avatar: '/image/avatar-alya.png' },
+  const roleLabels: Record<
+    UserRole,
+    { name: string; title: string; avatar: string }
+  > = {
+    student: {
+      name: 'Rina Wijaya',
+      title: 'Learner',
+      avatar: '/image/avatar-rina.png',
+    },
+    admin: {
+      name: 'Dr. Budi Santoso',
+      title: 'Program Coordinator',
+      avatar: '/image/avatar-alya.png',
+    },
     superadmin: {
       name: 'Karin Sari Saputra',
       title: 'System Administrator',
@@ -78,12 +103,14 @@ export const Header: React.FC<HeaderProps> = ({
             alt="Elingway Logo"
             className="w-8 h-8 object-contain"
           />
+
           <div>
             <div className="flex items-center">
               <span className="text-lg font-black tracking-tight bg-gradient-to-r from-amber-500 via-amber-600 to-emerald-600 bg-clip-text text-transparent">
                 ELINGWAY
               </span>
             </div>
+
             <p className="text-[7px] font-bold tracking-wider text-slate-400 uppercase -mt-1">
               LEARNING ANY LANGUAGE DIFFERENTLY
             </p>
@@ -101,9 +128,30 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#6D4AE8] to-[#4B2BC8] text-white flex items-center justify-center shadow-xs">
               <ShieldCheck className="w-4 h-4" aria-hidden />
             </span>
-            <span className="text-xs font-bold text-[#1E1B4B]">System Administration</span>
+
+            <span className="text-xs font-bold text-[#1E1B4B]">
+              System Administration
+            </span>
+
             <ChevronDown className="w-3.5 h-3.5 text-slate-500" aria-hidden />
           </button>
+        )}
+
+        {/* Institution Dropdown Selector for Admin */}
+        {currentRole === 'admin' && (
+          <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 ml-2 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-slate-100/80 transition-colors cursor-pointer select-none">
+            <img
+              src="/image/ush-logo.png"
+              alt="USH Logo"
+              className="w-5 h-5 object-contain rounded-full shadow-2xs"
+            />
+
+            <span className="text-xs font-bold text-slate-700">
+              Universitas Sugeng Hartono (USH)
+            </span>
+
+            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+          </div>
         )}
       </div>
 
@@ -112,6 +160,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="hidden md:flex items-center flex-1 max-w-md mx-2">
           <div className="relative w-full">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+
             <input
               type="text"
               placeholder="Search for materials, classes, or anything..."
@@ -134,9 +183,11 @@ export const Header: React.FC<HeaderProps> = ({
             className="inline-flex items-center gap-2 p-1.5 md:px-3 md:py-1.5 text-slate-600 hover:text-slate-900 bg-transparent md:bg-slate-50/90 hover:bg-slate-100 md:border md:border-slate-200/70 rounded-full transition-colors cursor-pointer"
           >
             <Search className="w-4 h-4 text-slate-500" />
+
             <span className="hidden md:inline text-xs font-medium text-slate-500">
               Quick search...
             </span>
+
             <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold text-slate-400 bg-white border border-slate-200/80 rounded-md">
               ⌘K
             </kbd>
@@ -150,6 +201,7 @@ export const Header: React.FC<HeaderProps> = ({
           className="relative p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-full transition-colors cursor-pointer"
         >
           <Bell className="w-4 h-4" />
+
           <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-rose-500 text-white rounded-full text-[9px] flex items-center justify-center font-bold">
             {isSuperadmin ? 5 : 3}
           </span>
@@ -168,7 +220,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div ref={roleMenuRef} className="relative">
           <button
             type="button"
-            onClick={() => setRoleMenuOpen(!roleMenuOpen)}
+            onClick={() => setRoleMenuOpen((prev) => !prev)}
             className="flex items-center gap-2.5 pl-1 cursor-pointer group select-none text-left"
           >
             <img
@@ -176,14 +228,17 @@ export const Header: React.FC<HeaderProps> = ({
               alt={roleLabels[currentRole].name}
               className="w-8 h-8 rounded-full object-cover ring-1 ring-slate-200"
             />
+
             <div className="text-left hidden md:block">
               <p className="text-xs font-bold text-slate-800 leading-tight">
                 {roleLabels[currentRole].name}
               </p>
+
               <p className="text-[10.5px] text-slate-500 font-medium leading-none mt-0.5">
                 {roleLabels[currentRole].title}
               </p>
             </div>
+
             <ChevronDown className="w-3.5 h-3.5 text-slate-500 group-hover:text-slate-700 transition-colors" />
           </button>
 
@@ -193,6 +248,7 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                 Ganti Dashboard
               </div>
+
               <button
                 type="button"
                 onClick={() => {
@@ -206,8 +262,11 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <span>Student (Peserta)</span>
-                {currentRole === 'student' && <Check className="w-3.5 h-3.5 text-emerald-600" />}
+                {currentRole === 'student' && (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                )}
               </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -221,8 +280,11 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <span>Admin (Program Institusi)</span>
-                {currentRole === 'admin' && <Check className="w-3.5 h-3.5 text-blue-600" />}
+                {currentRole === 'admin' && (
+                  <Check className="w-3.5 h-3.5 text-blue-600" />
+                )}
               </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -236,7 +298,9 @@ export const Header: React.FC<HeaderProps> = ({
                 }`}
               >
                 <span>Superadmin (Sistem)</span>
-                {currentRole === 'superadmin' && <Check className="w-3.5 h-3.5 text-purple-600" />}
+                {currentRole === 'superadmin' && (
+                  <Check className="w-3.5 h-3.5 text-purple-600" />
+                )}
               </button>
             </div>
           )}

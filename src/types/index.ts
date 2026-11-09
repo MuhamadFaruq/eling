@@ -12,7 +12,15 @@ export type StudentNavKey =
   | 'progress'
   | 'calendar'
   | 'announcements'
-  | 'help';
+  | 'help'
+  // Admin Navigation Keys
+  | 'program-management'
+  | 'course-content'
+  | 'learners'
+  | 'tutors'
+  | 'classes-scheduling'
+  | 'reports-analytics'
+  | 'settings';
 
 export type SuperadminNavKey =
   | 'dashboard'
