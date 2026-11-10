@@ -5,6 +5,17 @@ import { FloatingBottomNav } from './components/FloatingBottomNav';
 import { StudentDashboardView } from './student/views/StudentDashboardView';
 import { LearningProgramView } from './student/views/LearningProgramView';
 import { AdminDashboardView } from './admin/views/AdminDashboardView';
+import { CourseContentView } from './admin/views/CourseContentView';
+import { LearnersView } from './admin/views/LearnersView';
+import { TutorsView } from './admin/views/TutorsView';
+import { ClassesSchedulingView } from './admin/views/ClassesSchedulingView';
+import { AssessmentView } from './admin/views/AssessmentView';
+import { MasterFeedbackView } from './admin/views/MasterFeedbackView';
+import { SmfMonitoringView } from './admin/views/SmfMonitoringView';
+import { ReportsAnalyticsView } from './admin/views/ReportsAnalyticsView';
+import { AnnouncementsView } from './admin/views/AnnouncementsView';
+import { SettingsView } from './admin/views/SettingsView';
+import { HelpSupportView } from './admin/views/HelpSupportView';
 import { SuperadminDashboardView } from './superadmin/views/SuperadminDashboardView';
 import { UserRole, NavItemKey } from './types';
 
@@ -27,7 +38,34 @@ export default function App() {
 
   const renderDashboardContent = () => {
     if (currentRole === 'admin') {
-      return <AdminDashboardView />;
+      switch (activeNav) {
+        case 'course-content':
+          return <CourseContentView />;
+        case 'learners':
+          return <LearnersView />;
+        case 'tutors':
+          return <TutorsView />;
+        case 'classes-scheduling':
+          return <ClassesSchedulingView />;
+        case 'assessment':
+          return <AssessmentView />;
+        case 'masterfeedback':
+          return <MasterFeedbackView />;
+        case 'smf-monitoring':
+          return <SmfMonitoringView />;
+        case 'reports-analytics':
+          return <ReportsAnalyticsView />;
+        case 'announcements':
+          return <AnnouncementsView />;
+        case 'settings':
+          return <SettingsView />;
+        case 'help':
+          return <HelpSupportView />;
+        case 'program-management':
+        case 'home':
+        default:
+          return <AdminDashboardView />;
+      }
     }
     if (currentRole === 'superadmin') {
       return <SuperadminDashboardView />;

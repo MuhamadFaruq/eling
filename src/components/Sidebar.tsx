@@ -14,6 +14,7 @@ import {
   UserCheck,
   Megaphone,
   Settings,
+  Activity,
 } from 'lucide-react';
 import { NavItemKey, UserRole } from '../types';
 
@@ -62,6 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { key: 'classes-scheduling', label: 'Classes & Scheduling', icon: <Calendar className="w-4 h-4 shrink-0" /> },
     { key: 'assessment', label: 'Assessment', icon: <CheckSquare className="w-4 h-4 shrink-0" /> },
     { key: 'masterfeedback', label: 'MasterFeedback', icon: <MessageSquare className="w-4 h-4 shrink-0" /> },
+    { key: 'smf-monitoring', label: 'SMF Monitoring', icon: <Activity className="w-4 h-4 shrink-0" /> },
     { key: 'reports-analytics', label: 'Reports & Analytics', icon: <BarChart3 className="w-4 h-4 shrink-0" /> },
     { key: 'announcements', label: 'Announcements', icon: <Megaphone className="w-4 h-4 shrink-0" /> },
     { key: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4 shrink-0" /> },

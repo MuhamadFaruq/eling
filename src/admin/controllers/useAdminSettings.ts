@@ -1,0 +1,97 @@
+import { useState } from 'react';
+import {
+  AdminSettingsTab,
+  AdminUserAccount,
+  AuditLogEntry,
+  InstitutionProfileData,
+  StorageBreakdownItem,
+  initialAdminUsers,
+  initialAuditLogs,
+  initialInstitutionProfile,
+  initialStorageBreakdown,
+} from '../models/settingsModel';
+
+export function useAdminSettings() {
+  const [activeTab, setActiveTab] =
+    useState<AdminSettingsTab>('institution-profile');
+  const [savedProfile, setSavedProfile] = useState<InstitutionProfileData>(
+    initialInstitutionProfile
+  );
+  const [formProfile, setFormProfile] = useState<InstitutionProfileData>(
+    initialInstitutionProfile
+  );
+  const [storageBreakdown] = useState<StorageBreakdownItem[]>(
+    initialStorageBreakdown
+  );
+  const [adminUsers, setAdminUsers] =
+    useState<AdminUserAccount[]>(initialAdminUsers);
+  const [auditLogs] = useState<AuditLogEntry[]>(initialAuditLogs);
+
+  const [isEditingHeader, setIsEditingHeader] = useState(false);
+  const [isDeactivateModalOpen, setIsDeactivateModalOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3000);
+  };
+
+  const updateField = <K extends keyof InstitutionProfileData>(
+    key: K,
+    value: InstitutionProfileData[K]
+  ) => {
+    setFormProfile((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleSaveChanges = () => {
+    setSavedProfile(formProfile);
+    setIsEditingHeader(false);
+    showToast('Institution settings saved successfully.');
+  };
+
+  const handleCancelChanges = () => {
+    setFormProfile(savedProfile);
+    setIsEditingHeader(false);
+    showToast('Unsaved changes reverted.');
+  };
+
+  const inviteAdminUser = (
+    name: string,
+    email: string,
+    role: AdminUserAccount['role']
+  ) => {
+    const newUser: AdminUserAccount = {
+      id: `usr-${Date.now()}`,
+      name: name.trim(),
+      email: email.trim(),
+      role,
+      status: 'Invited',
+      lastLogin: 'Pending invite',
+    };
+    setAdminUsers((prev) => [newUser, ...prev]);
+    showToast(`Invitation sent to ${newUser.email}.`);
+  };
+
+  return {
+    activeTab,
+    setActiveTab,
+    savedProfile,
+    formProfile,
+    updateField,
+    handleSaveChanges,
+    handleCancelChanges,
+    storageBreakdown,
+    adminUsers,
+    auditLogs,
+    isEditingHeader,
+    setIsEditingHeader,
+    isDeactivateModalOpen,
+    setIsDeactivateModalOpen,
+    toastMessage,
+    showToast,
+    inviteAdminUser,
+  };
+}
+
