@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
+import { adminApi } from '../services/adminApi';
 import {
   ClassListItem,
   ClassMode,
@@ -62,6 +63,30 @@ export function useClassesScheduling() {
   const [isAssignTutorModalOpen, setIsAssignTutorModalOpen] = useState(false);
   const [isRecurringModalOpen, setIsRecurringModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    adminApi.getClasses()
+      .then((res) => {
+        if (res?.success && res.data && res.data.length > 0) {
+          const mapped: ClassListItem[] = res.data.map((c: any, idx: number) => ({
+            id: c.id || `cls-${idx}`,
+            dateTimeLabel: `${c.scheduleDay || 'Mon, Wed'} ${c.scheduleTime || '08:00 - 09:30'}`,
+            name: c.name,
+            program: c.program,
+            tutorName: c.tutor,
+            tutorAvatar: c.tutorAvatar,
+            mode: (c.mode as ClassMode) || 'Online',
+            enrolledCount: c.enrolled || 0,
+            capacity: c.capacity || 20,
+            status: (c.status as ClassStatus) || 'Ongoing',
+          }));
+          setClassList(mapped);
+        }
+      })
+      .catch(() => {
+        // Offline fallback
+      });
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);

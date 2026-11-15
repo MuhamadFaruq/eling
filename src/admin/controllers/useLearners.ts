@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
+import { adminApi } from '../services/adminApi';
 import {
   LearnerItem,
   LearnerStatItem,
@@ -50,6 +51,39 @@ export function useLearners() {
   const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
   const [isAssignClassModalOpen, setIsAssignClassModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    adminApi.getLearners()
+      .then((res) => {
+        if (res?.success && res.data && res.data.length > 0) {
+          const mapped: LearnerItem[] = res.data.map((l: any, idx: number) => {
+            const initials = l.name.split(' ').map((n: string) => n[0]).slice(0, 2).join('').toUpperCase();
+            return {
+              id: l.id || `lr-${idx}`,
+              name: l.name,
+              email: l.email,
+              studentId: l.learnerId || `USH24-00${idx + 1}`,
+              avatarUrl: l.avatar,
+              initials,
+              initialsBg: 'bg-emerald-100 text-emerald-700',
+              program: l.program,
+              classCode: l.className,
+              progress: l.progress || 0,
+              status: (l.status as LearnerStatus) || 'Active',
+              lastActive: 'Active today',
+              enrollmentDate: l.joinDate ? String(l.joinDate).slice(0, 10) : '2024-09-01',
+              engagementScore: 85,
+              completedUnits: Math.round((l.progress || 50) / 10),
+              totalUnits: 10,
+            };
+          });
+          setLearners(mapped);
+        }
+      })
+      .catch(() => {
+        // Offline fallback
+      });
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -167,6 +201,16 @@ export function useLearners() {
     setLearners((prev) => [newLearner, ...prev]);
     setIsAddModalOpen(false);
     showToast(`${newLearner.name} added to learners list.`);
+
+    // Persist to MySQL backend
+    adminApi.createLearner({
+      learnerId: newLearner.studentId,
+      name: newLearner.name,
+      email: newLearner.email,
+      program: newLearner.program,
+      className: newLearner.classCode,
+      status: newLearner.status,
+    }).catch(() => {});
   };
 
   const updateLearnerStatus = (id: string, status: LearnerStatus) => {

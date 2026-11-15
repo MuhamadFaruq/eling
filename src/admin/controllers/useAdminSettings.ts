@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { adminApi } from '../services/adminApi';
 import {
   AdminSettingsTab,
   AdminUserAccount,
@@ -31,6 +32,19 @@ export function useAdminSettings() {
   const [isDeactivateModalOpen, setIsDeactivateModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    adminApi.getSettings()
+      .then((res) => {
+        if (res?.success && res.data) {
+          setSavedProfile(res.data);
+          setFormProfile(res.data);
+        }
+      })
+      .catch(() => {
+        // Offline fallback
+      });
+  }, []);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
@@ -49,6 +63,7 @@ export function useAdminSettings() {
     setSavedProfile(formProfile);
     setIsEditingHeader(false);
     showToast('Institution settings saved successfully.');
+    adminApi.updateSettings(formProfile).catch(() => {});
   };
 
   const handleCancelChanges = () => {

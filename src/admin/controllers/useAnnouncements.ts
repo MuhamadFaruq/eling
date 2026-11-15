@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
+import { adminApi } from '../services/adminApi';
 import {
   AnnouncementAudience,
   AnnouncementCategory,
@@ -57,6 +58,28 @@ export function useAnnouncements() {
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    adminApi.getAnnouncements()
+      .then((res) => {
+        if (res?.success && res.data && res.data.length > 0) {
+          const mapped: AnnouncementItem[] = res.data.map((a: any, idx: number) => ({
+            id: a.id || `ann-${idx}`,
+            title: a.title,
+            preview: a.content,
+            audiences: (a.audience || 'All Users').split(',').map((s: string) => s.trim()) as AnnouncementAudience[],
+            category: (a.type as AnnouncementCategory) || 'General',
+            publishDate: a.publishDate || 'Mar 15, 2025',
+            publishTime: '09:00',
+            status: (a.status as AnnouncementStatus) || 'Published',
+          }));
+          setAnnouncements(mapped);
+        }
+      })
+      .catch(() => {
+        // Offline fallback
+      });
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
