@@ -1,60 +1,118 @@
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
-import path from 'path';
-import { fileURLToPath } from 'url';
-import adminRoutes from './routes/adminRoutes.ts';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import { env } from './config/env.ts';
+import { logger } from './utils/logger.ts';
+import apiRouter from './routes/index.ts';
+import { apiLimiter } from './middlewares/rateLimiter.ts';
+import { errorHandler } from './middlewares/errorHandler.ts';
 import { initializeDatabase } from './db/initDb.ts';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-dotenv.config({ path: path.resolve(__dirname, '../.env') });
+import { pool } from './config/db.ts';
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = env.PORT;
 
-// Middlewares
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// 1. Security Headers via Helmet
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
 
-// Health Check
-app.get('/api/health', (req, res) => {
+// 2. CORS Configuration
+app.use(cors({
+  origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(','),
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+}));
+
+// 3. HTTP Request Logging via Morgan
+if (!env.isProduction) {
+  app.use(morgan(':method :url :status :res[content-length] - :response-time ms'));
+}
+
+// 4. Body Parsers with payload limits
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// 5. Rate Limiter for general API traffic
+app.use('/api', apiLimiter);
+
+// 6. Health Check Endpoint
+app.get('/api/health', async (req, res) => {
+  let dbStatus = 'connected';
+  try {
+    await pool.query('SELECT 1');
+  } catch {
+    dbStatus = 'disconnected';
+  }
+
   res.json({
-    status: 'ok',
+    status: dbStatus === 'connected' ? 'ok' : 'degraded',
+    version: '2.0.0-enterprise',
+    service: 'Elingways Core API',
+    database: {
+      name: env.DB_NAME,
+      host: env.DB_HOST,
+      status: dbStatus,
+    },
+    uptime: process.uptime(),
     timestamp: new Date().toISOString(),
-    service: 'Elingways Admin Backend',
-    database: process.env.DB_NAME || 'db_elingwaynew',
   });
 });
 
-// Admin API Routes
-app.use('/api/admin', adminRoutes);
+// 7. Mount Core API Routes
+app.use('/api', apiRouter);
 
-// Error Handling Middleware
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
-  console.error('[Server Error]', err);
-  res.status(500).json({ success: false, message: err.message || 'Internal Server Error' });
-});
+// 8. Centralized Error Handling Middleware
+app.use(errorHandler);
 
-// Start Server & Initialize Database
-async function startServer() {
+// 9. Server Bootstrap with Graceful Shutdown
+let server: any;
+
+async function bootstrap() {
   try {
+    // Auto-create database, tables, indexes, and seed admin accounts
     await initializeDatabase();
-    app.listen(PORT, () => {
-      console.log(`==================================================`);
-      console.log(`🚀 Elingways Admin Server is running on port ${PORT}`);
-      console.log(`📡 Health Check: http://localhost:${PORT}/api/health`);
-      console.log(`📚 Admin API:    http://localhost:${PORT}/api/admin/overview`);
-      console.log(`==================================================`);
+
+    server = app.listen(PORT, () => {
+      logger.info('====================================================');
+      logger.success(`🚀 ELINGWAY Enterprise Server running on port ${PORT}`);
+      logger.info(`📡 Health Check:  http://localhost:${PORT}/api/health`);
+      logger.info(`📚 API Spec/Docs: http://localhost:${PORT}/api/docs`);
+      logger.info(`🔐 Auth Endpoint: http://localhost:${PORT}/api/auth/login`);
+      logger.info(`📊 Admin API:     http://localhost:${PORT}/api/admin/overview`);
+      logger.info('====================================================');
     });
-  } catch (error) {
-    console.error('Failed to start server due to database initialization failure:', error);
+
+  } catch (error: any) {
+    logger.error('Fatal initialization error:', error.message);
     process.exit(1);
   }
 }
 
-startServer();
+// Graceful Shutdown Handler
+function gracefulShutdown(signal: string) {
+  logger.warn(`Received ${signal}. Gracefully closing server...`);
+  if (server) {
+    server.close(async () => {
+      logger.info('HTTP server closed.');
+      try {
+        await pool.end();
+        logger.info('MySQL connection pool drained.');
+      } catch (err: any) {
+        logger.error('Error closing pool:', err.message);
+      }
+      process.exit(0);
+    });
+  } else {
+    process.exit(0);
+  }
+}
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
+bootstrap();
 
 export default app;

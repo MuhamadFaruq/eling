@@ -1,25 +1,21 @@
 import mysql from 'mysql2/promise';
-import dotenv from 'dotenv';
-import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+import { env } from './env.ts';
 
 export const dbConfig = {
-  host: process.env.DB_HOST || '127.0.0.1',
-  port: parseInt(process.env.DB_PORT || '3306', 10),
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASSWORD || '',
-  database: process.env.DB_NAME || 'db_elingwaynew',
+  host: env.DB_HOST,
+  port: env.DB_PORT,
+  user: env.DB_USER,
+  password: env.DB_PASSWORD,
+  database: env.DB_NAME,
   waitForConnections: true,
-  connectionLimit: 10,
+  connectionLimit: 20,
   queueLimit: 0,
+  timezone: '+07:00',
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
 };
 
-// Root connection to check / create database if missing
+// Root connection (used during boot to check or create target database)
 export async function getRootConnection() {
   return await mysql.createConnection({
     host: dbConfig.host,
@@ -29,7 +25,23 @@ export async function getRootConnection() {
   });
 }
 
-// Pool connected to db_elingwaynew
+// Connection pool for normal operations
 export const pool = mysql.createPool(dbConfig);
+
+// Helper for database transactions
+export async function withTransaction<T>(callback: (conn: mysql.PoolConnection) => Promise<T>): Promise<T> {
+  const conn = await pool.getConnection();
+  await conn.beginTransaction();
+  try {
+    const result = await callback(conn);
+    await conn.commit();
+    return result;
+  } catch (error) {
+    await conn.rollback();
+    throw error;
+  } finally {
+    conn.release();
+  }
+}
 
 export default pool;

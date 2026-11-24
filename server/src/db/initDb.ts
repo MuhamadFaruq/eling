@@ -1,26 +1,64 @@
+import bcrypt from 'bcryptjs';
 import { getRootConnection, pool, dbConfig } from '../config/db.ts';
 import { seedData } from './seedData.ts';
+import { logger } from '../utils/logger.ts';
 
 export async function initializeDatabase() {
-  console.log(`[DB] Checking MySQL connection to ${dbConfig.host}:${dbConfig.port}...`);
+  logger.info(`Checking MySQL connection to ${dbConfig.host}:${dbConfig.port}...`);
   
   // 1. Ensure database exists
   let rootConn;
   try {
     rootConn = await getRootConnection();
     await rootConn.query(`CREATE DATABASE IF NOT EXISTS \`${dbConfig.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`);
-    console.log(`[DB] Database '${dbConfig.database}' is ready.`);
+    logger.success(`Database '${dbConfig.database}' is verified.`);
   } catch (err: any) {
-    console.error(`[DB Error] Failed to create database:`, err.message);
+    logger.error(`Failed to create/verify database:`, err.message);
     throw err;
   } finally {
     if (rootConn) await rootConn.end();
   }
 
-  // 2. Create tables
+  // 2. Create tables and indexes
   const conn = await pool.getConnection();
   try {
-    console.log(`[DB] Creating tables in '${dbConfig.database}'...`);
+    logger.info(`Verifying enterprise schemas in '${dbConfig.database}'...`);
+
+    // users table for authentication & RBAC
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) UNIQUE NOT NULL,
+        password_hash VARCHAR(255) NOT NULL,
+        role ENUM('admin', 'program_manager', 'tutor', 'superadmin') DEFAULT 'admin',
+        avatar_url VARCHAR(500),
+        phone VARCHAR(50),
+        institution_id INT DEFAULT 1,
+        is_active TINYINT(1) DEFAULT 1,
+        last_login_at TIMESTAMP NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_users_email (email),
+        INDEX idx_users_role (role)
+      ) ENGINE=InnoDB;
+    `);
+
+    // audit_logs table for enterprise activity tracking
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id INT NULL,
+        user_name VARCHAR(255) DEFAULT 'System',
+        user_role VARCHAR(50) DEFAULT 'admin',
+        action VARCHAR(50) NOT NULL,
+        resource VARCHAR(100) NOT NULL,
+        details TEXT,
+        ip_address VARCHAR(100),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_audit_created (created_at),
+        INDEX idx_audit_resource (resource)
+      ) ENGINE=InnoDB;
+    `);
 
     // admin_stats
     await conn.query(`
@@ -48,7 +86,8 @@ export async function initializeDatabase() {
         badge_bg VARCHAR(50),
         description TEXT,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_prog_status (status)
       ) ENGINE=InnoDB;
     `);
 
@@ -113,7 +152,9 @@ export async function initializeDatabase() {
         avg_score INT DEFAULT 0,
         status ENUM('Active', 'At Risk', 'Inactive') DEFAULT 'Active',
         join_date DATE,
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_learner_program (program),
+        INDEX idx_learner_status (status)
       ) ENGINE=InnoDB;
     `);
 
@@ -312,16 +353,56 @@ export async function initializeDatabase() {
       ) ENGINE=InnoDB;
     `);
 
-    console.log('[DB] All tables verified successfully.');
+    logger.success('All enterprise database tables & indexes verified.');
 
-    // 3. Seed data if tables are empty
+    // 3. Seed users & initial data
+    await seedUsers(conn);
     await seedTables(conn);
 
   } catch (err: any) {
-    console.error(`[DB Error] Table init error:`, err.message);
+    logger.error(`Database schema error:`, err.message);
     throw err;
   } finally {
     conn.release();
+  }
+}
+
+async function seedUsers(conn: any) {
+  const [userRows]: any = await conn.query('SELECT COUNT(*) as count FROM users');
+  if (userRows[0].count === 0) {
+    logger.info('Seeding default administrator accounts...');
+    
+    // Hash password 'password123'
+    const adminPasswordHash = await bcrypt.hash('password123', 10);
+    const superadminPasswordHash = await bcrypt.hash('admin123', 10);
+
+    // Karin Sari Saputra (Program Manager / Admin)
+    await conn.query(
+      `INSERT INTO users (name, email, password_hash, role, avatar_url, phone, institution_id, is_active)
+       VALUES (?, ?, ?, 'admin', ?, ?, 1, 1)`,
+      [
+        'Karin Sari Saputra',
+        'karin@ush.ac.id',
+        adminPasswordHash,
+        'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150',
+        '+62 812-3456-7890',
+      ]
+    );
+
+    // Superadmin user
+    await conn.query(
+      `INSERT INTO users (name, email, password_hash, role, avatar_url, phone, institution_id, is_active)
+       VALUES (?, ?, ?, 'superadmin', ?, ?, 1, 1)`,
+      [
+        'Super Administrator',
+        'superadmin@elingway.id',
+        superadminPasswordHash,
+        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+        '+62 811-0000-9999',
+      ]
+    );
+
+    logger.success('Seeded users: karin@ush.ac.id (pwd: password123) and superadmin@elingway.id (pwd: admin123)');
   }
 }
 
@@ -329,7 +410,7 @@ async function seedTables(conn: any) {
   // Admin Stats
   const [statRows]: any = await conn.query('SELECT COUNT(*) as count FROM admin_stats');
   if (statRows[0].count === 0) {
-    console.log('[DB Seed] Seeding admin stats...');
+    logger.info('Seeding admin stats...');
     for (const s of seedData.adminStats) {
       await conn.query(
         `INSERT INTO admin_stats (label, value, change_text, is_positive, type)
@@ -342,7 +423,7 @@ async function seedTables(conn: any) {
   // Programs
   const [progRows]: any = await conn.query('SELECT COUNT(*) as count FROM programs');
   if (progRows[0].count === 0) {
-    console.log('[DB Seed] Seeding programs...');
+    logger.info('Seeding programs...');
     for (const p of seedData.programs) {
       await conn.query(
         `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description)
@@ -355,7 +436,6 @@ async function seedTables(conn: any) {
   // Milestones
   const [milestoneRows]: any = await conn.query('SELECT COUNT(*) as count FROM milestones');
   if (milestoneRows[0].count === 0) {
-    console.log('[DB Seed] Seeding milestones...');
     for (const m of seedData.milestones) {
       await conn.query(
         `INSERT INTO milestones (month, day, title, program, time, color, status)
@@ -368,7 +448,6 @@ async function seedTables(conn: any) {
   // Recent Activities
   const [actRows]: any = await conn.query('SELECT COUNT(*) as count FROM recent_activities');
   if (actRows[0].count === 0) {
-    console.log('[DB Seed] Seeding recent activities...');
     for (const a of seedData.recentActivities) {
       await conn.query(
         `INSERT INTO recent_activities (title, subtitle, time, type)
@@ -381,7 +460,6 @@ async function seedTables(conn: any) {
   // Courses
   const [courseRows]: any = await conn.query('SELECT COUNT(*) as count FROM courses');
   if (courseRows[0].count === 0) {
-    console.log('[DB Seed] Seeding courses...');
     for (const c of seedData.courses) {
       await conn.query(
         `INSERT INTO courses (title, category, category_key, category_color, program, description, units_count, materials_count, progress, status, thumbnail, updated_order)
@@ -394,7 +472,6 @@ async function seedTables(conn: any) {
   // Learners
   const [learnerRows]: any = await conn.query('SELECT COUNT(*) as count FROM learners');
   if (learnerRows[0].count === 0) {
-    console.log('[DB Seed] Seeding learners...');
     for (const l of seedData.learners) {
       await conn.query(
         `INSERT INTO learners (learner_id, name, email, avatar, program, class_name, progress, attendance, avg_score, status, join_date)
@@ -407,7 +484,6 @@ async function seedTables(conn: any) {
   // Tutors
   const [tutorRows]: any = await conn.query('SELECT COUNT(*) as count FROM tutors');
   if (tutorRows[0].count === 0) {
-    console.log('[DB Seed] Seeding tutors...');
     for (const t of seedData.tutors) {
       await conn.query(
         `INSERT INTO tutors (tutor_id, name, email, avatar, phone, specialization, assigned_classes, active_learners, rating, hours_taught, status)
@@ -420,7 +496,6 @@ async function seedTables(conn: any) {
   // Classes
   const [classRows]: any = await conn.query('SELECT COUNT(*) as count FROM classes');
   if (classRows[0].count === 0) {
-    console.log('[DB Seed] Seeding classes...');
     for (const cl of seedData.classes) {
       await conn.query(
         `INSERT INTO classes (name, program, tutor, tutor_avatar, schedule_day, schedule_time, mode, enrolled, capacity, status, room)
@@ -433,7 +508,6 @@ async function seedTables(conn: any) {
   // Assessments
   const [assessmentRows]: any = await conn.query('SELECT COUNT(*) as count FROM assessments');
   if (assessmentRows[0].count === 0) {
-    console.log('[DB Seed] Seeding assessments...');
     for (const as of seedData.assessments) {
       await conn.query(
         `INSERT INTO assessments (title, type, program, class_name, due_date, submissions, total_submissions, avg_score, status)
@@ -446,7 +520,6 @@ async function seedTables(conn: any) {
   // Feedbacks
   const [feedbackRows]: any = await conn.query('SELECT COUNT(*) as count FROM feedbacks');
   if (feedbackRows[0].count === 0) {
-    console.log('[DB Seed] Seeding feedbacks...');
     for (const fb of seedData.feedbacks) {
       await conn.query(
         `INSERT INTO feedbacks (learner_name, learner_id, avatar, activity_title, activity_type, program_class, submitted_at, status, score, max_score, feedback_text)
@@ -459,7 +532,6 @@ async function seedTables(conn: any) {
   // SMF Dimensions
   const [dimRows]: any = await conn.query('SELECT COUNT(*) as count FROM smf_dimensions');
   if (dimRows[0].count === 0) {
-    console.log('[DB Seed] Seeding SMF dimensions...');
     for (const d of seedData.smfDimensions) {
       await conn.query(
         `INSERT INTO smf_dimensions (code, name, score, max_score, change_text, is_positive, item_clarity, item_consistency, item_usefulness, item_fairness)
@@ -472,7 +544,6 @@ async function seedTables(conn: any) {
   // SMF Phases
   const [phaseRows]: any = await conn.query('SELECT COUNT(*) as count FROM smf_phases');
   if (phaseRows[0].count === 0) {
-    console.log('[DB Seed] Seeding SMF phases...');
     for (const ph of seedData.smfPhases) {
       await conn.query(
         `INSERT INTO smf_phases (phase_name, completion_rate, avg_score)
@@ -485,7 +556,6 @@ async function seedTables(conn: any) {
   // Top Classes
   const [topRows]: any = await conn.query('SELECT COUNT(*) as count FROM top_classes');
   if (topRows[0].count === 0) {
-    console.log('[DB Seed] Seeding top classes...');
     for (const tc of seedData.topClasses) {
       await conn.query(
         `INSERT INTO top_classes (rank_no, class_name, program, learners_count, completion_rate, avg_score, engagement)
@@ -498,7 +568,6 @@ async function seedTables(conn: any) {
   // Announcements
   const [annRows]: any = await conn.query('SELECT COUNT(*) as count FROM announcements');
   if (annRows[0].count === 0) {
-    console.log('[DB Seed] Seeding announcements...');
     for (const an of seedData.announcements) {
       await conn.query(
         `INSERT INTO announcements (title, content, audience, type, status, publish_date, views_count)
@@ -511,7 +580,6 @@ async function seedTables(conn: any) {
   // Institution Profile
   const [profRows]: any = await conn.query('SELECT COUNT(*) as count FROM institution_profile');
   if (profRows[0].count === 0) {
-    console.log('[DB Seed] Seeding institution profile...');
     const ip = seedData.institutionProfile;
     await conn.query(
       `INSERT INTO institution_profile (
@@ -532,7 +600,6 @@ async function seedTables(conn: any) {
   // Support Tickets
   const [ticketRows]: any = await conn.query('SELECT COUNT(*) as count FROM support_tickets');
   if (ticketRows[0].count === 0) {
-    console.log('[DB Seed] Seeding support tickets...');
     for (const st of seedData.supportTickets) {
       await conn.query(
         `INSERT INTO support_tickets (ticket_id, subject, status, last_updated, category, priority)
@@ -545,7 +612,6 @@ async function seedTables(conn: any) {
   // Articles
   const [artRows]: any = await conn.query('SELECT COUNT(*) as count FROM articles');
   if (artRows[0].count === 0) {
-    console.log('[DB Seed] Seeding articles...');
     for (const ar of seedData.articles) {
       await conn.query(
         `INSERT INTO articles (title, category, reads_count)
@@ -554,6 +620,4 @@ async function seedTables(conn: any) {
       );
     }
   }
-
-  console.log('[DB Seed] Seeding completed.');
 }
