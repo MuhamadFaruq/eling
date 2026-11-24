@@ -19,6 +19,7 @@ export type NavItemKey =
   | 'learners'
   | 'tutors'
   | 'classes-scheduling'
+  | 'smf-monitoring'
   | 'reports-analytics'
   | 'settings';
 
