@@ -1,0 +1,248 @@
+import { useMemo, useState } from 'react';
+import {
+  AdminAssessmentItem,
+  AdminAssessmentTab,
+  AssessmentOverviewSegment,
+  AssessmentStatItem,
+  AssessmentStatus,
+  AssessmentType,
+  RecentSubmissionItem,
+  RubricItem,
+  initialAssessmentStats,
+  initialAssessmentsList,
+  initialOverviewSegments,
+  initialRecentSubmissions,
+  initialRubricsList,
+  initialScoreTrend12Months,
+  initialScoreTrend6Months,
+} from '../models/assessmentModel';
+
+export type AssessmentTypeFilter = 'All' | AssessmentType;
+
+export interface NewAssessmentInput {
+  title: string;
+  subtitle: string;
+  type: AssessmentType;
+  program: string;
+  classCode: string;
+  dueDate: string;
+  status: AssessmentStatus;
+}
+
+export function useAssessment() {
+  const [activeTab, setActiveTab] =
+    useState<AdminAssessmentTab>('assessment-list');
+  const [stats] = useState<AssessmentStatItem[]>(initialAssessmentStats);
+  const [assessments, setAssessments] = useState<AdminAssessmentItem[]>(
+    initialAssessmentsList
+  );
+  const [overviewSegments] = useState<AssessmentOverviewSegment[]>(
+    initialOverviewSegments
+  );
+  const [recentSubmissions] = useState<RecentSubmissionItem[]>(
+    initialRecentSubmissions
+  );
+  const [rubrics] = useState<RubricItem[]>(initialRubricsList);
+
+  // Filters & search
+  const [typeFilter, setTypeFilter] = useState<AssessmentTypeFilter>('All');
+  const [programFilter, setProgramFilter] = useState('All Programs');
+  const [sortBy, setSortBy] = useState<'latest' | 'title' | 'score'>('latest');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Sidebar chart period filters
+  const [overviewPeriod, setOverviewPeriod] = useState('This Month');
+  const [trendPeriod, setTrendPeriod] = useState('Last 6 Months');
+
+  // Selection & pagination
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [perPage, setPerPage] = useState(10);
+
+  // Modals & toast
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isBulkScheduleModalOpen, setIsBulkScheduleModalOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3000);
+  };
+
+  const programOptions = useMemo(() => {
+    const progs = Array.from(new Set(assessments.map((a) => a.program)));
+    return ['All Programs', ...progs];
+  }, [assessments]);
+
+  const typeCounts = useMemo(() => {
+    return {
+      All: assessments.length,
+      Quiz: assessments.filter((a) => a.type === 'Quiz').length,
+      Assignment: assessments.filter((a) => a.type === 'Assignment').length,
+      Speaking: assessments.filter((a) => a.type === 'Speaking').length,
+      Test: assessments.filter((a) => a.type === 'Test').length,
+      Other: assessments.filter((a) => a.type === 'Other').length,
+    };
+  }, [assessments]);
+
+  const filteredAssessments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    const filtered = assessments.filter((item) => {
+      if (typeFilter !== 'All' && item.type !== typeFilter) return false;
+      if (programFilter !== 'All Programs' && item.program !== programFilter) {
+        return false;
+      }
+      if (q) {
+        const hay = `${item.title} ${item.subtitle ?? ''} ${item.type} ${item.program} ${item.classCode}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'title') return a.title.localeCompare(b.title);
+      if (sortBy === 'score') return b.avgScoreNum - a.avgScoreNum;
+      return a.order - b.order;
+    });
+  }, [assessments, typeFilter, programFilter, searchQuery, sortBy]);
+
+  const scoreTrendData = useMemo(() => {
+    return trendPeriod === 'Last 12 Months'
+      ? initialScoreTrend12Months
+      : initialScoreTrend6Months;
+  }, [trendPeriod]);
+
+  const resetFilters = () => {
+    setTypeFilter('All');
+    setProgramFilter('All Programs');
+    setSearchQuery('');
+    setCurrentPage(1);
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.length === filteredAssessments.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(filteredAssessments.map((a) => a.id));
+    }
+  };
+
+  const toggleSelectRow = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const addAssessment = (input: NewAssessmentInput) => {
+    const newItem: AdminAssessmentItem = {
+      id: `a-${Date.now()}`,
+      title: input.title,
+      subtitle: input.subtitle || undefined,
+      iconBg:
+        input.type === 'Quiz'
+          ? 'bg-purple-500'
+          : input.type === 'Speaking'
+            ? 'bg-pink-500'
+            : input.type === 'Assignment'
+              ? 'bg-blue-500'
+              : 'bg-amber-500',
+      type: input.type,
+      program: input.program,
+      classCode: input.classCode,
+      dueDate: input.dueDate || 'May 10, 2025',
+      dueTime: '23:59',
+      submissions: input.status === 'Active' ? '0/20' : '-',
+      avgScore: '-',
+      avgScoreNum: 0,
+      status: input.status,
+      order: 0,
+    };
+
+    setAssessments((prev) => [newItem, ...prev]);
+    setIsCreateModalOpen(false);
+    setActiveTab('assessment-list');
+    showToast(`Assessment "${input.title}" created.`);
+  };
+
+  const updateAssessmentStatus = (id: string, status: AssessmentStatus) => {
+    setAssessments((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, status } : a))
+    );
+  };
+
+  const deleteAssessment = (id: string) => {
+    setAssessments((prev) => prev.filter((a) => a.id !== id));
+    setSelectedIds((prev) => prev.filter((item) => item !== id));
+  };
+
+  const applyBulkSchedule = (targetDate: string) => {
+    const targetIds =
+      selectedIds.length > 0
+        ? selectedIds
+        : assessments
+            .filter((a) => a.status === 'Draft')
+            .map((a) => a.id);
+
+    setAssessments((prev) =>
+      prev.map((a) =>
+        targetIds.includes(a.id)
+          ? { ...a, dueDate: targetDate, status: 'Scheduled' }
+          : a
+      )
+    );
+    setIsBulkScheduleModalOpen(false);
+    setSelectedIds([]);
+    showToast(`Scheduled ${targetIds.length} assessment(s) for ${targetDate}.`);
+  };
+
+  return {
+    activeTab,
+    setActiveTab,
+    stats,
+    assessments: filteredAssessments,
+    allAssessments: assessments,
+    overviewSegments,
+    recentSubmissions,
+    rubrics,
+    scoreTrendData,
+    typeFilter,
+    setTypeFilter,
+    typeCounts,
+    programFilter,
+    setProgramFilter,
+    programOptions,
+    sortBy,
+    setSortBy,
+    searchQuery,
+    setSearchQuery,
+    overviewPeriod,
+    setOverviewPeriod,
+    trendPeriod,
+    setTrendPeriod,
+    resetFilters,
+    selectedIds,
+    toggleSelectAll,
+    toggleSelectRow,
+    currentPage,
+    setCurrentPage,
+    perPage,
+    setPerPage,
+    isCreateModalOpen,
+    setIsCreateModalOpen,
+    isImportModalOpen,
+    setIsImportModalOpen,
+    isBulkScheduleModalOpen,
+    setIsBulkScheduleModalOpen,
+    toastMessage,
+    showToast,
+    addAssessment,
+    updateAssessmentStatus,
+    deleteAssessment,
+    applyBulkSchedule,
+  };
+}
+

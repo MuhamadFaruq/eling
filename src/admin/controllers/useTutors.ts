@@ -1,0 +1,264 @@
+import { useMemo, useState } from 'react';
+import {
+  TeachingScheduleSlot,
+  TutorDevelopmentCourse,
+  TutorFeedbackRecord,
+  TutorItem,
+  TutorStatItem,
+  TutorStatus,
+  TutorSummarySegment,
+  TutorsTab,
+  initialTeachingSchedule,
+  initialTutorDevelopment,
+  initialTutorFeedbacks,
+  initialTutorStats,
+  initialTutorSummarySegments,
+  initialTutorsList,
+} from '../models/tutorsModel';
+
+export interface NewTutorInput {
+  name: string;
+  email: string;
+  expertisePrimary: string;
+  expertiseSecondary: string;
+  program: string;
+  status: TutorStatus;
+}
+
+export type TutorStatusTab = 'All' | TutorStatus;
+
+export function useTutors() {
+  const [activeTab, setActiveTab] = useState<TutorsTab>('tutor-list');
+  const [stats] = useState<TutorStatItem[]>(initialTutorStats);
+  const [tutors, setTutors] = useState<TutorItem[]>(initialTutorsList);
+  const [summarySegments] = useState<TutorSummarySegment[]>(
+    initialTutorSummarySegments
+  );
+  const [schedule] = useState<TeachingScheduleSlot[]>(initialTeachingSchedule);
+  const [feedbacks] = useState<TutorFeedbackRecord[]>(initialTutorFeedbacks);
+  const [developmentCourses] = useState<TutorDevelopmentCourse[]>(
+    initialTutorDevelopment
+  );
+
+  // Table controls
+  const [statusTab, setStatusTab] = useState<TutorStatusTab>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'name' | 'rating' | 'classes'>('name');
+
+  // Applied filters
+  const [appliedProgram, setAppliedProgram] = useState('All Programs');
+  const [appliedExpertise, setAppliedExpertise] = useState('All Expertise');
+  const [appliedStatus, setAppliedStatus] = useState('All Status');
+  const [appliedRating, setAppliedRating] = useState('All Ratings');
+
+  // Draft filters (right sidebar)
+  const [draftProgram, setDraftProgram] = useState('All Programs');
+  const [draftExpertise, setDraftExpertise] = useState('All Expertise');
+  const [draftStatus, setDraftStatus] = useState('All Status');
+  const [draftRating, setDraftRating] = useState('All Ratings');
+
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const [perPage, setPerPage] = useState(10);
+
+  // Modals & toast
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isAnnouncementModalOpen, setIsAnnouncementModalOpen] = useState(false);
+  const [isAssignClassModalOpen, setIsAssignClassModalOpen] = useState(false);
+  const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3000);
+  };
+
+  const programOptions = useMemo(() => {
+    const allProgs = tutors.flatMap((t) => t.programs);
+    return ['All Programs', ...Array.from(new Set(allProgs))];
+  }, [tutors]);
+
+  const expertiseOptions = useMemo(() => {
+    const allExp = tutors.flatMap((t) => t.expertise.map((e) => e.label));
+    return ['All Expertise', ...Array.from(new Set(allExp))];
+  }, [tutors]);
+
+  const statusCounts = useMemo(() => {
+    const active = tutors.filter((t) => t.status === 'Active').length;
+    const onLeave = tutors.filter((t) => t.status === 'On Leave').length;
+    const inactive = tutors.filter((t) => t.status === 'Inactive').length;
+    return {
+      All: tutors.length,
+      Active: active,
+      'On Leave': onLeave,
+      Inactive: inactive,
+    };
+  }, [tutors]);
+
+  const filteredTutors = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+
+    const filtered = tutors.filter((tutor) => {
+      if (statusTab !== 'All' && tutor.status !== statusTab) return false;
+      if (appliedStatus !== 'All Status' && tutor.status !== appliedStatus) {
+        return false;
+      }
+      if (
+        appliedProgram !== 'All Programs' &&
+        !tutor.programs.includes(appliedProgram)
+      ) {
+        return false;
+      }
+      if (
+        appliedExpertise !== 'All Expertise' &&
+        !tutor.expertise.some((e) => e.label === appliedExpertise)
+      ) {
+        return false;
+      }
+      if (appliedRating === '4.8+' && tutor.rating < 4.8) return false;
+      if (appliedRating === '4.5+' && tutor.rating < 4.5) return false;
+      if (q) {
+        const expStr = tutor.expertise.map((e) => e.label).join(' ');
+        const progStr = tutor.programs.join(' ');
+        const hay = `${tutor.name} ${tutor.email} ${expStr} ${progStr}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'rating') return b.rating - a.rating;
+      if (sortBy === 'classes') return b.classesThisMonth - a.classesThisMonth;
+      return a.name.localeCompare(b.name);
+    });
+  }, [
+    tutors,
+    statusTab,
+    appliedStatus,
+    appliedProgram,
+    appliedExpertise,
+    appliedRating,
+    searchQuery,
+    sortBy,
+  ]);
+
+  const applySidebarFilters = () => {
+    setAppliedProgram(draftProgram);
+    setAppliedExpertise(draftExpertise);
+    setAppliedStatus(draftStatus);
+    setAppliedRating(draftRating);
+    setCurrentPage(1);
+  };
+
+  const clearAllFilters = () => {
+    setStatusTab('All');
+    setSearchQuery('');
+    setDraftProgram('All Programs');
+    setDraftExpertise('All Expertise');
+    setDraftStatus('All Status');
+    setDraftRating('All Ratings');
+    setAppliedProgram('All Programs');
+    setAppliedExpertise('All Expertise');
+    setAppliedStatus('All Status');
+    setAppliedRating('All Ratings');
+    setCurrentPage(1);
+  };
+
+  const handleTableProgramChange = (program: string) => {
+    setDraftProgram(program);
+    setAppliedProgram(program);
+  };
+
+  const addTutor = (input: NewTutorInput) => {
+    const cleanName = input.name.trim();
+    const parts = cleanName.split(/\s+/);
+    const initials =
+      parts.length >= 2
+        ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+        : cleanName.slice(0, 2).toUpperCase();
+
+    const newTutor: TutorItem = {
+      id: `t-${Date.now()}`,
+      name: cleanName,
+      email: input.email.trim(),
+      initials,
+      initialsBg: 'bg-emerald-100 text-emerald-700',
+      expertise: [
+        { label: input.expertisePrimary, color: 'purple' },
+        { label: input.expertiseSecondary, color: 'blue' },
+      ],
+      programs: [input.program],
+      classesThisMonth: 0,
+      rating: 5.0,
+      status: input.status,
+      availability: 'Mon–Fri, 09:00–17:00',
+      feedbackCount: 0,
+    };
+    setTutors((prev) => [newTutor, ...prev]);
+    setIsAddModalOpen(false);
+    showToast(`${newTutor.name} added to tutor roster.`);
+  };
+
+  const updateTutorStatus = (id: string, status: TutorStatus) => {
+    setTutors((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, status } : t))
+    );
+  };
+
+  const deleteTutor = (id: string) => {
+    setTutors((prev) => prev.filter((t) => t.id !== id));
+  };
+
+  return {
+    activeTab,
+    setActiveTab,
+    stats,
+    tutors: filteredTutors,
+    allTutors: tutors,
+    summarySegments,
+    schedule,
+    feedbacks,
+    developmentCourses,
+    statusTab,
+    setStatusTab,
+    statusCounts,
+    searchQuery,
+    setSearchQuery,
+    sortBy,
+    setSortBy,
+    appliedProgram,
+    handleTableProgramChange,
+    programOptions,
+    expertiseOptions,
+    draftProgram,
+    setDraftProgram,
+    draftExpertise,
+    setDraftExpertise,
+    draftStatus,
+    setDraftStatus,
+    draftRating,
+    setDraftRating,
+    applySidebarFilters,
+    clearAllFilters,
+    currentPage,
+    setCurrentPage,
+    perPage,
+    setPerPage,
+    isAddModalOpen,
+    setIsAddModalOpen,
+    isAnnouncementModalOpen,
+    setIsAnnouncementModalOpen,
+    isAssignClassModalOpen,
+    setIsAssignClassModalOpen,
+    isAvailabilityModalOpen,
+    setIsAvailabilityModalOpen,
+    toastMessage,
+    showToast,
+    addTutor,
+    updateTutorStatus,
+    deleteTutor,
+  };
+}
+

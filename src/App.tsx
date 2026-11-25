@@ -29,6 +29,72 @@ const AdminDashboardView = lazy(() =>
   })),
 );
 
+const CourseContentView = lazy(() =>
+  import('./admin/views/CourseContentView').then((m) => ({
+    default: m.CourseContentView,
+  })),
+);
+
+const LearnersView = lazy(() =>
+  import('./admin/views/LearnersView').then((m) => ({
+    default: m.LearnersView,
+  })),
+);
+
+const TutorsView = lazy(() =>
+  import('./admin/views/TutorsView').then((m) => ({
+    default: m.TutorsView,
+  })),
+);
+
+const ClassesSchedulingView = lazy(() =>
+  import('./admin/views/ClassesSchedulingView').then((m) => ({
+    default: m.ClassesSchedulingView,
+  })),
+);
+
+const AssessmentView = lazy(() =>
+  import('./admin/views/AssessmentView').then((m) => ({
+    default: m.AssessmentView,
+  })),
+);
+
+const MasterFeedbackView = lazy(() =>
+  import('./admin/views/MasterFeedbackView').then((m) => ({
+    default: m.MasterFeedbackView,
+  })),
+);
+
+const SmfMonitoringView = lazy(() =>
+  import('./admin/views/SmfMonitoringView').then((m) => ({
+    default: m.SmfMonitoringView,
+  })),
+);
+
+const ReportsAnalyticsView = lazy(() =>
+  import('./admin/views/ReportsAnalyticsView').then((m) => ({
+    default: m.ReportsAnalyticsView,
+  })),
+);
+
+const AnnouncementsView = lazy(() =>
+  import('./admin/views/AnnouncementsView').then((m) => ({
+    default: m.AnnouncementsView,
+  })),
+);
+
+const SettingsView = lazy(() =>
+  import('./admin/views/SettingsView').then((m) => ({
+    default: m.SettingsView,
+  })),
+);
+
+const HelpSupportView = lazy(() =>
+  import('./admin/views/HelpSupportView').then((m) => ({
+    default: m.HelpSupportView,
+  })),
+);
+
 // Superadmin Views
 const SuperadminDashboardView = lazy(() =>
   import('./superadmin/views/SuperadminDashboardView').then((m) => ({
@@ -176,7 +242,34 @@ function AppShell() {
   // Render dashboard based on selected role
   const renderDashboardContent = () => {
     if (currentRole === 'admin') {
-      return <AdminDashboardView />;
+      switch (activeNav) {
+        case 'course-content':
+          return <CourseContentView />;
+        case 'learners':
+          return <LearnersView />;
+        case 'tutors':
+          return <TutorsView />;
+        case 'classes-scheduling':
+          return <ClassesSchedulingView />;
+        case 'assessment':
+          return <AssessmentView />;
+        case 'masterfeedback':
+          return <MasterFeedbackView />;
+        case 'smf-monitoring':
+          return <SmfMonitoringView />;
+        case 'reports-analytics':
+          return <ReportsAnalyticsView />;
+        case 'announcements':
+          return <AnnouncementsView />;
+        case 'settings':
+          return <SettingsView />;
+        case 'help':
+          return <HelpSupportView />;
+        case 'program-management':
+        case 'home':
+        default:
+          return <AdminDashboardView />;
+      }
     }
 
     if (currentRole === 'superadmin') {

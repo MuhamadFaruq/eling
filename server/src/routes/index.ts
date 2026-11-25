@@ -1,0 +1,39 @@
+import { Router } from 'express';
+import authRoutes from './authRoutes.ts';
+import adminRoutes from './adminRoutes.ts';
+import { ApiResponse } from '../utils/ApiResponse.ts';
+
+const router = Router();
+
+// Mount modules
+router.use('/auth', authRoutes);
+router.use('/admin', adminRoutes);
+
+// Interactive API Documentation endpoint
+router.get('/docs', (req, res) => {
+  res.json(ApiResponse.ok({
+    title: 'Elingways Digital English Village REST API',
+    version: '2.0.0-enterprise',
+    institution: 'Universitas Sugeng Hartono (USH)',
+    architecture: 'Express + TypeScript + MySQL (XAMPP)',
+    authStrategy: 'JWT Bearer Authentication (Role-Based Access Control)',
+    modules: [
+      { prefix: '/api/auth', description: 'Authentication & Session (Login, Me, Logout)' },
+      { prefix: '/api/admin/overview', description: 'Real-time aggregated KPIs & program timelines' },
+      { prefix: '/api/admin/learners', description: 'Learner management, pagination, search, sorting & CSV export' },
+      { prefix: '/api/admin/tutors', description: 'Tutor management, specialization & teaching hours' },
+      { prefix: '/api/admin/classes', description: 'Timetable scheduling, room booking & capacity tracking' },
+      { prefix: '/api/admin/courses', description: 'Course management, syllabus units & materials' },
+      { prefix: '/api/admin/assessments', description: 'Quizzes, speaking assignments, rubrics & grading' },
+      { prefix: '/api/admin/feedbacks', description: 'MasterFeedback workflow, scoring & personalized notes' },
+      { prefix: '/api/admin/smf', description: 'Standardized Monitoring Framework (MOELAS, FUSPOEL, OSEL-OSE)' },
+      { prefix: '/api/admin/reports', description: 'Analytics, class rankings & progress telemetry' },
+      { prefix: '/api/admin/announcements', description: 'Targeted announcements & push notifications' },
+      { prefix: '/api/admin/settings', description: 'Institution profile, branding color palette & timezone' },
+      { prefix: '/api/admin/audit-logs', description: 'System audit trail & administrative action logs' },
+      { prefix: '/api/admin/support', description: 'Helpdesk ticketing & knowledge base articles' },
+    ],
+  }, 'Elingways API Specification & Capabilities'));
+});
+
+export default router;

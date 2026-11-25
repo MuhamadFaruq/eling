@@ -19,6 +19,7 @@ export type StudentNavKey =
   | 'learners'
   | 'tutors'
   | 'classes-scheduling'
+  | 'smf-monitoring'
   | 'reports-analytics'
   | 'settings';
 

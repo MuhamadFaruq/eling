@@ -23,6 +23,7 @@ import {
   Layers,
   UserCheck,
   Megaphone,
+  Activity,
 } from 'lucide-react';
 
 import { NavItemKey, UserRole } from '../types';
@@ -103,7 +104,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
   ];
 
-  // Navigation items for Admin
+  // Navigation items for Admin (Matches the Program Management mockup)
   const adminNavItems: {
     key: NavItemKey;
     label: string;
@@ -148,6 +149,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       key: 'masterfeedback',
       label: 'MasterFeedback',
       icon: <MessageSquare className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'smf-monitoring',
+      label: 'SMF Monitoring',
+      icon: <Activity className="w-4 h-4 shrink-0" />,
     },
     {
       key: 'reports-analytics',

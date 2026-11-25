@@ -1,0 +1,431 @@
+import { Request, Response } from 'express';
+import { pool } from '../config/db.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
+import { ApiResponse } from '../utils/ApiResponse.ts';
+import { ApiError } from '../utils/ApiError.ts';
+import { overviewService } from '../services/overviewService.ts';
+import { learnerService } from '../services/learnerService.ts';
+import { classService } from '../services/classService.ts';
+import { courseService } from '../services/courseService.ts';
+import { auditService } from '../services/auditService.ts';
+
+export const adminController = {
+  // --- 1. OVERVIEW & PROGRAMS ---
+  getOverview: asyncHandler(async (req: Request, res: Response) => {
+    const data = await overviewService.getDashboardData();
+    res.json(ApiResponse.ok(data, 'Dashboard overview retrieved successfully'));
+  }),
+
+  getPrograms: asyncHandler(async (req: Request, res: Response) => {
+    const [rows]: any = await pool.query('SELECT * FROM programs ORDER BY id ASC');
+    res.json(ApiResponse.ok(rows, 'Programs retrieved successfully'));
+  }),
+
+  createProgram: asyncHandler(async (req: Request, res: Response) => {
+    const { code, name, period, learners, status, progress, tag, badgeBg, description } = req.body;
+    const author = req.user?.name || 'Admin';
+    const [result]: any = await pool.query(
+      `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [code || 'NEW', name, period, learners || 0, status || 'Active', progress || 0, tag, badgeBg || 'emerald', description]
+    );
+
+    await auditService.record({
+      action: 'CREATE',
+      resource: 'PROGRAMS',
+      details: `Created program '${name}' (${code})`,
+      userName: author,
+    });
+
+    res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Program created successfully'));
+  }),
+
+  // --- 2. COURSES & CONTENT ---
+  getCourses: asyncHandler(async (req: Request, res: Response) => {
+    const courses = await courseService.getAllCourses();
+    res.json(ApiResponse.ok(courses, 'Courses retrieved successfully'));
+  }),
+
+  createCourse: asyncHandler(async (req: Request, res: Response) => {
+    const author = req.user?.name || 'Admin';
+    const course = await courseService.createCourse(req.body, author);
+    res.status(201).json(ApiResponse.created(course, 'Course created successfully'));
+  }),
+
+  // --- 3. LEARNERS ---
+  getLearners: asyncHandler(async (req: Request, res: Response) => {
+    const result = await learnerService.getLearners(req.query);
+    res.json(ApiResponse.ok(result.learners, 'Learners retrieved successfully', result.meta));
+  }),
+
+  createLearner: asyncHandler(async (req: Request, res: Response) => {
+    const author = req.user?.name || 'Admin';
+    const learner = await learnerService.createLearner(req.body, author);
+    res.status(201).json(ApiResponse.created(learner, 'Learner created successfully'));
+  }),
+
+  updateLearner: asyncHandler(async (req: Request, res: Response) => {
+    const author = req.user?.name || 'Admin';
+    const updated = await learnerService.updateLearner(req.params.id, req.body, author);
+    res.json(ApiResponse.ok(updated, 'Learner updated successfully'));
+  }),
+
+  deleteLearner: asyncHandler(async (req: Request, res: Response) => {
+    const author = req.user?.name || 'Admin';
+    const result = await learnerService.deleteLearner(req.params.id, author);
+    res.json(ApiResponse.ok(result, 'Learner deleted successfully'));
+  }),
+
+  bulkAssignLearners: asyncHandler(async (req: Request, res: Response) => {
+    const { learnerIds, targetClass } = req.body;
+    const author = req.user?.name || 'Admin';
+    const result = await learnerService.bulkAssign(learnerIds, targetClass, author);
+    res.json(ApiResponse.ok(result, `Learners assigned to ${targetClass}`));
+  }),
+
+  exportLearnersCsv: asyncHandler(async (req: Request, res: Response) => {
+    const csvData = await learnerService.exportCsv();
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename="learners-export.csv"');
+    res.send(csvData);
+  }),
+
+  // --- 4. TUTORS ---
+  getTutors: asyncHandler(async (req: Request, res: Response) => {
+    const [rows]: any = await pool.query('SELECT * FROM tutors ORDER BY id ASC');
+    const tutors = rows.map((t: any) => ({
+      id: String(t.id),
+      tutorId: t.tutor_id,
+      name: t.name,
+      email: t.email,
+      avatar: t.avatar,
+      phone: t.phone,
+      specialization: t.specialization,
+      assignedClasses: t.assigned_classes,
+      activeLearners: t.active_learners,
+      rating: Number(t.rating),
+      hoursTaught: t.hours_taught,
+      status: t.status,
+    }));
+    res.json(ApiResponse.ok(tutors, 'Tutors retrieved successfully'));
+  }),
+
+  createTutor: asyncHandler(async (req: Request, res: Response) => {
+    const { tutorId, name, email, avatar, phone, specialization, status } = req.body;
+    const author = req.user?.name || 'Admin';
+    const [result]: any = await pool.query(
+      `INSERT INTO tutors (tutor_id, name, email, avatar, phone, specialization, assigned_classes, active_learners, rating, hours_taught, status)
+       VALUES (?, ?, ?, ?, ?, ?, 0, 0, 5.0, 0, ?)`,
+      [tutorId || `TUT-${Math.floor(100 + Math.random() * 900)}`, name, email, avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150', phone, specialization, status || 'Active']
+    );
+
+    await auditService.record({
+      action: 'CREATE',
+      resource: 'TUTORS',
+      details: `Created tutor ${name}`,
+      userName: author,
+    });
+
+    res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Tutor created successfully'));
+  }),
+
+  // --- 5. CLASSES & SCHEDULING ---
+  getClasses: asyncHandler(async (req: Request, res: Response) => {
+    const classes = await classService.getAllClasses();
+    res.json(ApiResponse.ok(classes, 'Classes retrieved successfully'));
+  }),
+
+  createClass: asyncHandler(async (req: Request, res: Response) => {
+    const author = req.user?.name || 'Admin';
+    const cls = await classService.createClass(req.body, author);
+    res.status(201).json(ApiResponse.created(cls, 'Class scheduled successfully'));
+  }),
+
+  deleteClass: asyncHandler(async (req: Request, res: Response) => {
+    const author = req.user?.name || 'Admin';
+    const result = await classService.deleteClass(req.params.id, author);
+    res.json(ApiResponse.ok(result, 'Class deleted successfully'));
+  }),
+
+  // --- 6. ASSESSMENTS ---
+  getAssessments: asyncHandler(async (req: Request, res: Response) => {
+    const [rows]: any = await pool.query('SELECT * FROM assessments ORDER BY id ASC');
+    const assessments = rows.map((a: any) => ({
+      id: String(a.id),
+      title: a.title,
+      type: a.type,
+      program: a.program,
+      className: a.class_name,
+      dueDate: a.due_date,
+      submissions: a.submissions,
+      totalSubmissions: a.total_submissions,
+      avgScore: a.avg_score,
+      status: a.status,
+    }));
+    res.json(ApiResponse.ok(assessments, 'Assessments retrieved successfully'));
+  }),
+
+  createAssessment: asyncHandler(async (req: Request, res: Response) => {
+    const { title, type, program, className, dueDate, totalSubmissions, status } = req.body;
+    const author = req.user?.name || 'Admin';
+    const [result]: any = await pool.query(
+      `INSERT INTO assessments (title, type, program, class_name, due_date, submissions, total_submissions, avg_score, status)
+       VALUES (?, ?, ?, ?, ?, 0, ?, NULL, ?)`,
+      [title, type || 'Quiz', program, className, dueDate, totalSubmissions || 20, status || 'Scheduled']
+    );
+
+    await auditService.record({
+      action: 'CREATE',
+      resource: 'ASSESSMENTS',
+      details: `Created assessment: ${title} (${type})`,
+      userName: author,
+    });
+
+    res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Assessment created successfully'));
+  }),
+
+  // --- 7. MASTERFEEDBACK ---
+  getFeedbacks: asyncHandler(async (req: Request, res: Response) => {
+    const [rows]: any = await pool.query('SELECT * FROM feedbacks ORDER BY id ASC');
+    const feedbacks = rows.map((f: any) => ({
+      id: String(f.id),
+      learnerName: f.learner_name,
+      learnerId: f.learner_id,
+      avatar: f.avatar,
+      activityTitle: f.activity_title,
+      activityType: f.activity_type,
+      programClass: f.program_class,
+      submittedAt: f.submitted_at,
+      status: f.status,
+      score: f.score,
+      maxScore: f.max_score,
+      feedbackText: f.feedback_text,
+    }));
+    res.json(ApiResponse.ok(feedbacks, 'MasterFeedback records retrieved'));
+  }),
+
+  updateFeedback: asyncHandler(async (req: Request, res: Response) => {
+    const { id } = req.params;
+    const { status, score, feedbackText } = req.body;
+    const author = req.user?.name || 'Admin';
+
+    await pool.query(
+      `UPDATE feedbacks SET status = ?, score = ?, feedback_text = ? WHERE id = ?`,
+      [status, score, feedbackText, id]
+    );
+
+    await auditService.record({
+      action: 'UPDATE',
+      resource: 'FEEDBACKS',
+      details: `Updated feedback ID ${id} with status ${status}`,
+      userName: author,
+    });
+
+    res.json(ApiResponse.ok({ id, status, score }, 'Feedback submitted successfully'));
+  }),
+
+  // --- 8. SMF MONITORING ---
+  getSmfMonitoring: asyncHandler(async (req: Request, res: Response) => {
+    const [dimensions]: any = await pool.query('SELECT * FROM smf_dimensions');
+    const [phases]: any = await pool.query('SELECT * FROM smf_phases');
+    const [metrics]: any = await pool.query('SELECT * FROM smf_metrics');
+
+    res.json(ApiResponse.ok({
+      metrics,
+      dimensions: dimensions.map((d: any) => ({
+        id: String(d.id),
+        code: d.code,
+        name: d.name,
+        score: Number(d.score),
+        maxScore: Number(d.max_score),
+        change: d.change_text,
+        isPositive: Boolean(d.is_positive),
+        clarity: Number(d.item_clarity),
+        consistency: Number(d.item_consistency),
+        usefulness: Number(d.item_usefulness),
+        fairness: Number(d.item_fairness),
+      })),
+      phases: phases.map((p: any) => ({
+        phaseName: p.phase_name,
+        completionRate: p.completion_rate,
+        avgScore: p.avg_score,
+      })),
+    }, 'SMF monitoring framework metrics loaded'));
+  }),
+
+  // --- 9. REPORTS & ANALYTICS ---
+  getReports: asyncHandler(async (req: Request, res: Response) => {
+    const [topClasses]: any = await pool.query('SELECT * FROM top_classes ORDER BY rank_no ASC');
+    res.json(ApiResponse.ok({
+      topClasses: topClasses.map((t: any) => ({
+        rank: t.rank_no,
+        className: t.class_name,
+        program: t.program,
+        learners: t.learners_count,
+        completionRate: t.completion_rate,
+        avgScore: t.avg_score,
+        engagement: t.engagement,
+      })),
+    }, 'Reports analytics loaded'));
+  }),
+
+  // --- 10. ANNOUNCEMENTS ---
+  getAnnouncements: asyncHandler(async (req: Request, res: Response) => {
+    const [rows]: any = await pool.query('SELECT * FROM announcements ORDER BY id DESC');
+    const announcements = rows.map((a: any) => ({
+      id: String(a.id),
+      title: a.title,
+      content: a.content,
+      audience: a.audience,
+      type: a.type,
+      status: a.status,
+      publishDate: a.publish_date,
+      viewsCount: a.views_count,
+    }));
+    res.json(ApiResponse.ok(announcements, 'Announcements retrieved'));
+  }),
+
+  createAnnouncement: asyncHandler(async (req: Request, res: Response) => {
+    const { title, content, audience, type, status, publishDate } = req.body;
+    const author = req.user?.name || 'Admin';
+    const [result]: any = await pool.query(
+      `INSERT INTO announcements (title, content, audience, type, status, publish_date, views_count)
+       VALUES (?, ?, ?, ?, ?, ?, 0)`,
+      [title, content, audience || 'All Users', type || 'General', status || 'Published', publishDate || new Date().toLocaleString()]
+    );
+
+    await auditService.record({
+      action: 'CREATE',
+      resource: 'ANNOUNCEMENTS',
+      details: `Published announcement '${title}' to ${audience || 'All Users'}`,
+      userName: author,
+    });
+
+    res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Announcement published successfully'));
+  }),
+
+  deleteAnnouncement: asyncHandler(async (req: Request, res: Response) => {
+    const author = req.user?.name || 'Admin';
+    await pool.query('DELETE FROM announcements WHERE id = ?', [req.params.id]);
+    await auditService.record({
+      action: 'DELETE',
+      resource: 'ANNOUNCEMENTS',
+      details: `Deleted announcement ID ${req.params.id}`,
+      userName: author,
+    });
+    res.json(ApiResponse.ok({ id: req.params.id }, 'Announcement removed'));
+  }),
+
+  // --- 11. SETTINGS ---
+  getSettings: asyncHandler(async (req: Request, res: Response) => {
+    const [rows]: any = await pool.query('SELECT * FROM institution_profile LIMIT 1');
+    if (rows.length === 0) {
+      throw ApiError.notFound('Institution settings profile not found');
+    }
+    const s = rows[0];
+    res.json(ApiResponse.ok({
+      institutionName: s.institution_name,
+      institutionType: s.institution_type,
+      address: s.address,
+      website: s.website,
+      contactEmail: s.contact_email,
+      contactPhone: s.contact_phone,
+      description: s.description,
+      logoUrl: s.logo_url,
+      platformName: s.platform_name,
+      primaryColor: s.primary_color,
+      secondaryColor: s.secondary_color,
+      accentColor: s.accent_color,
+      contactPersonName: s.contact_person_name,
+      contactPersonEmail: s.contact_person_email,
+      contactPersonPosition: s.contact_person_position,
+      contactPersonPhone: s.contact_person_phone,
+      language: s.language,
+      timezone: s.timezone,
+      dateFormat: s.date_format,
+      timeFormat: s.time_format,
+    }, 'Institution profile retrieved'));
+  }),
+
+  updateSettings: asyncHandler(async (req: Request, res: Response) => {
+    const b = req.body;
+    const author = req.user?.name || 'Admin';
+
+    await pool.query(
+      `UPDATE institution_profile SET
+        institution_name = ?, institution_type = ?, address = ?, website = ?,
+        contact_email = ?, contact_phone = ?, description = ?,
+        platform_name = ?, primary_color = ?, secondary_color = ?, accent_color = ?,
+        contact_person_name = ?, contact_person_email = ?, contact_person_position = ?, contact_person_phone = ?,
+        language = ?, timezone = ?, date_format = ?, time_format = ?
+       WHERE id = 1`,
+      [
+        b.institutionName, b.institutionType, b.address, b.website,
+        b.contactEmail, b.contactPhone, b.description,
+        b.platformName, b.primaryColor, b.secondaryColor, b.accentColor,
+        b.contactPersonName, b.contactPersonEmail, b.contactPersonPosition, b.contactPersonPhone,
+        b.language, b.timezone, b.dateFormat, b.timeFormat,
+      ]
+    );
+
+    await auditService.record({
+      action: 'UPDATE',
+      resource: 'SETTINGS',
+      details: 'Updated institution settings profile and branding',
+      userName: author,
+    });
+
+    res.json(ApiResponse.ok(b, 'Settings updated successfully'));
+  }),
+
+  // --- 12. AUDIT LOGS ---
+  getAuditLogs: asyncHandler(async (req: Request, res: Response) => {
+    const logs = await auditService.getRecentLogs(30);
+    res.json(ApiResponse.ok(logs, 'Audit logs retrieved'));
+  }),
+
+  // --- 13. HELP & SUPPORT ---
+  getSupport: asyncHandler(async (req: Request, res: Response) => {
+    const [tickets]: any = await pool.query('SELECT * FROM support_tickets ORDER BY id DESC');
+    const [articles]: any = await pool.query('SELECT * FROM articles ORDER BY reads_count DESC');
+
+    res.json(ApiResponse.ok({
+      tickets: tickets.map((t: any) => ({
+        id: String(t.id),
+        ticketId: t.ticket_id,
+        subject: t.subject,
+        status: t.status,
+        lastUpdated: t.last_updated,
+        category: t.category,
+        priority: t.priority,
+      })),
+      articles: articles.map((a: any) => ({
+        id: String(a.id),
+        title: a.title,
+        category: a.category,
+        readsCount: a.reads_count,
+      })),
+    }, 'Support center data loaded'));
+  }),
+
+  createSupportTicket: asyncHandler(async (req: Request, res: Response) => {
+    const { subject, category, priority } = req.body;
+    const ticketId = `#ELW-${Math.floor(1000 + Math.random() * 9000)}`;
+    const now = new Date().toLocaleString();
+    const [result]: any = await pool.query(
+      `INSERT INTO support_tickets (ticket_id, subject, status, last_updated, category, priority)
+       VALUES (?, ?, 'Open', ?, ?, ?)`,
+      [ticketId, subject, now, category || 'General', priority || 'Medium']
+    );
+
+    res.status(201).json(ApiResponse.created({
+      id: result.insertId,
+      ticketId,
+      subject,
+      status: 'Open',
+      lastUpdated: now,
+      category,
+      priority,
+    }, 'Support ticket opened successfully'));
+  }),
+};
