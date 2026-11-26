@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   GraduationCap,
   Building2,
+  BookOpen,
   Loader2,
 } from 'lucide-react';
 import { adminApi } from '../admin/services/adminApi';
@@ -41,6 +42,17 @@ const DEMO_ACCOUNTS = [
     avatar: '/image/avatar-rina.png',
     icon: GraduationCap,
     badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  {
+    role: 'teacher' as UserRole,
+    label: 'Teacher / Tutor',
+    email: 'maya@tutor.ush.ac.id',
+    password: 'tutor123',
+    name: 'Dr. Maya Lin, M.Hum.',
+    title: 'Certified TOEFL Tutor',
+    avatar: '/image/avatar-tutor-1.png',
+    icon: BookOpen,
+    badgeColor: 'bg-teal-50 text-teal-700 border-teal-200',
   },
   {
     role: 'admin' as UserRole,
@@ -109,6 +121,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             ? 'superadmin'
             : u.role === 'admin' || u.role === 'program_manager'
             ? 'admin'
+            : u.role === 'tutor' || u.role === 'teacher'
+            ? 'teacher'
             : 'student';
 
         const userProfile: AuthUserProfile = {

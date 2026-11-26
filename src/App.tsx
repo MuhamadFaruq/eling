@@ -146,6 +146,31 @@ const AdminHelpSupportView = lazy(() =>
   })),
 );
 
+// Teacher Views
+const TeacherDashboardView = lazy(() =>
+  import('./teacher/views/TeacherDashboardView').then((m) => ({
+    default: m.TeacherDashboardView,
+  })),
+);
+
+const TeacherClassesView = lazy(() =>
+  import('./teacher/views/TeacherClassesView').then((m) => ({
+    default: m.TeacherClassesView,
+  })),
+);
+
+const TeacherGradingView = lazy(() =>
+  import('./teacher/views/TeacherGradingView').then((m) => ({
+    default: m.TeacherGradingView,
+  })),
+);
+
+const TeacherFeedbackView = lazy(() =>
+  import('./teacher/views/TeacherFeedbackView').then((m) => ({
+    default: m.TeacherFeedbackView,
+  })),
+);
+
 // Superadmin Views
 const SuperadminDashboardView = lazy(() =>
   import('./superadmin/views/SuperadminDashboardView').then((m) => ({
@@ -342,6 +367,24 @@ function AppShell() {
 
   // Render dashboard based on selected role
   const renderDashboardContent = () => {
+    if (currentRole === 'teacher') {
+      switch (activeNav) {
+        case 'teacher-classes':
+          return <TeacherClassesView />;
+        case 'teacher-grading':
+          return <TeacherGradingView />;
+        case 'teacher-feedback':
+          return <TeacherFeedbackView />;
+        case 'teacher-dashboard':
+        default:
+          return (
+            <TeacherDashboardView
+              onNavigate={(nav) => setActiveNav(nav)}
+            />
+          );
+      }
+    }
+
     if (currentRole === 'admin') {
       switch (activeNav) {
         case 'course-content':

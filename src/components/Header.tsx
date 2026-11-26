@@ -77,6 +77,11 @@ export const Header: React.FC<HeaderProps> = ({
       title: 'Learner',
       avatar: '/image/avatar-rina.png',
     },
+    teacher: {
+      name: 'Dr. Maya Lin, M.Hum.',
+      title: 'Pendidik / Tutor TOEFL',
+      avatar: '/image/avatar-tutor-1.png',
+    },
     admin: {
       name: 'Dr. Budi Santoso',
       title: 'Program Coordinator',
@@ -93,7 +98,15 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Active user info
   const displayName = currentUser?.name || roleLabels[currentRole].name;
-  const displayTitle = currentUser ? (currentUser.role === 'student' ? 'Learner (Mahasiswa)' : currentUser.role === 'admin' ? 'Program Coordinator' : 'System Administrator') : roleLabels[currentRole].title;
+  const displayTitle = currentUser
+    ? currentUser.role === 'student'
+      ? 'Learner (Mahasiswa)'
+      : currentUser.role === 'teacher'
+      ? 'Pendidik / Tutor TOEFL'
+      : currentUser.role === 'admin'
+      ? 'Program Coordinator'
+      : 'System Administrator'
+    : roleLabels[currentRole].title;
   const displayAvatar = currentUser?.avatarUrl || roleLabels[currentRole].avatar;
 
   return (
@@ -301,6 +314,24 @@ export const Header: React.FC<HeaderProps> = ({
                   <span>Student (Peserta)</span>
                   {currentRole === 'student' && (
                     <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRoleChange('teacher');
+                    setRoleMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    currentRole === 'teacher'
+                      ? 'bg-teal-50 text-teal-700'
+                      : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>Teacher (Pendidik / Tutor)</span>
+                  {currentRole === 'teacher' && (
+                    <Check className="w-3.5 h-3.5 text-teal-600" />
                   )}
                 </button>
 

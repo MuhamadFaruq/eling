@@ -1,4 +1,10 @@
-export type UserRole = 'student' | 'admin' | 'superadmin';
+export type UserRole = 'student' | 'teacher' | 'admin' | 'superadmin';
+
+export type TeacherNavKey =
+  | 'teacher-dashboard'
+  | 'teacher-classes'
+  | 'teacher-grading'
+  | 'teacher-feedback';
 
 export type StudentNavKey =
   | 'home'
@@ -35,11 +41,12 @@ export type SuperadminNavKey =
   | 'support-helpdesk'
   | 'logs-security';
 
-export type NavItemKey = StudentNavKey | SuperadminNavKey;
+export type NavItemKey = StudentNavKey | SuperadminNavKey | TeacherNavKey;
 
 /** Landing page for each role; applied whenever the role switcher changes role. */
 export const DEFAULT_NAV_BY_ROLE: Record<UserRole, NavItemKey> = {
   student: 'learning-program',
+  teacher: 'teacher-dashboard',
   admin: 'home',
   superadmin: 'dashboard',
 };

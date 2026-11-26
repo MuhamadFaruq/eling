@@ -376,6 +376,7 @@ async function seedUsers(conn: any) {
     const adminPasswordHash = await bcrypt.hash('password123', 10);
     const superadminPasswordHash = await bcrypt.hash('admin123', 10);
     const studentPasswordHash = await bcrypt.hash('student123', 10);
+    const tutorPasswordHash = await bcrypt.hash('tutor123', 10);
 
     // Karin Sari Saputra (Program Manager / Admin)
     await conn.query(
@@ -387,6 +388,19 @@ async function seedUsers(conn: any) {
         adminPasswordHash,
         '/image/superadmin/avatar-karin.png',
         '+62 812-3456-7890',
+      ]
+    );
+
+    // Tutor / Teacher user (Dr. Maya Lin)
+    await conn.query(
+      `INSERT INTO users (name, email, password_hash, role, avatar_url, phone, institution_id, is_active)
+       VALUES (?, ?, ?, 'tutor', ?, ?, 1, 1)`,
+      [
+        'Dr. Maya Lin, M.Hum.',
+        'maya@tutor.ush.ac.id',
+        tutorPasswordHash,
+        '/image/avatar-tutor-1.png',
+        '+62 812-9988-7766',
       ]
     );
 
@@ -416,7 +430,7 @@ async function seedUsers(conn: any) {
       ]
     );
 
-    logger.success('Seeded users: karin@ush.ac.id, superadmin@elingway.id, and rina@student.ush.ac.id');
+    logger.success('Seeded users: karin@ush.ac.id, superadmin@elingway.id, rina@student.ush.ac.id, and maya@tutor.ush.ac.id');
   }
 }
 

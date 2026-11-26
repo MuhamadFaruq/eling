@@ -92,6 +92,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const isSuperadmin = currentRole === 'superadmin';
   const isRoleAdmin = currentRole === 'admin';
   const isStudent = currentRole === 'student';
+  const isTeacher = currentRole === 'teacher';
+
+  // Navigation items for Teacher / Tutor
+  const teacherNavItems: {
+    key: NavItemKey;
+    label: string;
+    icon: React.ReactNode;
+  }[] = [
+    {
+      key: 'teacher-dashboard',
+      label: 'Tutor Dashboard',
+      icon: <Home className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'teacher-classes',
+      label: 'My Classes & Roster',
+      icon: <Calendar className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'teacher-grading',
+      label: 'Assessment & Grading',
+      icon: <CheckSquare className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'teacher-feedback',
+      label: 'MasterFeedback Hub',
+      icon: <MessageSquare className="w-4 h-4 shrink-0" />,
+    },
+  ];
 
   // Navigation items for Student
   const studentNavItems: {
@@ -323,14 +352,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ? superadminNavItems
     : isRoleAdmin
     ? adminNavItems
+    : isTeacher
+    ? teacherNavItems
     : studentNavItems;
 
   const activeClasses = isSuperadmin
     ? 'bg-[#EDE9FE] text-[#5B21B6] font-bold shadow-[0_2px_8px_-2px_rgba(91,33,182,0.18)]'
+    : isTeacher
+    ? 'bg-teal-50 text-teal-800 font-bold shadow-2xs'
     : 'bg-[#E3F4EA] text-[#1E7E44] font-bold shadow-2xs';
 
   const activeIconClass = isSuperadmin
     ? 'text-[#5B21B6]'
+    : isTeacher
+    ? 'text-teal-600'
     : 'text-[#1E7E44]';
 
   return (
