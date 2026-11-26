@@ -33,7 +33,7 @@ export const AnnouncementsHero: React.FC = () => {
       {/* Right Edge: hero_laptop.jpg seamlessly blended edge-to-edge */}
       <div className="absolute right-0 top-0 bottom-0 w-[42%] sm:w-[38%] md:w-[35%] lg:w-[34%] overflow-hidden pointer-events-none select-none">
         <img
-          src="/image/hero_laptop.jpg"
+          src="/image/hero_laptop.webp"
           alt="Announcements Management"
           className="w-full h-full object-cover object-[center_15%]"
         />

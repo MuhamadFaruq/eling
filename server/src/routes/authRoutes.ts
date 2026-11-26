@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authController } from '../controllers/authController.ts';
 import { validate } from '../middlewares/validate.ts';
 import { loginSchema } from '../validators/adminValidators.ts';
+import { refreshTokenSchema, changePasswordSchema } from '../validators/lmsValidators.ts';
 import { authLimiter } from '../middlewares/rateLimiter.ts';
 import { requireAuth } from '../middlewares/auth.ts';
 
@@ -9,6 +10,17 @@ const router = Router();
 
 // POST /api/auth/login - Rate limited & Zod validated
 router.post('/login', authLimiter, validate({ body: loginSchema }), authController.login);
+
+// POST /api/auth/refresh - Refresh JWT access token
+router.post('/refresh', authLimiter, validate({ body: refreshTokenSchema }), authController.refresh);
+
+// POST /api/auth/change-password - Change password for authenticated user
+router.post(
+  '/change-password',
+  requireAuth,
+  validate({ body: changePasswordSchema }),
+  authController.changePassword
+);
 
 // GET /api/auth/me - Protected user profile
 router.get('/me', requireAuth, authController.getMe);

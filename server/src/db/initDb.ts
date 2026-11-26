@@ -511,6 +511,16 @@ export async function initializeDatabase() {
       ) ENGINE=InnoDB;
     `);
 
+    // 9. superadmin_collections (persistent JSON collections for Superadmin Portal)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS superadmin_collections (
+        collection_key VARCHAR(64) PRIMARY KEY,
+        payload LONGTEXT NOT NULL,
+        updated_by VARCHAR(255) DEFAULT 'Super Administrator',
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+    `);
+
     logger.success('All enterprise database tables & indexes verified.');
 
     // 3. Seed users & initial data

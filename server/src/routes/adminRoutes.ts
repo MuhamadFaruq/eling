@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { adminController } from '../controllers/adminController.ts';
-import { optionalAuth } from '../middlewares/auth.ts';
+import { optionalAuth, guardRoles } from '../middlewares/auth.ts';
 import { validate } from '../middlewares/validate.ts';
 import {
   createLearnerSchema,
@@ -16,6 +16,7 @@ const router = Router();
 
 // Apply optionalAuth so user information is available if provided in Bearer token
 router.use(optionalAuth);
+router.use(guardRoles('admin', 'program_manager', 'superadmin'));
 
 // 1. Overview & Programs
 router.get('/overview', adminController.getOverview);

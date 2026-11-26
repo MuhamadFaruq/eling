@@ -72,7 +72,7 @@ export const VideoPlayerCard: React.FC<VideoPlayerCardProps> = ({
         <div className="xl:col-span-7 bg-slate-900 rounded-2xl overflow-hidden relative shadow-md flex flex-col justify-between group min-h-[280px] sm:min-h-[340px]">
           {/* Video Thumbnail Background */}
           <img
-            src="/image/video-campus-life.png"
+            src="/image/video-campus-life.webp"
             alt="Campus Life Video"
             className="absolute inset-0 w-full h-full object-cover"
           />

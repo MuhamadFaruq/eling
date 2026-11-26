@@ -36,7 +36,7 @@ export const courseService = {
         data.unitsCount || 0,
         data.materialsCount || 0,
         data.status || 'Draft',
-        data.thumbnail || '/image/hero_laptop.jpg',
+        data.thumbnail || '/image/hero_laptop.webp',
       ]
     );
 

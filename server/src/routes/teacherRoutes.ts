@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { teacherController } from '../controllers/teacherController.ts';
-import { optionalAuth } from '../middlewares/auth.ts';
+import { optionalAuth, guardRoles } from '../middlewares/auth.ts';
 import { validate } from '../middlewares/validate.ts';
 import {
   updateClassProgressSchema,
@@ -12,6 +12,7 @@ import {
 const router = Router();
 
 router.use(optionalAuth);
+router.use(guardRoles('tutor', 'admin', 'superadmin'));
 
 router.get('/dashboard', teacherController.getDashboard);
 

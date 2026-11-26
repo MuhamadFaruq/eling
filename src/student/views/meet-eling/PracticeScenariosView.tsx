@@ -44,7 +44,7 @@ export const PracticeScenariosView: React.FC<PracticeScenariosViewProps> = ({
       level: 'Intermediate',
       category: 'Custom',
       description: `Custom practice scenario created: "${customInput}"`,
-      thumbnail: '/image/toefl-campus.png',
+      thumbnail: '/image/toefl-campus.webp',
     });
   };
 
@@ -69,7 +69,7 @@ export const PracticeScenariosView: React.FC<PracticeScenariosViewProps> = ({
 
           <div className="w-full md:w-auto h-24 sm:h-28 flex items-center justify-end z-10">
             <img
-              src="/image/video-campus-life.png"
+              src="/image/video-campus-life.webp"
               alt="Practice Scenarios"
               className="h-full object-contain rounded-xl drop-shadow-sm select-none"
             />

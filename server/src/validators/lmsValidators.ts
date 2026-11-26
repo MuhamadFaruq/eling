@@ -50,3 +50,30 @@ export const saveQuizAttemptSchema = z.object({
   score: z.number().int().min(0).max(100).nullable().optional(),
   attemptsUsed: z.number().int().min(1).optional(),
 });
+
+// Superadmin & Auth Hardening Validators
+export const SUPERADMIN_COLLECTION_KEYS = [
+  'institutions',
+  'users',
+  'programs',
+  'contentRecords',
+  'assessmentRecords',
+  'tickets',
+  'generalSettings',
+  'featureSettings',
+] as const;
+
+export const superadminCollectionKeySchema = z.enum(SUPERADMIN_COLLECTION_KEYS);
+
+export const saveSuperadminCollectionSchema = z.object({
+  data: z.any(),
+});
+
+export const refreshTokenSchema = z.object({
+  refreshToken: z.string().min(10, 'Refresh token is required'),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(6, 'Current password must be at least 6 characters'),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters'),
+});

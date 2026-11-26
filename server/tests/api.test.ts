@@ -1,0 +1,234 @@
+import { describe, it, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { pool } from '../src/config/db.ts';
+
+const BASE_URL = process.env.TEST_API_URL || 'http://localhost:5001';
+
+async function api(
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {}
+) {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      ...headers,
+    },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => null);
+  return { status: res.status, json };
+}
+
+describe('Elingways Enterprise API & Security Suite', () => {
+  let teacherToken = '';
+  let studentToken = '';
+  let superadminToken = '';
+  let createdSubmissionId: string | null = null;
+  let hadGeneralSettingsRow = false;
+  let previousGeneralSettings: unknown = null;
+
+  after(async () => {
+    if (createdSubmissionId) {
+      await pool.query('DELETE FROM student_submissions WHERE id = ?', [createdSubmissionId]);
+      await pool.query(
+        'UPDATE teacher_students SET average_score = 88, completed_tasks = 10 WHERE student_id_code = ?',
+        ['USH24-001']
+      );
+    }
+    if (hadGeneralSettingsRow) {
+      await pool.query(
+        'UPDATE superadmin_collections SET payload = ? WHERE collection_key = ?',
+        [JSON.stringify(previousGeneralSettings), 'generalSettings']
+      );
+    } else {
+      await pool.query('DELETE FROM superadmin_collections WHERE collection_key = ?', ['generalSettings']);
+    }
+    await pool.end();
+  });
+
+  it('1. Health check & API docs return healthy status and module list', async () => {
+    const health = await api('GET', '/api/health');
+    assert.equal(health.status, 200);
+    assert.equal(health.json.status, 'ok');
+    assert.equal(health.json.database.status, 'connected');
+
+    const docs = await api('GET', '/api/docs');
+    assert.equal(docs.status, 200);
+    const prefixes = docs.json.data.modules.map((m: any) => m.prefix);
+    assert.ok(prefixes.includes('/api/teacher/*'));
+    assert.ok(prefixes.includes('/api/student/*'));
+    assert.ok(prefixes.includes('/api/superadmin/*'));
+  });
+
+  it('2. Unmatched /api route returns structured 404 JSON', async () => {
+    const res = await api('GET', '/api/definitely-missing-route');
+    assert.equal(res.status, 404);
+    assert.equal(res.json.success, false);
+  });
+
+  it('3. Auth login issues access + refresh tokens and rejects bad passwords', async () => {
+    const bad = await api('POST', '/api/auth/login', {
+      email: 'rina@student.ush.ac.id',
+      password: 'wrongpassword',
+    });
+    assert.equal(bad.status, 401);
+
+    const teacherLogin = await api('POST', '/api/auth/login', {
+      email: 'maya@tutor.ush.ac.id',
+      password: 'tutor123',
+    });
+    assert.equal(teacherLogin.status, 200);
+    assert.ok(teacherLogin.json.data.token);
+    assert.ok(teacherLogin.json.data.refreshToken);
+    teacherToken = teacherLogin.json.data.token;
+
+    const studentLogin = await api('POST', '/api/auth/login', {
+      email: 'rina@student.ush.ac.id',
+      password: 'student123',
+    });
+    assert.equal(studentLogin.status, 200);
+    studentToken = studentLogin.json.data.token;
+
+    const superLogin = await api('POST', '/api/auth/login', {
+      email: 'superadmin@elingway.id',
+      password: 'admin123',
+    });
+    assert.equal(superLogin.status, 200);
+    superadminToken = superLogin.json.data.token;
+
+    const refreshed = await api('POST', '/api/auth/refresh', {
+      refreshToken: teacherLogin.json.data.refreshToken,
+    });
+    assert.equal(refreshed.status, 200);
+    assert.ok(refreshed.json.data.token);
+
+    const me = await api('GET', '/api/auth/me', undefined, {
+      Authorization: `Bearer ${refreshed.json.data.token}`,
+    });
+    assert.equal(me.status, 200);
+    assert.equal(me.json.data.email, 'maya@tutor.ush.ac.id');
+  });
+
+  it('4. RBAC Enforcement blocks unauthenticated or wrong-role requests when enforced', async () => {
+    const unauth = await api('GET', '/api/superadmin/state', undefined, {
+      'X-Enforce-RBAC': 'true',
+    });
+    assert.equal(unauth.status, 401);
+
+    const studentOnSuperadmin = await api('GET', '/api/superadmin/state', undefined, {
+      Authorization: `Bearer ${studentToken}`,
+      'X-Enforce-RBAC': 'true',
+    });
+    assert.equal(studentOnSuperadmin.status, 403);
+
+    const studentOnTeacher = await api('GET', '/api/teacher/classes', undefined, {
+      Authorization: `Bearer ${studentToken}`,
+      'X-Enforce-RBAC': 'true',
+    });
+    assert.equal(studentOnTeacher.status, 403);
+
+    const teacherAllowed = await api('GET', '/api/teacher/classes', undefined, {
+      Authorization: `Bearer ${teacherToken}`,
+      'X-Enforce-RBAC': 'true',
+    });
+    assert.equal(teacherAllowed.status, 200);
+
+    const superAllowed = await api('GET', '/api/superadmin/state', undefined, {
+      Authorization: `Bearer ${superadminToken}`,
+      'X-Enforce-RBAC': 'true',
+    });
+    assert.equal(superAllowed.status, 200);
+  });
+
+  it('5. Zod validation rejects malformed payloads cleanly with 400', async () => {
+    const badProgress = await api('PATCH', '/api/teacher/classes/1/progress', {
+      syllabusProgress: 150,
+    });
+    assert.equal(badProgress.status, 400);
+
+    const badCollection = await api('PUT', '/api/superadmin/collections/not_a_valid_key', {
+      data: [],
+    });
+    assert.equal(badCollection.status, 400);
+  });
+
+  it('6. Cross-role Student submission -> Teacher grading persists in MySQL', async () => {
+    const submitRes = await api(
+      'POST',
+      '/api/student/submissions',
+      {
+        taskTitle: 'Automated Test Assignment',
+        classCode: 'TOEFL-01',
+        taskType: 'Individual Assignment',
+        fileAttachment: 'AutoTest_Report.pdf',
+        notes: 'Automated integration test',
+      },
+      { Authorization: `Bearer ${studentToken}` }
+    );
+    assert.equal(submitRes.status, 201);
+    createdSubmissionId = submitRes.json.data.id;
+
+    const teacherList = await api('GET', '/api/teacher/submissions', undefined, {
+      Authorization: `Bearer ${teacherToken}`,
+    });
+    assert.equal(teacherList.status, 200);
+    assert.ok(teacherList.json.data.some((s: any) => String(s.id) === String(createdSubmissionId)));
+
+    const gradeRes = await api(
+      'PUT',
+      `/api/teacher/submissions/${createdSubmissionId}/grade`,
+      { score: 96, notes: 'Automated grading check passed' },
+      { Authorization: `Bearer ${teacherToken}` }
+    );
+    assert.equal(gradeRes.status, 200);
+    assert.equal(gradeRes.json.data.status, 'Graded');
+    assert.equal(gradeRes.json.data.currentScore, 96);
+
+    const studentList = await api('GET', '/api/student/submissions', undefined, {
+      Authorization: `Bearer ${studentToken}`,
+    });
+    assert.equal(studentList.status, 200);
+    const updated = studentList.json.data.find((s: any) => String(s.id) === String(createdSubmissionId));
+    assert.equal(updated.status, 'Graded');
+    assert.equal(updated.currentScore, 96);
+  });
+
+  it('7. Superadmin state & health-metrics persist and read accurately from MySQL', async () => {
+    const initialState = await api('GET', '/api/superadmin/state', undefined, {
+      Authorization: `Bearer ${superadminToken}`,
+    });
+    assert.equal(initialState.status, 200);
+    if (initialState.json.data?.generalSettings) {
+      hadGeneralSettingsRow = true;
+      previousGeneralSettings = initialState.json.data.generalSettings;
+    }
+
+    const testPayload = {
+      platformName: 'ELINGWAY Test Verify',
+      supportEmail: 'support@elingway.id',
+      defaultTimezone: '(GMT+7) Jakarta',
+    };
+    const saveRes = await api(
+      'PUT',
+      '/api/superadmin/collections/generalSettings',
+      { data: testPayload },
+      { Authorization: `Bearer ${superadminToken}` }
+    );
+    assert.equal(saveRes.status, 200);
+
+    const afterState = await api('GET', '/api/superadmin/state', undefined, {
+      Authorization: `Bearer ${superadminToken}`,
+    });
+    assert.equal(afterState.status, 200);
+    assert.equal(afterState.json.data.generalSettings.platformName, 'ELINGWAY Test Verify');
+
+    const metrics = await api('GET', '/api/superadmin/health-metrics', undefined, {
+      Authorization: `Bearer ${superadminToken}`,
+    });
+    assert.equal(metrics.status, 200);
+    assert.ok(metrics.json.data.tables.users >= 4);
+  });
+});

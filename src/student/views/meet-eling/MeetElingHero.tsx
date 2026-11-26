@@ -6,7 +6,7 @@ export const MeetElingHero: React.FC = () => {
       {/* 1. Background illustration on right side: hero_eling_ai.jpeg */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
         <img
-          src="/image/hero_eling_ai.jpeg"
+          src="/image/hero_eling_ai.webp"
           alt="Eling AI in learning studio"
           className="absolute right-0 top-0 h-full w-[70%] sm:w-[60%] md:w-[52%] lg:w-[48%] object-cover object-[84%_25%] select-none"
         />

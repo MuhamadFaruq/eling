@@ -87,7 +87,7 @@ export const TeacherScheduleView: React.FC = () => {
         badge="Portal Pendidik • USH"
         title="Kalender & Jadwal Mengajar (Teaching Schedule)"
         description="Pantau seluruh sesi tatap muka langsung via Zoom/Google Meet, sinkronisasi waktu perkuliahan, dan agenda bimbingan akademik pekan ini."
-        image="/image/toefl-campus.png"
+        image="/image/toefl-campus.webp"
         imageAlt="Jadwal Perkuliahan dan Kampus"
         imageStyle="contain"
       />

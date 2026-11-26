@@ -140,7 +140,7 @@ export function useCourseContent() {
       unitsCount: input.unitsCount,
       materialsCount: input.unitsCount * 4,
       status: input.status,
-      thumbnail: '/image/hero_oke.jpg',
+      thumbnail: '/image/hero_oke.webp',
     };
 
     try {

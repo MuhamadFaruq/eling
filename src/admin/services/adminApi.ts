@@ -7,6 +7,7 @@
 const API_ROOT = '/api';
 const API_ADMIN = '/api/admin';
 const TOKEN_KEY = 'elingway_auth_token';
+const REFRESH_TOKEN_KEY = 'elingway_refresh_token';
 
 function getAuthHeaders(): HeadersInit {
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
@@ -27,13 +28,24 @@ export const adminApi = {
     }
   },
 
+  setRefreshToken(refreshToken: string) {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+    }
+  },
+
   getToken(): string | null {
     return typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
+  },
+
+  getRefreshToken(): string | null {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(REFRESH_TOKEN_KEY) : null;
   },
 
   clearToken() {
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem(TOKEN_KEY);
+      localStorage.removeItem(REFRESH_TOKEN_KEY);
     }
   },
 
@@ -42,6 +54,24 @@ export const adminApi = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password: pass }),
+    });
+    const json = await res.json();
+    if (json.success && json.data?.token) {
+      this.setToken(json.data.token);
+      if (json.data?.refreshToken) {
+        this.setRefreshToken(json.data.refreshToken);
+      }
+    }
+    return json;
+  },
+
+  async refreshSession() {
+    const refreshToken = this.getRefreshToken();
+    if (!refreshToken) return null;
+    const res = await fetch(`${API_ROOT}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
     });
     const json = await res.json();
     if (json.success && json.data?.token) {

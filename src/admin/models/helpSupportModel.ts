@@ -226,19 +226,19 @@ export const initialVideoTutorials: VideoTutorialItem[] = [
     id: 'vid-1',
     title: 'Getting Started with Elingway',
     duration: '3:25',
-    thumbnail: '/image/hero-welcome-banner.png',
+    thumbnail: '/image/hero-welcome-banner.webp',
   },
   {
     id: 'vid-2',
     title: 'Creating a Program and Classes',
     duration: '4:10',
-    thumbnail: '/image/learning program.jpeg',
+    thumbnail: '/image/learning program.webp',
   },
   {
     id: 'vid-3',
     title: 'Managing Learners and Tutors',
     duration: '5:32',
-    thumbnail: '/image/toefl-campus.png',
+    thumbnail: '/image/toefl-campus.webp',
   },
 ];
 

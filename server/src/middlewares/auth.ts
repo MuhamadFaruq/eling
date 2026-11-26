@@ -64,3 +64,23 @@ export function requireRoles(...allowedRoles: string[]) {
     next();
   };
 }
+
+/**
+ * Enforces RBAC when ENFORCE_RBAC=true (production) or X-Enforce-RBAC: true header is sent.
+ * Preserves local demo switcher UX when ENFORCE_RBAC=false and no enforcement header is sent.
+ */
+export function guardRoles(...allowedRoles: string[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const enforce = env.ENFORCE_RBAC || req.headers['x-enforce-rbac'] === 'true';
+    if (!enforce) {
+      return next();
+    }
+    if (!req.user) {
+      throw ApiError.unauthorized('Authentication required.');
+    }
+    if (!allowedRoles.includes(req.user.role)) {
+      throw ApiError.forbidden(`Role '${req.user.role}' is not authorized to access this resource.`);
+    }
+    next();
+  };
+}

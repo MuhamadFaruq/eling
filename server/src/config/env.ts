@@ -16,7 +16,11 @@ export const env = {
   DB_PASSWORD: process.env.DB_PASSWORD || '',
   DB_NAME: process.env.DB_NAME || 'elingways',
   JWT_SECRET: process.env.JWT_SECRET || 'elingway_super_secure_jwt_secret_key_2026_@ush!',
-  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
+  JWT_REFRESH_SECRET: process.env.JWT_REFRESH_SECRET || 'elingway_refresh_secret_key_2026_@ush!',
+  JWT_ACCESS_EXPIRES_IN: process.env.JWT_ACCESS_EXPIRES_IN || process.env.JWT_EXPIRES_IN || '2h',
+  JWT_REFRESH_EXPIRES_IN: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
+  JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '2h',
   CORS_ORIGIN: process.env.CORS_ORIGIN || '*',
+  ENFORCE_RBAC: process.env.ENFORCE_RBAC === 'true',
   isProduction: process.env.NODE_ENV === 'production',
 };

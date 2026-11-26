@@ -64,7 +64,7 @@ export const defaultFormFocusedTasks: FormFocusedTaskItem[] = [
     estimatedTime: '20 minutes',
     points: 100,
     status: 'in-progress',
-    thumbnail: '/image/toefl-campus.png',
+    thumbnail: '/image/toefl-campus.webp',
   },
   {
     id: 2,

@@ -148,7 +148,7 @@ export const initialAdminCourses: AdminCourseItem[] = [
     materialsCount: 45,
     progress: 78,
     status: 'Published',
-    thumbnail: '/image/hero.jpeg',
+    thumbnail: '/image/hero.webp',
     updatedOrder: 1,
   },
   {
@@ -163,7 +163,7 @@ export const initialAdminCourses: AdminCourseItem[] = [
     materialsCount: 62,
     progress: 82,
     status: 'Published',
-    thumbnail: '/image/toefl-campus.png',
+    thumbnail: '/image/toefl-campus.webp',
     updatedOrder: 2,
   },
   {
@@ -178,7 +178,7 @@ export const initialAdminCourses: AdminCourseItem[] = [
     materialsCount: 48,
     progress: 70,
     status: 'Published',
-    thumbnail: '/image/learning program.jpeg',
+    thumbnail: '/image/learning program.webp',
     updatedOrder: 3,
   },
   {
@@ -193,7 +193,7 @@ export const initialAdminCourses: AdminCourseItem[] = [
     materialsCount: 38,
     progress: 75,
     status: 'Published',
-    thumbnail: '/image/hero-welcome-banner.png',
+    thumbnail: '/image/hero-welcome-banner.webp',
     updatedOrder: 4,
   },
   {
@@ -208,7 +208,7 @@ export const initialAdminCourses: AdminCourseItem[] = [
     materialsCount: 32,
     progress: 80,
     status: 'Published',
-    thumbnail: '/image/hero-alya-clean.png',
+    thumbnail: '/image/hero-alya-clean.webp',
     updatedOrder: 5,
   },
   {
@@ -223,7 +223,7 @@ export const initialAdminCourses: AdminCourseItem[] = [
     materialsCount: 40,
     progress: 25,
     status: 'Draft',
-    thumbnail: '/image/prog-hero-banner.png',
+    thumbnail: '/image/prog-hero-banner.webp',
     updatedOrder: 6,
   },
   {
@@ -238,7 +238,7 @@ export const initialAdminCourses: AdminCourseItem[] = [
     materialsCount: 36,
     progress: 60,
     status: 'Published',
-    thumbnail: '/image/hero_laptop.jpg',
+    thumbnail: '/image/hero_laptop.webp',
     updatedOrder: 7,
   },
   {
@@ -253,7 +253,7 @@ export const initialAdminCourses: AdminCourseItem[] = [
     materialsCount: 42,
     progress: 50,
     status: 'Draft',
-    thumbnail: '/image/hero_full.jpeg',
+    thumbnail: '/image/hero_full.webp',
     updatedOrder: 8,
   },
   {
@@ -268,7 +268,7 @@ export const initialAdminCourses: AdminCourseItem[] = [
     materialsCount: 28,
     progress: 40,
     status: 'Published',
-    thumbnail: '/image/sidebar-mascot-card.png',
+    thumbnail: '/image/sidebar-mascot-card.webp',
     updatedOrder: 9,
   },
 ];

@@ -101,7 +101,7 @@ export const seedData = {
       materials_count: 48,
       progress: 82,
       status: 'Published',
-      thumbnail: '/image/hero_laptop.jpg',
+      thumbnail: '/image/hero_laptop.webp',
       updated_order: 1
     },
     {
@@ -115,7 +115,7 @@ export const seedData = {
       materials_count: 42,
       progress: 68,
       status: 'Published',
-      thumbnail: '/image/hero_laptop.jpg',
+      thumbnail: '/image/hero_laptop.webp',
       updated_order: 2
     },
     {
@@ -129,7 +129,7 @@ export const seedData = {
       materials_count: 35,
       progress: 74,
       status: 'Published',
-      thumbnail: '/image/hero_laptop.jpg',
+      thumbnail: '/image/hero_laptop.webp',
       updated_order: 3
     },
     {
@@ -143,7 +143,7 @@ export const seedData = {
       materials_count: 56,
       progress: 58,
       status: 'Published',
-      thumbnail: '/image/hero_laptop.jpg',
+      thumbnail: '/image/hero_laptop.webp',
       updated_order: 4
     }
   ],
@@ -235,7 +235,7 @@ export const seedData = {
     contact_email: 'info@ush.ac.id',
     contact_phone: '+62 271 123 4567',
     description: 'Universitas Sugeng Hartono (USH) is a higher education institution committed to excellence in education, research, and community development.',
-    logo_url: '/image/hero_laptop.jpg',
+    logo_url: '/image/hero_laptop.webp',
     platform_name: 'Elingway USH',
     primary_color: '#1E40AF',
     secondary_color: '#10B981',

@@ -35,7 +35,7 @@ export const AchievementTestView: React.FC = () => {
 
           <div className="w-full md:w-auto h-24 sm:h-28 flex items-center justify-end z-10">
             <img
-              src="/image/prog-hero-banner.png"
+              src="/image/prog-hero-banner.webp"
               alt="Achievement Test"
               className="h-full object-contain rounded-xl drop-shadow-sm select-none"
             />

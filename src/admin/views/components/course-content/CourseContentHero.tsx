@@ -33,7 +33,7 @@ export const CourseContentHero: React.FC = () => {
       {/* Right Edge: hero_oke.jpg seamlessly blended edge-to-edge */}
       <div className="absolute right-0 top-0 bottom-0 w-[42%] sm:w-[38%] md:w-[35%] lg:w-[34%] overflow-hidden pointer-events-none select-none">
         <img
-          src="/image/hero_oke.jpg"
+          src="/image/hero_oke.webp"
           alt="Course and Content Management"
           className="w-full h-full object-cover object-[center_20%]"
         />

@@ -38,7 +38,7 @@ export const GroupAssignmentView: React.FC<GroupAssignmentViewProps> = ({ member
 
           <div className="w-full md:w-auto h-24 sm:h-28 flex items-center justify-end z-10">
             <img
-              src="/image/video-campus-life.png"
+              src="/image/video-campus-life.webp"
               alt="Group Collaboration"
               className="h-full object-contain rounded-xl drop-shadow-sm select-none"
             />

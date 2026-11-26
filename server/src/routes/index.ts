@@ -3,6 +3,7 @@ import authRoutes from './authRoutes.ts';
 import adminRoutes from './adminRoutes.ts';
 import teacherRoutes from './teacherRoutes.ts';
 import studentRoutes from './studentRoutes.ts';
+import superadminRoutes from './superadminRoutes.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
 
 const router = Router();
@@ -12,6 +13,7 @@ router.use('/auth', authRoutes);
 router.use('/admin', adminRoutes);
 router.use('/teacher', teacherRoutes);
 router.use('/student', studentRoutes);
+router.use('/superadmin', superadminRoutes);
 
 // Interactive API Documentation endpoint
 router.get('/docs', (req, res) => {
@@ -22,7 +24,7 @@ router.get('/docs', (req, res) => {
     architecture: 'Express + TypeScript + MySQL (XAMPP)',
     authStrategy: 'JWT Bearer Authentication (Role-Based Access Control)',
     modules: [
-      { prefix: '/api/auth', description: 'Authentication & Session (Login, Me, Logout)' },
+      { prefix: '/api/auth', description: 'Authentication & Session (Login, Refresh, Change Password, Me, Logout)' },
       { prefix: '/api/admin/overview', description: 'Real-time aggregated KPIs & program timelines' },
       { prefix: '/api/admin/learners', description: 'Learner management, pagination, search, sorting & CSV export' },
       { prefix: '/api/admin/tutors', description: 'Tutor management, specialization & teaching hours' },
@@ -38,6 +40,7 @@ router.get('/docs', (req, res) => {
       { prefix: '/api/admin/support', description: 'Helpdesk ticketing & knowledge base articles' },
       { prefix: '/api/teacher/*', description: 'Educator dashboard, classes, schedules, grading, MasterFeedback, student roster & materials' },
       { prefix: '/api/student/*', description: 'Student dashboard, learning path progress, assignment submissions, quiz progress & feedbacks' },
+      { prefix: '/api/superadmin/*', description: 'Global institutions, users, catalogue, content, assessments, tickets, settings & system metrics' },
     ],
   }, 'Elingways API Specification & Capabilities'));
 });

@@ -37,7 +37,7 @@ export const defaultEnrolledProgram: EnrolledProgram = {
   progressPercent: 62,
   daysRemaining: 24,
   endDate: 'Apr 30, 2025',
-  thumbnail: '/image/toefl-campus.png',
+  thumbnail: '/image/toefl-campus.webp',
 };
 
 export const defaultLearningPathSteps: LearningPathStep[] = [

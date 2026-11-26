@@ -68,7 +68,7 @@ export const defaultScenarios: PracticeScenarioItem[] = [
     level: 'Beginner',
     category: 'Travel & Culture',
     description: 'Practice asking polite directions and understanding landmarks.',
-    thumbnail: '/image/toefl-campus.png',
+    thumbnail: '/image/toefl-campus.webp',
   },
   {
     id: 2,
@@ -84,7 +84,7 @@ export const defaultScenarios: PracticeScenarioItem[] = [
     level: 'Advanced',
     category: 'Academic',
     description: 'Share opinions, agree, disagree, and delegate project tasks.',
-    thumbnail: '/image/video-campus-life.png',
+    thumbnail: '/image/video-campus-life.webp',
   },
   {
     id: 4,

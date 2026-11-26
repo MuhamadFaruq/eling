@@ -9,7 +9,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ studentName = 'Alya' }) 
     <div className="relative w-full h-52 sm:h-56 md:h-60 rounded-2xl overflow-hidden border border-slate-200/60 shadow-2xs hover:shadow-xs transition-all flex items-center select-none">
       {/* Background Image: Alya dan Kampus dari hero_full.jpeg */}
       <img
-        src="/image/hero-alya-clean.png"
+        src="/image/hero-alya-clean.webp"
         alt="Campus Background with Alya"
         className="absolute inset-0 w-full h-full object-cover object-[center_35%]"
       />

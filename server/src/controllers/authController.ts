@@ -11,6 +11,18 @@ export const authController = {
     res.json(ApiResponse.ok(result, 'Authentication successful'));
   }),
 
+  refresh: asyncHandler(async (req: Request, res: Response) => {
+    const { refreshToken } = req.body;
+    const result = await authService.refresh(refreshToken);
+    res.json(ApiResponse.ok(result, 'Access token refreshed'));
+  }),
+
+  changePassword: asyncHandler(async (req: Request, res: Response) => {
+    const { currentPassword, newPassword } = req.body;
+    const result = await authService.changePassword(req.user!.id, currentPassword, newPassword);
+    res.json(ApiResponse.ok(result, 'Password updated successfully'));
+  }),
+
   getMe: asyncHandler(async (req: Request, res: Response) => {
     const user = await authService.getMe(req.user!.id);
     res.json(ApiResponse.ok(user, 'User profile retrieved'));

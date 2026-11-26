@@ -6,7 +6,7 @@ export const LearningProgramHero: React.FC = () => {
     <div className="relative w-full h-48 sm:h-52 md:h-56 rounded-2xl overflow-hidden border border-slate-200/60 shadow-2xs hover:shadow-xs transition-all flex items-center">
       {/* Background Image: learning program.jpeg fokus avatar */}
       <img
-        src="/image/learning program.jpeg"
+        src="/image/learning program.webp"
         alt="Learning Program Campus"
         className="absolute inset-0 w-full h-full object-cover"
         style={{ objectPosition: 'center 68%' }}

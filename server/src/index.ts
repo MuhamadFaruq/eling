@@ -13,6 +13,9 @@ import { pool } from './config/db.ts';
 const app = express();
 const PORT = env.PORT;
 
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
 // 1. Security Headers via Helmet
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -23,7 +26,7 @@ app.use(cors({
   origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(','),
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Enforce-RBAC'],
 }));
 
 // 3. HTTP Request Logging via Morgan
@@ -32,8 +35,8 @@ if (!env.isProduction) {
 }
 
 // 4. Body Parsers with payload limits
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
 // 5. Rate Limiter for general API traffic
 app.use('/api', apiLimiter);
@@ -63,6 +66,15 @@ app.get('/api/health', async (req, res) => {
 
 // 7. Mount Core API Routes
 app.use('/api', apiRouter);
+
+// Structured 404 for unmatched /api routes
+app.use('/api', (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `API route not found: ${req.method} ${req.originalUrl}`,
+    timestamp: new Date().toISOString(),
+  });
+});
 
 // 8. Centralized Error Handling Middleware
 app.use(errorHandler);
