@@ -108,6 +108,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       key: 'teacher-classes',
       label: 'My Classes & Roster',
+      icon: <Layers className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'teacher-schedule',
+      label: 'Teaching Calendar',
       icon: <Calendar className="w-4 h-4 shrink-0" />,
     },
     {
@@ -119,6 +124,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
       key: 'teacher-feedback',
       label: 'MasterFeedback Hub',
       icon: <MessageSquare className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'teacher-students',
+      label: 'Learners Directory',
+      icon: <Users className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'teacher-materials',
+      label: 'Teaching Materials',
+      icon: <BookOpen className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'announcements',
+      label: 'Announcements',
+      icon: <Megaphone className="w-4 h-4 shrink-0" />,
     },
   ];
 
@@ -617,8 +637,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Bottom Section */}
         <div className="mt-4 pt-2 space-y-2.5">
-          {/* Admin Help & Support */}
-          {isRoleAdmin && (
+          {/* Admin / Teacher Help & Support */}
+          {(isRoleAdmin || isTeacher) && (
             <button
               type="button"
               onClick={() => onSelect('help')}
@@ -629,14 +649,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   : 'px-3 py-2.5 gap-3'
               } ${
                 activeKey === 'help'
-                  ? 'bg-[#E3F4EA] text-[#1E7E44] font-bold shadow-2xs'
+                  ? 'bg-teal-50 text-teal-800 font-bold shadow-2xs'
                   : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
               }`}
             >
               <span
                 className={
                   activeKey === 'help'
-                    ? 'text-[#1E7E44]'
+                    ? 'text-teal-600'
                     : 'text-slate-400'
                 }
               >
@@ -649,6 +669,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
               )}
             </button>
+          )}
+
+          {/* Teacher Educator Card */}
+          {isTeacher && !isCollapsed && (
+            <div className="rounded-2xl bg-gradient-to-b from-teal-50 to-emerald-50 border border-teal-100/90 p-3.5 relative overflow-hidden flex flex-col shadow-2xs">
+              <div>
+                <h4 className="text-xs sm:text-sm font-extrabold text-teal-900 leading-tight">
+                  Educator Workspace
+                </h4>
+                <p className="text-[10.5px] text-teal-700 font-semibold mt-0.5 leading-snug">
+                  Inspire, Teach & Empower!
+                </p>
+              </div>
+              <div className="mt-2 flex justify-center">
+                <img
+                  src="/image/hero-eling-robot-cropped.jpeg"
+                  alt="Educator Mascot"
+                  className="w-16 h-16 rounded-xl object-cover drop-shadow-sm border border-teal-200"
+                />
+              </div>
+            </div>
           )}
 
           {/* Student Mascot Card */}

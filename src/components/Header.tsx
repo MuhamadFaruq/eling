@@ -143,12 +143,19 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Institution Pill (for Admin / Superadmin) */}
+        {/* Institution Pill */}
         {!isSuperadmin ? (
-          <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 bg-emerald-50/70 border border-emerald-100/80 rounded-full text-[11px] font-semibold text-emerald-800 ml-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>Universitas Sugeng Hartono</span>
-          </div>
+          currentRole === 'teacher' ? (
+            <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 bg-teal-50 border border-teal-200 rounded-full text-[11px] font-bold text-teal-800 ml-2 shadow-2xs">
+              <span className="w-1.5 h-1.5 rounded-full bg-teal-600" />
+              <span>Portal Pendidik • USH</span>
+            </div>
+          ) : (
+            <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 bg-emerald-50/70 border border-emerald-100/80 rounded-full text-[11px] font-semibold text-emerald-800 ml-2">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>Universitas Sugeng Hartono</span>
+            </div>
+          )
         ) : (
           <div className="hidden lg:flex items-center gap-2 ml-2 pl-3 border-l border-slate-200">
             <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-[#EDE9FE] text-[#5B21B6] border border-[#DDD6FE]">

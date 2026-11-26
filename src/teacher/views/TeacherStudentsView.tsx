@@ -1,0 +1,268 @@
+import React, { useState, useMemo } from 'react';
+import {
+  Search,
+  CheckCircle2,
+  MessageSquare,
+} from 'lucide-react';
+import { NavItemKey } from '../../types';
+
+interface StudentRosterItem {
+  id: string;
+  name: string;
+  avatar: string;
+  studentId: string;
+  classCode: string;
+  program: string;
+  attendanceRate: number;
+  averageScore: number;
+  completedTasks: number;
+  totalTasks: number;
+  lastActive: string;
+  status: 'Active' | 'At Risk' | 'Needs Attention';
+}
+
+interface TeacherStudentsViewProps {
+  onNavigate?: (nav: NavItemKey) => void;
+}
+
+export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavigate }) => {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedClass, setSelectedClass] = useState('All');
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const students: StudentRosterItem[] = [
+    {
+      id: 'st-1',
+      name: 'Rina Wijaya',
+      avatar: '/image/avatar-rina.png',
+      studentId: 'USH24-001',
+      classCode: 'TOEFL-01',
+      program: 'TOEFL ITP Preparation',
+      attendanceRate: 98,
+      averageScore: 88,
+      completedTasks: 10,
+      totalTasks: 12,
+      lastActive: '2 jam yang lalu',
+      status: 'Active',
+    },
+    {
+      id: 'st-2',
+      name: 'Alya Rahmawati',
+      avatar: '/image/avatar-alya.png',
+      studentId: 'USH24-004',
+      classCode: 'TOEFL-01',
+      program: 'TOEFL ITP Preparation',
+      attendanceRate: 94,
+      averageScore: 92,
+      completedTasks: 11,
+      totalTasks: 12,
+      lastActive: '4 jam yang lalu',
+      status: 'Active',
+    },
+    {
+      id: 'st-3',
+      name: 'Budi Santoso',
+      avatar: '/image/avatar-student-1.png',
+      studentId: 'USH24-012',
+      classCode: 'AER-02',
+      program: 'Academic English Readiness',
+      attendanceRate: 85,
+      averageScore: 78,
+      completedTasks: 7,
+      totalTasks: 10,
+      lastActive: 'Kemarin',
+      status: 'Active',
+    },
+    {
+      id: 'st-4',
+      name: 'Siti Nurhaliza',
+      avatar: '/image/avatar-student-2.png',
+      studentId: 'USH24-018',
+      classCode: 'GE-03',
+      program: 'General English (USH)',
+      attendanceRate: 90,
+      averageScore: 84,
+      completedTasks: 8,
+      totalTasks: 9,
+      lastActive: '3 jam yang lalu',
+      status: 'Active',
+    },
+    {
+      id: 'st-5',
+      name: 'Dimas Pratama',
+      avatar: '/image/avatar-student-1.png',
+      studentId: 'USH24-025',
+      classCode: 'TOEFL-01',
+      program: 'TOEFL ITP Preparation',
+      attendanceRate: 68,
+      averageScore: 62,
+      completedTasks: 4,
+      totalTasks: 12,
+      lastActive: '3 hari yang lalu',
+      status: 'At Risk',
+    },
+  ];
+
+  const classOptions = useMemo(() => {
+    return ['All', 'TOEFL-01', 'AER-02', 'GE-03'];
+  }, []);
+
+  const filtered = useMemo(() => {
+    return students.filter((s) => {
+      const matchSearch =
+        s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        s.studentId.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchClass = selectedClass === 'All' || s.classCode === selectedClass;
+      return matchSearch && matchClass;
+    });
+  }, [students, searchQuery, selectedClass]);
+
+  const handleSendFeedback = (name: string) => {
+    setToastMessage(`Membuka form MasterFeedback untuk ${name}`);
+    setTimeout(() => {
+      setToastMessage(null);
+      if (onNavigate) onNavigate('teacher-feedback');
+    }, 1000);
+  };
+
+  return (
+    <div className="p-4 lg:p-6 space-y-6">
+      {toastMessage && (
+        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center gap-2 shadow-sm animate-fade-in">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Daftar Mahasiswa Bimbingan (Learners Roster)</h1>
+          <p className="text-xs text-slate-400 mt-1">
+            Pantau kehadiran, pencapaian skor, dan tingkat penyelesaian tugas mahasiswa Anda.
+          </p>
+        </div>
+
+        {/* Filter & Search */}
+        <div className="flex items-center gap-3 flex-wrap">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Cari nama atau NIM..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500 w-52 sm:w-64"
+            />
+          </div>
+
+          <select
+            value={selectedClass}
+            onChange={(e) => setSelectedClass(e.target.value)}
+            className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-emerald-500"
+          >
+            {classOptions.map((cls) => (
+              <option key={cls} value={cls}>
+                {cls === 'All' ? 'Semua Kelas' : `Kelas ${cls}`}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Students Table */}
+      <div className="bg-white border border-slate-100 rounded-2xl shadow-2xs overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+              <tr>
+                <th className="py-3.5 px-4">Mahasiswa</th>
+                <th className="py-3.5 px-4">Kelas & Program</th>
+                <th className="py-3.5 px-4 text-center">Kehadiran</th>
+                <th className="py-3.5 px-4 text-center">Rata-rata Skor</th>
+                <th className="py-3.5 px-4 text-center">Tugas Selesai</th>
+                <th className="py-3.5 px-4">Status</th>
+                <th className="py-3.5 px-4 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.map((s) => (
+                <tr key={s.id} className="hover:bg-slate-50/60 transition-colors">
+                  <td className="py-3.5 px-4">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={s.avatar}
+                        alt={s.name}
+                        className="w-9 h-9 rounded-xl object-cover border border-slate-200 shrink-0"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).src = '/image/avatar-student-1.png';
+                        }}
+                      />
+                      <div>
+                        <span className="font-bold text-slate-800 block text-xs">{s.name}</span>
+                        <span className="text-[11px] text-slate-400">{s.studentId}</span>
+                      </div>
+                    </div>
+                  </td>
+
+                  <td className="py-3.5 px-4">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                      {s.classCode}
+                    </span>
+                    <span className="block text-[11px] text-slate-500 mt-0.5">{s.program}</span>
+                  </td>
+
+                  <td className="py-3.5 px-4 text-center">
+                    <span className="font-bold text-slate-700">{s.attendanceRate}%</span>
+                  </td>
+
+                  <td className="py-3.5 px-4 text-center">
+                    <span
+                      className={`font-bold px-2 py-0.5 rounded-md ${
+                        s.averageScore >= 85
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : s.averageScore >= 70
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-red-50 text-red-700'
+                      }`}
+                    >
+                      {s.averageScore}
+                    </span>
+                  </td>
+
+                  <td className="py-3.5 px-4 text-center">
+                    <span className="text-slate-600 font-medium">
+                      {s.completedTasks} / {s.totalTasks}
+                    </span>
+                  </td>
+
+                  <td className="py-3.5 px-4">
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        s.status === 'Active'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-red-50 text-red-700'
+                      }`}
+                    >
+                      {s.status === 'Active' ? 'Aktif' : 'Perlu Pendampingan'}
+                    </span>
+                  </td>
+
+                  <td className="py-3.5 px-4 text-right">
+                    <button
+                      onClick={() => handleSendFeedback(s.name)}
+                      className="px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1 shadow-2xs"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5" />
+                      <span>Beri Feedback</span>
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+};

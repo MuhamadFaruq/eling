@@ -1,14 +1,15 @@
 import React from 'react';
-import { Home, LayoutGrid, CheckSquare, MessageSquare, Bot, BarChart3 } from 'lucide-react';
-import { NavItemKey } from '../types';
+import { Home, LayoutGrid, CheckSquare, MessageSquare, Bot, BarChart3, Calendar } from 'lucide-react';
+import { NavItemKey, UserRole } from '../types';
 
 interface FloatingBottomNavProps {
+  currentRole?: UserRole;
   activeKey: NavItemKey;
   onSelect: (key: NavItemKey) => void;
 }
 
-export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({ activeKey, onSelect }) => {
-  const items: { key: NavItemKey; label: string; icon: React.ReactNode; color: string }[] = [
+export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({ currentRole = 'student', activeKey, onSelect }) => {
+  const studentItems: { key: NavItemKey; label: string; icon: React.ReactNode; color: string }[] = [
     {
       key: 'home',
       label: 'Home',
@@ -46,6 +47,41 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({ activeKey,
       color: 'bg-[#27AE60]',
     },
   ];
+
+  const teacherItems: { key: NavItemKey; label: string; icon: React.ReactNode; color: string }[] = [
+    {
+      key: 'teacher-dashboard',
+      label: 'Dashboard',
+      icon: <Home className="w-4 h-4 text-white" />,
+      color: 'bg-teal-600',
+    },
+    {
+      key: 'teacher-classes',
+      label: 'Kelas',
+      icon: <LayoutGrid className="w-4 h-4 text-white" />,
+      color: 'bg-emerald-600',
+    },
+    {
+      key: 'teacher-schedule',
+      label: 'Jadwal',
+      icon: <Calendar className="w-4 h-4 text-white" />,
+      color: 'bg-indigo-600',
+    },
+    {
+      key: 'teacher-grading',
+      label: 'Penilaian',
+      icon: <CheckSquare className="w-4 h-4 text-white" />,
+      color: 'bg-amber-600',
+    },
+    {
+      key: 'teacher-feedback',
+      label: 'Feedback Hub',
+      icon: <MessageSquare className="w-4 h-4 text-white" />,
+      color: 'bg-blue-600',
+    },
+  ];
+
+  const items = currentRole === 'teacher' ? teacherItems : studentItems;
 
   return (
     <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[95vw] overflow-x-auto no-scrollbar bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-2xl px-3 py-1.5 shadow-lg flex items-center gap-1.5 sm:gap-2">

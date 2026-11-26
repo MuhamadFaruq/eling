@@ -171,6 +171,24 @@ const TeacherFeedbackView = lazy(() =>
   })),
 );
 
+const TeacherScheduleView = lazy(() =>
+  import('./teacher/views/TeacherScheduleView').then((m) => ({
+    default: m.TeacherScheduleView,
+  })),
+);
+
+const TeacherStudentsView = lazy(() =>
+  import('./teacher/views/TeacherStudentsView').then((m) => ({
+    default: m.TeacherStudentsView,
+  })),
+);
+
+const TeacherMaterialsView = lazy(() =>
+  import('./teacher/views/TeacherMaterialsView').then((m) => ({
+    default: m.TeacherMaterialsView,
+  })),
+);
+
 // Superadmin Views
 const SuperadminDashboardView = lazy(() =>
   import('./superadmin/views/SuperadminDashboardView').then((m) => ({
@@ -371,10 +389,24 @@ function AppShell() {
       switch (activeNav) {
         case 'teacher-classes':
           return <TeacherClassesView />;
+        case 'teacher-schedule':
+          return <TeacherScheduleView />;
         case 'teacher-grading':
           return <TeacherGradingView />;
         case 'teacher-feedback':
           return <TeacherFeedbackView />;
+        case 'teacher-students':
+          return (
+            <TeacherStudentsView
+              onNavigate={(nav) => setActiveNav(nav)}
+            />
+          );
+        case 'teacher-materials':
+          return <TeacherMaterialsView />;
+        case 'announcements':
+          return <AnnouncementsView />;
+        case 'help':
+          return <AdminHelpSupportView />;
         case 'teacher-dashboard':
         default:
           return (
@@ -647,9 +679,10 @@ function AppShell() {
         </main>
       </div>
 
-      {/* Floating Bottom Navigation Dock */}
-      {currentRole === 'student' && (
+      {/* Floating Bottom Navigation Dock (Student & Teacher) */}
+      {(currentRole === 'student' || currentRole === 'teacher') && (
         <FloatingBottomNav
+          currentRole={currentRole}
           activeKey={activeNav}
           onSelect={(key) => {
             setActiveNav(key);
