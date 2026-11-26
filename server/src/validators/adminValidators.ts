@@ -44,7 +44,7 @@ export const createCourseSchema = z.object({
   categoryKey: z.string().default('general'),
   categoryColor: z.string().default('blue'),
   program: z.string().min(2, 'Program name is required'),
-  description: z.string().min(10, 'Description must be at least 10 characters'),
+  description: z.string().min(3, 'Description must be at least 3 characters'),
   unitsCount: z.number().int().min(0).default(0),
   materialsCount: z.number().int().min(0).default(0),
   status: z.enum(['Published', 'Draft', 'Archived']).default('Draft'),

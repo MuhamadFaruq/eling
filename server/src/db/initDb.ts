@@ -457,77 +457,14 @@ async function seedTables(conn: any) {
     }
   }
 
-  // Courses
-  const [courseRows]: any = await conn.query('SELECT COUNT(*) as count FROM courses');
-  if (courseRows[0].count === 0) {
-    for (const c of seedData.courses) {
-      await conn.query(
-        `INSERT INTO courses (title, category, category_key, category_color, program, description, units_count, materials_count, progress, status, thumbnail, updated_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [c.title, c.category, c.category_key, c.category_color, c.program, c.description, c.units_count, c.materials_count, c.progress, c.status, c.thumbnail, c.updated_order]
-      );
-    }
-  }
+  // Courses auto-seeding disabled so admin course testing starts clean
+  // (Previously seeded seedData.courses when courses table was empty)
 
-  // Learners
-  const [learnerRows]: any = await conn.query('SELECT COUNT(*) as count FROM learners');
-  if (learnerRows[0].count === 0) {
-    for (const l of seedData.learners) {
-      await conn.query(
-        `INSERT INTO learners (learner_id, name, email, avatar, program, class_name, progress, attendance, avg_score, status, join_date)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [l.learner_id, l.name, l.email, l.avatar, l.program, l.class_name, l.progress, l.attendance, l.avg_score, l.status, l.join_date]
-      );
-    }
-  }
+  // Learners auto-seeding disabled so admin testing starts clean
 
-  // Tutors
-  const [tutorRows]: any = await conn.query('SELECT COUNT(*) as count FROM tutors');
-  if (tutorRows[0].count === 0) {
-    for (const t of seedData.tutors) {
-      await conn.query(
-        `INSERT INTO tutors (tutor_id, name, email, avatar, phone, specialization, assigned_classes, active_learners, rating, hours_taught, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [t.tutor_id, t.name, t.email, t.avatar, t.phone, t.specialization, t.assigned_classes, t.active_learners, t.rating, t.hours_taught, t.status]
-      );
-    }
-  }
+  // Tutors & Classes auto-seeding disabled so admin testing starts clean
 
-  // Classes
-  const [classRows]: any = await conn.query('SELECT COUNT(*) as count FROM classes');
-  if (classRows[0].count === 0) {
-    for (const cl of seedData.classes) {
-      await conn.query(
-        `INSERT INTO classes (name, program, tutor, tutor_avatar, schedule_day, schedule_time, mode, enrolled, capacity, status, room)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [cl.name, cl.program, cl.tutor, cl.tutor_avatar, cl.schedule_day, cl.schedule_time, cl.mode, cl.enrolled, cl.capacity, cl.status, cl.room]
-      );
-    }
-  }
-
-  // Assessments
-  const [assessmentRows]: any = await conn.query('SELECT COUNT(*) as count FROM assessments');
-  if (assessmentRows[0].count === 0) {
-    for (const as of seedData.assessments) {
-      await conn.query(
-        `INSERT INTO assessments (title, type, program, class_name, due_date, submissions, total_submissions, avg_score, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [as.title, as.type, as.program, as.class_name, as.due_date, as.submissions, as.total_submissions, as.avg_score, as.status]
-      );
-    }
-  }
-
-  // Feedbacks
-  const [feedbackRows]: any = await conn.query('SELECT COUNT(*) as count FROM feedbacks');
-  if (feedbackRows[0].count === 0) {
-    for (const fb of seedData.feedbacks) {
-      await conn.query(
-        `INSERT INTO feedbacks (learner_name, learner_id, avatar, activity_title, activity_type, program_class, submitted_at, status, score, max_score, feedback_text)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [fb.learner_name, fb.learner_id, fb.avatar, fb.activity_title, fb.activity_type, fb.program_class, fb.submitted_at, fb.status, fb.score, fb.max_score, fb.feedback_text]
-      );
-    }
-  }
+  // Assessments & Feedbacks auto-seeding disabled so admin testing starts clean
 
   // SMF Dimensions
   const [dimRows]: any = await conn.query('SELECT COUNT(*) as count FROM smf_dimensions');

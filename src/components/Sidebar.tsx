@@ -76,7 +76,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <aside
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className={`shrink-0 pt-3 pb-6 px-2.5 flex flex-col justify-between transition-all duration-300 ease-in-out select-none min-h-[calc(100vh-65px)] ${
+      className={`sticky top-[57px] h-[calc(100vh-57px)] overflow-y-auto shrink-0 pt-3 pb-6 px-2.5 flex flex-col justify-between transition-all duration-300 ease-in-out select-none ${
         isExpanded ? 'w-56' : 'w-16'
       } ${
         isCollapsed && isHovered

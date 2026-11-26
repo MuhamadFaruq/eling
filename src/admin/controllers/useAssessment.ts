@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { adminApi } from '../services/adminApi';
 import {
   AdminAssessmentItem,
   AdminAssessmentTab,
@@ -9,7 +10,6 @@ import {
   RecentSubmissionItem,
   RubricItem,
   initialAssessmentStats,
-  initialAssessmentsList,
   initialOverviewSegments,
   initialRecentSubmissions,
   initialRubricsList,
@@ -33,9 +33,13 @@ export function useAssessment() {
   const [activeTab, setActiveTab] =
     useState<AdminAssessmentTab>('assessment-list');
   const [stats] = useState<AssessmentStatItem[]>(initialAssessmentStats);
-  const [assessments, setAssessments] = useState<AdminAssessmentItem[]>(
-    initialAssessmentsList
-  );
+  const [assessments, setAssessments] = useState<AdminAssessmentItem[]>([]);
+  const [availablePrograms, setAvailablePrograms] = useState<string[]>([
+    'General English (USH)',
+    'TOEFL ITP Preparation',
+    'Academic English Readiness',
+    'Digital English Village (DEV)',
+  ]);
   const [overviewSegments] = useState<AssessmentOverviewSegment[]>(
     initialOverviewSegments
   );
@@ -65,6 +69,55 @@ export function useAssessment() {
   const [isBulkScheduleModalOpen, setIsBulkScheduleModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const mapApiAssessments = (rows: any[]): AdminAssessmentItem[] =>
+    rows.map((a: any, idx: number) => ({
+      id: String(a.id),
+      title: a.title,
+      iconBg:
+        a.type === 'Quiz'
+          ? 'bg-purple-500'
+          : a.type === 'Speaking'
+            ? 'bg-pink-500'
+            : a.type === 'Assignment'
+              ? 'bg-blue-500'
+              : 'bg-amber-500',
+      type: (a.type as AssessmentType) || 'Quiz',
+      program: a.program || 'General English (USH)',
+      classCode: a.className || '-',
+      dueDate: a.dueDate || '-',
+      dueTime: '23:59',
+      submissions: `${a.submissions || 0}/${a.totalSubmissions || 20}`,
+      avgScore: a.avgScore != null ? `${a.avgScore}%` : '-',
+      avgScoreNum: Number(a.avgScore || 0),
+      status: (a.status as AssessmentStatus) || 'Scheduled',
+      order: idx,
+    }));
+
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .getAssessments()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          setAssessments(mapApiAssessments(res.data));
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load assessments:', err);
+      });
+    adminApi
+      .getPrograms()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
@@ -73,9 +126,9 @@ export function useAssessment() {
   };
 
   const programOptions = useMemo(() => {
-    const progs = Array.from(new Set(assessments.map((a) => a.program)));
+    const progs = Array.from(new Set([...availablePrograms, ...assessments.map((a) => a.program)]));
     return ['All Programs', ...progs];
-  }, [assessments]);
+  }, [assessments, availablePrograms]);
 
   const typeCounts = useMemo(() => {
     return {
@@ -137,35 +190,31 @@ export function useAssessment() {
     );
   };
 
-  const addAssessment = (input: NewAssessmentInput) => {
-    const newItem: AdminAssessmentItem = {
-      id: `a-${Date.now()}`,
-      title: input.title,
-      subtitle: input.subtitle || undefined,
-      iconBg:
-        input.type === 'Quiz'
-          ? 'bg-purple-500'
-          : input.type === 'Speaking'
-            ? 'bg-pink-500'
-            : input.type === 'Assignment'
-              ? 'bg-blue-500'
-              : 'bg-amber-500',
-      type: input.type,
-      program: input.program,
-      classCode: input.classCode,
-      dueDate: input.dueDate || 'May 10, 2025',
-      dueTime: '23:59',
-      submissions: input.status === 'Active' ? '0/20' : '-',
-      avgScore: '-',
-      avgScoreNum: 0,
-      status: input.status,
-      order: 0,
-    };
-
-    setAssessments((prev) => [newItem, ...prev]);
-    setIsCreateModalOpen(false);
-    setActiveTab('assessment-list');
-    showToast(`Assessment "${input.title}" created.`);
+  const addAssessment = async (input: NewAssessmentInput) => {
+    try {
+      const res = await adminApi.createAssessment({
+        title: input.title.trim(),
+        type: input.type,
+        program: input.program,
+        className: input.classCode || 'GE-A1',
+        dueDate: input.dueDate || new Date().toISOString().slice(0, 10),
+        totalSubmissions: 20,
+        status: input.status,
+      });
+      if (res?.success) {
+        const listRes = await adminApi.getAssessments();
+        if (listRes?.success && Array.isArray(listRes.data)) {
+          setAssessments(mapApiAssessments(listRes.data));
+        }
+        setIsCreateModalOpen(false);
+        setActiveTab('assessment-list');
+        showToast(`Assessment "${input.title}" created.`);
+      } else {
+        showToast(res?.message || 'Failed to create assessment.');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Network error creating assessment.');
+    }
   };
 
   const updateAssessmentStatus = (id: string, status: AssessmentStatus) => {

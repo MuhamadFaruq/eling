@@ -24,7 +24,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="flex items-center justify-between px-4 sm:px-6 py-3 bg-white border-b border-slate-100/70 select-none gap-4">
+    <header className="sticky top-0 z-40 flex items-center justify-between px-4 sm:px-6 py-3 bg-white border-b border-slate-100/70 select-none gap-4">
       {/* Brand Logo & Village Tagline & Hamburger Menu */}
       <div className="flex items-center gap-3 sm:gap-4 shrink-0">
         <button

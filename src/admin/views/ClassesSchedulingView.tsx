@@ -32,9 +32,13 @@ export const ClassesSchedulingView: React.FC = () => {
     allClassList,
     rooms,
     recurringRules,
-    selectedDay,
-    setSelectedDay,
+    selectedDate,
+    setSelectedDate,
     weekLabel,
+    prevMonth,
+    nextMonth,
+    shiftDays,
+    goToToday,
     programOptions,
     tutorOptions,
     draftProgram,
@@ -94,8 +98,10 @@ export const ClassesSchedulingView: React.FC = () => {
                 viewMode={viewMode}
                 onViewModeChange={setViewMode}
                 weekLabel={weekLabel}
-                selectedDay={selectedDay}
-                onSelectDay={setSelectedDay}
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+                onShiftDays={shiftDays}
+                onGoToToday={goToToday}
                 onOpenCreateClass={() => setIsCreateModalOpen(true)}
               />
 
@@ -152,8 +158,10 @@ export const ClassesSchedulingView: React.FC = () => {
         {/* Right Sidebar Column (3 cols) */}
         <div className="xl:col-span-3">
           <ClassesRightSidebar
-            selectedDay={selectedDay}
-            onSelectDay={setSelectedDay}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            onPrevMonth={prevMonth}
+            onNextMonth={nextMonth}
             programOptions={programOptions}
             tutorOptions={tutorOptions}
             draftProgram={draftProgram}

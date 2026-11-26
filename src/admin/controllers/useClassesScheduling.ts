@@ -10,11 +10,9 @@ import {
   RoomPlatformItem,
   ScheduleEventItem,
   ScheduleViewMode,
-  initialClassList,
   initialClassStats,
   initialRecurringRules,
   initialRoomsPlatforms,
-  initialScheduleEvents,
 } from '../models/classesModel';
 
 export interface NewClassInput {
@@ -23,6 +21,7 @@ export interface NewClassInput {
   program: string;
   tutor: string;
   dayKey: ScheduleEventItem['dayKey'];
+  scheduleDate?: string;
   startHour: number;
   mode: ClassMode;
   roomOrPlatform: string;
@@ -32,18 +31,57 @@ export function useClassesScheduling() {
   const [activeTab, setActiveTab] = useState<ClassesTab>('schedule-view');
   const [viewMode, setViewMode] = useState<ScheduleViewMode>('week');
   const [stats] = useState<ClassStatItem[]>(initialClassStats);
-  const [events, setEvents] = useState<ScheduleEventItem[]>(
-    initialScheduleEvents
-  );
-  const [classList, setClassList] = useState<ClassListItem[]>(initialClassList);
+  const [events, setEvents] = useState<ScheduleEventItem[]>([]);
+  const [classList, setClassList] = useState<ClassListItem[]>([]);
+  const [availablePrograms, setAvailablePrograms] = useState<string[]>([
+    'General English (USH)',
+    'TOEFL ITP Prep',
+    'Academic English Readiness',
+    'Digital English Village (DEV)',
+  ]);
+  const [availableTutors, setAvailableTutors] = useState<string[]>([]);
   const [rooms] = useState<RoomPlatformItem[]>(initialRoomsPlatforms);
   const [recurringRules, setRecurringRules] = useState<RecurringClassRule[]>(
     initialRecurringRules
   );
 
   // Calendar widget & header date state
-  const [selectedDay, setSelectedDay] = useState<number>(17);
-  const [weekLabel, setWeekLabel] = useState('Mar 17 – Mar 23, 2025');
+  const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
+
+  const selectedDay = selectedDate.getDate();
+
+  const weekLabel = useMemo(() => {
+    const d = new Date(selectedDate);
+    const dayOfWeek = d.getDay(); // 0=Sun, 1=Mon...
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const mon = new Date(d);
+    mon.setDate(d.getDate() + diffToMon);
+    const sun = new Date(mon);
+    sun.setDate(mon.getDate() + 6);
+    const fmt = (dt: Date) =>
+      dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return `${fmt(mon)} – ${fmt(sun)}, ${sun.getFullYear()}`;
+  }, [selectedDate]);
+
+  const prevMonth = () => {
+    setSelectedDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+  };
+
+  const nextMonth = () => {
+    setSelectedDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+  };
+
+  const shiftDays = (delta: number) => {
+    setSelectedDate((prev) => {
+      const next = new Date(prev);
+      next.setDate(prev.getDate() + delta);
+      return next;
+    });
+  };
+
+  const goToToday = () => {
+    setSelectedDate(new Date());
+  };
 
   // Applied filters
   const [appliedProgram, setAppliedProgram] = useState('All Programs');
@@ -64,28 +102,95 @@ export function useClassesScheduling() {
   const [isRecurringModalOpen, setIsRecurringModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const mapClassesData = (rows: any[]) => {
+    const daySet = new Set(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+    const list: ClassListItem[] = [];
+    const evs: ScheduleEventItem[] = [];
+
+    rows.forEach((c: any, idx: number) => {
+      const tutorName = String(c.tutor || 'Tutor');
+      const parts = tutorName.split(/\s+/);
+      const tutorInitials =
+        parts.length >= 2
+          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+          : tutorName.slice(0, 2).toUpperCase();
+      const scheduleDay = String(c.scheduleDay || 'Mon');
+      const scheduleTime = String(c.scheduleTime || '08:00 - 09:30');
+      const firstDay = scheduleDay.split(/[,\s]+/)[0];
+      const dayKey = (daySet.has(firstDay) ? firstDay : 'Mon') as ScheduleEventItem['dayKey'];
+      const hourMatch = scheduleTime.match(/(\d{1,2}):(\d{2})/);
+      const startHour = hourMatch
+        ? parseInt(hourMatch[1], 10) + (parseInt(hourMatch[2], 10) >= 30 ? 0.5 : 0)
+        : 8;
+
+      list.push({
+        id: String(c.id || `cls-${idx}`),
+        dateLabel: scheduleDay,
+        timeRange: scheduleTime,
+        className: c.name,
+        classCode: `CLS-${c.id || idx + 1}`,
+        program: c.program,
+        tutorName,
+        tutorAvatar: c.tutorAvatar,
+        tutorInitials,
+        tutorBg: 'bg-emerald-100 text-emerald-700',
+        mode: (c.mode as ClassMode) || 'Online',
+        enrolled: `${c.enrolled || 0}/${c.capacity || 20}`,
+        status: (c.status as ClassStatus) || 'Scheduled',
+        roomOrPlatform: c.room || 'Zoom Room',
+      });
+
+      evs.push({
+        id: `ev-${c.id || idx}`,
+        dayKey,
+        startHour,
+        durationHours: 1.5,
+        timeLabel: scheduleTime.replace(' - ', '–'),
+        title: c.name,
+        code: `CLS-${c.id || idx + 1}`,
+        tutor: tutorName,
+        program: c.program,
+        mode: (c.mode as ClassMode) || 'Online',
+        status: (c.status as ClassStatus) || 'Scheduled',
+        color: 'blue',
+      });
+    });
+
+    setClassList(list);
+    setEvents(evs);
+  };
+
   useEffect(() => {
-    adminApi.getClasses()
+    let active = true;
+    adminApi
+      .getClasses()
       .then((res) => {
-        if (res?.success && res.data && res.data.length > 0) {
-          const mapped: ClassListItem[] = res.data.map((c: any, idx: number) => ({
-            id: c.id || `cls-${idx}`,
-            dateTimeLabel: `${c.scheduleDay || 'Mon, Wed'} ${c.scheduleTime || '08:00 - 09:30'}`,
-            name: c.name,
-            program: c.program,
-            tutorName: c.tutor,
-            tutorAvatar: c.tutorAvatar,
-            mode: (c.mode as ClassMode) || 'Online',
-            enrolledCount: c.enrolled || 0,
-            capacity: c.capacity || 20,
-            status: (c.status as ClassStatus) || 'Ongoing',
-          }));
-          setClassList(mapped);
+        if (active && res?.success && Array.isArray(res.data)) {
+          mapClassesData(res.data);
         }
       })
-      .catch(() => {
-        // Offline fallback
+      .catch((err) => {
+        console.error('Failed to load classes:', err);
       });
+    adminApi
+      .getPrograms()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+        }
+      })
+      .catch(() => {});
+    adminApi
+      .getTutors()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          setAvailableTutors(res.data.map((t: any) => t.name).filter(Boolean));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const showToast = (msg: string) => {
@@ -96,14 +201,14 @@ export function useClassesScheduling() {
   };
 
   const programOptions = useMemo(() => {
-    const progs = Array.from(new Set(classList.map((c) => c.program)));
+    const progs = Array.from(new Set([...availablePrograms, ...classList.map((c) => c.program)]));
     return ['All Programs', ...progs];
-  }, [classList]);
+  }, [classList, availablePrograms]);
 
   const tutorOptions = useMemo(() => {
-    const tutors = Array.from(new Set(classList.map((c) => c.tutorName)));
+    const tutors = Array.from(new Set([...availableTutors, ...classList.map((c) => c.tutorName)]));
     return ['All Tutors', ...tutors];
-  }, [classList]);
+  }, [classList, availableTutors]);
 
   const filteredEvents = useMemo(() => {
     return events.filter((ev) => {
@@ -159,65 +264,52 @@ export function useClassesScheduling() {
     setAppliedType('All Class Types');
   };
 
-  const addClass = (input: NewClassInput) => {
+  const addClass = async (input: NewClassInput) => {
     const endHour = input.startHour + 1.5;
     const formatHr = (hr: number) => {
       const h = Math.floor(hr);
       const m = hr % 1 >= 0.5 ? '30' : '00';
       return `${String(h).padStart(2, '0')}:${m}`;
     };
-    const timeLabel = `${formatHr(input.startHour)}–${formatHr(endHour)}`;
+    const scheduleTime = `${formatHr(input.startHour)} - ${formatHr(endHour)}`;
 
-    const newEvent: ScheduleEventItem = {
-      id: `ev-${Date.now()}`,
-      dayKey: input.dayKey,
-      startHour: input.startHour,
-      durationHours: 1.8,
-      timeLabel,
-      title: input.className,
-      code: input.classCode,
-      tutor: input.tutor,
-      program: input.program,
-      mode: input.mode,
-      status: 'Scheduled',
-      color: 'blue',
-    };
+    const scheduleDayLabel = input.scheduleDate
+      ? new Date(`${input.scheduleDate}T00:00:00`).toLocaleDateString('en-US', {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        })
+      : input.dayKey;
 
-    const dayDateMap: Record<ScheduleEventItem['dayKey'], string> = {
-      Mon: 'Mar 17, 2025',
-      Tue: 'Mar 18, 2025',
-      Wed: 'Mar 19, 2025',
-      Thu: 'Mar 20, 2025',
-      Fri: 'Mar 21, 2025',
-      Sat: 'Mar 22, 2025',
-    };
+    try {
+      const res = await adminApi.createClass({
+        name: input.className,
+        program: input.program,
+        tutor: input.tutor,
+        scheduleDay: scheduleDayLabel,
+        scheduleTime,
+        mode: input.mode,
+        capacity: 20,
+        room: input.roomOrPlatform,
+      });
 
-    const parts = input.tutor.split(/\s+/);
-    const tutorInitials =
-      parts.length >= 2
-        ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-        : input.tutor.slice(0, 2).toUpperCase();
-
-    const newListItem: ClassListItem = {
-      id: `cl-${Date.now()}`,
-      dateLabel: dayDateMap[input.dayKey],
-      timeRange: timeLabel.replace('–', ' – '),
-      className: input.className,
-      classCode: input.classCode,
-      program: input.program,
-      tutorName: input.tutor,
-      tutorInitials,
-      tutorBg: 'bg-emerald-100 text-emerald-700',
-      mode: input.mode,
-      enrolled: '14/20',
-      status: 'Scheduled',
-      roomOrPlatform: input.roomOrPlatform,
-    };
-
-    setEvents((prev) => [...prev, newEvent]);
-    setClassList((prev) => [newListItem, ...prev]);
-    setIsCreateModalOpen(false);
-    showToast(`Scheduled "${input.className}" (${input.dayKey} ${timeLabel}).`);
+      if (res?.success) {
+        const listRes = await adminApi.getClasses();
+        if (listRes?.success && Array.isArray(listRes.data)) {
+          mapClassesData(listRes.data);
+        }
+        if (input.scheduleDate) {
+          setSelectedDate(new Date(`${input.scheduleDate}T00:00:00`));
+        }
+        setIsCreateModalOpen(false);
+        showToast(`Scheduled "${input.className}" (${scheduleDayLabel} ${scheduleTime}).`);
+      } else {
+        showToast(res?.message || 'Failed to schedule class.');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Network error scheduling class.');
+    }
   };
 
   const updateClassStatus = (id: string, status: ClassStatus) => {
@@ -226,8 +318,17 @@ export function useClassesScheduling() {
     );
   };
 
-  const deleteClassItem = (id: string) => {
-    setClassList((prev) => prev.filter((c) => c.id !== id));
+  const deleteClassItem = async (id: string) => {
+    try {
+      const res = await adminApi.deleteClass(id);
+      if (res?.success) {
+        setClassList((prev) => prev.filter((c) => c.id !== id));
+        setEvents((prev) => prev.filter((e) => e.id !== `ev-${id}`));
+        showToast('Class deleted.');
+      }
+    } catch (err) {
+      console.error('Failed to delete class:', err);
+    }
   };
 
   const toggleRecurringRule = (id: string) => {
@@ -268,10 +369,14 @@ export function useClassesScheduling() {
     allClassList: classList,
     rooms,
     recurringRules,
+    selectedDate,
+    setSelectedDate,
     selectedDay,
-    setSelectedDay,
     weekLabel,
-    setWeekLabel,
+    prevMonth,
+    nextMonth,
+    shiftDays,
+    goToToday,
     programOptions,
     tutorOptions,
     draftProgram,

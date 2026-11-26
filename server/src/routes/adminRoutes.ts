@@ -49,6 +49,7 @@ router.post('/assessments', validate({ body: createAssessmentSchema }), adminCon
 
 // 7. MasterFeedback
 router.get('/feedbacks', adminController.getFeedbacks);
+router.post('/feedbacks', adminController.createFeedback);
 router.put('/feedbacks/:id', adminController.updateFeedback);
 
 // 8. SMF Monitoring

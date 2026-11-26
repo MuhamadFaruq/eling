@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { adminApi } from '../services/adminApi';
 import {
   AdminCourseItem,
   ContentCategoryItem,
@@ -10,7 +11,6 @@ import {
   QuestionBankItem,
   RecentUploadItem,
   ContentTemplateItem,
-  initialAdminCourses,
   initialContentCategories,
   initialContentTemplates,
   initialCourseStats,
@@ -38,7 +38,7 @@ export interface NewUploadInput {
 export function useCourseContent() {
   const [activeTab, setActiveTab] = useState<CourseContentTab>('courses');
   const [stats] = useState<CourseStatItem[]>(initialCourseStats);
-  const [courses, setCourses] = useState<AdminCourseItem[]>(initialAdminCourses);
+  const [courses, setCourses] = useState<AdminCourseItem[]>([]);
   const [categories] = useState<ContentCategoryItem[]>(initialContentCategories);
   const [recentUploads, setRecentUploads] = useState<RecentUploadItem[]>(initialRecentUploads);
   const [learningUnits] = useState<LearningUnitItem[]>(initialLearningUnits);
@@ -57,8 +57,31 @@ export function useCourseContent() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .getCourses()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          setCourses(res.data);
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load courses:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const programOptions = useMemo(() => {
-    const unique = Array.from(new Set(courses.map((c) => c.program)));
+    const defaults = [
+      'General English (USH)',
+      'TOEFL ITP Prep',
+      'Academic English Readiness',
+      'Digital English Village (DEV)',
+    ];
+    const unique = Array.from(new Set([...defaults, ...courses.map((c) => c.program)]));
     return ['All Programs', ...unique];
   }, [courses]);
 
@@ -106,25 +129,38 @@ export function useCourseContent() {
     setActiveTab('courses');
   };
 
-  const addCourse = (input: NewCourseInput) => {
-    const newCourse: AdminCourseItem = {
-      id: `c-${Date.now()}`,
+  const addCourse = async (input: NewCourseInput): Promise<{ ok: boolean; error?: string }> => {
+    const payload = {
       title: input.title,
       category: input.category,
-      categoryKey: input.category,
+      categoryKey: input.category.toLowerCase().replace(/\s+/g, '-'),
       categoryColor: 'emerald',
       program: input.program,
       description: input.description,
       unitsCount: input.unitsCount,
       materialsCount: input.unitsCount * 4,
-      progress: input.status === 'Published' ? 100 : 15,
       status: input.status,
       thumbnail: '/image/hero_oke.jpg',
-      updatedOrder: 0,
     };
-    setCourses((prev) => [newCourse, ...prev]);
-    setIsCreateModalOpen(false);
-    setActiveTab('courses');
+
+    try {
+      const res = await adminApi.createCourse(payload);
+      if (res?.success) {
+        const listRes = await adminApi.getCourses();
+        if (listRes?.success && Array.isArray(listRes.data)) {
+          setCourses(listRes.data);
+        }
+        setIsCreateModalOpen(false);
+        setActiveTab('courses');
+        return { ok: true };
+      }
+      const detailMsg = Array.isArray(res?.errors) && res.errors.length > 0
+        ? res.errors.map((e: any) => e.message).join(', ')
+        : res?.message || 'Failed to create course';
+      return { ok: false, error: detailMsg };
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Network error creating course' };
+    }
   };
 
   const updateCourseStatus = (id: string, status: AdminCourseItem['status']) => {

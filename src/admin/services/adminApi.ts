@@ -73,6 +73,12 @@ export const adminApi = {
     return await res.json();
   },
 
+  async getPrograms() {
+    const res = await fetch(`${API_ADMIN}/programs`, { headers: getAuthHeaders() });
+    if (!res.ok) throw new Error('Failed to fetch programs');
+    return await res.json();
+  },
+
   async createProgram(data: any) {
     const res = await fetch(`${API_ADMIN}/programs`, {
       method: 'POST',
@@ -223,6 +229,15 @@ export const adminApi = {
   async getFeedbacks() {
     const res = await fetch(`${API_ADMIN}/feedbacks`, { headers: getAuthHeaders() });
     if (!res.ok) throw new Error('Failed to fetch feedbacks');
+    return await res.json();
+  },
+
+  async createFeedback(data: any) {
+    const res = await fetch(`${API_ADMIN}/feedbacks`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
     return await res.json();
   },
 
