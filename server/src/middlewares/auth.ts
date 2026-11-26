@@ -7,7 +7,7 @@ export interface AuthUser {
   id: number;
   name: string;
   email: string;
-  role: 'admin' | 'program_manager' | 'tutor' | 'superadmin';
+  role: 'admin' | 'program_manager' | 'tutor' | 'superadmin' | 'student';
   institutionId?: number;
 }
 

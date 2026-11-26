@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
+import { adminApi } from '../services/adminApi';
 import {
   TeachingScheduleSlot,
   TutorDevelopmentCourse,
@@ -67,6 +68,32 @@ export function useTutors() {
   const [isAssignClassModalOpen, setIsAssignClassModalOpen] = useState(false);
   const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    adminApi.getTutors()
+      .then((res) => {
+        if (res?.success && res.data && res.data.length > 0) {
+          const mapped: TutorItem[] = res.data.map((t: any, idx: number) => ({
+            id: t.id || `tut-${idx}`,
+            name: t.name,
+            email: t.email,
+            avatar: t.avatar || `/image/avatar-tutor-${(idx % 2) + 1}.png`,
+            status: (t.status as TutorStatus) || 'Active',
+            rating: Number(t.rating) || 4.8,
+            classesCount: t.activeClasses || t.classesCount || 3,
+            studentsCount: t.totalStudents || t.studentsCount || 45,
+            expertisePrimary: t.expertisePrimary || 'TOEFL Preparation',
+            expertiseSecondary: t.expertiseSecondary || 'Academic Writing',
+            program: t.program || 'General English',
+            joinedDate: t.joinedDate || 'Jan 2024',
+          }));
+          setTutors(mapped);
+        }
+      })
+      .catch(() => {
+        // Graceful fallback
+      });
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);

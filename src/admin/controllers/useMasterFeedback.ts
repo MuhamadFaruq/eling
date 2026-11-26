@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
+import { adminApi } from '../services/adminApi';
 import {
   ActivityTypeBreakdownSegment,
   AdminMasterFeedbackTab,
@@ -69,6 +70,31 @@ export function useMasterFeedback() {
     useState<FeedbackRecordItem | null>(null);
   const [isWriteModalOpen, setIsWriteModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    adminApi.getFeedbacks()
+      .then((res) => {
+        if (res?.success && res.data && res.data.length > 0) {
+          const mapped: FeedbackRecordItem[] = res.data.map((f: any, idx: number) => ({
+            id: f.id || `fdb-${idx}`,
+            learnerName: f.learnerName,
+            learnerAvatar: f.learnerAvatar || '/image/avatar-student-1.png',
+            program: f.program || 'General English',
+            classCode: f.classCode || 'GE-01',
+            activityTitle: f.activityTitle || 'Diagnostic Test',
+            activityType: f.activityType || 'quiz',
+            scoreNum: f.scoreNum || 85,
+            status: (f.status as FeedbackStatus) || 'Feedback Given',
+            submissionDate: f.submissionDate || 'Recent',
+            commentSnippet: f.commentSnippet || f.comment || '',
+          }));
+          setRecords(mapped);
+        }
+      })
+      .catch(() => {
+        // Offline fallback
+      });
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);

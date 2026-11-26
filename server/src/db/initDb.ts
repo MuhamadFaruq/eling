@@ -31,7 +31,7 @@ export async function initializeDatabase() {
         name VARCHAR(255) NOT NULL,
         email VARCHAR(255) UNIQUE NOT NULL,
         password_hash VARCHAR(255) NOT NULL,
-        role ENUM('admin', 'program_manager', 'tutor', 'superadmin') DEFAULT 'admin',
+        role ENUM('admin', 'program_manager', 'tutor', 'superadmin', 'student') DEFAULT 'student',
         avatar_url VARCHAR(500),
         phone VARCHAR(50),
         institution_id INT DEFAULT 1,
@@ -372,9 +372,10 @@ async function seedUsers(conn: any) {
   if (userRows[0].count === 0) {
     logger.info('Seeding default administrator accounts...');
     
-    // Hash password 'password123'
+    // Hash passwords
     const adminPasswordHash = await bcrypt.hash('password123', 10);
     const superadminPasswordHash = await bcrypt.hash('admin123', 10);
+    const studentPasswordHash = await bcrypt.hash('student123', 10);
 
     // Karin Sari Saputra (Program Manager / Admin)
     await conn.query(
@@ -384,7 +385,7 @@ async function seedUsers(conn: any) {
         'Karin Sari Saputra',
         'karin@ush.ac.id',
         adminPasswordHash,
-        'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150',
+        '/image/superadmin/avatar-karin.png',
         '+62 812-3456-7890',
       ]
     );
@@ -397,12 +398,25 @@ async function seedUsers(conn: any) {
         'Super Administrator',
         'superadmin@elingway.id',
         superadminPasswordHash,
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+        '/image/ush-logo.png',
         '+62 811-0000-9999',
       ]
     );
 
-    logger.success('Seeded users: karin@ush.ac.id (pwd: password123) and superadmin@elingway.id (pwd: admin123)');
+    // Student user (Rina Wijaya)
+    await conn.query(
+      `INSERT INTO users (name, email, password_hash, role, avatar_url, phone, institution_id, is_active)
+       VALUES (?, ?, ?, 'student', ?, ?, 1, 1)`,
+      [
+        'Rina Wijaya',
+        'rina@student.ush.ac.id',
+        studentPasswordHash,
+        '/image/avatar-rina.png',
+        '+62 813-1122-3344',
+      ]
+    );
+
+    logger.success('Seeded users: karin@ush.ac.id, superadmin@elingway.id, and rina@student.ush.ac.id');
   }
 }
 

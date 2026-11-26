@@ -6,7 +6,6 @@ import {
   CheckSquare,
   MessageSquare,
   Users,
-  Video,
   BarChart3,
   Calendar,
   HelpCircle,
@@ -24,9 +23,32 @@ import {
   UserCheck,
   Megaphone,
   Activity,
+  Bot,
+  Play,
+  Gamepad2,
+  BookMarked,
+  ListFilter,
+  Trophy,
+  BarChart2,
+  Sparkles,
+  Compass,
+  Mic,
+  PenTool,
+  History,
+  LineChart,
+  Target,
+  LifeBuoy,
+  FileQuestion,
+  PlayCircle,
 } from 'lucide-react';
 
 import { NavItemKey, UserRole } from '../types';
+import { LearnSpaceTab } from '../student/models/learnSpaceModel';
+import { AssessmentTab } from '../student/models/assessmentTaskModel';
+import { MasterFeedbackTab } from '../student/models/masterFeedbackModel';
+import { MeetElingTab } from '../student/models/meetElingModel';
+import { MyProgressTab } from '../student/models/myProgressModel';
+import { HelpSupportTab } from '../student/models/helpSupportModel';
 
 interface SidebarProps {
   currentRole: UserRole;
@@ -34,6 +56,18 @@ interface SidebarProps {
   onSelect: (key: NavItemKey) => void;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
+  learnSpaceSubTab?: LearnSpaceTab;
+  onSelectLearnSpaceSubTab?: (tab: LearnSpaceTab) => void;
+  assessmentSubTab?: AssessmentTab;
+  onSelectAssessmentSubTab?: (tab: AssessmentTab) => void;
+  masterFeedbackSubTab?: MasterFeedbackTab;
+  onSelectMasterFeedbackSubTab?: (tab: MasterFeedbackTab) => void;
+  meetElingSubTab?: MeetElingTab;
+  onSelectMeetElingSubTab?: (tab: MeetElingTab) => void;
+  progressSubTab?: MyProgressTab;
+  onSelectProgressSubTab?: (tab: MyProgressTab) => void;
+  helpSubTab?: HelpSupportTab;
+  onSelectHelpSubTab?: (tab: HelpSupportTab) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -42,9 +76,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelect,
   isCollapsed,
   onToggleCollapse,
+  learnSpaceSubTab = 'watch-explore',
+  onSelectLearnSpaceSubTab,
+  assessmentSubTab = 'form-focused',
+  onSelectAssessmentSubTab,
+  masterFeedbackSubTab = 'overview',
+  onSelectMasterFeedbackSubTab,
+  meetElingSubTab = 'chat',
+  onSelectMeetElingSubTab,
+  progressSubTab = 'overview',
+  onSelectProgressSubTab,
+  helpSubTab = 'help-center',
+  onSelectHelpSubTab,
 }) => {
   const isSuperadmin = currentRole === 'superadmin';
   const isRoleAdmin = currentRole === 'admin';
+  const isStudent = currentRole === 'student';
 
   // Navigation items for Student
   const studentNavItems: {
@@ -78,14 +125,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <MessageSquare className="w-4 h-4 shrink-0" />,
     },
     {
-      key: 'meet-tutors',
-      label: 'Meet Tutors',
-      icon: <Users className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'e-talks',
-      label: 'E-Talks',
-      icon: <Video className="w-4 h-4 shrink-0" />,
+      key: 'meet-eling',
+      label: 'Meet Eling',
+      icon: <Bot className="w-4 h-4 shrink-0" />,
     },
     {
       key: 'progress',
@@ -102,6 +144,53 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'Help & Support',
       icon: <HelpCircle className="w-4 h-4 shrink-0" />,
     },
+  ];
+
+  // Sub-items for Student Views
+  const learnSpaceSubItems = [
+    { key: 'watch-explore' as const, label: 'Watch & Explore', icon: <Play className="w-3 h-3 fill-current" /> },
+    { key: 'gamified' as const, label: 'Gamified Comprehension', icon: <Gamepad2 className="w-3 h-3" /> },
+    { key: 'smartbook' as const, label: 'SmartBook', icon: <BookMarked className="w-3 h-3" /> },
+  ];
+
+  const assessmentSubItems = [
+    { key: 'form-focused' as const, label: 'Form-focused Task', icon: <ListFilter className="w-3 h-3" /> },
+    { key: 'quiz' as const, label: 'Quiz', icon: <Gamepad2 className="w-3 h-3" /> },
+    { key: 'individual' as const, label: 'Individual Assignment', icon: <FileText className="w-3 h-3" /> },
+    { key: 'group' as const, label: 'Group Assignment', icon: <Users className="w-3 h-3" /> },
+    { key: 'achievement' as const, label: 'Achievement Test', icon: <Trophy className="w-3 h-3" /> },
+  ];
+
+  const masterFeedbackSubItems = [
+    { key: 'overview' as const, label: 'Feedback Overview', icon: <BarChart2 className="w-3 h-3" /> },
+    { key: 'my-feedback' as const, label: 'My Feedback', icon: <MessageSquare className="w-3 h-3" /> },
+    { key: 'by-skill' as const, label: 'Feedback by Skill', icon: <Sparkles className="w-3 h-3" /> },
+    { key: 'tutor-feedback' as const, label: 'Tutor Feedback', icon: <Users className="w-3 h-3" /> },
+  ];
+
+  const meetElingSubItems = [
+    { key: 'chat' as const, label: 'Chat with Eling', icon: <MessageSquare className="w-3 h-3" /> },
+    { key: 'scenarios' as const, label: 'Practice Scenarios', icon: <Compass className="w-3 h-3" /> },
+    { key: 'speaking' as const, label: 'Speaking Practice', icon: <Mic className="w-3 h-3" /> },
+    { key: 'writing' as const, label: 'Writing Assistant', icon: <PenTool className="w-3 h-3" /> },
+    { key: 'support' as const, label: 'Learning Support', icon: <BookOpen className="w-3 h-3" /> },
+    { key: 'conversations' as const, label: 'My Conversation', icon: <History className="w-3 h-3" /> },
+  ];
+
+  const progressSubItems = [
+    { key: 'overview' as const, label: 'Progress Overview', icon: <BarChart2 className="w-3 h-3" /> },
+    { key: 'skills' as const, label: 'Skills Progress', icon: <Sparkles className="w-3 h-3" /> },
+    { key: 'assessment-results' as const, label: 'Assessment Results', icon: <CheckSquare className="w-3 h-3" /> },
+    { key: 'analytics' as const, label: 'Learning Analytics', icon: <LineChart className="w-3 h-3" /> },
+    { key: 'goals-plan' as const, label: 'Goals & Plan', icon: <Target className="w-3 h-3" /> },
+  ];
+
+  const helpSubItems = [
+    { key: 'help-center' as const, label: 'Help Center', icon: <LifeBuoy className="w-3 h-3" /> },
+    { key: 'submit-request' as const, label: 'Submit a Request', icon: <FileQuestion className="w-3 h-3" /> },
+    { key: 'live-chat' as const, label: 'Live Chat', icon: <MessageSquare className="w-3 h-3" /> },
+    { key: 'tutorials-guides' as const, label: 'Tutorials & Guides', icon: <PlayCircle className="w-3 h-3" /> },
+    { key: 'faqs' as const, label: 'FAQs', icon: <HelpCircle className="w-3 h-3" /> },
   ];
 
   // Navigation items for Admin (Matches the Program Management mockup)
@@ -215,7 +304,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       key: 'analytics',
-      label: 'Analytics',
+      label: 'Analytics & Reports',
       icon: <ChartColumn className="w-4 h-4 shrink-0" />,
     },
     {
@@ -230,15 +319,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
   ];
 
-  // Select navigation based on role
   const navItems = isSuperadmin
     ? superadminNavItems
     : isRoleAdmin
-      ? adminNavItems
-      : studentNavItems;
+    ? adminNavItems
+    : studentNavItems;
 
   const activeClasses = isSuperadmin
-    ? 'bg-[#EDE9FE] text-[#5B21B6] font-bold shadow-[0_1px_2px_rgba(91,33,182,0.08)]'
+    ? 'bg-[#EDE9FE] text-[#5B21B6] font-bold shadow-[0_2px_8px_-2px_rgba(91,33,182,0.18)]'
     : 'bg-[#E3F4EA] text-[#1E7E44] font-bold shadow-2xs';
 
   const activeIconClass = isSuperadmin
@@ -260,65 +348,234 @@ export const Sidebar: React.FC<SidebarProps> = ({
         className={`h-full overflow-y-auto overflow-x-hidden shrink-0 pt-3 pb-4 px-2.5 flex flex-col justify-between bg-white border-r border-slate-100/80 select-none transition-all duration-300 ease-in-out z-30 fixed md:static inset-y-14 md:inset-y-0 left-0 ${
           isCollapsed
             ? '-translate-x-full md:translate-x-0 w-52 md:w-16'
-            : 'translate-x-0 w-52 shadow-xl md:shadow-none'
+            : 'translate-x-0 w-56 shadow-xl md:shadow-none'
         }`}
       >
         {/* Top Navigation Items */}
         <nav aria-label="Main navigation" className="space-y-1">
           {navItems.map((item) => {
             const isActive = activeKey === item.key;
+            const isLearnSpace = isStudent && item.key === 'learnspace';
+            const isAssessment = isStudent && item.key === 'assessment';
+            const isMasterFeedback = isStudent && item.key === 'masterfeedback';
+            const isMeetEling = isStudent && item.key === 'meet-eling';
+            const isProgress = isStudent && item.key === 'progress';
+            const isHelp = isStudent && item.key === 'help';
 
             return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => {
-                  onSelect(item.key);
+              <div key={item.key} className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSelect(item.key);
 
-                  if (
-                    typeof window !== 'undefined' &&
-                    window.innerWidth < 768 &&
-                    !isCollapsed
-                  ) {
-                    onToggleCollapse();
-                  }
-                }}
-                title={isCollapsed ? item.label : undefined}
-                aria-label={isCollapsed ? item.label : undefined}
-                aria-current={isActive ? 'page' : undefined}
-                className={`group relative w-full flex items-center rounded-xl text-xs font-medium transition-all duration-200 cursor-pointer ${
-                  isCollapsed
-                    ? 'px-0 py-2.5 justify-center'
-                    : 'px-3 py-2.5 gap-3'
-                } ${
-                  isActive
-                    ? activeClasses
-                    : 'text-slate-700 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                {isActive && (
-                  <span
-                    aria-hidden
-                    className={`absolute left-0 top-2 bottom-2 w-1 rounded-r-full ${
-                      isSuperadmin ? 'bg-[#5B21B6]' : 'bg-[#1E7E44]'
-                    }`}
-                  />
-                )}
-
-                <span
-                  className={`transition-transform duration-200 group-hover:scale-110 ${
-                    isActive ? activeIconClass : 'text-slate-600'
+                    if (
+                      typeof window !== 'undefined' &&
+                      window.innerWidth < 768 &&
+                      !isCollapsed
+                    ) {
+                      onToggleCollapse();
+                    }
+                  }}
+                  title={isCollapsed ? item.label : undefined}
+                  aria-label={isCollapsed ? item.label : undefined}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`group relative w-full flex items-center rounded-xl text-xs font-medium transition-all duration-200 cursor-pointer ${
+                    isCollapsed
+                      ? 'px-0 py-2.5 justify-center'
+                      : 'px-3 py-2.5 gap-3'
+                  } ${
+                    isActive
+                      ? activeClasses
+                      : 'text-slate-700 hover:text-slate-900 hover:bg-slate-50'
                   }`}
                 >
-                  {item.icon}
-                </span>
+                  {isActive && (
+                    <span
+                      aria-hidden
+                      className={`absolute left-0 top-2 bottom-2 w-1 rounded-r-full ${
+                        isSuperadmin ? 'bg-[#5B21B6]' : 'bg-[#1E7E44]'
+                      }`}
+                    />
+                  )}
 
-                {!isCollapsed && (
-                  <span className="truncate whitespace-nowrap">
-                    {item.label}
+                  <span
+                    className={`transition-transform duration-200 group-hover:scale-110 ${
+                      isActive ? activeIconClass : 'text-slate-600'
+                    }`}
+                  >
+                    {item.icon}
                   </span>
+
+                  {!isCollapsed && (
+                    <span className="truncate whitespace-nowrap">
+                      {item.label}
+                    </span>
+                  )}
+                </button>
+
+                {/* Sub-items for LearnSpace */}
+                {isLearnSpace && isActive && !isCollapsed && (
+                  <div className="pl-6 pr-1 space-y-1 animate-in fade-in duration-200">
+                    {learnSpaceSubItems.map((sub) => {
+                      const isSubActive = learnSpaceSubTab === sub.key;
+                      return (
+                        <button
+                          key={sub.key}
+                          type="button"
+                          onClick={() => {
+                            onSelect('learnspace');
+                            onSelectLearnSpaceSubTab?.(sub.key);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
+                            isSubActive
+                              ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
+                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="shrink-0">{sub.icon}</span>
+                          <span className="truncate">{sub.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
-              </button>
+
+                {/* Sub-items for Assessment Tasks */}
+                {isAssessment && isActive && !isCollapsed && (
+                  <div className="pl-6 pr-1 space-y-1 animate-in fade-in duration-200">
+                    {assessmentSubItems.map((sub) => {
+                      const isSubActive = assessmentSubTab === sub.key;
+                      return (
+                        <button
+                          key={sub.key}
+                          type="button"
+                          onClick={() => {
+                            onSelect('assessment');
+                            onSelectAssessmentSubTab?.(sub.key);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
+                            isSubActive
+                              ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
+                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="shrink-0">{sub.icon}</span>
+                          <span className="truncate">{sub.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Sub-items for MasterFeedback */}
+                {isMasterFeedback && isActive && !isCollapsed && (
+                  <div className="pl-6 pr-1 space-y-1 animate-in fade-in duration-200">
+                    {masterFeedbackSubItems.map((sub) => {
+                      const isSubActive = masterFeedbackSubTab === sub.key;
+                      return (
+                        <button
+                          key={sub.key}
+                          type="button"
+                          onClick={() => {
+                            onSelect('masterfeedback');
+                            onSelectMasterFeedbackSubTab?.(sub.key);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
+                            isSubActive
+                              ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
+                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="shrink-0">{sub.icon}</span>
+                          <span className="truncate">{sub.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Sub-items for Meet Eling */}
+                {isMeetEling && isActive && !isCollapsed && (
+                  <div className="pl-6 pr-1 space-y-1 animate-in fade-in duration-200">
+                    {meetElingSubItems.map((sub) => {
+                      const isSubActive = meetElingSubTab === sub.key;
+                      return (
+                        <button
+                          key={sub.key}
+                          type="button"
+                          onClick={() => {
+                            onSelect('meet-eling');
+                            onSelectMeetElingSubTab?.(sub.key);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
+                            isSubActive
+                              ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
+                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="shrink-0">{sub.icon}</span>
+                          <span className="truncate">{sub.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Sub-items for My Progress */}
+                {isProgress && isActive && !isCollapsed && (
+                  <div className="pl-6 pr-1 space-y-1 animate-in fade-in duration-200">
+                    {progressSubItems.map((sub) => {
+                      const isSubActive = progressSubTab === sub.key;
+                      return (
+                        <button
+                          key={sub.key}
+                          type="button"
+                          onClick={() => {
+                            onSelect('progress');
+                            onSelectProgressSubTab?.(sub.key);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
+                            isSubActive
+                              ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
+                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="shrink-0">{sub.icon}</span>
+                          <span className="truncate">{sub.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Sub-items for Help & Support */}
+                {isHelp && isActive && !isCollapsed && (
+                  <div className="pl-6 pr-1 space-y-1 animate-in fade-in duration-200">
+                    {helpSubItems.map((sub) => {
+                      const isSubActive = helpSubTab === sub.key;
+                      return (
+                        <button
+                          key={sub.key}
+                          type="button"
+                          onClick={() => {
+                            onSelect('help');
+                            onSelectHelpSubTab?.(sub.key);
+                          }}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
+                            isSubActive
+                              ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
+                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="shrink-0">{sub.icon}</span>
+                          <span className="truncate">{sub.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             );
           })}
         </nav>
@@ -360,23 +617,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
 
           {/* Student Mascot Card */}
-          {!isCollapsed && !isSuperadmin && !isRoleAdmin && (
+          {isStudent && !isCollapsed && (
             <div className="rounded-2xl bg-gradient-to-b from-[#EBF5EF] to-[#D9ECE0] border border-emerald-100/90 p-3.5 relative overflow-hidden flex flex-col shadow-2xs">
               <div>
                 <h4 className="text-xs sm:text-sm font-extrabold text-[#0D4D2B] leading-tight">
                   Your Learning Journey
                 </h4>
-
                 <p className="text-[10.5px] text-[#196B3E] font-semibold mt-0.5 leading-snug">
                   Better Skills, Brighter Future!
                 </p>
               </div>
-
               <div className="mt-2 flex justify-center">
                 <img
                   src="/image/girl.png"
-                  alt="Girl Learning at Laptop"
-                  className="w-full max-h-36 sm:max-h-40 object-contain drop-shadow-xs hover:scale-105 transition-transform duration-300"
+                  alt="Student Mascot"
+                  className="w-20 h-20 object-contain drop-shadow-sm"
                 />
               </div>
             </div>

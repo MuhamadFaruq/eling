@@ -2,12 +2,21 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { FloatingBottomNav } from './components/FloatingBottomNav';
+import { LoginModal, AuthUserProfile } from './components/LoginModal';
 import { CommandPalette, ToastProvider } from './superadmin/views/ui';
 import {
   SuperadminProvider,
   useSuperadminStore,
 } from './superadmin/controllers/SuperadminContext';
 import { DEFAULT_NAV_BY_ROLE, NavItemKey, UserRole } from './types';
+import { adminApi } from './admin/services/adminApi';
+import type { LearnSpaceTab } from './student/models/learnSpaceModel';
+import type { AssessmentTab } from './student/models/assessmentTaskModel';
+import type { MasterFeedbackTab } from './student/models/masterFeedbackModel';
+import type { MeetElingTab } from './student/models/meetElingModel';
+import type { MyProgressTab } from './student/models/myProgressModel';
+import type { CalendarTab } from './student/models/calendarModel';
+import type { HelpSupportTab } from './student/models/helpSupportModel';
 
 // Student Views
 const StudentDashboardView = lazy(() =>
@@ -19,6 +28,48 @@ const StudentDashboardView = lazy(() =>
 const LearningProgramView = lazy(() =>
   import('./student/views/LearningProgramView').then((m) => ({
     default: m.LearningProgramView,
+  })),
+);
+
+const LearnSpaceView = lazy(() =>
+  import('./student/views/LearnSpaceView').then((m) => ({
+    default: m.LearnSpaceView,
+  })),
+);
+
+const AssessmentTaskView = lazy(() =>
+  import('./student/views/AssessmentTaskView').then((m) => ({
+    default: m.AssessmentTaskView,
+  })),
+);
+
+const MasterFeedbackView = lazy(() =>
+  import('./student/views/MasterFeedbackView').then((m) => ({
+    default: m.MasterFeedbackView,
+  })),
+);
+
+const MeetElingView = lazy(() =>
+  import('./student/views/MeetElingView').then((m) => ({
+    default: m.MeetElingView,
+  })),
+);
+
+const MyProgressView = lazy(() =>
+  import('./student/views/MyProgressView').then((m) => ({
+    default: m.MyProgressView,
+  })),
+);
+
+const CalendarView = lazy(() =>
+  import('./student/views/calendar/CalendarView').then((m) => ({
+    default: m.CalendarView,
+  })),
+);
+
+const HelpSupportView = lazy(() =>
+  import('./student/views/help/HelpSupportView').then((m) => ({
+    default: m.HelpSupportView,
   })),
 );
 
@@ -59,7 +110,7 @@ const AssessmentView = lazy(() =>
   })),
 );
 
-const MasterFeedbackView = lazy(() =>
+const AdminMasterFeedbackView = lazy(() =>
   import('./admin/views/MasterFeedbackView').then((m) => ({
     default: m.MasterFeedbackView,
   })),
@@ -89,7 +140,7 @@ const SettingsView = lazy(() =>
   })),
 );
 
-const HelpSupportView = lazy(() =>
+const AdminHelpSupportView = lazy(() =>
   import('./admin/views/HelpSupportView').then((m) => ({
     default: m.HelpSupportView,
   })),
@@ -156,21 +207,33 @@ const LogsSecurityView = lazy(() =>
   })),
 );
 
-// Read initial role and navigation from URL
+// Read initial role and navigation from URL or LocalStorage
 function readInitialRoute(): { role: UserRole; nav: NavItemKey } {
   if (typeof window === 'undefined') {
-    return { role: 'superadmin', nav: 'dashboard' };
+    return { role: 'student', nav: 'home' };
   }
 
   const params = new URLSearchParams(window.location.search);
   const roleParam = params.get('role') as UserRole | null;
 
-  const validRole: UserRole =
-    roleParam === 'student' ||
-    roleParam === 'admin' ||
-    roleParam === 'superadmin'
-      ? roleParam
-      : 'superadmin';
+  let validRole: UserRole = 'student';
+
+  if (roleParam === 'student' || roleParam === 'admin' || roleParam === 'superadmin') {
+    validRole = roleParam;
+  } else {
+    // Check saved user in localStorage
+    const saved = localStorage.getItem('elingway_auth_user');
+    if (saved) {
+      try {
+        const u = JSON.parse(saved);
+        if (u.role === 'student' || u.role === 'admin' || u.role === 'superadmin') {
+          validRole = u.role;
+        }
+      } catch {
+        // Fallback to student
+      }
+    }
+  }
 
   const navParam =
     (params.get('nav') as NavItemKey | null) ||
@@ -192,6 +255,32 @@ function AppShell() {
   const [activeNav, setActiveNav] = useState<NavItemKey>(
     initialRoute.nav,
   );
+
+  // Authentication State
+  const [currentUser, setCurrentUser] = useState<AuthUserProfile | null>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('elingway_auth_user');
+      if (saved) {
+        try {
+          return JSON.parse(saved);
+        } catch {
+          return null;
+        }
+      }
+    }
+    return null;
+  });
+
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+
+  // Student Sub-Tab states
+  const [learnSpaceSubTab, setLearnSpaceSubTab] = useState<LearnSpaceTab>('watch-explore');
+  const [assessmentSubTab, setAssessmentSubTab] = useState<AssessmentTab>('form-focused');
+  const [masterFeedbackSubTab, setMasterFeedbackSubTab] = useState<MasterFeedbackTab>('overview');
+  const [meetElingSubTab, setMeetElingSubTab] = useState<MeetElingTab>('chat');
+  const [progressSubTab, setProgressSubTab] = useState<MyProgressTab>('overview');
+  const [calendarSubTab, setCalendarSubTab] = useState<CalendarTab>('monthly');
+  const [helpSubTab, setHelpSubTab] = useState<HelpSupportTab>('help-center');
 
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false,
@@ -239,6 +328,18 @@ function AppShell() {
     setActiveNav(DEFAULT_NAV_BY_ROLE[role]);
   };
 
+  const handleLoginSuccess = (user: AuthUserProfile) => {
+    setCurrentUser(user);
+    handleRoleChange(user.role);
+  };
+
+  const handleLogout = () => {
+    adminApi.logout();
+    localStorage.removeItem('elingway_auth_user');
+    setCurrentUser(null);
+    setIsLoginModalOpen(true);
+  };
+
   // Render dashboard based on selected role
   const renderDashboardContent = () => {
     if (currentRole === 'admin') {
@@ -254,7 +355,7 @@ function AppShell() {
         case 'assessment':
           return <AssessmentView />;
         case 'masterfeedback':
-          return <MasterFeedbackView />;
+          return <AdminMasterFeedbackView />;
         case 'smf-monitoring':
           return <SmfMonitoringView />;
         case 'reports-analytics':
@@ -264,7 +365,7 @@ function AppShell() {
         case 'settings':
           return <SettingsView />;
         case 'help':
-          return <HelpSupportView />;
+          return <AdminHelpSupportView />;
         case 'program-management':
         case 'home':
         default:
@@ -313,8 +414,73 @@ function AppShell() {
 
     // Student Views
     switch (activeNav) {
+      case 'help':
+        return (
+          <HelpSupportView
+            currentSubTab={helpSubTab}
+            onSubTabChange={setHelpSubTab}
+          />
+        );
+
+      case 'calendar':
+        return (
+          <CalendarView
+            currentSubTab={calendarSubTab}
+            onSubTabChange={setCalendarSubTab}
+            onNavigateToQuiz={() => {
+              setActiveNav('assessment');
+              setAssessmentSubTab('quiz');
+            }}
+          />
+        );
+
+      case 'progress':
+        return (
+          <MyProgressView
+            currentSubTab={progressSubTab}
+            onSubTabChange={setProgressSubTab}
+            onNavigateToCalendar={() => setActiveNav('calendar')}
+            onStartSpeakingPractice={() => {
+              setActiveNav('meet-eling');
+              setMeetElingSubTab('speaking');
+            }}
+          />
+        );
+
+      case 'meet-eling':
+        return (
+          <MeetElingView
+            currentSubTab={meetElingSubTab}
+            onSubTabChange={setMeetElingSubTab}
+          />
+        );
+
+      case 'masterfeedback':
+        return (
+          <MasterFeedbackView
+            currentSubTab={masterFeedbackSubTab}
+            onSubTabChange={setMasterFeedbackSubTab}
+          />
+        );
+
+      case 'assessment':
+        return (
+          <AssessmentTaskView
+            currentSubTab={assessmentSubTab}
+            onSubTabChange={setAssessmentSubTab}
+          />
+        );
+
+      case 'learnspace':
+        return (
+          <LearnSpaceView
+            currentSubTab={learnSpaceSubTab}
+            onSubTabChange={setLearnSpaceSubTab}
+          />
+        );
+
       case 'learning-program':
-        return <LearningProgramView />;
+        return <LearningProgramView onNavigate={(nav) => setActiveNav(nav)} />;
 
       case 'home':
       default:
@@ -337,6 +503,9 @@ function AppShell() {
         }
         isSidebarCollapsed={isSidebarCollapsed}
         onOpenSearch={() => setCommandPaletteOpen(true)}
+        currentUser={currentUser}
+        onOpenLogin={() => setIsLoginModalOpen(true)}
+        onLogout={handleLogout}
       />
 
       {/* Main Body */}
@@ -345,11 +514,61 @@ function AppShell() {
         <Sidebar
           currentRole={currentRole}
           activeKey={activeNav}
-          onSelect={setActiveNav}
+          onSelect={(key) => {
+            setActiveNav(key);
+            if (key === 'learnspace' && !learnSpaceSubTab) {
+              setLearnSpaceSubTab('watch-explore');
+            }
+            if (key === 'assessment' && !assessmentSubTab) {
+              setAssessmentSubTab('form-focused');
+            }
+            if (key === 'masterfeedback' && !masterFeedbackSubTab) {
+              setMasterFeedbackSubTab('overview');
+            }
+            if (key === 'meet-eling' && !meetElingSubTab) {
+              setMeetElingSubTab('chat');
+            }
+            if (key === 'progress' && !progressSubTab) {
+              setProgressSubTab('overview');
+            }
+            if (key === 'help' && !helpSubTab) {
+              setHelpSubTab('help-center');
+            }
+          }}
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={() =>
             setIsSidebarCollapsed((prev) => !prev)
           }
+          learnSpaceSubTab={learnSpaceSubTab}
+          onSelectLearnSpaceSubTab={(tab) => {
+            setActiveNav('learnspace');
+            setLearnSpaceSubTab(tab);
+          }}
+          assessmentSubTab={assessmentSubTab}
+          onSelectAssessmentSubTab={(tab) => {
+            setActiveNav('assessment');
+            setAssessmentSubTab(tab);
+          }}
+          masterFeedbackSubTab={masterFeedbackSubTab}
+          onSelectMasterFeedbackSubTab={(tab) => {
+            setActiveNav('masterfeedback');
+            setMasterFeedbackSubTab(tab);
+          }}
+          meetElingSubTab={meetElingSubTab}
+          onSelectMeetElingSubTab={(tab) => {
+            setActiveNav('meet-eling');
+            setMeetElingSubTab(tab);
+          }}
+          progressSubTab={progressSubTab}
+          onSelectProgressSubTab={(tab) => {
+            setActiveNav('progress');
+            setProgressSubTab(tab);
+          }}
+          helpSubTab={helpSubTab}
+          onSelectHelpSubTab={(tab) => {
+            setActiveNav('help');
+            setHelpSubTab(tab);
+          }}
         />
 
         {/* Dashboard Main View */}
@@ -386,10 +605,27 @@ function AppShell() {
       </div>
 
       {/* Floating Bottom Navigation Dock */}
-      {currentRole !== 'superadmin' && (
+      {currentRole === 'student' && (
         <FloatingBottomNav
           activeKey={activeNav}
-          onSelect={setActiveNav}
+          onSelect={(key) => {
+            setActiveNav(key);
+            if (key === 'learnspace' && !learnSpaceSubTab) {
+              setLearnSpaceSubTab('watch-explore');
+            }
+            if (key === 'assessment' && !assessmentSubTab) {
+              setAssessmentSubTab('form-focused');
+            }
+            if (key === 'masterfeedback' && !masterFeedbackSubTab) {
+              setMasterFeedbackSubTab('overview');
+            }
+            if (key === 'meet-eling' && !meetElingSubTab) {
+              setMeetElingSubTab('chat');
+            }
+            if (key === 'progress' && !progressSubTab) {
+              setProgressSubTab('overview');
+            }
+          }}
         />
       )}
 
@@ -399,6 +635,13 @@ function AppShell() {
           setCurrentRole('superadmin');
           setActiveNav(nav);
         }}
+      />
+
+      {/* Global Login Modal */}
+      <LoginModal
+        isOpen={isLoginModalOpen}
+        onClose={() => setIsLoginModalOpen(false)}
+        onLoginSuccess={handleLoginSuccess}
       />
     </div>
   );

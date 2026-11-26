@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
+import { adminApi } from '../services/adminApi';
 import {
   AdminAssessmentItem,
   AdminAssessmentTab,
@@ -64,6 +65,31 @@ export function useAssessment() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isBulkScheduleModalOpen, setIsBulkScheduleModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    adminApi.getAssessments()
+      .then((res) => {
+        if (res?.success && res.data && res.data.length > 0) {
+          const mapped: AdminAssessmentItem[] = res.data.map((a: any, idx: number) => ({
+            id: a.id || `asm-${idx}`,
+            title: a.title,
+            subtitle: a.subtitle || '',
+            type: (a.type as AssessmentType) || 'Quiz',
+            program: a.program || 'General English',
+            classCode: a.classCode || 'GE-01',
+            dueDate: a.dueDate || '2025-04-30',
+            status: (a.status as AssessmentStatus) || 'Active',
+            submissionCount: a.submissionCount || 18,
+            totalStudents: a.totalStudents || 25,
+            averageScore: a.averageScore || 82,
+          }));
+          setAssessments(mapped);
+        }
+      })
+      .catch(() => {
+        // Graceful offline fallback
+      });
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);

@@ -1,6 +1,6 @@
 /**
  * Elingways Enterprise Admin API Client
- * Connects to the Node.js + Express backend (db_elingwaynew)
+ * Connects to the Node.js + Express backend (elingways)
  * Supports JWT authentication, query filtering, pagination, file export, and audit logging.
  */
 

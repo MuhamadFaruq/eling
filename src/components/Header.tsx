@@ -6,9 +6,11 @@ import {
   Check,
   Menu,
   Search,
-  ShieldCheck,
+  LogIn,
+  LogOut,
 } from 'lucide-react';
 import { UserRole } from '../types';
+import { AuthUserProfile } from './LoginModal';
 
 interface HeaderProps {
   currentRole: UserRole;
@@ -16,6 +18,9 @@ interface HeaderProps {
   onToggleSidebar: () => void;
   isSidebarCollapsed: boolean;
   onOpenSearch?: () => void;
+  currentUser?: AuthUserProfile | null;
+  onOpenLogin: () => void;
+  onLogout: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -24,6 +29,9 @@ export const Header: React.FC<HeaderProps> = ({
   onToggleSidebar,
   isSidebarCollapsed,
   onOpenSearch,
+  currentUser,
+  onOpenLogin,
+  onLogout,
 }) => {
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const roleMenuRef = useRef<HTMLDivElement>(null);
@@ -83,6 +91,11 @@ export const Header: React.FC<HeaderProps> = ({
 
   const isSuperadmin = currentRole === 'superadmin';
 
+  // Active user info
+  const displayName = currentUser?.name || roleLabels[currentRole].name;
+  const displayTitle = currentUser ? (currentUser.role === 'student' ? 'Learner (Mahasiswa)' : currentUser.role === 'admin' ? 'Program Coordinator' : 'System Administrator') : roleLabels[currentRole].title;
+  const displayAvatar = currentUser?.avatarUrl || roleLabels[currentRole].avatar;
+
   return (
     <header className="shrink-0 h-14 z-40 flex items-center justify-between px-4 sm:px-6 bg-white border-b border-slate-100/80 select-none gap-4">
       {/* Brand Logo, Hamburger Menu & Context Module Pill */}
@@ -100,53 +113,36 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2.5">
           <img
             src="/image/logo-1-new.png"
-            alt="Elingway Logo"
-            className="w-8 h-8 object-contain"
+            alt="ELINGWAY Logo"
+            className="w-8 h-8 rounded-xl object-contain drop-shadow-2xs"
           />
 
-          <div>
-            <div className="flex items-center">
-              <span className="text-lg font-black tracking-tight bg-gradient-to-r from-amber-500 via-amber-600 to-emerald-600 bg-clip-text text-transparent">
-                ELINGWAY
-              </span>
-            </div>
+          <div className="flex flex-col">
+            <span className="font-black text-sm tracking-tight text-slate-900 leading-none">
+              ELINGWAY
+            </span>
 
-            <p className="text-[7px] font-bold tracking-wider text-slate-400 uppercase -mt-1">
-              LEARNING ANY LANGUAGE DIFFERENTLY
-            </p>
+            <span className="text-[10px] text-slate-400 font-semibold tracking-wider">
+              {isSuperadmin
+                ? 'Central Console'
+                : 'Digital English Village'}
+            </span>
           </div>
         </div>
 
-        {/* Superadmin Context Module Dropdown */}
-        {isSuperadmin && (
-          <button
-            ref={contextPillRef}
-            type="button"
-            onClick={() => setRoleMenuOpen((prev) => !prev)}
-            className="hidden sm:inline-flex items-center gap-2.5 ml-3 pl-1.5 pr-3 py-1 rounded-full bg-slate-50/90 hover:bg-slate-100 border border-slate-200/70 transition-colors cursor-pointer"
-          >
-            <span className="w-7 h-7 rounded-full bg-gradient-to-br from-[#6D4AE8] to-[#4B2BC8] text-white flex items-center justify-center shadow-xs">
-              <ShieldCheck className="w-4 h-4" aria-hidden />
+        {/* Institution Pill (for Admin / Superadmin) */}
+        {!isSuperadmin ? (
+          <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 bg-emerald-50/70 border border-emerald-100/80 rounded-full text-[11px] font-semibold text-emerald-800 ml-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>Universitas Sugeng Hartono</span>
+          </div>
+        ) : (
+          <div className="hidden lg:flex items-center gap-2 ml-2 pl-3 border-l border-slate-200">
+            <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-[#EDE9FE] text-[#5B21B6] border border-[#DDD6FE]">
+              Enterprise Mode
             </span>
 
-            <span className="text-xs font-bold text-[#1E1B4B]">
-              System Administration
-            </span>
-
-            <ChevronDown className="w-3.5 h-3.5 text-slate-500" aria-hidden />
-          </button>
-        )}
-
-        {/* Institution Dropdown Selector for Admin */}
-        {currentRole === 'admin' && (
-          <div className="hidden lg:flex items-center gap-2 px-3 py-1.5 ml-2 rounded-xl border border-slate-200/80 bg-slate-50/70 hover:bg-slate-100/80 transition-colors cursor-pointer select-none">
-            <img
-              src="/image/ush-logo.png"
-              alt="USH Logo"
-              className="w-5 h-5 object-contain rounded-full shadow-2xs"
-            />
-
-            <span className="text-xs font-bold text-slate-700">
+            <span className="text-xs text-slate-500 font-medium truncate max-w-[200px]">
               Universitas Sugeng Hartono (USH)
             </span>
 
@@ -224,84 +220,126 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-2.5 pl-1 cursor-pointer group select-none text-left"
           >
             <img
-              src={roleLabels[currentRole].avatar}
-              alt={roleLabels[currentRole].name}
+              src={displayAvatar}
+              alt={displayName}
               className="w-8 h-8 rounded-full object-cover ring-1 ring-slate-200"
             />
 
             <div className="text-left hidden md:block">
               <p className="text-xs font-bold text-slate-800 leading-tight">
-                {roleLabels[currentRole].name}
+                {displayName}
               </p>
 
               <p className="text-[10.5px] text-slate-500 font-medium leading-none mt-0.5">
-                {roleLabels[currentRole].title}
+                {displayTitle}
               </p>
             </div>
 
             <ChevronDown className="w-3.5 h-3.5 text-slate-500 group-hover:text-slate-700 transition-colors" />
           </button>
 
-          {/* Role Switcher Popover */}
+          {/* Role Switcher & Auth Popover */}
           {roleMenuOpen && (
-            <div className="absolute right-0 top-11 w-56 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50">
-              <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Ganti Dashboard
+            <div className="absolute right-0 top-11 w-60 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50">
+              {/* User Card */}
+              <div className="px-3.5 py-2 border-b border-slate-100 mb-1">
+                <p className="text-xs font-bold text-slate-800 leading-tight">
+                  {displayName}
+                </p>
+                <p className="text-[10.5px] text-slate-400 font-medium mt-0.5 truncate">
+                  {currentUser?.email || (currentRole === 'student' ? 'rina@student.ush.ac.id' : currentRole === 'admin' ? 'karin@ush.ac.id' : 'superadmin@elingway.id')}
+                </p>
+                <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600">
+                  Role: {currentRole}
+                </span>
               </div>
 
+              {/* Login / Switch Account */}
               <button
                 type="button"
                 onClick={() => {
-                  onRoleChange('student');
                   setRoleMenuOpen(false);
+                  onOpenLogin();
                 }}
-                className={`w-full flex items-center justify-between px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                  currentRole === 'student'
-                    ? 'bg-emerald-50 text-emerald-700'
-                    : 'text-slate-700 hover:bg-slate-50'
-                }`}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer text-left"
               >
-                <span>Student (Peserta)</span>
-                {currentRole === 'student' && (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
-                )}
+                <LogIn className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Masuk / Ganti Akun</span>
               </button>
 
+              {/* Logout button */}
               <button
                 type="button"
                 onClick={() => {
-                  onRoleChange('admin');
                   setRoleMenuOpen(false);
+                  onLogout();
                 }}
-                className={`w-full flex items-center justify-between px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                  currentRole === 'admin'
-                    ? 'bg-blue-50 text-blue-700'
-                    : 'text-slate-700 hover:bg-slate-50'
-                }`}
+                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left"
               >
-                <span>Admin (Program Institusi)</span>
-                {currentRole === 'admin' && (
-                  <Check className="w-3.5 h-3.5 text-blue-600" />
-                )}
+                <LogOut className="w-3.5 h-3.5 text-rose-500" />
+                <span>Keluar (Sign Out)</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  onRoleChange('superadmin');
-                  setRoleMenuOpen(false);
-                }}
-                className={`w-full flex items-center justify-between px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                  currentRole === 'superadmin'
-                    ? 'bg-purple-50 text-purple-700'
-                    : 'text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <span>Superadmin (Sistem)</span>
-                {currentRole === 'superadmin' && (
-                  <Check className="w-3.5 h-3.5 text-purple-600" />
-                )}
-              </button>
+              {/* Quick Role Switcher Preview */}
+              <div className="border-t border-slate-100 mt-1 pt-1.5">
+                <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                  Mode Preview Cepat
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRoleChange('student');
+                    setRoleMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    currentRole === 'student'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>Student (Peserta)</span>
+                  {currentRole === 'student' && (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRoleChange('admin');
+                    setRoleMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    currentRole === 'admin'
+                      ? 'bg-blue-50 text-blue-700'
+                      : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>Admin (Program Institusi)</span>
+                  {currentRole === 'admin' && (
+                    <Check className="w-3.5 h-3.5 text-blue-600" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRoleChange('superadmin');
+                    setRoleMenuOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    currentRole === 'superadmin'
+                      ? 'bg-purple-50 text-purple-700'
+                      : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>Superadmin (Sistem)</span>
+                  {currentRole === 'superadmin' && (
+                    <Check className="w-3.5 h-3.5 text-purple-600" />
+                  )}
+                </button>
+              </div>
             </div>
           )}
         </div>

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
+import { adminApi } from '../services/adminApi';
 import {
   AdminCourseItem,
   ContentCategoryItem,
@@ -56,6 +57,31 @@ export function useCourseContent() {
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+
+  useEffect(() => {
+    adminApi.getCourses()
+      .then((res) => {
+        if (res?.success && res.data && res.data.length > 0) {
+          const mapped: AdminCourseItem[] = res.data.map((c: any, idx: number) => ({
+            id: c.id || `crs-${idx}`,
+            title: c.title,
+            program: c.program,
+            category: c.category || 'General English',
+            status: c.status || 'Published',
+            unitsCount: c.unitsCount || 6,
+            progressPercent: c.progressPercent || 75,
+            thumbnail: c.thumbnail || '/image/toefl-campus.png',
+            updatedAt: c.updatedAt || 'Recent',
+            enrolledCount: c.enrolledCount || 24,
+            description: c.description || '',
+          }));
+          setCourses(mapped);
+        }
+      })
+      .catch(() => {
+        // Offline fallback
+      });
+  }, []);
 
   const programOptions = useMemo(() => {
     const unique = Array.from(new Set(courses.map((c) => c.program)));

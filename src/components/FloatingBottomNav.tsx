@@ -48,7 +48,7 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({ activeKey,
   ];
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-2xl px-3 py-1.5 shadow-lg flex items-center gap-2">
+    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[95vw] overflow-x-auto no-scrollbar bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-2xl px-3 py-1.5 shadow-lg flex items-center gap-1.5 sm:gap-2">
       {items.map((item) => {
         const isActive = activeKey === item.key;
         return (

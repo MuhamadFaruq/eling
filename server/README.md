@@ -56,7 +56,7 @@ server/src/
 
 ### Dari Root Workspace:
 ```powershell
-# 1. Jalankan Backend Server (Port 5000)
+# 1. Jalankan Backend Server (Port 5001)
 npm run server
 
 # 2. Jalankan Frontend Vite (Port 5173)
