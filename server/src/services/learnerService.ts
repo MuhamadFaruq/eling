@@ -78,7 +78,7 @@ export const learnerService = {
         learnerId,
         data.name,
         data.email,
-        data.avatar || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150',
+        data.avatar || '/image/avatar-rina.png',
         data.program,
         data.className,
         data.status || 'Active',
@@ -165,7 +165,7 @@ export const learnerService = {
 
   async exportCsv(institutionId = 1) {
     const [rows]: any = await pool.query(
-      'SELECT learner_id, name, email, program, class_name, progress, attendance, avg_score, status, join_date FROM learners WHERE institution_id = ? ORDER BY id ASC',
+      'SELECT learner_id, name, email, program, class_name, progress, attendance, avg_score, status, join_date FROM learners WHERE institution_id = ? ORDER BY id ASC LIMIT 5000',
       [institutionId]
     );
     const headers = ['Learner ID', 'Name', 'Email', 'Program', 'Class', 'Progress (%)', 'Attendance (%)', 'Avg Score', 'Status', 'Join Date'];

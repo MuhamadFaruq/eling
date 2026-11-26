@@ -12,9 +12,23 @@ import {
 import { TeachingScheduleItem, initialTeachingSchedule } from '../models/teacherModel';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 import { teacherApi } from '../services/teacherApi';
+import { IS_DEMO_MODE } from '../../lib/appConfig';
+
+function getCurrentWeekLabel(): string {
+  const now = new Date();
+  const day = now.getDay();
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const start = new Date(now);
+  start.setDate(now.getDate() + diffToMonday);
+  const end = new Date(start);
+  end.setDate(start.getDate() + 5);
+  const startStr = start.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+  const endStr = end.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${startStr} – ${endStr}`;
+}
 
 export const TeacherScheduleView: React.FC = () => {
-  const [currentWeek] = useState('17 – 23 Maret 2025');
+  const [currentWeek] = useState(getCurrentWeekLabel);
   const [selectedDay, setSelectedDay] = useState('Rabu');
   const [schedules, setSchedules] = useState<TeachingScheduleItem[]>([
     ...initialTeachingSchedule,
@@ -52,7 +66,7 @@ export const TeacherScheduleView: React.FC = () => {
     teacherApi
       .getSchedules()
       .then((res) => {
-        if (active && res.success && Array.isArray(res.data) && res.data.length > 0) {
+        if (active && res.success && Array.isArray(res.data) && (res.data.length > 0 || !IS_DEMO_MODE)) {
           setSchedules(res.data);
         }
       })
@@ -69,7 +83,7 @@ export const TeacherScheduleView: React.FC = () => {
   const handleLaunchMeeting = (link?: string, title?: string) => {
     setToastMessage(`Membuka ruang tatap muka: ${title}`);
     setTimeout(() => setToastMessage(null), 3000);
-    if (link) window.open(link, '_blank');
+    if (link) window.open(link, '_blank', 'noopener,noreferrer');
   };
 
   return (

@@ -55,27 +55,8 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "80:80"
-
-  caddy:
-    image: caddy:2.8-alpine
-    profiles: ["https"]
-    restart: unless-stopped
-    depends_on:
-      - frontend
-      - backend
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:-localhost}
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - elingways_caddy_data:/data
-      - elingways_caddy_config:/config
+      - "${FRONTEND_PORT:-80}:80"
 
 volumes:
   elingways_mysql_data:
   elingways_uploads_data:
-  elingways_caddy_data:
-  elingways_caddy_config:

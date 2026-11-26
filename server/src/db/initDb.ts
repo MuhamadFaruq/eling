@@ -14,6 +14,47 @@ export async function ensureColumn(conn: any, tableName: string, columnName: str
   }
 }
 
+export async function ensureIndex(conn: any, tableName: string, indexName: string, columnsSql: string) {
+  const [rows]: any = await conn.query(
+    `SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1`,
+    [tableName, indexName]
+  );
+  if (rows.length === 0) {
+    await conn.query(`ALTER TABLE \`${tableName}\` ADD INDEX \`${indexName}\` (${columnsSql})`);
+  }
+}
+
+export async function ensureCompositeUnique(
+  conn: any,
+  tableName: string,
+  singleCol: string,
+  compositeName: string
+) {
+  const [singleIndexes]: any = await conn.query(
+    `SELECT INDEX_NAME
+     FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND NON_UNIQUE = 0 AND INDEX_NAME <> 'PRIMARY'
+     GROUP BY INDEX_NAME
+     HAVING COUNT(*) = 1 AND MAX(COLUMN_NAME) = ?`,
+    [tableName, singleCol]
+  );
+  for (const row of singleIndexes) {
+    await conn.query(`ALTER TABLE \`${tableName}\` DROP INDEX \`${row.INDEX_NAME}\``);
+  }
+
+  const [compositeRows]: any = await conn.query(
+    `SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1`,
+    [tableName, compositeName]
+  );
+  if (compositeRows.length === 0) {
+    await conn.query(
+      `ALTER TABLE \`${tableName}\` ADD UNIQUE KEY \`${compositeName}\` (institution_id, \`${singleCol}\`)`
+    );
+  }
+}
+
 export async function initializeDatabase() {
   logger.info(`Checking MySQL connection to ${dbConfig.host}:${dbConfig.port}...`);
   
@@ -600,6 +641,39 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'audit_logs', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'student_learning_progress', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'student_quiz_attempts', 'institution_id', 'INT NOT NULL DEFAULT 1');
+
+    // Replace global unique keys with composite (institution_id, col) unique keys for safe multi-tenancy
+    await ensureCompositeUnique(conn, 'learners', 'learner_id', 'uq_learners_inst_lid');
+    await ensureCompositeUnique(conn, 'tutors', 'tutor_id', 'uq_tutors_inst_tid');
+    await ensureCompositeUnique(conn, 'teacher_classes', 'class_code', 'uq_tc_inst_code');
+    await ensureCompositeUnique(conn, 'teacher_students', 'student_id_code', 'uq_ts_inst_sid');
+
+    // Add multi-tenant & tutor indexes to eliminate full table scans at scale
+    const institutionIndexedTables: Array<[string, string]> = [
+      ['programs', 'idx_programs_inst'],
+      ['courses', 'idx_courses_inst'],
+      ['learners', 'idx_learners_inst'],
+      ['tutors', 'idx_tutors_inst'],
+      ['classes', 'idx_classes_inst'],
+      ['assessments', 'idx_assessments_inst'],
+      ['feedbacks', 'idx_feedbacks_inst'],
+      ['announcements', 'idx_announcements_inst'],
+      ['support_tickets', 'idx_support_inst'],
+      ['audit_logs', 'idx_audit_inst'],
+      ['teacher_classes', 'idx_tc_inst'],
+      ['teaching_schedules', 'idx_ts_inst'],
+      ['student_submissions', 'idx_sub_inst'],
+      ['teacher_materials', 'idx_mat_inst'],
+      ['teacher_feedbacks', 'idx_tf_inst'],
+      ['teacher_students', 'idx_tstud_inst'],
+      ['student_learning_progress', 'idx_slp_inst'],
+      ['student_quiz_attempts', 'idx_sqa_inst'],
+    ];
+    for (const [tbl, idx] of institutionIndexedTables) {
+      await ensureIndex(conn, tbl, idx, 'institution_id');
+    }
+    await ensureIndex(conn, 'teacher_classes', 'idx_tc_inst_tutor', 'institution_id, tutor_email');
+    await ensureIndex(conn, 'teaching_schedules', 'idx_ts_inst_tutor', 'institution_id, tutor_email');
 
     logger.success('All enterprise database tables & indexes verified.');
 

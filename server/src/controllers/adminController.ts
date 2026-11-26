@@ -24,7 +24,7 @@ export const adminController = {
   getPrograms: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const [rows]: any = await pool.query(
-      'SELECT * FROM programs WHERE institution_id = ? ORDER BY id ASC',
+      'SELECT * FROM programs WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
       [institutionId]
     );
     res.json(ApiResponse.ok(rows, 'Programs retrieved successfully'));
@@ -113,7 +113,7 @@ export const adminController = {
   getTutors: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const [rows]: any = await pool.query(
-      'SELECT * FROM tutors WHERE institution_id = ? ORDER BY id ASC',
+      'SELECT * FROM tutors WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
       [institutionId]
     );
     const tutors = rows.map((t: any) => ({
@@ -140,7 +140,7 @@ export const adminController = {
     const [result]: any = await pool.query(
       `INSERT INTO tutors (tutor_id, name, email, avatar, phone, specialization, assigned_classes, active_learners, rating, hours_taught, status, institution_id)
        VALUES (?, ?, ?, ?, ?, ?, 0, 0, 5.0, 0, ?, ?)`,
-      [tutorId || `TUT-${Math.floor(100 + Math.random() * 900)}`, name, email, avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150', phone, specialization, status || 'Active', institutionId]
+      [tutorId || `TUT-${Math.floor(100 + Math.random() * 900)}`, name, email, avatar || '/image/avatar-tutor-1.png', phone, specialization, status || 'Active', institutionId]
     );
 
     await auditService.record({
@@ -179,7 +179,7 @@ export const adminController = {
   getAssessments: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const [rows]: any = await pool.query(
-      'SELECT * FROM assessments WHERE institution_id = ? ORDER BY id ASC',
+      'SELECT * FROM assessments WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
       [institutionId]
     );
     const assessments = rows.map((a: any) => ({
@@ -222,7 +222,7 @@ export const adminController = {
   getFeedbacks: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const [rows]: any = await pool.query(
-      'SELECT * FROM feedbacks WHERE institution_id = ? ORDER BY id ASC',
+      'SELECT * FROM feedbacks WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
       [institutionId]
     );
     const feedbacks = rows.map((f: any) => ({
@@ -265,7 +265,7 @@ export const adminController = {
       [
         learnerName,
         learnerId || `USH24-${Math.floor(100 + Math.random() * 900)}`,
-        avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+        avatar || '/image/avatar-rina.png',
         activityTitle,
         activityType || 'Writing',
         programClass || 'General English (USH)',
@@ -314,9 +314,9 @@ export const adminController = {
   // --- 8. SMF MONITORING ---
   getSmfMonitoring: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
-    const [dimensions]: any = await pool.query('SELECT * FROM smf_dimensions WHERE institution_id = ?', [institutionId]);
-    const [phases]: any = await pool.query('SELECT * FROM smf_phases WHERE institution_id = ?', [institutionId]);
-    const [metrics]: any = await pool.query('SELECT * FROM smf_metrics WHERE institution_id = ?', [institutionId]);
+    const [dimensions]: any = await pool.query('SELECT * FROM smf_dimensions WHERE institution_id = ? LIMIT 100', [institutionId]);
+    const [phases]: any = await pool.query('SELECT * FROM smf_phases WHERE institution_id = ? LIMIT 100', [institutionId]);
+    const [metrics]: any = await pool.query('SELECT * FROM smf_metrics WHERE institution_id = ? LIMIT 100', [institutionId]);
 
     res.json(ApiResponse.ok({
       metrics,
@@ -345,7 +345,7 @@ export const adminController = {
   getReports: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const [topClasses]: any = await pool.query(
-      'SELECT * FROM top_classes WHERE institution_id = ? ORDER BY rank_no ASC',
+      'SELECT * FROM top_classes WHERE institution_id = ? ORDER BY rank_no ASC LIMIT 200',
       [institutionId]
     );
     res.json(ApiResponse.ok({
@@ -365,7 +365,7 @@ export const adminController = {
   getAnnouncements: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const [rows]: any = await pool.query(
-      'SELECT * FROM announcements WHERE institution_id = ? ORDER BY id DESC',
+      'SELECT * FROM announcements WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
       [institutionId]
     );
     const announcements = rows.map((a: any) => ({
@@ -537,10 +537,10 @@ export const adminController = {
   getSupport: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const [tickets]: any = await pool.query(
-      'SELECT * FROM support_tickets WHERE institution_id = ? ORDER BY id DESC',
+      'SELECT * FROM support_tickets WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
       [institutionId]
     );
-    const [articles]: any = await pool.query('SELECT * FROM articles ORDER BY reads_count DESC');
+    const [articles]: any = await pool.query('SELECT * FROM articles ORDER BY reads_count DESC LIMIT 100');
 
     res.json(ApiResponse.ok({
       tickets: tickets.map((t: any) => ({

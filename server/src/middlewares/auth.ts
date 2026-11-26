@@ -28,6 +28,7 @@ interface TokenVersionEntry {
 }
 
 const TOKEN_CACHE_TTL_MS = 15_000;
+const MAX_TOKEN_CACHE_ENTRIES = 5000;
 const tokenVersionCache = new Map<number, TokenVersionEntry>();
 
 export function invalidateTokenVersionCache(userId: number) {
@@ -51,6 +52,12 @@ async function verifyUserTokenVersion(decoded: AuthUser): Promise<AuthUser> {
       isActive: Boolean(rows[0].is_active),
       expiresAt: now + TOKEN_CACHE_TTL_MS,
     };
+    if (tokenVersionCache.size >= MAX_TOKEN_CACHE_ENTRIES) {
+      const oldestKey = tokenVersionCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        tokenVersionCache.delete(oldestKey);
+      }
+    }
     tokenVersionCache.set(decoded.id, entry);
   }
 

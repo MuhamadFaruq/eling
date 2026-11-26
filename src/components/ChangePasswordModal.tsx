@@ -58,8 +58,12 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
       } else {
         setError(res.message || 'Gagal memperbarui kata sandi.');
       }
-    } catch {
-      setError('Gagal terhubung ke server.');
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Gagal terhubung ke server.'
+      );
     } finally {
       setIsLoading(false);
     }

@@ -333,7 +333,13 @@ function AppShell() {
 
   const mainRef = useRef<HTMLElement>(null);
 
-  const { setCommandPaletteOpen } = useSuperadminStore();
+  const { setCommandPaletteOpen, hydrateSuperadminState } = useSuperadminStore();
+
+  useEffect(() => {
+    if (currentRole === 'superadmin') {
+      hydrateSuperadminState();
+    }
+  }, [currentRole, hydrateSuperadminState]);
 
   // Synchronize URL with current role and navigation
   useEffect(() => {

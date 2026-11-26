@@ -5,7 +5,7 @@ import { auditService } from './auditService.ts';
 export const classService = {
   async getAllClasses(institutionId = 1) {
     const [rows]: any = await pool.query(
-      'SELECT * FROM classes WHERE institution_id = ? ORDER BY id ASC',
+      'SELECT * FROM classes WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
       [institutionId]
     );
     return rows.map((c: any) => ({
@@ -32,7 +32,7 @@ export const classService = {
         data.name,
         data.program,
         data.tutor,
-        data.tutorAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+        data.tutorAvatar || '/image/avatar-tutor-1.png',
         data.scheduleDay,
         data.scheduleTime,
         data.mode || 'Online',

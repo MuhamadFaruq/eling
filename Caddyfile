@@ -1,4 +1,5 @@
 # Automatic HTTPS (Let's Encrypt TLS 1.3) Reverse Proxy for Production Domain
+# Usage: APP_DOMAIN=elingway.ush.ac.id docker compose -f docker-compose.yml -f docker-compose.https.yml up -d
 # Set APP_DOMAIN=elingway.ush.ac.id in your server environment before running Caddy.
 {$APP_DOMAIN:localhost} {
 	encode gzip zstd

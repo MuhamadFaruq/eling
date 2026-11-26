@@ -13,6 +13,18 @@ function getTutorEmailScope(req: Request): string | null {
   return req.user?.role === 'tutor' ? req.user.email : null;
 }
 
+async function assertTutorOwnsClass(req: Request, institutionId: number, classCode: string) {
+  const tutorEmail = getTutorEmailScope(req);
+  if (!tutorEmail) return;
+  const [rows]: any = await pool.query(
+    'SELECT id FROM teacher_classes WHERE institution_id = ? AND class_code = ? AND tutor_email = ? LIMIT 1',
+    [institutionId, classCode, tutorEmail]
+  );
+  if (rows.length === 0) {
+    throw ApiError.forbidden('You are not assigned to this class.');
+  }
+}
+
 function mapClassRow(c: any) {
   return {
     id: String(c.id),
@@ -189,8 +201,8 @@ export const teacherController = {
     const tutorEmail = getTutorEmailScope(req);
     const [rows]: any = await pool.query(
       tutorEmail
-        ? 'SELECT * FROM teacher_classes WHERE institution_id = ? AND tutor_email = ? ORDER BY id ASC'
-        : 'SELECT * FROM teacher_classes WHERE institution_id = ? ORDER BY id ASC',
+        ? 'SELECT * FROM teacher_classes WHERE institution_id = ? AND tutor_email = ? ORDER BY id ASC LIMIT 200'
+        : 'SELECT * FROM teacher_classes WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
       tutorEmail ? [institutionId, tutorEmail] : [institutionId]
     );
     res.json(ApiResponse.ok(rows.map(mapClassRow), 'Teacher classes retrieved successfully'));
@@ -240,8 +252,8 @@ export const teacherController = {
     const tutorEmail = getTutorEmailScope(req);
     const [rows]: any = await pool.query(
       tutorEmail
-        ? 'SELECT * FROM teaching_schedules WHERE institution_id = ? AND tutor_email = ? ORDER BY id ASC'
-        : 'SELECT * FROM teaching_schedules WHERE institution_id = ? ORDER BY id ASC',
+        ? 'SELECT * FROM teaching_schedules WHERE institution_id = ? AND tutor_email = ? ORDER BY id ASC LIMIT 200'
+        : 'SELECT * FROM teaching_schedules WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
       tutorEmail ? [institutionId, tutorEmail] : [institutionId]
     );
     res.json(ApiResponse.ok(rows.map(mapScheduleRow), 'Teaching schedules retrieved successfully'));
@@ -276,7 +288,7 @@ export const teacherController = {
 
     if (!hasPagination) {
       const [rows]: any = await pool.query(
-        `SELECT * FROM student_submissions WHERE ${whereSql} ORDER BY id DESC`,
+        `SELECT * FROM student_submissions WHERE ${whereSql} ORDER BY id DESC LIMIT 200`,
         params
       );
       return res.json(ApiResponse.ok(rows.map(mapSubmissionRow), 'Submissions retrieved successfully'));
@@ -384,8 +396,8 @@ export const teacherController = {
         ? `SELECT * FROM teacher_feedbacks
            WHERE institution_id = ?
            AND class_code IN (SELECT class_code FROM teacher_classes WHERE institution_id = ? AND tutor_email = ?)
-           ORDER BY id DESC`
-        : 'SELECT * FROM teacher_feedbacks WHERE institution_id = ? ORDER BY id DESC',
+           ORDER BY id DESC LIMIT 200`
+        : 'SELECT * FROM teacher_feedbacks WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
       tutorEmail ? [institutionId, institutionId, tutorEmail] : [institutionId]
     );
     res.json(ApiResponse.ok(rows.map(mapFeedbackRow), 'Teacher feedbacks retrieved successfully'));
@@ -395,6 +407,8 @@ export const teacherController = {
     const institutionId = resolveInstitutionId(req);
     const { studentName, studentEmail, studentAvatar, classCode, category, text } = req.body;
     const author = req.user?.name || 'Dr. Maya Lin, M.Hum.';
+
+    await assertTutorOwnsClass(req, institutionId, classCode);
 
     const [rosterRows]: any = await pool.query(
       `SELECT email, avatar FROM teacher_students
@@ -453,7 +467,7 @@ export const teacherController = {
 
     if (!hasPagination) {
       const [rows]: any = await pool.query(
-        `SELECT * FROM teacher_students WHERE ${whereSql} ORDER BY id ASC`,
+        `SELECT * FROM teacher_students WHERE ${whereSql} ORDER BY id ASC LIMIT 200`,
         params
       );
       return res.json(ApiResponse.ok(rows.map(mapStudentRow), 'Teacher student roster retrieved successfully'));
@@ -495,8 +509,8 @@ export const teacherController = {
         ? `SELECT * FROM teacher_materials
            WHERE institution_id = ?
            AND class_code IN (SELECT class_code FROM teacher_classes WHERE institution_id = ? AND tutor_email = ?)
-           ORDER BY id DESC`
-        : 'SELECT * FROM teacher_materials WHERE institution_id = ? ORDER BY id DESC',
+           ORDER BY id DESC LIMIT 200`
+        : 'SELECT * FROM teacher_materials WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
       tutorEmail ? [institutionId, institutionId, tutorEmail] : [institutionId]
     );
     res.json(ApiResponse.ok(rows.map(mapMaterialRow), 'Teaching materials retrieved successfully'));
@@ -506,6 +520,8 @@ export const teacherController = {
     const institutionId = resolveInstitutionId(req);
     const { title, classCode, program, type, size, iconType, fileId } = req.body;
     const author = req.user?.name || 'Dr. Maya Lin, M.Hum.';
+
+    await assertTutorOwnsClass(req, institutionId, classCode);
 
     let resolvedProgram = program;
     if (!resolvedProgram) {
@@ -542,12 +558,14 @@ export const teacherController = {
     const institutionId = resolveInstitutionId(req);
     const { id } = req.params;
     const [existing]: any = await pool.query(
-      'SELECT id, downloads FROM teacher_materials WHERE id = ? AND institution_id = ? LIMIT 1',
+      'SELECT id, class_code, downloads FROM teacher_materials WHERE id = ? AND institution_id = ? LIMIT 1',
       [id, institutionId]
     );
     if (existing.length === 0) {
       throw ApiError.notFound('Material not found');
     }
+
+    await assertTutorOwnsClass(req, institutionId, existing[0].class_code);
 
     await pool.query(
       'UPDATE teacher_materials SET downloads = downloads + 1 WHERE id = ? AND institution_id = ?',

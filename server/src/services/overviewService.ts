@@ -58,13 +58,13 @@ export const overviewService = {
 
     // 2. Programs list
     const [programs]: any = await pool.query(
-      'SELECT * FROM programs WHERE institution_id = ? ORDER BY id ASC',
+      'SELECT * FROM programs WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
       [institutionId]
     );
 
     // 3. Milestones
     const [milestones]: any = await pool.query(
-      'SELECT * FROM milestones WHERE institution_id = ? ORDER BY id ASC',
+      'SELECT * FROM milestones WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
       [institutionId]
     );
 

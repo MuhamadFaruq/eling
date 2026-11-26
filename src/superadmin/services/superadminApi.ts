@@ -9,13 +9,22 @@ export const superadminApi = {
     return await res.json();
   },
 
-  async saveCollection(key: string, data: unknown) {
+  async saveCollection(key: string, data: unknown, expectedVersion?: number) {
     const res = await apiFetch(`${API_SUPERADMIN}/collections/${key}`, {
       method: 'PUT',
-      body: JSON.stringify({ data }),
+      body: JSON.stringify(
+        expectedVersion !== undefined ? { data, expectedVersion } : { data }
+      ),
     });
-    if (!res.ok) throw new Error(`Failed to save superadmin collection ${key}`);
-    return await res.json();
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const err: any = new Error(
+        json?.message || `Failed to save superadmin collection ${key}`
+      );
+      err.status = res.status;
+      throw err;
+    }
+    return json;
   },
 
   async getHealthMetrics() {

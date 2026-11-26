@@ -22,7 +22,26 @@ function signAccessToken(user: any) {
   );
 }
 
+let lastPruneAt = 0;
+
+async function maybePruneRefreshTokens() {
+  const now = Date.now();
+  if (now - lastPruneAt < 30 * 60 * 1000) return;
+  lastPruneAt = now;
+  try {
+    await pool.query(
+      `DELETE FROM refresh_tokens
+       WHERE expires_at < NOW()
+          OR (revoked_at IS NOT NULL AND revoked_at < DATE_SUB(NOW(), INTERVAL 1 DAY))
+       LIMIT 500`
+    );
+  } catch {
+    // Non-blocking periodic cleanup
+  }
+}
+
 async function issueRefreshToken(user: any): Promise<string> {
+  void maybePruneRefreshTokens();
   const jti = crypto.randomUUID();
   const refreshToken = jwt.sign(
     {

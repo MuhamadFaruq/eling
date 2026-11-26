@@ -1,0 +1,25 @@
+# Production HTTPS override with Caddy Automatic TLS
+# Usage: docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+services:
+  frontend:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on:
+      - frontend
+      - backend
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - elingways_caddy_data:/data
+      - elingways_caddy_config:/config
+
+volumes:
+  elingways_caddy_data:
+  elingways_caddy_config:

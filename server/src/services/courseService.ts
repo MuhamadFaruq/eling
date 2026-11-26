@@ -4,7 +4,7 @@ import { auditService } from './auditService.ts';
 export const courseService = {
   async getAllCourses(institutionId = 1) {
     const [rows]: any = await pool.query(
-      'SELECT * FROM courses WHERE institution_id = ? ORDER BY updated_order ASC, id ASC',
+      'SELECT * FROM courses WHERE institution_id = ? ORDER BY updated_order ASC, id ASC LIMIT 200',
       [institutionId]
     );
     return rows.map((c: any) => ({

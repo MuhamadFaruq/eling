@@ -30,6 +30,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
     searchQuery,
     setSearchQuery,
     categories,
+    tickets,
     requestCategory,
     setRequestCategory,
     requestSubject,
@@ -112,6 +113,7 @@ export const HelpSupportView: React.FC<HelpSupportViewProps> = ({
           setRequestDescription={setRequestDescription}
           requestSuccess={requestSuccess}
           onSubmit={handleSubmitRequest}
+          tickets={tickets}
           onNavigateToFaqs={() => handleTabChange('faqs')}
           onNavigateToHelpCenter={() => handleTabChange('help-center')}
         />

@@ -43,7 +43,7 @@ export function useTeacherDashboard() {
   const handleStartSession = (schedule: TeachingScheduleItem) => {
     showToast(`Membuka ruang live mengajar: ${schedule.className}`);
     if (schedule.meetingLink) {
-      window.open(schedule.meetingLink, '_blank');
+      window.open(schedule.meetingLink, '_blank', 'noopener,noreferrer');
     }
   };
 

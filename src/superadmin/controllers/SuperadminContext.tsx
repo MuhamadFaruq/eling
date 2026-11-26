@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
 import {
   AssessmentRecord,
   CatalogueProgram,
@@ -49,80 +49,135 @@ interface SuperadminContextValue {
 
   commandPaletteOpen: boolean;
   setCommandPaletteOpen: React.Dispatch<React.SetStateAction<boolean>>;
+
+  hydrateSuperadminState: () => void;
 }
 
 const SuperadminContext = createContext<SuperadminContextValue | null>(null);
 
 function usePersistedSetter<T>(
   key: string,
-  rawSetter: React.Dispatch<React.SetStateAction<T>>
+  stateRef: React.MutableRefObject<T>,
+  rawSetter: React.Dispatch<React.SetStateAction<T>>,
+  versionsRef: React.MutableRefObject<Record<string, number>>
 ): React.Dispatch<React.SetStateAction<T>> {
   return useCallback(
     (action: React.SetStateAction<T>) => {
-      rawSetter((prev) => {
-        const next = typeof action === 'function' ? (action as (p: T) => T)(prev) : action;
-        superadminApi.saveCollection(key, next).catch(() => {});
-        return next;
-      });
+      const next =
+        typeof action === 'function'
+          ? (action as (p: T) => T)(stateRef.current)
+          : action;
+      stateRef.current = next;
+      rawSetter(next);
+
+      const expectedVersion = versionsRef.current[key];
+      superadminApi
+        .saveCollection(key, next, expectedVersion)
+        .then((res) => {
+          if (res?.data?.version !== undefined) {
+            versionsRef.current[key] = Number(res.data.version);
+          }
+        })
+        .catch(() => {});
     },
-    [key, rawSetter]
+    [key, stateRef, rawSetter, versionsRef]
   );
 }
 
 export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [institutions, rawSetInstitutions] = useState<InstitutionRecord[]>(initialInstitutionRecords);
+  const institutionsRef = useRef(institutions);
   const [selectedInstitutionId, setSelectedInstitutionId] = useState<string | null>(null);
 
   const [users, rawSetUsers] = useState<ManagedUserRecord[]>(initialManagedUsers);
+  const usersRef = useRef(users);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
   const [programs, rawSetPrograms] = useState<CatalogueProgram[]>(initialCataloguePrograms);
+  const programsRef = useRef(programs);
+
   const [contentRecords, rawSetContentRecords] = useState<ContentRecord[]>(initialContentRecords);
+  const contentRef = useRef(contentRecords);
+
   const [assessmentRecords, rawSetAssessmentRecords] =
     useState<AssessmentRecord[]>(initialAssessmentRecords);
+  const assessmentRef = useRef(assessmentRecords);
 
   const [tickets, rawSetTickets] = useState<SupportTicketRecord[]>(initialSupportTickets);
+  const ticketsRef = useRef(tickets);
 
   const [generalSettings, rawSetGeneralSettings] =
     useState<GeneralSettingsForm>(initialGeneralSettings);
+  const generalSettingsRef = useRef(generalSettings);
+
   const [featureSettings, rawSetFeatureSettings] =
     useState<FeatureSettingItem[]>(initialFeatureSettings);
+  const featureSettingsRef = useRef(featureSettings);
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
 
-  // Hydrate persisted collections from MySQL without triggering write-backs
-  useEffect(() => {
-    let active = true;
+  const versionsRef = useRef<Record<string, number>>({});
+  const hydratedRef = useRef(false);
+
+  // Lazy-hydrate persisted Superadmin collections ONLY when invoked by the superadmin portal
+  const hydrateSuperadminState = useCallback(() => {
+    if (hydratedRef.current) return;
+    hydratedRef.current = true;
+
     superadminApi
       .getState()
       .then((res) => {
-        if (!active || !res.success || !res.data) return;
+        if (!res.success || !res.data) return;
         const data = res.data;
-        if (Array.isArray(data.institutions)) rawSetInstitutions(data.institutions);
-        if (Array.isArray(data.users)) rawSetUsers(data.users);
-        if (Array.isArray(data.programs)) rawSetPrograms(data.programs);
-        if (Array.isArray(data.contentRecords)) rawSetContentRecords(data.contentRecords);
-        if (Array.isArray(data.assessmentRecords)) rawSetAssessmentRecords(data.assessmentRecords);
-        if (Array.isArray(data.tickets)) rawSetTickets(data.tickets);
+        if (res.meta?.versions && typeof res.meta.versions === 'object') {
+          versionsRef.current = { ...res.meta.versions };
+        }
+        if (Array.isArray(data.institutions)) {
+          institutionsRef.current = data.institutions;
+          rawSetInstitutions(data.institutions);
+        }
+        if (Array.isArray(data.users)) {
+          usersRef.current = data.users;
+          rawSetUsers(data.users);
+        }
+        if (Array.isArray(data.programs)) {
+          programsRef.current = data.programs;
+          rawSetPrograms(data.programs);
+        }
+        if (Array.isArray(data.contentRecords)) {
+          contentRef.current = data.contentRecords;
+          rawSetContentRecords(data.contentRecords);
+        }
+        if (Array.isArray(data.assessmentRecords)) {
+          assessmentRef.current = data.assessmentRecords;
+          rawSetAssessmentRecords(data.assessmentRecords);
+        }
+        if (Array.isArray(data.tickets)) {
+          ticketsRef.current = data.tickets;
+          rawSetTickets(data.tickets);
+        }
         if (data.generalSettings && typeof data.generalSettings === 'object') {
+          generalSettingsRef.current = data.generalSettings;
           rawSetGeneralSettings(data.generalSettings);
         }
-        if (Array.isArray(data.featureSettings)) rawSetFeatureSettings(data.featureSettings);
+        if (Array.isArray(data.featureSettings)) {
+          featureSettingsRef.current = data.featureSettings;
+          rawSetFeatureSettings(data.featureSettings);
+        }
       })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
+      .catch(() => {
+        hydratedRef.current = false;
+      });
   }, []);
 
-  const setInstitutions = usePersistedSetter('institutions', rawSetInstitutions);
-  const setUsers = usePersistedSetter('users', rawSetUsers);
-  const setPrograms = usePersistedSetter('programs', rawSetPrograms);
-  const setContentRecords = usePersistedSetter('contentRecords', rawSetContentRecords);
-  const setAssessmentRecords = usePersistedSetter('assessmentRecords', rawSetAssessmentRecords);
-  const setTickets = usePersistedSetter('tickets', rawSetTickets);
-  const setGeneralSettings = usePersistedSetter('generalSettings', rawSetGeneralSettings);
-  const setFeatureSettings = usePersistedSetter('featureSettings', rawSetFeatureSettings);
+  const setInstitutions = usePersistedSetter('institutions', institutionsRef, rawSetInstitutions, versionsRef);
+  const setUsers = usePersistedSetter('users', usersRef, rawSetUsers, versionsRef);
+  const setPrograms = usePersistedSetter('programs', programsRef, rawSetPrograms, versionsRef);
+  const setContentRecords = usePersistedSetter('contentRecords', contentRef, rawSetContentRecords, versionsRef);
+  const setAssessmentRecords = usePersistedSetter('assessmentRecords', assessmentRef, rawSetAssessmentRecords, versionsRef);
+  const setTickets = usePersistedSetter('tickets', ticketsRef, rawSetTickets, versionsRef);
+  const setGeneralSettings = usePersistedSetter('generalSettings', generalSettingsRef, rawSetGeneralSettings, versionsRef);
+  const setFeatureSettings = usePersistedSetter('featureSettings', featureSettingsRef, rawSetFeatureSettings, versionsRef);
 
   return (
     <SuperadminContext.Provider
@@ -149,6 +204,7 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setFeatureSettings,
         commandPaletteOpen,
         setCommandPaletteOpen,
+        hydrateSuperadminState,
       }}
     >
       {children}

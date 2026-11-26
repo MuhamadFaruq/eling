@@ -117,7 +117,7 @@ export const studentController = {
     const [rows]: any = await pool.query(
       `SELECT * FROM student_submissions
        WHERE institution_id = ? AND student_email = ?
-       ORDER BY id DESC`,
+       ORDER BY id DESC LIMIT 200`,
       [institutionId, email]
     );
 
@@ -277,14 +277,14 @@ export const studentController = {
     const [feedbackRows]: any = await pool.query(
       `SELECT * FROM teacher_feedbacks
        WHERE institution_id = ? AND student_email = ?
-       ORDER BY id DESC`,
+       ORDER BY id DESC LIMIT 200`,
       [institutionId, email]
     );
 
     const [gradedRows]: any = await pool.query(
       `SELECT * FROM student_submissions
        WHERE institution_id = ? AND student_email = ? AND status = 'Graded'
-       ORDER BY COALESCE(graded_at, created_at) DESC`,
+       ORDER BY COALESCE(graded_at, created_at) DESC LIMIT 200`,
       [institutionId, email]
     );
 
@@ -323,7 +323,7 @@ export const studentController = {
     const [rows]: any = await pool.query(
       `SELECT * FROM support_tickets
        WHERE institution_id = ? AND created_by_email = ?
-       ORDER BY id DESC`,
+       ORDER BY id DESC LIMIT 200`,
       [institutionId, email]
     );
 

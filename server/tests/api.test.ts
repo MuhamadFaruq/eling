@@ -42,6 +42,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
 
   const tempUserIds: number[] = [];
   const tempLearnerIds: number[] = [];
+  const tempFeedbackIds: number[] = [];
   const tempUploadIds: string[] = [];
 
   after(async () => {
@@ -57,6 +58,9 @@ describe('Elingways Enterprise API & Security Suite', () => {
     }
     if (tempLearnerIds.length > 0) {
       await pool.query('DELETE FROM learners WHERE id IN (?)', [tempLearnerIds]);
+    }
+    if (tempFeedbackIds.length > 0) {
+      await pool.query('DELETE FROM teacher_feedbacks WHERE id IN (?)', [tempFeedbackIds]);
     }
     if (tempUserIds.length > 0) {
       await pool.query('DELETE FROM refresh_tokens WHERE user_id IN (?)', [tempUserIds]);
@@ -608,5 +612,118 @@ describe('Elingways Enterprise API & Security Suite', () => {
     assert.equal(rows[0].name, 'Synced Tutor User');
     assert.equal(rows[0].role, 'tutor');
     assert.equal(rows[0].is_active, 1);
+  });
+
+  it('19. Composite multi-tenant UNIQUE allows identical learnerId across different institutions', async () => {
+    const adminLogin = await api('POST', '/api/auth/login', {
+      email: 'karin@ush.ac.id',
+      password: 'password123',
+    });
+    assert.equal(adminLogin.status, 200);
+    const inst1Token = adminLogin.json.data.token;
+
+    const inst2Email = `inst2-uniq-${Date.now()}@campus2.ac.id`;
+    const passHash = await bcrypt.hash('Campus2Pass123!', 10);
+    const [ins]: any = await pool.query(
+      `INSERT INTO users (name, email, password_hash, role, institution_id, is_active)
+       VALUES (?, ?, ?, 'admin', 2, 1)`,
+      ['Campus 2 Unique Test Admin', inst2Email, passHash]
+    );
+    tempUserIds.push(Number(ins.insertId));
+
+    const inst2Login = await api('POST', '/api/auth/login', {
+      email: inst2Email,
+      password: 'Campus2Pass123!',
+    });
+    assert.equal(inst2Login.status, 200);
+    const inst2Token = inst2Login.json.data.token;
+
+    const sharedLid = `SHARED-${Date.now().toString().slice(-6)}`;
+    const res1 = await api(
+      'POST',
+      '/api/admin/learners',
+      {
+        learnerId: sharedLid,
+        name: 'Campus 1 Shared Learner',
+        email: `c1-${Date.now()}@ush.ac.id`,
+        program: 'General English (USH)',
+        className: 'GE-03',
+      },
+      { Authorization: `Bearer ${inst1Token}`, 'X-Enforce-RBAC': 'true' }
+    );
+    assert.equal(res1.status, 201);
+    tempLearnerIds.push(Number(res1.json.data.id));
+
+    const res2 = await api(
+      'POST',
+      '/api/admin/learners',
+      {
+        learnerId: sharedLid,
+        name: 'Campus 2 Shared Learner',
+        email: `c2-${Date.now()}@campus2.ac.id`,
+        program: 'General English (USH)',
+        className: 'GE-03',
+      },
+      { Authorization: `Bearer ${inst2Token}`, 'X-Enforce-RBAC': 'true' }
+    );
+    assert.equal(res2.status, 201);
+    tempLearnerIds.push(Number(res2.json.data.id));
+  });
+
+  it('20. Intra-tenant tutor ownership guard blocks unassigned tutor from writing to another class', async () => {
+    const tutorBEmail = `tutorb-${Date.now()}@tutor.ush.ac.id`;
+    const passHash = await bcrypt.hash('TutorBPass123!', 10);
+    const [ins]: any = await pool.query(
+      `INSERT INTO users (name, email, password_hash, role, institution_id, is_active)
+       VALUES (?, ?, ?, 'tutor', 1, 1)`,
+      ['Unassigned Tutor B', tutorBEmail, passHash]
+    );
+    tempUserIds.push(Number(ins.insertId));
+
+    const tutorBLogin = await api('POST', '/api/auth/login', {
+      email: tutorBEmail,
+      password: 'TutorBPass123!',
+    });
+    assert.equal(tutorBLogin.status, 200);
+    const tutorBToken = tutorBLogin.json.data.token;
+
+    const blockedMat = await api(
+      'POST',
+      '/api/teacher/materials',
+      {
+        title: 'Unauthorized Class Material',
+        classCode: 'TOEFL-01',
+      },
+      { Authorization: `Bearer ${tutorBToken}`, 'X-Enforce-RBAC': 'true' }
+    );
+    assert.equal(blockedMat.status, 403);
+
+    const blockedFb = await api(
+      'POST',
+      '/api/teacher/feedbacks',
+      {
+        studentName: 'Rina Wijaya',
+        classCode: 'TOEFL-01',
+        category: 'Writing',
+        text: 'Unauthorized cross-tutor feedback',
+      },
+      { Authorization: `Bearer ${tutorBToken}`, 'X-Enforce-RBAC': 'true' }
+    );
+    assert.equal(blockedFb.status, 403);
+
+    const ownerFb = await api(
+      'POST',
+      '/api/teacher/feedbacks',
+      {
+        studentName: 'Rina Wijaya',
+        studentEmail: 'rina@student.ush.ac.id',
+        classCode: 'TOEFL-01',
+        category: 'Writing',
+        text: 'Authorized feedback from assigned class tutor',
+      },
+      { Authorization: `Bearer ${teacherToken}`, 'X-Enforce-RBAC': 'true' }
+    );
+    assert.equal(ownerFb.status, 201);
+    tempFeedbackIds.push(Number(ownerFb.json.data.id));
   });
 });
