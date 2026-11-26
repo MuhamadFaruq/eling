@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../services/adminApi';
 import {
   ActivityTypeBreakdownSegment,
@@ -10,7 +10,6 @@ import {
   MonthlyFeedbackOverviewPoint,
   RecentFeedbackBrief,
   initialActivityBreakdown,
-  initialFeedbackRecords,
   initialFeedbackStats,
   initialFeedbackTemplates,
   initialMonthlyFeedbackOverview,
@@ -37,9 +36,13 @@ export function useMasterFeedback() {
   const [activeTab, setActiveTab] =
     useState<AdminMasterFeedbackTab>('feedback-list');
   const [stats] = useState<FeedbackStatItem[]>(initialFeedbackStats);
-  const [records, setRecords] = useState<FeedbackRecordItem[]>(
-    initialFeedbackRecords
-  );
+  const [records, setRecords] = useState<FeedbackRecordItem[]>([]);
+  const [availablePrograms, setAvailablePrograms] = useState<string[]>([
+    'General English (USH)',
+    'TOEFL ITP Preparation',
+    'Academic English Readiness',
+    'Digital English Village (DEV)',
+  ]);
   const [monthlyOverview] = useState<MonthlyFeedbackOverviewPoint[]>(
     initialMonthlyFeedbackOverview
   );
@@ -71,29 +74,62 @@ export function useMasterFeedback() {
   const [isWriteModalOpen, setIsWriteModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const mapApiFeedbacks = (rows: any[]): FeedbackRecordItem[] =>
+    rows.map((f: any, idx: number) => {
+      const cleanName = String(f.learnerName || 'Learner');
+      const parts = cleanName.trim().split(/\s+/);
+      const initials =
+        parts.length >= 2
+          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+          : cleanName.slice(0, 2).toUpperCase();
+      const [prog, cls] = String(f.programClass || 'General English (USH)').split(' - ');
+      const scoreNum = Number(f.score || 0);
+      const maxScore = Number(f.maxScore || 100);
+      return {
+        id: String(f.id),
+        learnerName: cleanName,
+        studentId: f.learnerId || `USH24-0${idx + 1}`,
+        avatarUrl: f.avatar,
+        initials,
+        initialsBg: 'bg-emerald-100 text-emerald-700',
+        activityTitle: f.activityTitle || 'Activity',
+        activityType: f.activityType || 'Writing',
+        activityColor: 'blue',
+        program: prog || 'General English (USH)',
+        classCode: cls || 'GE-A1',
+        submittedDate: f.submittedAt || 'Today',
+        submittedTime: '',
+        status: (f.status as FeedbackStatus) || 'Pending',
+        score: scoreNum > 0 ? `${scoreNum} / ${maxScore}` : '-',
+        scoreNum,
+        comment: f.feedbackText || '',
+        order: idx,
+      };
+    });
+
   useEffect(() => {
-    adminApi.getFeedbacks()
+    let active = true;
+    adminApi
+      .getFeedbacks()
       .then((res) => {
-        if (res?.success && res.data && res.data.length > 0) {
-          const mapped: FeedbackRecordItem[] = res.data.map((f: any, idx: number) => ({
-            id: f.id || `fdb-${idx}`,
-            learnerName: f.learnerName,
-            learnerAvatar: f.learnerAvatar || '/image/avatar-student-1.png',
-            program: f.program || 'General English',
-            classCode: f.classCode || 'GE-01',
-            activityTitle: f.activityTitle || 'Diagnostic Test',
-            activityType: f.activityType || 'quiz',
-            scoreNum: f.scoreNum || 85,
-            status: (f.status as FeedbackStatus) || 'Feedback Given',
-            submissionDate: f.submissionDate || 'Recent',
-            commentSnippet: f.commentSnippet || f.comment || '',
-          }));
-          setRecords(mapped);
+        if (active && res?.success && Array.isArray(res.data)) {
+          setRecords(mapApiFeedbacks(res.data));
         }
       })
-      .catch(() => {
-        // Offline fallback
+      .catch((err) => {
+        console.error('Failed to load feedbacks:', err);
       });
+    adminApi
+      .getPrograms()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const showToast = (msg: string) => {
@@ -104,9 +140,9 @@ export function useMasterFeedback() {
   };
 
   const programOptions = useMemo(() => {
-    const progs = Array.from(new Set(records.map((r) => r.program)));
+    const progs = Array.from(new Set([...availablePrograms, ...records.map((r) => r.program)]));
     return ['All Programs', ...progs];
-  }, [records]);
+  }, [records, availablePrograms]);
 
   const statusCounts = useMemo(() => {
     return {
@@ -165,60 +201,59 @@ export function useMasterFeedback() {
     );
   };
 
-  const saveRecordFeedback = (
+  const saveRecordFeedback = async (
     id: string,
     scoreNum: number,
     status: FeedbackStatus,
     comment: string
   ) => {
-    setRecords((prev) =>
-      prev.map((r) =>
-        r.id === id
-          ? {
-              ...r,
-              scoreNum,
-              score: scoreNum > 0 ? `${scoreNum} / 100` : '-',
-              status,
-              comment,
-            }
-          : r
-      )
-    );
-    setSelectedRecord(null);
-    showToast('Feedback updated and saved.');
+    try {
+      const res = await adminApi.updateFeedback(id, {
+        status,
+        score: scoreNum,
+        feedbackText: comment,
+      });
+      if (res?.success) {
+        const listRes = await adminApi.getFeedbacks();
+        if (listRes?.success && Array.isArray(listRes.data)) {
+          setRecords(mapApiFeedbacks(listRes.data));
+        }
+        setSelectedRecord(null);
+        showToast('Feedback updated and saved.');
+      } else {
+        showToast(res?.message || 'Failed to update feedback.');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Network error updating feedback.');
+    }
   };
 
-  const addNewFeedback = (input: NewFeedbackInput) => {
-    const parts = input.learnerName.trim().split(/\s+/);
-    const initials =
-      parts.length >= 2
-        ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-        : input.learnerName.slice(0, 2).toUpperCase();
-
-    const newItem: FeedbackRecordItem = {
-      id: `fb-${Date.now()}`,
-      learnerName: input.learnerName.trim(),
-      studentId: `USH24-0${records.length + 1}`,
-      initials,
-      initialsBg: 'bg-emerald-100 text-emerald-700',
-      activityTitle: input.activityTitle.trim(),
-      activityType: 'Writing',
-      activityColor: 'blue',
-      program: input.program,
-      classCode: input.classCode,
-      submittedDate: 'Just now',
-      submittedTime: 'Today',
-      status: input.status,
-      score: input.scoreNum > 0 ? `${input.scoreNum} / 100` : '-',
-      scoreNum: input.scoreNum,
-      comment: input.comment.trim(),
-      order: 0,
-    };
-
-    setRecords((prev) => [newItem, ...prev]);
-    setIsWriteModalOpen(false);
-    setActiveTab('feedback-list');
-    showToast(`Feedback submitted for ${newItem.learnerName}.`);
+  const addNewFeedback = async (input: NewFeedbackInput) => {
+    try {
+      const res = await adminApi.createFeedback({
+        learnerName: input.learnerName.trim(),
+        activityTitle: input.activityTitle.trim(),
+        activityType: 'Writing',
+        programClass: `${input.program} - ${input.classCode}`,
+        status: input.status,
+        score: input.scoreNum > 0 ? input.scoreNum : null,
+        maxScore: 100,
+        feedbackText: input.comment.trim(),
+      });
+      if (res?.success) {
+        const listRes = await adminApi.getFeedbacks();
+        if (listRes?.success && Array.isArray(listRes.data)) {
+          setRecords(mapApiFeedbacks(listRes.data));
+        }
+        setIsWriteModalOpen(false);
+        setActiveTab('feedback-list');
+        showToast(`Feedback submitted for ${input.learnerName.trim()}.`);
+      } else {
+        showToast(res?.message || 'Failed to submit feedback.');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Network error submitting feedback.');
+    }
   };
 
   const updateRecordStatus = (id: string, status: FeedbackStatus) => {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, PlusCircle, Monitor, Users, RefreshCw } from 'lucide-react';
 import {
   ClassMode,
@@ -25,27 +25,63 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
   const [className, setClassName] = useState('');
   const [classCode, setClassCode] = useState('GE-C1');
   const [program, setProgram] = useState(
-    programOptions.find((p) => p !== 'All Programs') ?? 'General English'
+    programOptions.find((p) => p !== 'All Programs') ?? 'General English (USH)'
   );
   const [tutor, setTutor] = useState(
-    tutorOptions.find((t) => t !== 'All Tutors') ?? 'Bima Santoso'
+    tutorOptions.find((t) => t !== 'All Tutors') ?? ''
   );
-  const [dayKey, setDayKey] = useState<ScheduleEventItem['dayKey']>('Sat');
+  const [scheduleDate, setScheduleDate] = useState(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  });
   const [startHour, setStartHour] = useState<number>(10);
   const [mode, setMode] = useState<ClassMode>('Online');
   const [roomOrPlatform, setRoomOrPlatform] = useState('Elingway Live Room A');
 
+  useEffect(() => {
+    const firstProg = programOptions.find((p) => p !== 'All Programs');
+    if (firstProg && (!program || !programOptions.includes(program))) {
+      setProgram(firstProg);
+    }
+  }, [programOptions, program]);
+
+  useEffect(() => {
+    const firstTutor = tutorOptions.find((t) => t !== 'All Tutors');
+    if (firstTutor && (!tutor || !tutorOptions.includes(tutor))) {
+      setTutor(firstTutor);
+    }
+  }, [tutorOptions, tutor]);
+
   if (!isOpen) return null;
+
+  const getDayKeyFromDate = (dateStr: string): ScheduleEventItem['dayKey'] => {
+    const dt = new Date(`${dateStr}T00:00:00`);
+    const dayIdx = dt.getDay(); // 0=Sun..6=Sat
+    const map: Record<number, ScheduleEventItem['dayKey']> = {
+      0: 'Mon',
+      1: 'Mon',
+      2: 'Tue',
+      3: 'Wed',
+      4: 'Thu',
+      5: 'Fri',
+      6: 'Sat',
+    };
+    return map[dayIdx] ?? 'Mon';
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!className.trim()) return;
+    if (!className.trim() || !scheduleDate) return;
     onCreate({
       className: className.trim(),
       classCode: classCode.trim() || 'CLS-01',
       program,
       tutor,
-      dayKey,
+      dayKey: getDayKeyFromDate(scheduleDate),
+      scheduleDate,
       startHour,
       mode,
       roomOrPlatform,
@@ -144,22 +180,15 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Day
+                Date
               </label>
-              <select
-                value={dayKey}
-                onChange={(e) =>
-                  setDayKey(e.target.value as ScheduleEventItem['dayKey'])
-                }
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-              >
-                <option value="Mon">Mon (Mar 17)</option>
-                <option value="Tue">Tue (Mar 18)</option>
-                <option value="Wed">Wed (Mar 19)</option>
-                <option value="Thu">Thu (Mar 20)</option>
-                <option value="Fri">Fri (Mar 21)</option>
-                <option value="Sat">Sat (Mar 22)</option>
-              </select>
+              <input
+                type="date"
+                required
+                value={scheduleDate}
+                onChange={(e) => setScheduleDate(e.target.value)}
+                className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+              />
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">

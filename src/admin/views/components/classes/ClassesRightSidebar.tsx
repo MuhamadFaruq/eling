@@ -9,8 +9,10 @@ import {
 } from 'lucide-react';
 
 interface ClassesRightSidebarProps {
-  selectedDay: number;
-  onSelectDay: (day: number) => void;
+  selectedDate: Date;
+  onSelectDate: (date: Date) => void;
+  onPrevMonth: () => void;
+  onNextMonth: () => void;
   programOptions: string[];
   tutorOptions: string[];
   draftProgram: string;
@@ -29,60 +31,30 @@ interface ClassesRightSidebarProps {
   onOpenRecurringClass: () => void;
 }
 
-const march2025Calendar: { day: number; isCurrentMonth: boolean }[] = [
-  // Week 1: Feb 23 - Mar 1
-  { day: 23, isCurrentMonth: false },
-  { day: 24, isCurrentMonth: false },
-  { day: 25, isCurrentMonth: false },
-  { day: 26, isCurrentMonth: false },
-  { day: 27, isCurrentMonth: false },
-  { day: 28, isCurrentMonth: false },
-  { day: 1, isCurrentMonth: true },
-  // Week 2: Mar 2 - 8
-  { day: 2, isCurrentMonth: true },
-  { day: 3, isCurrentMonth: true },
-  { day: 4, isCurrentMonth: true },
-  { day: 5, isCurrentMonth: true },
-  { day: 6, isCurrentMonth: true },
-  { day: 7, isCurrentMonth: true },
-  { day: 8, isCurrentMonth: true },
-  // Week 3: Mar 9 - 15
-  { day: 9, isCurrentMonth: true },
-  { day: 10, isCurrentMonth: true },
-  { day: 11, isCurrentMonth: true },
-  { day: 12, isCurrentMonth: true },
-  { day: 13, isCurrentMonth: true },
-  { day: 14, isCurrentMonth: true },
-  { day: 15, isCurrentMonth: true },
-  // Week 4: Mar 16 - 22
-  { day: 16, isCurrentMonth: true },
-  { day: 17, isCurrentMonth: true },
-  { day: 18, isCurrentMonth: true },
-  { day: 19, isCurrentMonth: true },
-  { day: 20, isCurrentMonth: true },
-  { day: 21, isCurrentMonth: true },
-  { day: 22, isCurrentMonth: true },
-  // Week 5: Mar 23 - 29
-  { day: 23, isCurrentMonth: true },
-  { day: 24, isCurrentMonth: true },
-  { day: 25, isCurrentMonth: true },
-  { day: 26, isCurrentMonth: true },
-  { day: 27, isCurrentMonth: true },
-  { day: 28, isCurrentMonth: true },
-  { day: 29, isCurrentMonth: true },
-  // Week 6: Mar 30 - Apr 5
-  { day: 30, isCurrentMonth: true },
-  { day: 31, isCurrentMonth: true },
-  { day: 1, isCurrentMonth: false },
-  { day: 2, isCurrentMonth: false },
-  { day: 3, isCurrentMonth: false },
-  { day: 4, isCurrentMonth: false },
-  { day: 5, isCurrentMonth: false },
-];
+function buildMonthGrid(year: number, month: number): { day: number; isCurrentMonth: boolean }[] {
+  const firstDayOfWeek = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const daysInPrevMonth = new Date(year, month, 0).getDate();
+
+  const cells: { day: number; isCurrentMonth: boolean }[] = [];
+  for (let i = firstDayOfWeek - 1; i >= 0; i--) {
+    cells.push({ day: daysInPrevMonth - i, isCurrentMonth: false });
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push({ day: d, isCurrentMonth: true });
+  }
+  let nextDay = 1;
+  while (cells.length < 42) {
+    cells.push({ day: nextDay++, isCurrentMonth: false });
+  }
+  return cells;
+}
 
 export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
-  selectedDay,
-  onSelectDay,
+  selectedDate,
+  onSelectDate,
+  onPrevMonth,
+  onNextMonth,
   programOptions,
   tutorOptions,
   draftProgram,
@@ -146,26 +118,26 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
         </div>
       </div>
 
-      {/* 2. Mini Calendar Widget (March 2025) */}
+      {/* 2. Mini Calendar Widget (Dynamic) */}
       <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs">
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-xs font-extrabold text-slate-800">
-            March 2025
+            {selectedDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
           </h3>
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => onSelectDay(Math.max(1, selectedDay - 1))}
+              onClick={onPrevMonth}
               className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              aria-label="Previous day"
+              aria-label="Previous month"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
-              onClick={() => onSelectDay(Math.min(31, selectedDay + 1))}
+              onClick={onNextMonth}
               className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              aria-label="Next day"
+              aria-label="Next month"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -186,14 +158,17 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
 
         {/* Dates Grid */}
         <div className="grid grid-cols-7 gap-1 text-center">
-          {march2025Calendar.map((cell, idx) => {
-            const isSelected = cell.isCurrentMonth && cell.day === selectedDay;
+          {buildMonthGrid(selectedDate.getFullYear(), selectedDate.getMonth()).map((cell, idx) => {
+            const isSelected = cell.isCurrentMonth && cell.day === selectedDate.getDate();
             return (
               <button
                 key={`${cell.day}-${idx}`}
                 type="button"
                 disabled={!cell.isCurrentMonth}
-                onClick={() => cell.isCurrentMonth && onSelectDay(cell.day)}
+                onClick={() =>
+                  cell.isCurrentMonth &&
+                  onSelectDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), cell.day))
+                }
                 className={`w-7 h-7 mx-auto rounded-full text-[11px] flex items-center justify-center transition-colors ${
                   !cell.isCurrentMonth
                     ? 'text-slate-300 font-medium cursor-default'

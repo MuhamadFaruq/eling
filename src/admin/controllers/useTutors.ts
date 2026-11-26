@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../services/adminApi';
 import {
   TeachingScheduleSlot,
@@ -14,7 +14,6 @@ import {
   initialTutorFeedbacks,
   initialTutorStats,
   initialTutorSummarySegments,
-  initialTutorsList,
 } from '../models/tutorsModel';
 
 export interface NewTutorInput {
@@ -31,7 +30,13 @@ export type TutorStatusTab = 'All' | TutorStatus;
 export function useTutors() {
   const [activeTab, setActiveTab] = useState<TutorsTab>('tutor-list');
   const [stats] = useState<TutorStatItem[]>(initialTutorStats);
-  const [tutors, setTutors] = useState<TutorItem[]>(initialTutorsList);
+  const [tutors, setTutors] = useState<TutorItem[]>([]);
+  const [availablePrograms, setAvailablePrograms] = useState<string[]>([
+    'General English (USH)',
+    'TOEFL ITP Prep',
+    'Academic English Readiness',
+    'Digital English Village (DEV)',
+  ]);
   const [summarySegments] = useState<TutorSummarySegment[]>(
     initialTutorSummarySegments
   );
@@ -69,30 +74,61 @@ export function useTutors() {
   const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const mapApiTutors = (rows: any[]): TutorItem[] =>
+    rows.map((t: any) => {
+      const cleanName = String(t.name || 'Tutor');
+      const parts = cleanName.split(/\s+/);
+      const initials =
+        parts.length >= 2
+          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+          : cleanName.slice(0, 2).toUpperCase();
+      const specs = String(t.specialization || 'General English')
+        .split('&')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return {
+        id: String(t.id),
+        name: cleanName,
+        email: t.email || '',
+        avatar: t.avatar,
+        initials,
+        initialsBg: 'bg-emerald-100 text-emerald-700',
+        expertise: specs.map((label, idx) => ({
+          label,
+          color: idx === 0 ? 'purple' : 'blue',
+        })),
+        programs: [specs[0] || 'General English (USH)'],
+        classesThisMonth: t.assignedClasses || 0,
+        rating: Number(t.rating || 5.0),
+        status: (t.status as TutorStatus) || 'Active',
+        availability: 'Mon–Fri, 09:00–17:00',
+        feedbackCount: t.activeLearners || 0,
+      };
+    });
+
   useEffect(() => {
-    adminApi.getTutors()
+    let active = true;
+    adminApi
+      .getTutors()
       .then((res) => {
-        if (res?.success && res.data && res.data.length > 0) {
-          const mapped: TutorItem[] = res.data.map((t: any, idx: number) => ({
-            id: t.id || `tut-${idx}`,
-            name: t.name,
-            email: t.email,
-            avatar: t.avatar || `/image/avatar-tutor-${(idx % 2) + 1}.png`,
-            status: (t.status as TutorStatus) || 'Active',
-            rating: Number(t.rating) || 4.8,
-            classesCount: t.activeClasses || t.classesCount || 3,
-            studentsCount: t.totalStudents || t.studentsCount || 45,
-            expertisePrimary: t.expertisePrimary || 'TOEFL Preparation',
-            expertiseSecondary: t.expertiseSecondary || 'Academic Writing',
-            program: t.program || 'General English',
-            joinedDate: t.joinedDate || 'Jan 2024',
-          }));
-          setTutors(mapped);
+        if (active && res?.success && Array.isArray(res.data)) {
+          setTutors(mapApiTutors(res.data));
         }
       })
-      .catch(() => {
-        // Graceful fallback
+      .catch((err) => {
+        console.error('Failed to load tutors:', err);
       });
+    adminApi
+      .getPrograms()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const showToast = (msg: string) => {
@@ -104,8 +140,8 @@ export function useTutors() {
 
   const programOptions = useMemo(() => {
     const allProgs = tutors.flatMap((t) => t.programs);
-    return ['All Programs', ...Array.from(new Set(allProgs))];
-  }, [tutors]);
+    return ['All Programs', ...Array.from(new Set([...availablePrograms, ...allProgs]))];
+  }, [tutors, availablePrograms]);
 
   const expertiseOptions = useMemo(() => {
     const allExp = tutors.flatMap((t) => t.expertise.map((e) => e.label));
@@ -198,34 +234,33 @@ export function useTutors() {
     setAppliedProgram(program);
   };
 
-  const addTutor = (input: NewTutorInput) => {
+  const addTutor = async (input: NewTutorInput) => {
     const cleanName = input.name.trim();
-    const parts = cleanName.split(/\s+/);
-    const initials =
-      parts.length >= 2
-        ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-        : cleanName.slice(0, 2).toUpperCase();
+    const specialization = [input.expertisePrimary, input.expertiseSecondary]
+      .filter(Boolean)
+      .join(' & ');
 
-    const newTutor: TutorItem = {
-      id: `t-${Date.now()}`,
-      name: cleanName,
-      email: input.email.trim(),
-      initials,
-      initialsBg: 'bg-emerald-100 text-emerald-700',
-      expertise: [
-        { label: input.expertisePrimary, color: 'purple' },
-        { label: input.expertiseSecondary, color: 'blue' },
-      ],
-      programs: [input.program],
-      classesThisMonth: 0,
-      rating: 5.0,
-      status: input.status,
-      availability: 'Mon–Fri, 09:00–17:00',
-      feedbackCount: 0,
-    };
-    setTutors((prev) => [newTutor, ...prev]);
-    setIsAddModalOpen(false);
-    showToast(`${newTutor.name} added to tutor roster.`);
+    try {
+      const res = await adminApi.createTutor({
+        name: cleanName,
+        email: input.email.trim(),
+        phone: '-',
+        specialization: specialization || input.program,
+        status: input.status,
+      });
+      if (res?.success) {
+        const listRes = await adminApi.getTutors();
+        if (listRes?.success && Array.isArray(listRes.data)) {
+          setTutors(mapApiTutors(listRes.data));
+        }
+        setIsAddModalOpen(false);
+        showToast(`${cleanName} added to tutor roster.`);
+      } else {
+        showToast(res?.message || 'Failed to add tutor.');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Network error adding tutor.');
+    }
   };
 
   const updateTutorStatus = (id: string, status: TutorStatus) => {

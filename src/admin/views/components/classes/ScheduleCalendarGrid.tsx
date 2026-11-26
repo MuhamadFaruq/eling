@@ -11,24 +11,34 @@ interface ScheduleCalendarGridProps {
   viewMode: ScheduleViewMode;
   onViewModeChange: (mode: ScheduleViewMode) => void;
   weekLabel: string;
-  selectedDay: number;
-  onSelectDay: (day: number) => void;
+  selectedDate: Date;
+  onSelectDate: (date: Date) => void;
+  onShiftDays: (delta: number) => void;
+  onGoToToday: () => void;
   onOpenCreateClass: () => void;
 }
 
-const daysColumns: {
-  key: ScheduleEventItem['dayKey'];
-  label: string;
-  dateText: string;
-  dayNum: number;
-}[] = [
-  { key: 'Mon', label: 'Mon', dateText: 'Mar 17', dayNum: 17 },
-  { key: 'Tue', label: 'Tue', dateText: 'Mar 18', dayNum: 18 },
-  { key: 'Wed', label: 'Wed', dateText: 'Mar 19', dayNum: 19 },
-  { key: 'Thu', label: 'Thu', dateText: 'Mar 20', dayNum: 20 },
-  { key: 'Fri', label: 'Fri', dateText: 'Mar 21', dayNum: 21 },
-  { key: 'Sat', label: 'Sat', dateText: 'Mar 22', dayNum: 22 },
-];
+const WEEK_DAY_KEYS: ScheduleEventItem['dayKey'][] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function buildWeekColumns(selectedDate: Date) {
+  const d = new Date(selectedDate);
+  const dayOfWeek = d.getDay();
+  const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const mon = new Date(d);
+  mon.setDate(d.getDate() + diffToMon);
+
+  return WEEK_DAY_KEYS.map((key, idx) => {
+    const cur = new Date(mon);
+    cur.setDate(mon.getDate() + idx);
+    return {
+      key,
+      label: key,
+      dateText: cur.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      dayNum: cur.getDate(),
+      fullDate: cur,
+    };
+  });
+}
 
 const hours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 const HOUR_HEIGHT = 44;
@@ -47,10 +57,14 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
   viewMode,
   onViewModeChange,
   weekLabel,
-  selectedDay,
-  onSelectDay,
+  selectedDate,
+  onSelectDate,
+  onShiftDays,
+  onGoToToday,
   onOpenCreateClass,
 }) => {
+  const daysColumns = buildWeekColumns(selectedDate);
+  const selectedDay = selectedDate.getDate();
   const activeDayCol =
     daysColumns.find((d) => d.dayNum === selectedDay) ?? daysColumns[0];
 
@@ -62,7 +76,7 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => onSelectDay(Math.max(17, selectedDay - 1))}
+              onClick={() => onShiftDays(viewMode === 'day' ? -1 : -7)}
               className="w-7 h-7 rounded-lg border border-slate-200/80 flex items-center justify-center text-slate-500 hover:bg-slate-50 cursor-pointer"
               aria-label="Previous"
             >
@@ -70,7 +84,7 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onSelectDay(Math.min(22, selectedDay + 1))}
+              onClick={() => onShiftDays(viewMode === 'day' ? 1 : 7)}
               className="w-7 h-7 rounded-lg border border-slate-200/80 flex items-center justify-center text-slate-500 hover:bg-slate-50 cursor-pointer"
               aria-label="Next"
             >
@@ -85,7 +99,7 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
           <button
             type="button"
             onClick={() => {
-              onSelectDay(17);
+              onGoToToday();
               onViewModeChange('week');
             }}
             className="px-2.5 py-1 rounded-lg border border-slate-200/80 bg-slate-50/70 hover:bg-slate-100 text-[11px] font-bold text-slate-600 cursor-pointer transition-colors"
@@ -140,7 +154,7 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
                 return (
                   <div
                     key={day.key}
-                    onClick={() => onSelectDay(day.dayNum)}
+                    onClick={() => onSelectDate(day.fullDate)}
                     className={`text-center py-1.5 rounded-t-xl cursor-pointer transition-colors ${
                       isWed ? 'bg-blue-50/70' : 'hover:bg-slate-50'
                     }`}
@@ -284,15 +298,19 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
               {d}
             </div>
           ))}
-          {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => {
-            const hasSession = day >= 17 && day <= 21;
+          {Array.from(
+            { length: new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0).getDate() },
+            (_, i) => i + 1
+          ).map((day) => {
+            const cellDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), day);
+            const hasSession = events.length > 0 && cellDate.getDay() !== 0;
             const isSelected = day === selectedDay;
             return (
               <div
                 key={day}
                 onClick={() => {
-                  onSelectDay(day);
-                  if (day >= 17 && day <= 22) onViewModeChange('day');
+                  onSelectDate(cellDate);
+                  onViewModeChange('day');
                 }}
                 className={`p-2 rounded-xl border text-left min-h-[56px] cursor-pointer transition-colors ${
                   isSelected

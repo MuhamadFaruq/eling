@@ -97,7 +97,7 @@ export const Header: React.FC<HeaderProps> = ({
   const displayAvatar = currentUser?.avatarUrl || roleLabels[currentRole].avatar;
 
   return (
-    <header className="shrink-0 h-14 z-40 flex items-center justify-between px-4 sm:px-6 bg-white border-b border-slate-100/80 select-none gap-4">
+    <header className="sticky top-0 z-40 flex items-center justify-between px-4 sm:px-6 py-3 bg-white border-b border-slate-100/80 select-none gap-4">
       {/* Brand Logo, Hamburger Menu & Context Module Pill */}
       <div className="flex items-center gap-3 sm:gap-4 shrink-0">
         <button

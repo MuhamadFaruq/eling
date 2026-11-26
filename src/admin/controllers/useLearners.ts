@@ -7,7 +7,6 @@ import {
   LearnerSummarySegment,
   LearnersTab,
   initialLearnerStats,
-  initialLearnersList,
   initialSummarySegments,
 } from '../models/learnersModel';
 
@@ -22,7 +21,14 @@ export interface NewLearnerInput {
 export function useLearners() {
   const [activeTab, setActiveTab] = useState<LearnersTab>('learner-list');
   const [stats] = useState<LearnerStatItem[]>(initialLearnerStats);
-  const [learners, setLearners] = useState<LearnerItem[]>(initialLearnersList);
+  const [learners, setLearners] = useState<LearnerItem[]>([]);
+  const [availablePrograms, setAvailablePrograms] = useState<string[]>([
+    'General English (USH)',
+    'TOEFL ITP Preparation',
+    'Academic English Readiness',
+    'Digital English Village (DEV)',
+  ]);
+  const [availableClasses, setAvailableClasses] = useState<string[]>([]);
   const [summarySegments] = useState<LearnerSummarySegment[]>(initialSummarySegments);
 
   // Search & applied filters
@@ -53,9 +59,10 @@ export function useLearners() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     adminApi.getLearners()
       .then((res) => {
-        if (res?.success && res.data && res.data.length > 0) {
+        if (active && res?.success && Array.isArray(res.data)) {
           const mapped: LearnerItem[] = res.data.map((l: any, idx: number) => {
             const initials = l.name.split(' ').map((n: string) => n[0]).slice(0, 2).join('').toUpperCase();
             return {
@@ -83,6 +90,23 @@ export function useLearners() {
       .catch(() => {
         // Offline fallback
       });
+    adminApi.getPrograms()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+        }
+      })
+      .catch(() => {});
+    adminApi.getClasses()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          setAvailableClasses(res.data.map((c: any) => c.name).filter(Boolean));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const showToast = (msg: string) => {
@@ -93,14 +117,14 @@ export function useLearners() {
   };
 
   const programOptions = useMemo(() => {
-    const unique = Array.from(new Set(learners.map((l) => l.program)));
+    const unique = Array.from(new Set([...availablePrograms, ...learners.map((l) => l.program)]));
     return ['All Programs', ...unique];
-  }, [learners]);
+  }, [learners, availablePrograms]);
 
   const classOptions = useMemo(() => {
-    const unique = Array.from(new Set(learners.map((l) => l.classCode)));
+    const unique = Array.from(new Set([...availableClasses, ...learners.map((l) => l.classCode)]));
     return ['All Classes', ...unique];
-  }, [learners]);
+  }, [learners, availableClasses]);
 
   const filteredLearners = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

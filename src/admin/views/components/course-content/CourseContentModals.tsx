@@ -5,7 +5,7 @@ import { NewCourseInput, NewUploadInput } from '../../../controllers/useCourseCo
 interface CreateCourseModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreate: (input: NewCourseInput) => void;
+  onCreate: (input: NewCourseInput) => Promise<{ ok: boolean; error?: string }> | void;
   programOptions: string[];
 }
 
@@ -17,30 +17,42 @@ export const CreateCourseModal: React.FC<CreateCourseModalProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [program, setProgram] = useState(
-    programOptions.find((p) => p !== 'All Programs') ?? 'Elingway General English'
+    programOptions.find((p) => p !== 'All Programs') ?? 'General English (USH)'
   );
   const [category, setCategory] = useState('General English');
   const [description, setDescription] = useState('');
   const [unitsCount, setUnitsCount] = useState(10);
   const [status, setStatus] = useState<'Published' | 'Draft'>('Draft');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    onCreate({
-      title: title.trim(),
-      program,
-      category,
-      description:
-        description.trim() ||
-        'Structured learning module designed for English language fluency.',
-      unitsCount,
-      status,
-    });
-    setTitle('');
-    setDescription('');
+    setErrorMsg(null);
+    setSubmitting(true);
+    try {
+      const result = await onCreate({
+        title: title.trim(),
+        program,
+        category,
+        description:
+          description.trim() ||
+          'Structured learning module designed for English language fluency.',
+        unitsCount,
+        status,
+      });
+      if (result && !result.ok) {
+        setErrorMsg(result.error || 'Gagal menambahkan course');
+      } else {
+        setTitle('');
+        setDescription('');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -65,6 +77,11 @@ export const CreateCourseModal: React.FC<CreateCourseModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
+          {errorMsg && (
+            <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              {errorMsg}
+            </div>
+          )}
           <div>
             <label className="block text-[11px] font-bold text-slate-700 mb-1">
               Course Title
@@ -171,9 +188,10 @@ export const CreateCourseModal: React.FC<CreateCourseModalProps> = ({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl text-xs font-bold bg-[#10B981] hover:bg-emerald-600 text-white cursor-pointer"
+              disabled={submitting}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-[#10B981] hover:bg-emerald-600 disabled:opacity-50 text-white cursor-pointer"
             >
-              Create Course
+              {submitting ? 'Saving...' : 'Create Course'}
             </button>
           </div>
         </form>

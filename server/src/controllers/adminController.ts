@@ -204,6 +204,50 @@ export const adminController = {
     res.json(ApiResponse.ok(feedbacks, 'MasterFeedback records retrieved'));
   }),
 
+  createFeedback: asyncHandler(async (req: Request, res: Response) => {
+    const {
+      learnerName,
+      learnerId,
+      avatar,
+      activityTitle,
+      activityType,
+      programClass,
+      submittedAt,
+      status,
+      score,
+      maxScore,
+      feedbackText,
+    } = req.body;
+    const author = req.user?.name || 'Admin';
+
+    const [result]: any = await pool.query(
+      `INSERT INTO feedbacks (learner_name, learner_id, avatar, activity_title, activity_type, program_class, submitted_at, status, score, max_score, feedback_text)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        learnerName,
+        learnerId || `USH24-${Math.floor(100 + Math.random() * 900)}`,
+        avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
+        activityTitle,
+        activityType || 'Writing',
+        programClass || 'General English (USH)',
+        submittedAt || 'Just now',
+        status || 'Feedback Given',
+        score ?? null,
+        maxScore || 100,
+        feedbackText || '',
+      ]
+    );
+
+    await auditService.record({
+      action: 'CREATE',
+      resource: 'FEEDBACKS',
+      details: `Created feedback for ${learnerName} (${activityTitle})`,
+      userName: author,
+    });
+
+    res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Feedback created successfully'));
+  }),
+
   updateFeedback: asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const { status, score, feedbackText } = req.body;
