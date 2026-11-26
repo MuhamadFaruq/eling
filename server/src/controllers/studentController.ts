@@ -1,0 +1,310 @@
+import { Request, Response } from 'express';
+import { pool } from '../config/db.ts';
+import { asyncHandler } from '../utils/asyncHandler.ts';
+import { ApiResponse } from '../utils/ApiResponse.ts';
+import { auditService } from '../services/auditService.ts';
+
+function resolveStudentIdentity(req: Request) {
+  return {
+    email: req.user?.email || 'rina@student.ush.ac.id',
+    name: req.user?.name || 'Rina Wijaya',
+  };
+}
+
+export const studentController = {
+  getDashboard: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name } = resolveStudentIdentity(req);
+
+    const [stepRows]: any = await pool.query(
+      'SELECT step_id, status, progress FROM student_learning_progress WHERE student_email = ?',
+      [email]
+    );
+    const [subRows]: any = await pool.query(
+      `SELECT id, status, current_score FROM student_submissions WHERE student_email = ? OR student_name = ?`,
+      [email, name]
+    );
+    const [scheduleRows]: any = await pool.query(
+      'SELECT * FROM teaching_schedules ORDER BY id ASC LIMIT 3'
+    );
+
+    const totalActivities = 36;
+    const completedSteps = stepRows.filter((s: any) => s.status === 'Completed').length;
+    const inProgressSteps = stepRows.filter((s: any) => s.status === 'In Progress').length;
+    const gradedCount = subRows.filter((s: any) => s.status === 'Graded').length;
+    const pendingCount = subRows.filter((s: any) => s.status === 'Pending').length;
+
+    const avgGradedScore =
+      gradedCount > 0
+        ? Math.round(
+            subRows
+              .filter((s: any) => s.status === 'Graded' && s.current_score !== null)
+              .reduce((acc: number, cur: any) => acc + Number(cur.current_score), 0) / gradedCount
+          )
+        : 85;
+
+    const completedUnits = Math.min(totalActivities, 28 + completedSteps);
+    const overallPercentage = Math.min(100, Math.round(((completedUnits + inProgressSteps * 0.4) / totalActivities) * 100));
+
+    res.json(
+      ApiResponse.ok(
+        {
+          metrics: {
+            completedActivities: completedUnits,
+            totalActivities,
+            overallPercentage,
+            averageScore: avgGradedScore,
+            gradedCount,
+            pendingCount,
+          },
+          upcomingSchedules: scheduleRows.map((s: any) => ({
+            id: String(s.id),
+            classCode: s.class_code,
+            className: s.class_name,
+            topic: s.topic,
+            time: s.time_slot,
+            day: s.day_label,
+          })),
+        },
+        'Student dashboard metrics retrieved'
+      )
+    );
+  }),
+
+  getLearningProgress: asyncHandler(async (req: Request, res: Response) => {
+    const { email } = resolveStudentIdentity(req);
+    const [rows]: any = await pool.query(
+      'SELECT step_id, status, progress FROM student_learning_progress WHERE student_email = ? ORDER BY step_id ASC',
+      [email]
+    );
+
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => ({
+          stepId: Number(r.step_id),
+          status: r.status,
+          progress: Number(r.progress),
+        })),
+        'Learning progress retrieved'
+      )
+    );
+  }),
+
+  updateStepProgress: asyncHandler(async (req: Request, res: Response) => {
+    const { email } = resolveStudentIdentity(req);
+    const stepId = Number(req.params.stepId);
+    const { status, progress } = req.body;
+
+    await pool.query(
+      `INSERT INTO student_learning_progress (student_email, step_id, status, progress)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE status = VALUES(status), progress = VALUES(progress)`,
+      [email, stepId, status, progress]
+    );
+
+    res.json(
+      ApiResponse.ok(
+        { stepId, status, progress },
+        'Step progress saved to database'
+      )
+    );
+  }),
+
+  getSubmissions: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name } = resolveStudentIdentity(req);
+    const [rows]: any = await pool.query(
+      `SELECT * FROM student_submissions
+       WHERE student_email = ? OR student_name = ?
+       ORDER BY id DESC`,
+      [email, name]
+    );
+
+    const mapped = rows.map((sub: any) => ({
+      id: String(sub.id),
+      studentName: sub.student_name,
+      studentEmail: sub.student_email,
+      studentAvatar: sub.student_avatar,
+      studentId: sub.student_id_code,
+      classCode: sub.class_code,
+      taskTitle: sub.task_title,
+      taskType: sub.task_type,
+      submittedAt: sub.submitted_at_label,
+      status: sub.status,
+      currentScore: sub.current_score !== null ? Number(sub.current_score) : undefined,
+      maxScore: sub.max_score,
+      notes: sub.notes || undefined,
+      fileAttachment: sub.file_attachment || undefined,
+      gradedBy: sub.graded_by || undefined,
+    }));
+
+    res.json(ApiResponse.ok(mapped, 'Student submissions retrieved'));
+  }),
+
+  submitAssignment: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name } = resolveStudentIdentity(req);
+    const { taskTitle, classCode, taskType, fileAttachment, notes } = req.body;
+
+    const [rosterRows]: any = await pool.query(
+      'SELECT student_id_code, avatar FROM teacher_students WHERE email = ? OR name = ? LIMIT 1',
+      [email, name]
+    );
+
+    const studentIdCode = rosterRows[0]?.student_id_code || 'USH24-001';
+    const studentAvatar = rosterRows[0]?.avatar || '/image/avatar-rina.png';
+
+    const [result]: any = await pool.query(
+      `INSERT INTO student_submissions
+       (student_name, student_email, student_avatar, student_id_code, class_code, task_title, task_type, submitted_at_label, status, max_score, notes, file_attachment)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'Baru saja', 'Pending', 100, ?, ?)`,
+      [
+        name,
+        email,
+        studentAvatar,
+        studentIdCode,
+        classCode || 'TOEFL-01',
+        taskTitle,
+        taskType || 'Individual Assignment',
+        notes || '',
+        fileAttachment,
+      ]
+    );
+
+    const [inserted]: any = await pool.query('SELECT * FROM student_submissions WHERE id = ? LIMIT 1', [result.insertId]);
+    const sub = inserted[0];
+
+    await auditService.record({
+      userId: req.user?.id,
+      userName: name,
+      userRole: req.user?.role || 'student',
+      action: 'CREATE',
+      resource: 'STUDENT_SUBMISSIONS',
+      details: `Submitted assignment '${taskTitle}' (${fileAttachment})`,
+    });
+
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(sub.id),
+          studentName: sub.student_name,
+          studentEmail: sub.student_email,
+          studentAvatar: sub.student_avatar,
+          studentId: sub.student_id_code,
+          classCode: sub.class_code,
+          taskTitle: sub.task_title,
+          taskType: sub.task_type,
+          submittedAt: sub.submitted_at_label,
+          status: sub.status,
+          currentScore: sub.current_score !== null ? Number(sub.current_score) : undefined,
+          maxScore: sub.max_score,
+          notes: sub.notes || undefined,
+          fileAttachment: sub.file_attachment || undefined,
+        },
+        'Assignment submitted successfully'
+      )
+    );
+  }),
+
+  getQuizProgress: asyncHandler(async (req: Request, res: Response) => {
+    const { email } = resolveStudentIdentity(req);
+    const { quizKey } = req.params;
+
+    const [rows]: any = await pool.query(
+      'SELECT * FROM student_quiz_attempts WHERE student_email = ? AND quiz_key = ? LIMIT 1',
+      [email, quizKey]
+    );
+
+    if (rows.length === 0) {
+      return res.json(ApiResponse.ok(null, 'No saved quiz attempt yet'));
+    }
+
+    const r = rows[0];
+    res.json(
+      ApiResponse.ok(
+        {
+          quizKey: r.quiz_key,
+          selectedOption: r.selected_option,
+          currentQuestion: Number(r.current_question),
+          score: r.score !== null ? Number(r.score) : null,
+          attemptsUsed: Number(r.attempts_used),
+        },
+        'Quiz progress retrieved'
+      )
+    );
+  }),
+
+  saveQuizProgress: asyncHandler(async (req: Request, res: Response) => {
+    const { email } = resolveStudentIdentity(req);
+    const { quizKey } = req.params;
+    const { selectedOption, currentQuestion, score, attemptsUsed } = req.body;
+
+    await pool.query(
+      `INSERT INTO student_quiz_attempts (student_email, quiz_key, selected_option, current_question, score, attempts_used)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         selected_option = VALUES(selected_option),
+         current_question = VALUES(current_question),
+         score = COALESCE(VALUES(score), score),
+         attempts_used = COALESCE(VALUES(attempts_used), attempts_used)`,
+      [email, quizKey, selectedOption ?? null, currentQuestion || 1, score ?? null, attemptsUsed || 1]
+    );
+
+    res.json(
+      ApiResponse.ok(
+        {
+          quizKey,
+          selectedOption: selectedOption ?? null,
+          currentQuestion: currentQuestion || 1,
+          score: score ?? null,
+          attemptsUsed: attemptsUsed || 1,
+        },
+        'Quiz progress saved'
+      )
+    );
+  }),
+
+  getFeedbacks: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name } = resolveStudentIdentity(req);
+
+    const [feedbackRows]: any = await pool.query(
+      `SELECT * FROM teacher_feedbacks
+       WHERE student_email = ? OR student_name = ?
+       ORDER BY id DESC`,
+      [email, name]
+    );
+
+    const [gradedRows]: any = await pool.query(
+      `SELECT * FROM student_submissions
+       WHERE (student_email = ? OR student_name = ?) AND status = 'Graded'
+       ORDER BY COALESCE(graded_at, created_at) DESC`,
+      [email, name]
+    );
+
+    res.json(
+      ApiResponse.ok(
+        {
+          tutorFeedbacks: feedbackRows.map((f: any) => ({
+            id: String(f.id),
+            category: f.category,
+            date: f.date_label,
+            title: `${f.class_code} — ${f.category}`,
+            summary: f.feedback_text,
+            authorName: f.author_name,
+            authorRole: f.author_role,
+            authorAvatar: f.author_avatar || '/image/avatar-tutor-1.png',
+          })),
+          gradedSubmissions: gradedRows.map((s: any) => ({
+            id: String(s.id),
+            taskTitle: s.task_title,
+            taskType: s.task_type,
+            classCode: s.class_code,
+            currentScore: s.current_score !== null ? Number(s.current_score) : undefined,
+            maxScore: s.max_score,
+            notes: s.notes || '',
+            gradedBy: s.graded_by || 'Dr. Maya Lin, M.Hum.',
+            date: s.submitted_at_label,
+          })),
+        },
+        'Student feedbacks retrieved'
+      )
+    );
+  }),
+};

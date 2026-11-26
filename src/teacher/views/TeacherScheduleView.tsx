@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -11,11 +11,12 @@ import {
 } from 'lucide-react';
 import { TeachingScheduleItem, initialTeachingSchedule } from '../models/teacherModel';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
+import { teacherApi } from '../services/teacherApi';
 
 export const TeacherScheduleView: React.FC = () => {
   const [currentWeek] = useState('17 – 23 Maret 2025');
   const [selectedDay, setSelectedDay] = useState('Rabu');
-  const [schedules] = useState<TeachingScheduleItem[]>([
+  const [schedules, setSchedules] = useState<TeachingScheduleItem[]>([
     ...initialTeachingSchedule,
     {
       id: 'ts-4',
@@ -45,6 +46,21 @@ export const TeacherScheduleView: React.FC = () => {
     },
   ]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    teacherApi
+      .getSchedules()
+      .then((res) => {
+        if (active && res.success && Array.isArray(res.data) && res.data.length > 0) {
+          setSchedules(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 

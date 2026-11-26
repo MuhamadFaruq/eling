@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   MasterFeedbackTab,
   RecentFeedbackCard,
@@ -10,12 +10,13 @@ import {
   defaultDetailedFeedback,
   defaultTutors,
 } from '../models/masterFeedbackModel';
+import { studentApi } from '../services/studentApi';
 
 export function useMasterFeedback(initialTab: MasterFeedbackTab = 'overview') {
   const [activeTab, setActiveTab] = useState<MasterFeedbackTab>(initialTab);
   const [selectedDetailTab, setSelectedDetailTab] = useState<'ai' | 'tutor' | 'response' | 'resources'>('ai');
   const [selectedSkill, setSelectedSkill] = useState<string>('Grammar');
-  const [recentFeedbacks] = useState<RecentFeedbackCard[]>(defaultRecentFeedback);
+  const [recentFeedbacks, setRecentFeedbacks] = useState<RecentFeedbackCard[]>(defaultRecentFeedback);
   const [skillScores] = useState<SkillScore[]>(defaultSkillScores);
   const [detailedFeedback] = useState<DetailedFeedbackData>(defaultDetailedFeedback);
   const [tutors] = useState<TutorItem[]>(defaultTutors);
@@ -36,6 +37,57 @@ export function useMasterFeedback(initialTab: MasterFeedbackTab = 'overview') {
       time: '12 Mar 2025, 16:35',
     },
   ]);
+
+  useEffect(() => {
+    let active = true;
+    studentApi
+      .getFeedbacks()
+      .then((res) => {
+        if (!active || !res.success || !res.data) return;
+        const dbTutorCards: RecentFeedbackCard[] = (res.data.tutorFeedbacks || []).map(
+          (f: any, idx: number) => ({
+            id: 1000 + Number(f.id || idx),
+            category: 'Form-focused Task' as const,
+            categoryColor: 'bg-teal-50 text-teal-700 border-teal-200',
+            date: f.date || 'Baru saja',
+            title: f.title || 'Tutor MasterFeedback',
+            summary: f.summary,
+            authorName: f.authorName || 'Dr. Maya Lin, M.Hum.',
+            authorRole: f.authorRole || 'English Tutor',
+            authorAvatar: f.authorAvatar || '/image/avatar-tutor-1.png',
+            isAI: false,
+          })
+        );
+
+        const dbGradedCards: RecentFeedbackCard[] = (res.data.gradedSubmissions || []).map(
+          (s: any, idx: number) => ({
+            id: 2000 + Number(s.id || idx),
+            category: 'Individual Assignment' as const,
+            categoryColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            date: s.date || 'Baru saja',
+            title: `${s.taskTitle} (Skor: ${s.currentScore}/${s.maxScore})`,
+            summary: s.notes || 'Penilaian selesai diberikan oleh pengajar.',
+            authorName: s.gradedBy || 'Dr. Maya Lin, M.Hum.',
+            authorRole: 'English Tutor',
+            authorAvatar: '/image/avatar-tutor-1.png',
+            isAI: false,
+          })
+        );
+
+        const liveCards = [...dbGradedCards, ...dbTutorCards];
+        if (liveCards.length > 0) {
+          const seenTitles = new Set(liveCards.map((c) => c.title.toLowerCase()));
+          const remainingDefaults = defaultRecentFeedback.filter(
+            (d) => !seenTitles.has(d.title.toLowerCase())
+          );
+          setRecentFeedbacks([...liveCards, ...remainingDefaults]);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSendChat = (e?: React.FormEvent) => {
     if (e) e.preventDefault();

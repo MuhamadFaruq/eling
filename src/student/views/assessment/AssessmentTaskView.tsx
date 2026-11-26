@@ -40,6 +40,8 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
     setSelectedFile,
     isSubmitted,
     setIsSubmitted,
+    assignmentSubmission,
+    handleSubmitAssignment,
     chatInput,
     setChatInput,
     chatReplies,
@@ -116,6 +118,8 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
           setSelectedFile={setSelectedFile}
           isSubmitted={isSubmitted}
           setIsSubmitted={setIsSubmitted}
+          assignmentSubmission={assignmentSubmission}
+          onSubmitAssignment={handleSubmitAssignment}
         />
       )}
 

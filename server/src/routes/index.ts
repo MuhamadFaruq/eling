@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import authRoutes from './authRoutes.ts';
 import adminRoutes from './adminRoutes.ts';
+import teacherRoutes from './teacherRoutes.ts';
+import studentRoutes from './studentRoutes.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
 
 const router = Router();
@@ -8,6 +10,8 @@ const router = Router();
 // Mount modules
 router.use('/auth', authRoutes);
 router.use('/admin', adminRoutes);
+router.use('/teacher', teacherRoutes);
+router.use('/student', studentRoutes);
 
 // Interactive API Documentation endpoint
 router.get('/docs', (req, res) => {
@@ -32,6 +36,8 @@ router.get('/docs', (req, res) => {
       { prefix: '/api/admin/settings', description: 'Institution profile, branding color palette & timezone' },
       { prefix: '/api/admin/audit-logs', description: 'System audit trail & administrative action logs' },
       { prefix: '/api/admin/support', description: 'Helpdesk ticketing & knowledge base articles' },
+      { prefix: '/api/teacher/*', description: 'Educator dashboard, classes, schedules, grading, MasterFeedback, student roster & materials' },
+      { prefix: '/api/student/*', description: 'Student dashboard, learning path progress, assignment submissions, quiz progress & feedbacks' },
     ],
   }, 'Elingways API Specification & Capabilities'));
 });

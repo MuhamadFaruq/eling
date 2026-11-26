@@ -1,10 +1,18 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   MessageSquare,
   Send,
   CheckCircle2,
 } from 'lucide-react';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
+import { teacherApi } from '../services/teacherApi';
+
+const STUDENT_META: Record<string, { email: string; avatar: string; classCode: string }> = {
+  'Rina Wijaya': { email: 'rina@student.ush.ac.id', avatar: '/image/avatar-rina.png', classCode: 'TOEFL-01' },
+  'Alya Rahmawati': { email: 'alya@student.ush.ac.id', avatar: '/image/avatar-alya.png', classCode: 'TOEFL-01' },
+  'Budi Santoso': { email: 'budi@student.ush.ac.id', avatar: '/image/avatar-student-1.png', classCode: 'AER-02' },
+  'Siti Nurhaliza': { email: 'siti@student.ush.ac.id', avatar: '/image/avatar-student-2.png', classCode: 'GE-03' },
+};
 
 export const TeacherFeedbackView: React.FC = () => {
   const [selectedStudent, setSelectedStudent] = useState('Rina Wijaya (TOEFL-01)');
@@ -45,6 +53,21 @@ export const TeacherFeedbackView: React.FC = () => {
     },
   ]);
 
+  useEffect(() => {
+    let active = true;
+    teacherApi
+      .getFeedbacks()
+      .then((res) => {
+        if (active && res.success && Array.isArray(res.data) && res.data.length > 0) {
+          setFeedbackHistory(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const quickTemplates = [
     'Pola inversion dan kalimat pengandaian sudah dikuasai dengan baik.',
     'Perhatikan kesesuaian subjek dan kata kerja (subject-verb agreement).',
@@ -52,24 +75,48 @@ export const TeacherFeedbackView: React.FC = () => {
     'Pelafalan vokal dan konsonan klaster sudah sangat jelas dan natural.',
   ];
 
-  const handleSendFeedback = () => {
+  const handleSendFeedback = async () => {
     if (!feedbackText.trim()) return;
 
-    const newFeedback = {
-      id: `f-${Date.now()}`,
-      student: selectedStudent.split(' (')[0],
+    const studentName = selectedStudent.split(' (')[0];
+    const meta = STUDENT_META[studentName] || {
+      email: 'rina@student.ush.ac.id',
       avatar: '/image/avatar-rina.png',
-      class: selectedStudent.includes('TOEFL-01') ? 'TOEFL-01' : 'AER-02',
-      category: feedbackCategory,
-      text: feedbackText,
-      date: 'Baru saja',
-      status: 'Terkirim',
+      classCode: selectedStudent.includes('GE-03') ? 'GE-03' : selectedStudent.includes('AER-02') ? 'AER-02' : 'TOEFL-01',
     };
 
-    setFeedbackHistory([newFeedback, ...feedbackHistory]);
-    setFeedbackText('');
-    setToastMessage(`Umpan balik berhasil dikirim ke ${newFeedback.student}.`);
-    setTimeout(() => setToastMessage(null), 3000);
+    try {
+      const res = await teacherApi.createFeedback({
+        studentName,
+        studentEmail: meta.email,
+        studentAvatar: meta.avatar,
+        classCode: meta.classCode,
+        category: feedbackCategory,
+        text: feedbackText.trim(),
+      });
+      const created = res.data;
+      if (created) {
+        setFeedbackHistory([created, ...feedbackHistory]);
+      }
+      setFeedbackText('');
+      setToastMessage(`Umpan balik berhasil dikirim dan tersimpan di database untuk ${studentName}.`);
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch {
+      const newFeedback = {
+        id: `f-${Date.now()}`,
+        student: studentName,
+        avatar: meta.avatar,
+        class: meta.classCode,
+        category: feedbackCategory,
+        text: feedbackText.trim(),
+        date: 'Baru saja',
+        status: 'Terkirim',
+      };
+      setFeedbackHistory([newFeedback, ...feedbackHistory]);
+      setFeedbackText('');
+      setToastMessage(`Umpan balik dikirim secara lokal ke ${studentName}.`);
+      setTimeout(() => setToastMessage(null), 3000);
+    }
   };
 
   return (

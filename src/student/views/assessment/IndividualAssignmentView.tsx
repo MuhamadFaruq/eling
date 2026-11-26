@@ -8,7 +8,9 @@ import {
   CheckCircle2,
   Download,
   AlertCircle,
+  Award,
 } from 'lucide-react';
+import type { SavedSubmissionRecord } from '../../controllers/useAssessmentTask';
 
 interface IndividualAssignmentViewProps {
   assignmentTab: 'instructions' | 'rubric' | 'submission' | 'feedback';
@@ -17,6 +19,8 @@ interface IndividualAssignmentViewProps {
   setSelectedFile: (file: string | null) => void;
   isSubmitted: boolean;
   setIsSubmitted: (val: boolean) => void;
+  assignmentSubmission?: SavedSubmissionRecord | null;
+  onSubmitAssignment?: () => Promise<void> | void;
 }
 
 export const IndividualAssignmentView: React.FC<IndividualAssignmentViewProps> = ({
@@ -26,6 +30,8 @@ export const IndividualAssignmentView: React.FC<IndividualAssignmentViewProps> =
   setSelectedFile,
   isSubmitted,
   setIsSubmitted,
+  assignmentSubmission,
+  onSubmitAssignment,
 }) => {
   return (
     <div className="space-y-4">
@@ -239,7 +245,13 @@ export const IndividualAssignmentView: React.FC<IndividualAssignmentViewProps> =
                     <span className="truncate">{selectedFile}</span>
                   </div>
                   <button
-                    onClick={() => setIsSubmitted(true)}
+                    onClick={() => {
+                      if (onSubmitAssignment) {
+                        onSubmitAssignment();
+                      } else {
+                        setIsSubmitted(true);
+                      }
+                    }}
                     className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
                   >
                     Confirm & Submit
@@ -250,7 +262,11 @@ export const IndividualAssignmentView: React.FC<IndividualAssignmentViewProps> =
               {isSubmitted && (
                 <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Your report has been successfully submitted! Awaiting tutor review.</span>
+                  <span>
+                    {assignmentSubmission?.status === 'Graded'
+                      ? `Evaluated by ${assignmentSubmission.gradedBy || 'Tutor'} — Score: ${assignmentSubmission.currentScore}/${assignmentSubmission.maxScore}`
+                      : 'Your report has been saved and submitted! Awaiting tutor review.'}
+                  </span>
                 </div>
               )}
             </div>
@@ -258,11 +274,30 @@ export const IndividualAssignmentView: React.FC<IndividualAssignmentViewProps> =
 
           {/* Feedback Content */}
           {assignmentTab === 'feedback' && (
-            <div className="p-6 text-center text-xs text-slate-400 space-y-1">
-              <AlertCircle className="w-8 h-8 text-slate-300 mx-auto mb-1" />
-              <p className="font-semibold text-slate-600">No feedback available yet.</p>
-              <p>Feedback and grades will appear here once your submission is evaluated.</p>
-            </div>
+            assignmentSubmission?.status === 'Graded' ? (
+              <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-3 text-xs">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 font-extrabold text-emerald-900">
+                    <Award className="w-4 h-4 text-emerald-600" />
+                    <span>Tutor Evaluation ({assignmentSubmission.gradedBy || 'Dr. Maya Lin, M.Hum.'})</span>
+                  </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-600 text-white font-black">
+                    {assignmentSubmission.currentScore} / {assignmentSubmission.maxScore}
+                  </span>
+                </div>
+                <p className="text-slate-700 leading-relaxed bg-white p-3 rounded-xl border border-emerald-100">
+                  {assignmentSubmission.notes || 'Great effort! Your report meets the rubric expectations.'}
+                </p>
+              </div>
+            ) : (
+              <div className="p-6 text-center text-xs text-slate-400 space-y-1">
+                <AlertCircle className="w-8 h-8 text-slate-300 mx-auto mb-1" />
+                <p className="font-semibold text-slate-600">
+                  {isSubmitted ? 'Submission received — awaiting tutor evaluation.' : 'No feedback available yet.'}
+                </p>
+                <p>Feedback and grades will appear here once your submission is evaluated.</p>
+              </div>
+            )
           )}
         </div>
 

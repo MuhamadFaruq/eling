@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Search,
   CheckCircle2,
@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { NavItemKey } from '../../types';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
+import { teacherApi } from '../services/teacherApi';
 
 interface StudentRosterItem {
   id: string;
@@ -27,83 +28,99 @@ interface TeacherStudentsViewProps {
   onNavigate?: (nav: NavItemKey) => void;
 }
 
+const DEFAULT_STUDENTS: StudentRosterItem[] = [
+  {
+    id: 'st-1',
+    name: 'Rina Wijaya',
+    avatar: '/image/avatar-rina.png',
+    studentId: 'USH24-001',
+    classCode: 'TOEFL-01',
+    program: 'TOEFL ITP Preparation',
+    attendanceRate: 98,
+    averageScore: 88,
+    completedTasks: 10,
+    totalTasks: 12,
+    lastActive: '2 jam yang lalu',
+    status: 'Active',
+  },
+  {
+    id: 'st-2',
+    name: 'Alya Rahmawati',
+    avatar: '/image/avatar-alya.png',
+    studentId: 'USH24-004',
+    classCode: 'TOEFL-01',
+    program: 'TOEFL ITP Preparation',
+    attendanceRate: 94,
+    averageScore: 92,
+    completedTasks: 11,
+    totalTasks: 12,
+    lastActive: '4 jam yang lalu',
+    status: 'Active',
+  },
+  {
+    id: 'st-3',
+    name: 'Budi Santoso',
+    avatar: '/image/avatar-student-1.png',
+    studentId: 'USH24-012',
+    classCode: 'AER-02',
+    program: 'Academic English Readiness',
+    attendanceRate: 85,
+    averageScore: 78,
+    completedTasks: 7,
+    totalTasks: 10,
+    lastActive: 'Kemarin',
+    status: 'Active',
+  },
+  {
+    id: 'st-4',
+    name: 'Siti Nurhaliza',
+    avatar: '/image/avatar-student-2.png',
+    studentId: 'USH24-018',
+    classCode: 'GE-03',
+    program: 'General English (USH)',
+    attendanceRate: 90,
+    averageScore: 84,
+    completedTasks: 8,
+    totalTasks: 9,
+    lastActive: '3 jam yang lalu',
+    status: 'Active',
+  },
+  {
+    id: 'st-5',
+    name: 'Dimas Pratama',
+    avatar: '/image/superadmin/user-andi.png',
+    studentId: 'USH24-025',
+    classCode: 'TOEFL-01',
+    program: 'TOEFL ITP Preparation',
+    attendanceRate: 68,
+    averageScore: 62,
+    completedTasks: 4,
+    totalTasks: 12,
+    lastActive: '3 hari yang lalu',
+    status: 'At Risk',
+  },
+];
+
 export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavigate }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedClass, setSelectedClass] = useState('All');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [students, setStudents] = useState<StudentRosterItem[]>(DEFAULT_STUDENTS);
 
-  const students: StudentRosterItem[] = [
-    {
-      id: 'st-1',
-      name: 'Rina Wijaya',
-      avatar: '/image/avatar-rina.png',
-      studentId: 'USH24-001',
-      classCode: 'TOEFL-01',
-      program: 'TOEFL ITP Preparation',
-      attendanceRate: 98,
-      averageScore: 88,
-      completedTasks: 10,
-      totalTasks: 12,
-      lastActive: '2 jam yang lalu',
-      status: 'Active',
-    },
-    {
-      id: 'st-2',
-      name: 'Alya Rahmawati',
-      avatar: '/image/avatar-alya.png',
-      studentId: 'USH24-004',
-      classCode: 'TOEFL-01',
-      program: 'TOEFL ITP Preparation',
-      attendanceRate: 94,
-      averageScore: 92,
-      completedTasks: 11,
-      totalTasks: 12,
-      lastActive: '4 jam yang lalu',
-      status: 'Active',
-    },
-    {
-      id: 'st-3',
-      name: 'Budi Santoso',
-      avatar: '/image/avatar-student-1.png',
-      studentId: 'USH24-012',
-      classCode: 'AER-02',
-      program: 'Academic English Readiness',
-      attendanceRate: 85,
-      averageScore: 78,
-      completedTasks: 7,
-      totalTasks: 10,
-      lastActive: 'Kemarin',
-      status: 'Active',
-    },
-    {
-      id: 'st-4',
-      name: 'Siti Nurhaliza',
-      avatar: '/image/avatar-student-2.png',
-      studentId: 'USH24-018',
-      classCode: 'GE-03',
-      program: 'General English (USH)',
-      attendanceRate: 90,
-      averageScore: 84,
-      completedTasks: 8,
-      totalTasks: 9,
-      lastActive: '3 jam yang lalu',
-      status: 'Active',
-    },
-    {
-      id: 'st-5',
-      name: 'Dimas Pratama',
-      avatar: '/image/superadmin/user-andi.png',
-      studentId: 'USH24-025',
-      classCode: 'TOEFL-01',
-      program: 'TOEFL ITP Preparation',
-      attendanceRate: 68,
-      averageScore: 62,
-      completedTasks: 4,
-      totalTasks: 12,
-      lastActive: '3 hari yang lalu',
-      status: 'At Risk',
-    },
-  ];
+  useEffect(() => {
+    let active = true;
+    teacherApi
+      .getStudents()
+      .then((res) => {
+        if (active && res.success && Array.isArray(res.data) && res.data.length > 0) {
+          setStudents(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const classOptions = useMemo(() => {
     return ['All', 'TOEFL-01', 'AER-02', 'GE-03'];

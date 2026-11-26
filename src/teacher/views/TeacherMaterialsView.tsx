@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   FileText,
   Upload,
@@ -9,11 +9,31 @@ import {
   Plus,
 } from 'lucide-react';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
+import { teacherApi } from '../services/teacherApi';
+
+interface MaterialItem {
+  id: string;
+  title: string;
+  program: string;
+  classCode: string;
+  type: string;
+  size: string;
+  updatedAt: string;
+  iconType: 'pdf' | 'audio' | 'worksheet' | 'rubric';
+  downloads: number;
+}
+
+function renderMaterialIcon(iconType: MaterialItem['iconType']) {
+  if (iconType === 'audio') return <Headphones className="w-5 h-5 text-teal-500" />;
+  if (iconType === 'worksheet') return <FileText className="w-5 h-5 text-emerald-500" />;
+  if (iconType === 'rubric') return <FileText className="w-5 h-5 text-amber-500" />;
+  return <FileText className="w-5 h-5 text-indigo-500" />;
+}
 
 export const TeacherMaterialsView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [materials, setMaterials] = useState([
+  const [materials, setMaterials] = useState<MaterialItem[]>([
     {
       id: 'm-1',
       title: 'Slide Deck: Advanced Subject-Verb Inversion & Conditionals',
@@ -22,7 +42,7 @@ export const TeacherMaterialsView: React.FC = () => {
       type: 'Presentation Slides (PDF)',
       size: '6.4 MB',
       updatedAt: '18 Maret 2025',
-      icon: <FileText className="w-5 h-5 text-indigo-500" />,
+      iconType: 'pdf',
       downloads: 48,
     },
     {
@@ -33,7 +53,7 @@ export const TeacherMaterialsView: React.FC = () => {
       type: 'Audio Archive (ZIP)',
       size: '54.2 MB',
       updatedAt: '12 Maret 2025',
-      icon: <Headphones className="w-5 h-5 text-teal-500" />,
+      iconType: 'audio',
       downloads: 64,
     },
     {
@@ -44,7 +64,7 @@ export const TeacherMaterialsView: React.FC = () => {
       type: 'Student Worksheet (PDF)',
       size: '2.1 MB',
       updatedAt: '15 Maret 2025',
-      icon: <FileText className="w-5 h-5 text-emerald-500" />,
+      iconType: 'worksheet',
       downloads: 32,
     },
     {
@@ -55,7 +75,7 @@ export const TeacherMaterialsView: React.FC = () => {
       type: 'Rubric Guide (PDF)',
       size: '1.4 MB',
       updatedAt: '10 Maret 2025',
-      icon: <FileText className="w-5 h-5 text-amber-500" />,
+      iconType: 'rubric',
       downloads: 85,
     },
   ]);
@@ -64,38 +84,89 @@ export const TeacherMaterialsView: React.FC = () => {
   const [newTitle, setNewTitle] = useState('');
   const [newClass, setNewClass] = useState('TOEFL-01');
 
+  useEffect(() => {
+    let active = true;
+    teacherApi
+      .getMaterials()
+      .then((res) => {
+        if (active && res.success && Array.isArray(res.data) && res.data.length > 0) {
+          setMaterials(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const filtered = materials.filter(
     (m) =>
       m.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       m.classCode.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  const handleDownload = (title: string) => {
+  const handleDownload = async (id: string, title: string) => {
+    try {
+      const res = await teacherApi.trackDownload(id);
+      if (res.success && res.data) {
+        setMaterials((prev) =>
+          prev.map((m) => (m.id === id ? { ...m, downloads: res.data.downloads } : m))
+        );
+      }
+    } catch {
+      setMaterials((prev) =>
+        prev.map((m) => (m.id === id ? { ...m, downloads: m.downloads + 1 } : m))
+      );
+    }
     setToastMessage(`Mengunduh berkas materi: ${title}`);
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  const handleUploadSubmit = (e: React.FormEvent) => {
+  const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
 
-    const newMat = {
-      id: `m-${Date.now()}`,
-      title: newTitle.trim(),
-      program: newClass === 'TOEFL-01' ? 'TOEFL ITP Preparation' : 'Academic English Readiness',
-      classCode: newClass,
-      type: 'Bahan Ajar Tambahan (PDF)',
-      size: '3.2 MB',
-      updatedAt: 'Hari ini',
-      icon: <FileText className="w-5 h-5 text-teal-500" />,
-      downloads: 0,
-    };
+    const programName =
+      newClass === 'TOEFL-01'
+        ? 'TOEFL ITP Preparation'
+        : newClass === 'GE-03'
+        ? 'General English (USH)'
+        : 'Academic English Readiness';
 
-    setMaterials([newMat, ...materials]);
-    setIsUploadModalOpen(false);
-    setNewTitle('');
-    setToastMessage(`Berkas materi "${newMat.title}" berhasil diunggah.`);
-    setTimeout(() => setToastMessage(null), 3000);
+    try {
+      const res = await teacherApi.createMaterial({
+        title: newTitle.trim(),
+        classCode: newClass,
+        program: programName,
+        type: 'Bahan Ajar Tambahan (PDF)',
+        size: '3.2 MB',
+        iconType: 'pdf',
+      });
+      if (res.data) {
+        setMaterials([res.data, ...materials]);
+      }
+      setIsUploadModalOpen(false);
+      setNewTitle('');
+      setToastMessage(`Berkas materi "${newTitle.trim()}" berhasil disimpan ke database.`);
+      setTimeout(() => setToastMessage(null), 3000);
+    } catch {
+      const newMat: MaterialItem = {
+        id: `m-${Date.now()}`,
+        title: newTitle.trim(),
+        program: programName,
+        classCode: newClass,
+        type: 'Bahan Ajar Tambahan (PDF)',
+        size: '3.2 MB',
+        updatedAt: 'Hari ini',
+        iconType: 'pdf',
+        downloads: 0,
+      };
+      setMaterials([newMat, ...materials]);
+      setIsUploadModalOpen(false);
+      setNewTitle('');
+      setToastMessage(`Berkas materi "${newMat.title}" ditambahkan secara lokal.`);
+      setTimeout(() => setToastMessage(null), 3000);
+    }
   };
 
   return (
@@ -151,7 +222,7 @@ export const TeacherMaterialsView: React.FC = () => {
           >
             <div className="flex items-start gap-3.5">
               <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 shrink-0">
-                {item.icon}
+                {renderMaterialIcon(item.iconType)}
               </div>
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -171,7 +242,7 @@ export const TeacherMaterialsView: React.FC = () => {
 
             <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
               <button
-                onClick={() => handleDownload(item.title)}
+                onClick={() => handleDownload(item.id, item.title)}
                 className="px-3.5 py-2 bg-white border border-slate-200 hover:border-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 text-slate-700 font-semibold text-xs rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-slate-400" />

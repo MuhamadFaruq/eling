@@ -1,0 +1,28 @@
+import { Router } from 'express';
+import { studentController } from '../controllers/studentController.ts';
+import { optionalAuth } from '../middlewares/auth.ts';
+import { validate } from '../middlewares/validate.ts';
+import {
+  updateStepProgressSchema,
+  submitAssignmentSchema,
+  saveQuizAttemptSchema,
+} from '../validators/lmsValidators.ts';
+
+const router = Router();
+
+router.use(optionalAuth);
+
+router.get('/dashboard', studentController.getDashboard);
+
+router.get('/learning-progress', studentController.getLearningProgress);
+router.put('/learning-progress/:stepId', validate({ body: updateStepProgressSchema }), studentController.updateStepProgress);
+
+router.get('/submissions', studentController.getSubmissions);
+router.post('/submissions', validate({ body: submitAssignmentSchema }), studentController.submitAssignment);
+
+router.get('/quiz/:quizKey', studentController.getQuizProgress);
+router.put('/quiz/:quizKey', validate({ body: saveQuizAttemptSchema }), studentController.saveQuizProgress);
+
+router.get('/feedbacks', studentController.getFeedbacks);
+
+export default router;

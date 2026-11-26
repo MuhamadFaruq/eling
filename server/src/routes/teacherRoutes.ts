@@ -1,0 +1,35 @@
+import { Router } from 'express';
+import { teacherController } from '../controllers/teacherController.ts';
+import { optionalAuth } from '../middlewares/auth.ts';
+import { validate } from '../middlewares/validate.ts';
+import {
+  updateClassProgressSchema,
+  gradeSubmissionSchema,
+  createTeacherFeedbackSchema,
+  createMaterialSchema,
+} from '../validators/lmsValidators.ts';
+
+const router = Router();
+
+router.use(optionalAuth);
+
+router.get('/dashboard', teacherController.getDashboard);
+
+router.get('/classes', teacherController.getClasses);
+router.patch('/classes/:id/progress', validate({ body: updateClassProgressSchema }), teacherController.updateClassProgress);
+
+router.get('/schedules', teacherController.getSchedules);
+
+router.get('/submissions', teacherController.getSubmissions);
+router.put('/submissions/:id/grade', validate({ body: gradeSubmissionSchema }), teacherController.gradeSubmission);
+
+router.get('/feedbacks', teacherController.getFeedbacks);
+router.post('/feedbacks', validate({ body: createTeacherFeedbackSchema }), teacherController.createFeedback);
+
+router.get('/students', teacherController.getStudents);
+
+router.get('/materials', teacherController.getMaterials);
+router.post('/materials', validate({ body: createMaterialSchema }), teacherController.createMaterial);
+router.post('/materials/:id/download', teacherController.trackMaterialDownload);
+
+export default router;

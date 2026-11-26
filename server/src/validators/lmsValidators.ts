@@ -1,0 +1,52 @@
+import { z } from 'zod';
+
+export const updateClassProgressSchema = z.object({
+  syllabusProgress: z.number().int().min(0).max(100),
+});
+
+export const gradeSubmissionSchema = z.object({
+  score: z.number().min(0).max(100),
+  notes: z.string().optional().default(''),
+  status: z.enum(['Graded', 'Needs Revision', 'Pending']).optional().default('Graded'),
+});
+
+export const createTeacherFeedbackSchema = z.object({
+  studentName: z.string().min(2, 'Student name is required'),
+  studentEmail: z.string().optional(),
+  studentAvatar: z.string().optional(),
+  classCode: z.string().min(2, 'Class code is required'),
+  category: z.string().min(2, 'Category is required'),
+  text: z.string().min(3, 'Feedback text must be at least 3 characters'),
+});
+
+export const createMaterialSchema = z.object({
+  title: z.string().min(3, 'Material title is required'),
+  classCode: z.string().min(2, 'Class code is required'),
+  program: z.string().optional(),
+  type: z.string().optional(),
+  size: z.string().optional(),
+  iconType: z.enum(['pdf', 'audio', 'worksheet', 'rubric']).optional(),
+});
+
+export const submitAssignmentSchema = z.object({
+  taskTitle: z.string().min(3, 'Task title is required'),
+  classCode: z.string().optional().default('TOEFL-01'),
+  taskType: z
+    .enum(['Writing Essay', 'Speaking Audio', 'Grammar Quiz', 'Final Project', 'Individual Assignment'])
+    .optional()
+    .default('Individual Assignment'),
+  fileAttachment: z.string().min(1, 'File attachment name is required'),
+  notes: z.string().optional(),
+});
+
+export const updateStepProgressSchema = z.object({
+  status: z.enum(['Completed', 'In Progress', 'Not Started']),
+  progress: z.number().int().min(0).max(100),
+});
+
+export const saveQuizAttemptSchema = z.object({
+  selectedOption: z.string().nullable().optional(),
+  currentQuestion: z.number().int().min(1).default(1),
+  score: z.number().int().min(0).max(100).nullable().optional(),
+  attemptsUsed: z.number().int().min(1).optional(),
+});

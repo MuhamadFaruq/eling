@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   AssessmentTab,
   FormFocusedTaskItem,
@@ -10,6 +10,23 @@ import {
   DeadlineItem,
   GroupMember,
 } from '../models/assessmentTaskModel';
+import { studentApi } from '../services/studentApi';
+
+export interface SavedSubmissionRecord {
+  id: string;
+  taskTitle: string;
+  taskType: string;
+  classCode: string;
+  status: 'Pending' | 'Graded' | 'Needs Revision';
+  currentScore?: number;
+  maxScore: number;
+  notes?: string;
+  fileAttachment?: string;
+  gradedBy?: string;
+  submittedAt: string;
+}
+
+const QUIZ_KEY = 'unit3-vocab';
 
 export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
   const [activeTab, setActiveTab] = useState<AssessmentTab>(initialTab);
@@ -24,35 +41,121 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
   const [assignmentTab, setAssignmentTab] = useState<'instructions' | 'rubric' | 'submission' | 'feedback'>('instructions');
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
+  const [assignmentSubmission, setAssignmentSubmission] = useState<SavedSubmissionRecord | null>(null);
 
   // Eling Chat
   const [chatInput, setChatInput] = useState<string>('');
   const [chatReplies, setChatReplies] = useState<string[]>([]);
 
+  useEffect(() => {
+    let active = true;
+
+    studentApi
+      .getSubmissions()
+      .then((res) => {
+        if (!active || !res.success || !Array.isArray(res.data)) return;
+        const matched = res.data.find((s: SavedSubmissionRecord) =>
+          s.taskTitle.toLowerCase().includes('campus observation report')
+        );
+        if (matched) {
+          setIsSubmitted(true);
+          setSelectedFile(matched.fileAttachment || 'Campus_Observation_Report_Unit3.pdf');
+          setAssignmentSubmission(matched);
+        }
+      })
+      .catch(() => {});
+
+    studentApi
+      .getQuizProgress(QUIZ_KEY)
+      .then((res) => {
+        if (!active || !res.success || !res.data) return;
+        const saved = res.data;
+        setQuiz((prev) => ({
+          ...prev,
+          currentQuestion: saved.currentQuestion || prev.currentQuestion,
+          selectedOptionKey: saved.selectedOption ?? prev.selectedOptionKey,
+          attemptsUsed: saved.attemptsUsed ?? prev.attemptsUsed,
+          progressPercent: Math.min(
+            100,
+            Math.round(((saved.currentQuestion || prev.currentQuestion) / prev.totalQuestions) * 100)
+          ),
+        }));
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleSelectQuizOption = (key: string) => {
-    setQuiz((prev) => ({
-      ...prev,
-      selectedOptionKey: key,
-    }));
+    setQuiz((prev) => {
+      studentApi
+        .saveQuizProgress(QUIZ_KEY, {
+          selectedOption: key,
+          currentQuestion: prev.currentQuestion,
+          attemptsUsed: prev.attemptsUsed,
+        })
+        .catch(() => {});
+      return {
+        ...prev,
+        selectedOptionKey: key,
+      };
+    });
   };
 
   const handleNextQuiz = () => {
     if (quiz.currentQuestion < quiz.totalQuestions) {
+      const nextQ = quiz.currentQuestion + 1;
       setQuiz((prev) => ({
         ...prev,
-        currentQuestion: prev.currentQuestion + 1,
-        progressPercent: Math.min(100, Math.round(((prev.currentQuestion + 1) / prev.totalQuestions) * 100)),
+        currentQuestion: nextQ,
+        progressPercent: Math.min(100, Math.round((nextQ / prev.totalQuestions) * 100)),
       }));
+      studentApi
+        .saveQuizProgress(QUIZ_KEY, {
+          selectedOption: quiz.selectedOptionKey || null,
+          currentQuestion: nextQ,
+          attemptsUsed: quiz.attemptsUsed,
+        })
+        .catch(() => {});
     }
   };
 
   const handlePrevQuiz = () => {
     if (quiz.currentQuestion > 1) {
+      const prevQ = quiz.currentQuestion - 1;
       setQuiz((prev) => ({
         ...prev,
-        currentQuestion: prev.currentQuestion - 1,
-        progressPercent: Math.max(0, Math.round(((prev.currentQuestion - 1) / prev.totalQuestions) * 100)),
+        currentQuestion: prevQ,
+        progressPercent: Math.max(0, Math.round((prevQ / prev.totalQuestions) * 100)),
       }));
+      studentApi
+        .saveQuizProgress(QUIZ_KEY, {
+          selectedOption: quiz.selectedOptionKey || null,
+          currentQuestion: prevQ,
+          attemptsUsed: quiz.attemptsUsed,
+        })
+        .catch(() => {});
+    }
+  };
+
+  const handleSubmitAssignment = async () => {
+    const fileName = selectedFile || 'Alya_Campus_Observation_Report_Unit3.pdf';
+    try {
+      const res = await studentApi.submitAssignment({
+        taskTitle: 'Campus Observation Report',
+        classCode: 'TOEFL-01',
+        taskType: 'Individual Assignment',
+        fileAttachment: fileName,
+        notes: 'Submitted via Student Assessment Portal (Unit 3)',
+      });
+      if (res.data) {
+        setAssignmentSubmission(res.data);
+      }
+      setIsSubmitted(true);
+    } catch {
+      setIsSubmitted(true);
     }
   };
 
@@ -87,6 +190,8 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
     setSelectedFile,
     isSubmitted,
     setIsSubmitted,
+    assignmentSubmission,
+    handleSubmitAssignment,
     chatInput,
     setChatInput,
     chatReplies,

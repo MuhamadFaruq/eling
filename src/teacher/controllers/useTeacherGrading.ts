@@ -1,5 +1,6 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { StudentSubmissionItem, initialPendingSubmissions } from '../models/teacherModel';
+import { teacherApi } from '../services/teacherApi';
 
 export function useTeacherGrading() {
   const [submissions, setSubmissions] = useState<StudentSubmissionItem[]>(initialPendingSubmissions);
@@ -17,6 +18,21 @@ export function useTeacherGrading() {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 3000);
   };
+
+  useEffect(() => {
+    let active = true;
+    teacherApi
+      .getSubmissions()
+      .then((res) => {
+        if (active && res.success && Array.isArray(res.data)) {
+          setSubmissions(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const classes = useMemo(() => {
     const list = Array.from(new Set(submissions.map((s) => s.classCode)));
@@ -40,22 +56,46 @@ export function useTeacherGrading() {
     setFeedbackInput(sub.notes || '');
   };
 
-  const handleSubmitGrade = () => {
+  const handleSubmitGrade = async () => {
     if (!selectedSubmission) return;
-    setSubmissions((prev) =>
-      prev.map((s) =>
-        s.id === selectedSubmission.id
-          ? {
-              ...s,
-              status: 'Graded',
-              currentScore: gradeInput,
-              notes: feedbackInput,
-            }
-          : s
-      )
-    );
-    showToast(`Nilai ${gradeInput} berhasil diberikan ke ${selectedSubmission.studentName}.`);
-    setSelectedSubmission(null);
+    const current = selectedSubmission;
+    try {
+      const res = await teacherApi.gradeSubmission(current.id, {
+        score: gradeInput,
+        notes: feedbackInput,
+        status: 'Graded',
+      });
+      const updated = res.data;
+      setSubmissions((prev) =>
+        prev.map((s) =>
+          s.id === current.id
+            ? updated || {
+                ...s,
+                status: 'Graded',
+                currentScore: gradeInput,
+                notes: feedbackInput,
+              }
+            : s
+        )
+      );
+      showToast(`Nilai ${gradeInput} berhasil disimpan ke MySQL untuk ${current.studentName}.`);
+      setSelectedSubmission(null);
+    } catch {
+      setSubmissions((prev) =>
+        prev.map((s) =>
+          s.id === current.id
+            ? {
+                ...s,
+                status: 'Graded',
+                currentScore: gradeInput,
+                notes: feedbackInput,
+              }
+            : s
+        )
+      );
+      showToast(`Nilai ${gradeInput} diperbarui secara lokal untuk ${current.studentName}.`);
+      setSelectedSubmission(null);
+    }
   };
 
   return {

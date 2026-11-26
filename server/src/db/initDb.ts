@@ -353,6 +353,164 @@ export async function initializeDatabase() {
       ) ENGINE=InnoDB;
     `);
 
+    // --- LMS TEACHER & STUDENT PERSISTENCE TABLES ---
+    // 1. teacher_classes
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS teacher_classes (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        class_code VARCHAR(50) UNIQUE NOT NULL,
+        class_name VARCHAR(255) NOT NULL,
+        program VARCHAR(255) NOT NULL,
+        tutor_email VARCHAR(255) DEFAULT 'maya@tutor.ush.ac.id',
+        schedule_day VARCHAR(100),
+        schedule_time VARCHAR(100),
+        mode ENUM('Online', 'Hybrid', 'Offline') DEFAULT 'Online',
+        enrolled_count INT DEFAULT 0,
+        capacity INT DEFAULT 25,
+        average_score INT DEFAULT 0,
+        syllabus_progress INT DEFAULT 0,
+        active_modules INT DEFAULT 4,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+    `);
+
+    // 2. teaching_schedules
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS teaching_schedules (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        class_code VARCHAR(50) NOT NULL,
+        class_name VARCHAR(255) NOT NULL,
+        program VARCHAR(255) NOT NULL,
+        topic VARCHAR(500) NOT NULL,
+        time_slot VARCHAR(100) NOT NULL,
+        day_label VARCHAR(100) NOT NULL,
+        room_platform VARCHAR(100) DEFAULT 'Zoom',
+        meeting_link VARCHAR(500),
+        enrolled_students INT DEFAULT 20,
+        status ENUM('Upcoming', 'Live Now', 'Completed') DEFAULT 'Upcoming',
+        tutor_email VARCHAR(255) DEFAULT 'maya@tutor.ush.ac.id',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_ts_day (day_label),
+        INDEX idx_ts_class (class_code)
+      ) ENGINE=InnoDB;
+    `);
+
+    // 3. student_submissions (shared between Student & Teacher)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_submissions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_name VARCHAR(255) NOT NULL,
+        student_email VARCHAR(255) DEFAULT 'rina@student.ush.ac.id',
+        student_avatar VARCHAR(500) DEFAULT '/image/avatar-rina.png',
+        student_id_code VARCHAR(50) NOT NULL,
+        class_code VARCHAR(50) NOT NULL,
+        task_title VARCHAR(255) NOT NULL,
+        task_type ENUM('Writing Essay', 'Speaking Audio', 'Grammar Quiz', 'Final Project', 'Individual Assignment') DEFAULT 'Writing Essay',
+        submitted_at_label VARCHAR(100) DEFAULT 'Baru saja',
+        status ENUM('Pending', 'Graded', 'Needs Revision') DEFAULT 'Pending',
+        current_score INT NULL,
+        max_score INT DEFAULT 100,
+        notes TEXT,
+        file_attachment VARCHAR(500) NULL,
+        graded_by VARCHAR(255) NULL,
+        graded_at TIMESTAMP NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_sub_status (status),
+        INDEX idx_sub_class (class_code),
+        INDEX idx_sub_student (student_email)
+      ) ENGINE=InnoDB;
+    `);
+
+    // 4. teacher_materials
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS teacher_materials (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        program VARCHAR(255) NOT NULL,
+        class_code VARCHAR(50) NOT NULL,
+        material_type VARCHAR(100) NOT NULL,
+        file_size VARCHAR(50) DEFAULT '3.2 MB',
+        updated_label VARCHAR(100) DEFAULT 'Hari ini',
+        icon_type ENUM('pdf', 'audio', 'worksheet', 'rubric') DEFAULT 'pdf',
+        downloads INT DEFAULT 0,
+        uploaded_by VARCHAR(255) DEFAULT 'Dr. Maya Lin, M.Hum.',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_mat_class (class_code)
+      ) ENGINE=InnoDB;
+    `);
+
+    // 5. teacher_feedbacks (shared between Teacher & Student MasterFeedback)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS teacher_feedbacks (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_name VARCHAR(255) NOT NULL,
+        student_email VARCHAR(255) DEFAULT 'rina@student.ush.ac.id',
+        student_avatar VARCHAR(500) DEFAULT '/image/avatar-rina.png',
+        class_code VARCHAR(50) NOT NULL,
+        category VARCHAR(100) NOT NULL,
+        feedback_text TEXT NOT NULL,
+        author_name VARCHAR(255) DEFAULT 'Dr. Maya Lin, M.Hum.',
+        author_role VARCHAR(100) DEFAULT 'English Tutor',
+        author_avatar VARCHAR(500) DEFAULT '/image/avatar-tutor-1.png',
+        date_label VARCHAR(100) DEFAULT 'Baru saja',
+        status VARCHAR(50) DEFAULT 'Terkirim',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_tf_student (student_email),
+        INDEX idx_tf_class (class_code)
+      ) ENGINE=InnoDB;
+    `);
+
+    // 6. teacher_students
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS teacher_students (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_id_code VARCHAR(50) UNIQUE NOT NULL,
+        name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        avatar VARCHAR(500) DEFAULT '/image/avatar-rina.png',
+        class_code VARCHAR(50) NOT NULL,
+        program VARCHAR(255) NOT NULL,
+        attendance_rate INT DEFAULT 90,
+        average_score INT DEFAULT 80,
+        completed_tasks INT DEFAULT 0,
+        total_tasks INT DEFAULT 12,
+        last_active VARCHAR(100) DEFAULT 'Baru saja',
+        status ENUM('Active', 'At Risk', 'Needs Attention') DEFAULT 'Active',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_tstud_class (class_code)
+      ) ENGINE=InnoDB;
+    `);
+
+    // 7. student_learning_progress
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_learning_progress (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        step_id INT NOT NULL,
+        status ENUM('Completed', 'In Progress', 'Not Started') DEFAULT 'Not Started',
+        progress INT DEFAULT 0,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_student_step (student_email, step_id)
+      ) ENGINE=InnoDB;
+    `);
+
+    // 8. student_quiz_attempts
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_quiz_attempts (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        quiz_key VARCHAR(100) NOT NULL,
+        selected_option VARCHAR(10) NULL,
+        current_question INT DEFAULT 1,
+        score INT NULL,
+        attempts_used INT DEFAULT 1,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_student_quiz (student_email, quiz_key)
+      ) ENGINE=InnoDB;
+    `);
+
     logger.success('All enterprise database tables & indexes verified.');
 
     // 3. Seed users & initial data
@@ -582,6 +740,128 @@ async function seedTables(conn: any) {
         `INSERT INTO articles (title, category, reads_count)
          VALUES (?, ?, ?)`,
         [ar.title, ar.category, ar.reads_count]
+      );
+    }
+  }
+
+  // --- SEED LMS TEACHER & STUDENT DATA ---
+  // 1. teacher_classes
+  const [tcRows]: any = await conn.query('SELECT COUNT(*) as count FROM teacher_classes');
+  if (tcRows[0].count === 0) {
+    logger.info('Seeding teacher_classes...');
+    const seedClasses = [
+      ['TOEFL-01', 'TOEFL ITP Intensive Class A', 'TOEFL ITP Preparation', 'Senin, Rabu', '08:00 - 09:30 WIB', 'Online', 22, 25, 540, 68, 6],
+      ['AER-02', 'Academic English Readiness Class B', 'Academic English Readiness', 'Rabu, Jumat', '13:00 - 14:30 WIB', 'Online', 24, 25, 84, 52, 5],
+      ['GE-03', 'General English Intermediate C', 'General English (USH)', 'Selasa, Kamis', '19:00 - 20:30 WIB', 'Hybrid', 20, 20, 88, 80, 8],
+      ['DEV-04', 'Digital English Village Speaking Clinic', 'Digital English Village (DEV)', 'Sabtu', '10:00 - 12:00 WIB', 'Online', 20, 30, 90, 40, 4],
+    ];
+    for (const c of seedClasses) {
+      await conn.query(
+        `INSERT INTO teacher_classes
+         (class_code, class_name, program, schedule_day, schedule_time, mode, enrolled_count, capacity, average_score, syllabus_progress, active_modules)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        c
+      );
+    }
+  }
+
+  // 2. teaching_schedules
+  const [tsRows]: any = await conn.query('SELECT COUNT(*) as count FROM teaching_schedules');
+  if (tsRows[0].count === 0) {
+    logger.info('Seeding teaching_schedules...');
+    const seedSchedules = [
+      ['TOEFL-01', 'TOEFL ITP Intensive A', 'TOEFL ITP Preparation', 'Structure: Reduced Adjective Clauses & Inversion Drill', '08:00 - 09:30 WIB', 'Hari ini (Rabu)', 'Zoom', 'https://zoom.us/j/elingways-toefl-01', 22, 'Live Now'],
+      ['AER-02', 'Academic English Readiness B', 'Academic English Readiness', 'Synthesizing Multiple Academic Sources in Literature Reviews', '13:00 - 14:30 WIB', 'Hari ini (Rabu)', 'Zoom', 'https://zoom.us/j/elingways-aer-02', 24, 'Upcoming'],
+      ['GE-03', 'General English Evening C', 'General English (USH)', 'Oral Presentation: Pitching Business Innovation', '19:00 - 20:30 WIB', 'Besok (Kamis)', 'Zoom', 'https://zoom.us/j/elingways-ge-03', 20, 'Upcoming'],
+      ['TOEFL-01', 'TOEFL ITP Intensive A', 'TOEFL ITP Preparation', 'Listening Part B: Longer Conversations & Note-taking', '08:00 - 09:30 WIB', 'Jumat', 'Zoom', 'https://zoom.us/j/elingways-toefl-01', 22, 'Upcoming'],
+      ['AER-02', 'Academic English Readiness B', 'Academic English Readiness', 'Peer Review Workshop: Draft Thesis Argumentation', '13:00 - 14:30 WIB', 'Jumat', 'Zoom', 'https://zoom.us/j/elingways-aer-02', 24, 'Upcoming'],
+    ];
+    for (const s of seedSchedules) {
+      await conn.query(
+        `INSERT INTO teaching_schedules
+         (class_code, class_name, program, topic, time_slot, day_label, room_platform, meeting_link, enrolled_students, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        s
+      );
+    }
+  }
+
+  // 3. student_submissions
+  const [subRows]: any = await conn.query('SELECT COUNT(*) as count FROM student_submissions');
+  if (subRows[0].count === 0) {
+    logger.info('Seeding student_submissions...');
+    const seedSubs = [
+      ['Rina Wijaya', 'rina@student.ush.ac.id', '/image/avatar-rina.png', 'USH24-001', 'TOEFL-01', 'Essay: The Impact of Artificial Intelligence in Higher Education', 'Writing Essay', '2 jam yang lalu', 'Pending', null, 100, 'Draft 2 dengan revisi thesis statement dan coherence antar paragraf.', 'Rina_AI_HigherEd_Draft2.pdf', null],
+      ['Alya Rahmawati', 'alya@student.ush.ac.id', '/image/avatar-alya.png', 'USH24-004', 'TOEFL-01', 'Audio Pronunciation: Intonation in Compound & Complex Sentences', 'Speaking Audio', '4 jam yang lalu', 'Pending', null, 100, 'Rekaman 2 menit format MP3 berfokus pada linking words.', 'Alya_Intonation_Clip.mp3', null],
+      ['Budi Santoso', 'budi@student.ush.ac.id', '/image/avatar-student-1.png', 'USH24-012', 'AER-02', 'Mid-Term Research Abstract Analysis', 'Writing Essay', 'Kemarin, 21:15', 'Pending', null, 100, null, 'Budi_Abstract_Analysis.pdf', null],
+      ['Siti Nurhaliza', 'siti@student.ush.ac.id', '/image/avatar-student-2.png', 'USH24-018', 'GE-03', 'Form-Focused Grammar Quiz: Subject-Verb Inversion', 'Grammar Quiz', 'Kemarin, 18:30', 'Graded', 92, 100, 'Sangat baik dalam mengidentifikasi pola negative adverbs.', null, 'Dr. Maya Lin, M.Hum.'],
+    ];
+    for (const sub of seedSubs) {
+      await conn.query(
+        `INSERT INTO student_submissions
+         (student_name, student_email, student_avatar, student_id_code, class_code, task_title, task_type, submitted_at_label, status, current_score, max_score, notes, file_attachment, graded_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        sub
+      );
+    }
+  }
+
+  // 4. teacher_materials
+  const [matRows]: any = await conn.query('SELECT COUNT(*) as count FROM teacher_materials');
+  if (matRows[0].count === 0) {
+    logger.info('Seeding teacher_materials...');
+    const seedMaterials = [
+      ['Slide Deck: Advanced Subject-Verb Inversion & Conditionals', 'TOEFL ITP Preparation', 'TOEFL-01', 'Presentation Slides (PDF)', '6.4 MB', '18 Maret 2025', 'pdf', 48],
+      ['Audio Package: TOEFL Listening Part A & B Practice Tests 1-10', 'TOEFL ITP Preparation', 'TOEFL-01', 'Audio Archive (ZIP)', '54.2 MB', '12 Maret 2025', 'audio', 64],
+      ['Worksheet: Academic Synthesis & Paraphrasing Drill', 'Academic English Readiness', 'AER-02', 'Student Worksheet (PDF)', '2.1 MB', '15 Maret 2025', 'worksheet', 32],
+      ['Diagnostic Placement Test Answer Keys & Scoring Rubrics', 'General English (USH)', 'GE-03', 'Rubric Guide (PDF)', '1.4 MB', '10 Maret 2025', 'rubric', 85],
+    ];
+    for (const m of seedMaterials) {
+      await conn.query(
+        `INSERT INTO teacher_materials
+         (title, program, class_code, material_type, file_size, updated_label, icon_type, downloads)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        m
+      );
+    }
+  }
+
+  // 5. teacher_feedbacks
+  const [tfRows]: any = await conn.query('SELECT COUNT(*) as count FROM teacher_feedbacks');
+  if (tfRows[0].count === 0) {
+    logger.info('Seeding teacher_feedbacks...');
+    const seedFeedbacks = [
+      ['Rina Wijaya', 'rina@student.ush.ac.id', '/image/avatar-rina.png', 'TOEFL-01', 'Grammar & Structure', 'Struktur inversion sudah tepat pada clause kedua, namun perhatikan kesesuaian subject-verb agreement pada frasa nominal jamak.', 'Hari ini, 10:30'],
+      ['Alya Rahmawati', 'alya@student.ush.ac.id', '/image/avatar-alya.png', 'TOEFL-01', 'Pronunciation & Speaking', 'Pelafalan fonem vokal panjang sudah jelas. Latih penekanan suku kata (syllable stress) pada kata akademik berakhiran -tion dan -ity.', 'Kemarin, 14:15'],
+      ['Budi Santoso', 'budi@student.ush.ac.id', '/image/avatar-student-1.png', 'AER-02', 'Academic Vocabulary', 'Pemilihan istilah akademik sangat variatif. Pertahankan konsistensi gaya penulisan formal dan hindari kontraksi kata.', '2 hari yang lalu'],
+    ];
+    for (const f of seedFeedbacks) {
+      await conn.query(
+        `INSERT INTO teacher_feedbacks
+         (student_name, student_email, student_avatar, class_code, category, feedback_text, date_label)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        f
+      );
+    }
+  }
+
+  // 6. teacher_students
+  const [tstudRows]: any = await conn.query('SELECT COUNT(*) as count FROM teacher_students');
+  if (tstudRows[0].count === 0) {
+    logger.info('Seeding teacher_students...');
+    const seedStudents = [
+      ['USH24-001', 'Rina Wijaya', 'rina@student.ush.ac.id', '/image/avatar-rina.png', 'TOEFL-01', 'TOEFL ITP Preparation', 98, 88, 10, 12, '2 jam yang lalu', 'Active'],
+      ['USH24-004', 'Alya Rahmawati', 'alya@student.ush.ac.id', '/image/avatar-alya.png', 'TOEFL-01', 'TOEFL ITP Preparation', 94, 92, 11, 12, '4 jam yang lalu', 'Active'],
+      ['USH24-012', 'Budi Santoso', 'budi@student.ush.ac.id', '/image/avatar-student-1.png', 'AER-02', 'Academic English Readiness', 85, 78, 7, 10, 'Kemarin', 'Active'],
+      ['USH24-018', 'Siti Nurhaliza', 'siti@student.ush.ac.id', '/image/avatar-student-2.png', 'GE-03', 'General English (USH)', 90, 84, 8, 9, '3 jam yang lalu', 'Active'],
+      ['USH24-025', 'Dimas Pratama', 'dimas@student.ush.ac.id', '/image/superadmin/user-andi.png', 'TOEFL-01', 'TOEFL ITP Preparation', 68, 62, 4, 12, '3 hari yang lalu', 'At Risk'],
+    ];
+    for (const st of seedStudents) {
+      await conn.query(
+        `INSERT INTO teacher_students
+         (student_id_code, name, email, avatar, class_code, program, attendance_rate, average_score, completed_tasks, total_tasks, last_active, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        st
       );
     }
   }
