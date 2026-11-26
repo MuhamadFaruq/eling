@@ -1,16 +1,25 @@
 import { pool } from '../config/db.ts';
 
 export const overviewService = {
-  async getDashboardData() {
-    // 1. Live aggregations from real database tables
-    const [programCount]: any = await pool.query('SELECT COUNT(*) as active FROM programs WHERE status = "Active"');
-    const [learnerCount]: any = await pool.query('SELECT COUNT(*) as total, ROUND(AVG(progress)) as avgProgress FROM learners');
-    const [classCount]: any = await pool.query('SELECT COUNT(*) as ongoing FROM classes WHERE status = "Ongoing"');
+  async getDashboardData(institutionId = 1) {
+    // 1. Live aggregations scoped by institution_id
+    const [programCount]: any = await pool.query(
+      'SELECT COUNT(*) as active FROM programs WHERE institution_id = ? AND status = "Active"',
+      [institutionId]
+    );
+    const [learnerCount]: any = await pool.query(
+      'SELECT COUNT(*) as total, COALESCE(ROUND(AVG(progress)), 0) as avgProgress FROM learners WHERE institution_id = ?',
+      [institutionId]
+    );
+    const [classCount]: any = await pool.query(
+      'SELECT COUNT(*) as ongoing FROM classes WHERE institution_id = ? AND status = "Ongoing"',
+      [institutionId]
+    );
 
-    const activePrograms = programCount[0]?.active || 6;
-    const totalLearners = learnerCount[0]?.total || 428;
-    const ongoingClasses = classCount[0]?.ongoing || 24;
-    const avgProgress = learnerCount[0]?.avgProgress || 78;
+    const activePrograms = Number(programCount[0]?.active ?? 0);
+    const totalLearners = Number(learnerCount[0]?.total ?? 0);
+    const ongoingClasses = Number(classCount[0]?.ongoing ?? 0);
+    const avgProgress = Number(learnerCount[0]?.avgProgress ?? 0);
 
     const dynamicStats = [
       {
@@ -48,13 +57,22 @@ export const overviewService = {
     ];
 
     // 2. Programs list
-    const [programs]: any = await pool.query('SELECT * FROM programs ORDER BY id ASC');
+    const [programs]: any = await pool.query(
+      'SELECT * FROM programs WHERE institution_id = ? ORDER BY id ASC',
+      [institutionId]
+    );
 
     // 3. Milestones
-    const [milestones]: any = await pool.query('SELECT * FROM milestones ORDER BY id ASC');
+    const [milestones]: any = await pool.query(
+      'SELECT * FROM milestones WHERE institution_id = ? ORDER BY id ASC',
+      [institutionId]
+    );
 
     // 4. Recent activities
-    const [activities]: any = await pool.query('SELECT * FROM recent_activities ORDER BY id DESC LIMIT 8');
+    const [activities]: any = await pool.query(
+      'SELECT * FROM recent_activities WHERE institution_id = ? ORDER BY id DESC LIMIT 8',
+      [institutionId]
+    );
 
     return {
       stats: dynamicStats,

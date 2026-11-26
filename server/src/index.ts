@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -16,21 +17,45 @@ const PORT = env.PORT;
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
+// 0. Request ID Correlation Header
+app.use((req, res, next) => {
+  const reqId = (req.headers['x-request-id'] as string) || crypto.randomUUID();
+  res.setHeader('X-Request-Id', reqId);
+  next();
+});
+
 // 1. Security Headers via Helmet
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 }));
 
 // 2. CORS Configuration
+const allowedOrigins = env.CORS_ORIGIN.split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 app.use(cors({
-  origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(','),
+  origin: !env.isProduction && env.CORS_ORIGIN === '*' ? true : allowedOrigins,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Enforce-RBAC'],
 }));
 
-// 3. HTTP Request Logging via Morgan
-if (!env.isProduction) {
+// 3. HTTP Request Logging (Structured JSON in production, concise dev line locally)
+if (env.isProduction) {
+  app.use(
+    morgan((tokens, req, res) =>
+      JSON.stringify({
+        ts: tokens.date(req, res, 'iso'),
+        reqId: res.getHeader('X-Request-Id'),
+        method: tokens.method(req, res),
+        url: tokens.url(req, res),
+        status: Number(tokens.status(req, res) || 0),
+        ms: Number(tokens['response-time'](req, res) || 0),
+      })
+    )
+  );
+} else {
   app.use(morgan(':method :url :status :res[content-length] - :response-time ms'));
 }
 
@@ -41,7 +66,7 @@ app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 // 5. Rate Limiter for general API traffic
 app.use('/api', apiLimiter);
 
-// 6. Health Check Endpoint
+// 6. Health Check Endpoint (Returns 503 if MySQL is disconnected)
 app.get('/api/health', async (req, res) => {
   let dbStatus = 'connected';
   try {
@@ -50,15 +75,14 @@ app.get('/api/health', async (req, res) => {
     dbStatus = 'disconnected';
   }
 
-  res.json({
-    status: dbStatus === 'connected' ? 'ok' : 'degraded',
+  const isHealthy = dbStatus === 'connected';
+  res.status(isHealthy ? 200 : 503).json({
+    status: isHealthy ? 'ok' : 'degraded',
     version: '2.0.0-enterprise',
     service: 'Elingways Core API',
-    database: {
-      name: env.DB_NAME,
-      host: env.DB_HOST,
-      status: dbStatus,
-    },
+    database: env.isProduction
+      ? { status: dbStatus }
+      : { name: env.DB_NAME, host: env.DB_HOST, status: dbStatus },
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
   });
@@ -84,7 +108,6 @@ let server: any;
 
 async function bootstrap() {
   try {
-    // Auto-create database, tables, indexes, and seed admin accounts
     await initializeDatabase();
 
     server = app.listen(PORT, () => {
@@ -96,16 +119,20 @@ async function bootstrap() {
       logger.info(`📊 Admin API:     http://localhost:${PORT}/api/admin/overview`);
       logger.info('====================================================');
     });
-
   } catch (error: any) {
     logger.error('Fatal initialization error:', error.message);
     process.exit(1);
   }
 }
 
-// Graceful Shutdown Handler
 function gracefulShutdown(signal: string) {
   logger.warn(`Received ${signal}. Gracefully closing server...`);
+  const forceExitTimer = setTimeout(() => {
+    logger.error('Force exiting after graceful shutdown timeout.');
+    process.exit(1);
+  }, 10000);
+  forceExitTimer.unref();
+
   if (server) {
     server.close(async () => {
       logger.info('HTTP server closed.');

@@ -48,6 +48,7 @@ export const courseService = {
       resource: 'COURSES',
       details: `Created course: ${data.title}`,
       userName: author,
+      institutionId,
     });
 
     return { id: result.insertId, ...data };

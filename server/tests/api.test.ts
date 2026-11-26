@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -24,7 +25,7 @@ async function api(
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => null);
-  return { status: res.status, json };
+  return { status: res.status, json, text: undefined as string | undefined };
 }
 
 describe('Elingways Enterprise API & Security Suite', () => {
@@ -36,6 +37,12 @@ describe('Elingways Enterprise API & Security Suite', () => {
   let createdTicketId: string | null = null;
   let hadGeneralSettingsRow = false;
   let previousGeneralSettings: unknown = null;
+  let hadUsersRow = false;
+  let previousUsersPayload: unknown = null;
+
+  const tempUserIds: number[] = [];
+  const tempLearnerIds: number[] = [];
+  const tempUploadIds: string[] = [];
 
   after(async () => {
     if (createdSubmissionId) {
@@ -48,14 +55,32 @@ describe('Elingways Enterprise API & Security Suite', () => {
     if (createdTicketId) {
       await pool.query('DELETE FROM support_tickets WHERE id = ?', [createdTicketId]);
     }
-    if (uploadedFileId) {
-      const [rows]: any = await pool.query('SELECT category, stored_name FROM uploaded_files WHERE id = ? LIMIT 1', [uploadedFileId]);
+    if (tempLearnerIds.length > 0) {
+      await pool.query('DELETE FROM learners WHERE id IN (?)', [tempLearnerIds]);
+    }
+    if (tempUserIds.length > 0) {
+      await pool.query('DELETE FROM refresh_tokens WHERE user_id IN (?)', [tempUserIds]);
+      await pool.query('DELETE FROM users WHERE id IN (?)', [tempUserIds]);
+    }
+    await pool.query('DELETE FROM users WHERE email = ?', ['synced-tutor@elingway.id']);
+    await pool.query('DELETE FROM audit_logs WHERE institution_id = 2');
+
+    const allUploadIds = [
+      ...(uploadedFileId ? [uploadedFileId] : []),
+      ...tempUploadIds,
+    ];
+    for (const fid of allUploadIds) {
+      const [rows]: any = await pool.query(
+        'SELECT category, stored_name FROM uploaded_files WHERE id = ? LIMIT 1',
+        [fid]
+      );
       if (rows[0]) {
         const diskPath = path.resolve(__dirname, '../uploads', rows[0].category, rows[0].stored_name);
         if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
       }
-      await pool.query('DELETE FROM uploaded_files WHERE id = ?', [uploadedFileId]);
+      await pool.query('DELETE FROM uploaded_files WHERE id = ?', [fid]);
     }
+
     if (hadGeneralSettingsRow) {
       await pool.query(
         'UPDATE superadmin_collections SET payload = ? WHERE collection_key = ?',
@@ -64,6 +89,16 @@ describe('Elingways Enterprise API & Security Suite', () => {
     } else {
       await pool.query('DELETE FROM superadmin_collections WHERE collection_key = ?', ['generalSettings']);
     }
+
+    if (hadUsersRow) {
+      await pool.query(
+        'UPDATE superadmin_collections SET payload = ? WHERE collection_key = ?',
+        [JSON.stringify(previousUsersPayload), 'users']
+      );
+    } else {
+      await pool.query('DELETE FROM superadmin_collections WHERE collection_key = ?', ['users']);
+    }
+
     await pool.end();
   });
 
@@ -123,6 +158,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
     });
     assert.equal(refreshed.status, 200);
     assert.ok(refreshed.json.data.token);
+    assert.ok(refreshed.json.data.refreshToken);
 
     const me = await api('GET', '/api/auth/me', undefined, {
       Authorization: `Bearer ${refreshed.json.data.token}`,
@@ -223,6 +259,10 @@ describe('Elingways Enterprise API & Security Suite', () => {
     if (initialState.json.data?.generalSettings) {
       hadGeneralSettingsRow = true;
       previousGeneralSettings = initialState.json.data.generalSettings;
+    }
+    if (initialState.json.data?.users) {
+      hadUsersRow = true;
+      previousUsersPayload = initialState.json.data.users;
     }
 
     const testPayload = {
@@ -337,5 +377,236 @@ describe('Elingways Enterprise API & Security Suite', () => {
     assert.equal(res.json.success, true);
     assert.ok(String(res.json.data.ticketId).startsWith('#ELW-'));
     createdTicketId = res.json.data.id;
+  });
+
+  it('13. Refresh token rotation & logout revocation invalidate active and refresh tokens', async () => {
+    const hash = await bcrypt.hash('password123', 10);
+    const [ins]: any = await pool.query(
+      `INSERT INTO users (name, email, password_hash, role, institution_id, is_active)
+       VALUES (?, ?, ?, 'student', 1, 1)`,
+      ['Logout Test Student', 'logout-test@elingway.id', hash]
+    );
+    tempUserIds.push(ins.insertId);
+
+    const loginRes = await api('POST', '/api/auth/login', {
+      email: 'logout-test@elingway.id',
+      password: 'password123',
+    });
+    assert.equal(loginRes.status, 200);
+    const refresh1 = loginRes.json.data.refreshToken;
+
+    const rotRes = await api('POST', '/api/auth/refresh', { refreshToken: refresh1 });
+    assert.equal(rotRes.status, 200);
+    const token2 = rotRes.json.data.token;
+    const refresh2 = rotRes.json.data.refreshToken;
+    assert.ok(refresh2 && refresh2 !== refresh1);
+
+    // Replaying used refresh token must fail
+    const replayRes = await api('POST', '/api/auth/refresh', { refreshToken: refresh1 });
+    assert.equal(replayRes.status, 401);
+
+    // Logout must revoke both access token (tokenVersion) and rotated refresh token
+    const logoutRes = await api(
+      'POST',
+      '/api/auth/logout',
+      { refreshToken: refresh2 },
+      { Authorization: `Bearer ${token2}` }
+    );
+    assert.equal(logoutRes.status, 200);
+
+    const meAfterLogout = await api('GET', '/api/auth/me', undefined, {
+      Authorization: `Bearer ${token2}`,
+    });
+    assert.equal(meAfterLogout.status, 401);
+
+    const refreshAfterLogout = await api('POST', '/api/auth/refresh', {
+      refreshToken: refresh2,
+    });
+    assert.equal(refreshAfterLogout.status, 401);
+  });
+
+  it('14. File category RBAC blocks student materials upload & IDOR blocks reading another student submission', async () => {
+    const studentMaterialsRes = await fetch(`${BASE_URL}/api/files/upload`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-File-Name': 'student-material.pdf',
+        'X-File-Category': 'materials',
+        'X-Enforce-RBAC': 'true',
+        Authorization: `Bearer ${studentToken}`,
+      },
+      body: Buffer.from('%PDF-1.4\nblocked\n%%EOF', 'utf8'),
+    });
+    assert.equal(studentMaterialsRes.status, 403);
+
+    const subUpRes = await fetch(`${BASE_URL}/api/files/upload`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-File-Name': 'rina-private-work.pdf',
+        'X-File-Category': 'submissions',
+        Authorization: `Bearer ${studentToken}`,
+      },
+      body: Buffer.from('%PDF-1.4\nPrivate Work\n%%EOF', 'utf8'),
+    });
+    const subUpJson = await subUpRes.json();
+    assert.equal(subUpRes.status, 201);
+    const subFileId = subUpJson.data.id;
+    tempUploadIds.push(subFileId);
+
+    const hash = await bcrypt.hash('password123', 10);
+    const [ins]: any = await pool.query(
+      `INSERT INTO users (name, email, password_hash, role, institution_id, is_active)
+       VALUES (?, ?, ?, 'student', 1, 1)`,
+      ['Other Student', 'student-b@elingway.id', hash]
+    );
+    tempUserIds.push(ins.insertId);
+
+    const otherLogin = await api('POST', '/api/auth/login', {
+      email: 'student-b@elingway.id',
+      password: 'password123',
+    });
+    const otherToken = otherLogin.json.data.token;
+
+    const idorDownload = await fetch(`${BASE_URL}/api/files/${subFileId}/download`, {
+      headers: {
+        Authorization: `Bearer ${otherToken}`,
+        'X-Enforce-RBAC': 'true',
+      },
+    });
+    assert.equal(idorDownload.status, 403);
+
+    const teacherDownload = await fetch(`${BASE_URL}/api/files/${subFileId}/download`, {
+      headers: {
+        Authorization: `Bearer ${teacherToken}`,
+        'X-Enforce-RBAC': 'true',
+      },
+    });
+    assert.equal(teacherDownload.status, 200);
+  });
+
+  it('15. Admin Zod validation rejects empty program & CSV export sanitizes formula injection', async () => {
+    const badProgram = await api(
+      'POST',
+      '/api/admin/programs',
+      { name: '' },
+      { Authorization: `Bearer ${superadminToken}` }
+    );
+    assert.equal(badProgram.status, 400);
+
+    const [ins]: any = await pool.query(
+      `INSERT INTO learners (learner_id, name, email, program, class_name, progress, attendance, avg_score, status, join_date, institution_id)
+       VALUES (?, ?, ?, ?, ?, 0, 100, 0, 'Active', CURDATE(), 1)`,
+      ['TEST-CSV-1', '=CMD|calc', 'csvtest@ush.ac.id', 'TOEFL', 'TOEFL-01']
+    );
+    tempLearnerIds.push(ins.insertId);
+
+    const csvRes = await fetch(`${BASE_URL}/api/admin/learners/export/csv`, {
+      headers: { Authorization: `Bearer ${superadminToken}` },
+    });
+    assert.equal(csvRes.status, 200);
+    const csvText = await csvRes.text();
+    assert.ok(csvText.includes('"\'=CMD|calc"'));
+  });
+
+  it('16. Multi-tenant isolation scopes Admin overview, settings, and audit logs to institutionId', async () => {
+    const hash = await bcrypt.hash('password123', 10);
+    const [ins]: any = await pool.query(
+      `INSERT INTO users (name, email, password_hash, role, institution_id, is_active)
+       VALUES (?, ?, ?, 'admin', 2, 1)`,
+      ['Inst 2 Admin', 'admin-inst2@elingway.id', hash]
+    );
+    tempUserIds.push(ins.insertId);
+
+    const inst2Login = await api('POST', '/api/auth/login', {
+      email: 'admin-inst2@elingway.id',
+      password: 'password123',
+    });
+    const inst2Token = inst2Login.json.data.token;
+
+    const overviewRes = await api('GET', '/api/admin/overview', undefined, {
+      Authorization: `Bearer ${inst2Token}`,
+      'X-Enforce-RBAC': 'true',
+    });
+    assert.equal(overviewRes.status, 200);
+    assert.equal(overviewRes.json.data.programs.length, 0);
+    assert.equal(overviewRes.json.data.stats[0].value, '0');
+
+    const settingsRes = await api('GET', '/api/admin/settings', undefined, {
+      Authorization: `Bearer ${inst2Token}`,
+      'X-Enforce-RBAC': 'true',
+    });
+    assert.equal(settingsRes.status, 200);
+    assert.equal(settingsRes.json.data.institutionName, '');
+
+    const auditRes = await api('GET', '/api/admin/audit-logs', undefined, {
+      Authorization: `Bearer ${inst2Token}`,
+      'X-Enforce-RBAC': 'true',
+    });
+    assert.equal(auditRes.status, 200);
+    assert.ok(auditRes.json.data.every((row: any) => Number(row.institution_id) === 2));
+  });
+
+  it('17. Student tickets appear in GET /student/support-tickets & Admin support; Teacher reads announcements', async () => {
+    const studentTickets = await api('GET', '/api/student/support-tickets', undefined, {
+      Authorization: `Bearer ${studentToken}`,
+    });
+    assert.equal(studentTickets.status, 200);
+    assert.ok(
+      studentTickets.json.data.some((t: any) => String(t.id) === String(createdTicketId))
+    );
+
+    const adminSupport = await api('GET', '/api/admin/support', undefined, {
+      Authorization: `Bearer ${superadminToken}`,
+      'X-Enforce-RBAC': 'true',
+    });
+    assert.equal(adminSupport.status, 200);
+    assert.ok(
+      adminSupport.json.data.tickets.some((t: any) => t.subject === 'Automated Test Help Ticket')
+    );
+
+    const teacherAnnouncements = await api('GET', '/api/admin/announcements', undefined, {
+      Authorization: `Bearer ${teacherToken}`,
+      'X-Enforce-RBAC': 'true',
+    });
+    assert.equal(teacherAnnouncements.status, 200);
+  });
+
+  it('18. Superadmin users collection syncs into MySQL users & enforces optimistic locking 409', async () => {
+    const conflictRes = await api(
+      'PUT',
+      '/api/superadmin/collections/generalSettings',
+      { data: { platformName: 'Conflict' }, expectedVersion: 999999 },
+      { Authorization: `Bearer ${superadminToken}` }
+    );
+    assert.equal(conflictRes.status, 409);
+
+    const syncRes = await api(
+      'PUT',
+      '/api/superadmin/collections/users',
+      {
+        data: [
+          {
+            id: 'sync-1',
+            name: 'Synced Tutor User',
+            email: 'synced-tutor@elingway.id',
+            role: 'Teacher',
+            status: 'Active',
+            institutionId: 1,
+          },
+        ],
+      },
+      { Authorization: `Bearer ${superadminToken}` }
+    );
+    assert.equal(syncRes.status, 200);
+
+    const [rows]: any = await pool.query(
+      'SELECT name, role, is_active FROM users WHERE email = ? LIMIT 1',
+      ['synced-tutor@elingway.id']
+    );
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].name, 'Synced Tutor User');
+    assert.equal(rows[0].role, 'tutor');
+    assert.equal(rows[0].is_active, 1);
   });
 });

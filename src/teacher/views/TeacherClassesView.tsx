@@ -149,7 +149,7 @@ export const TeacherClassesView: React.FC = () => {
               </button>
 
               <button
-                onClick={() => window.open('https://zoom.us', '_blank')}
+                onClick={() => window.open('https://zoom.us', '_blank', 'noopener,noreferrer')}
                 className="px-3.5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <Video className="w-3.5 h-3.5" />

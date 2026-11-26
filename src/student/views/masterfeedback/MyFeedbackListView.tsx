@@ -6,6 +6,7 @@ import {
   Check,
 } from 'lucide-react';
 import type { RecentFeedbackCard } from '../../models/masterFeedbackModel';
+import { IS_DEMO_MODE } from '../../../lib/appConfig';
 
 interface FeedbackItem {
   id: number;
@@ -83,7 +84,9 @@ export const MyFeedbackListView: React.FC<MyFeedbackListViewProps> = ({ feedback
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const itemsSource = useMemo<FeedbackItem[]>(() => {
-    if (!feedbacks || feedbacks.length === 0) return mockFeedbacks;
+    if (!feedbacks || feedbacks.length === 0) {
+      return IS_DEMO_MODE ? mockFeedbacks : [];
+    }
     const mapped: FeedbackItem[] = feedbacks.map((f) => ({
       id: f.id,
       title: f.title,
@@ -93,6 +96,9 @@ export const MyFeedbackListView: React.FC<MyFeedbackListViewProps> = ({ feedback
       source: f.isAI ? 'ai' : 'tutor',
       snippet: f.summary,
     }));
+    if (!IS_DEMO_MODE) {
+      return mapped;
+    }
     const seen = new Set(mapped.map((m) => m.title.toLowerCase()));
     return [...mapped, ...mockFeedbacks.filter((m) => !seen.has(m.title.toLowerCase()))];
   }, [feedbacks]);
@@ -201,34 +207,40 @@ export const MyFeedbackListView: React.FC<MyFeedbackListViewProps> = ({ feedback
 
           {/* Feedback Items Stack */}
           <div className="space-y-2.5">
-            {filtered.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white rounded-2xl border border-slate-150 p-3.5 shadow-2xs hover:shadow-xs hover:border-purple-300 transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 cursor-pointer"
-              >
-                <div className="space-y-1 min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${item.typeColor}`}>
-                      {item.type}
-                    </span>
-                    <h4 className="text-xs font-extrabold text-slate-800 truncate">
-                      {item.title}
-                    </h4>
-                  </div>
-                  <p className="text-[11.5px] text-slate-500 line-clamp-1 italic">
-                    &ldquo;{item.snippet}&rdquo;
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-3 shrink-0 self-end sm:self-auto">
-                  <span className="text-[11px] text-slate-400 font-medium">{item.date}</span>
-                  <button className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
-                    <span>View Details</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+            {filtered.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-150 p-6 text-center text-xs text-slate-500">
+                Belum ada feedback untuk filter yang dipilih.
               </div>
-            ))}
+            ) : (
+              filtered.map((item) => (
+                <div
+                  key={item.id}
+                  className="bg-white rounded-2xl border border-slate-150 p-3.5 shadow-2xs hover:shadow-xs hover:border-purple-300 transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 cursor-pointer"
+                >
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${item.typeColor}`}>
+                        {item.type}
+                      </span>
+                      <h4 className="text-xs font-extrabold text-slate-800 truncate">
+                        {item.title}
+                      </h4>
+                    </div>
+                    <p className="text-[11.5px] text-slate-500 line-clamp-1 italic">
+                      &ldquo;{item.snippet}&rdquo;
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0 self-end sm:self-auto">
+                    <span className="text-[11px] text-slate-400 font-medium">{item.date}</span>
+                    <button className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
+                      <span>View Details</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
 

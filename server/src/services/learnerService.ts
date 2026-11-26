@@ -3,6 +3,12 @@ import { getPagination, buildPaginationMeta } from '../utils/pagination.ts';
 import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from './auditService.ts';
 
+function sanitizeCsvCell(value: unknown): string {
+  const raw = String(value ?? '');
+  const formulaSafe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${formulaSafe.replace(/"/g, '""')}"`;
+}
+
 export const learnerService = {
   async getLearners(query: any, institutionId = 1) {
     const { page, limit, offset } = getPagination(query);
@@ -85,6 +91,7 @@ export const learnerService = {
       resource: 'LEARNERS',
       details: `Created learner ${data.name} (${learnerId}) in ${data.program}`,
       userName: authorName,
+      institutionId,
     });
 
     return { id: result.insertId, learnerId, ...data };
@@ -113,6 +120,7 @@ export const learnerService = {
       resource: 'LEARNERS',
       details: `Updated learner ID ${id}`,
       userName: authorName,
+      institutionId,
     });
 
     return { id, ...data };
@@ -129,6 +137,7 @@ export const learnerService = {
       resource: 'LEARNERS',
       details: `Deleted learner ID ${id}`,
       userName: authorName,
+      institutionId,
     });
 
     return { id, deleted: true };
@@ -148,6 +157,7 @@ export const learnerService = {
       resource: 'LEARNERS',
       details: `Bulk assigned ${learnerIds.length} learners to ${targetClass}`,
       userName: authorName,
+      institutionId,
     });
 
     return { assignedCount: learnerIds.length, targetClass };
@@ -163,16 +173,16 @@ export const learnerService = {
 
     for (const r of rows) {
       csvLines.push([
-        `"${r.learner_id}"`,
-        `"${r.name}"`,
-        `"${r.email}"`,
-        `"${r.program}"`,
-        `"${r.class_name}"`,
+        sanitizeCsvCell(r.learner_id),
+        sanitizeCsvCell(r.name),
+        sanitizeCsvCell(r.email),
+        sanitizeCsvCell(r.program),
+        sanitizeCsvCell(r.class_name),
         r.progress,
         r.attendance,
         r.avg_score,
-        `"${r.status}"`,
-        `"${r.join_date}"`,
+        sanitizeCsvCell(r.status),
+        sanitizeCsvCell(r.join_date),
       ].join(','));
     }
 

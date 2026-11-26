@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   EngagementSegmentItem,
   ProgramBarItem,
@@ -15,6 +15,7 @@ import {
   initialReportStats,
   initialTopPerformingClasses,
 } from '../models/reportsAnalyticsModel';
+import { adminApi } from '../services/adminApi';
 
 export function useReportsAnalytics() {
   const [activeTab, setActiveTab] = useState<ReportsAnalyticsTab>('overview');
@@ -29,7 +30,9 @@ export function useReportsAnalytics() {
   const [assessmentBars] = useState<ProgramBarItem[]>(
     initialAssessmentPerformanceBars
   );
-  const [topClasses] = useState<TopClassItem[]>(initialTopPerformingClasses);
+  const [topClasses, setTopClasses] = useState<TopClassItem[]>(
+    initialTopPerformingClasses
+  );
   const [recentReports, setRecentReports] =
     useState<RecentReportFile[]>(initialRecentReports);
 
@@ -54,6 +57,40 @@ export function useReportsAnalytics() {
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .getReports()
+      .then((res) => {
+        if (!active || !res.success || !Array.isArray(res.data?.topClasses)) return;
+        if (res.data.topClasses.length === 0) return;
+        const mapped: TopClassItem[] = res.data.topClasses.map((t: any, idx: number) => {
+          const eng: 'High' | 'Medium' | 'Low' =
+            t.engagement === 'High' || t.engagement === 'Medium' || t.engagement === 'Low'
+              ? t.engagement
+              : 'Medium';
+          return {
+            id: `tc-db-${idx + 1}`,
+            rank: Number(t.rank ?? idx + 1),
+            className: t.className,
+            program: t.program,
+            learners: Number(t.learners ?? 0),
+            completionRate: Number(t.completionRate ?? 0),
+            avgScore: String(t.avgScore ?? 0),
+            engagementPercent: eng === 'High' ? 92 : eng === 'Medium' ? 75 : 55,
+            engagementLevel: eng,
+          };
+        });
+        setTopClasses(mapped);
+      })
+      .catch(() => {
+        // Keep initial seed data gracefully on error
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -148,4 +185,3 @@ export function useReportsAnalytics() {
     generateReport,
   };
 }
-

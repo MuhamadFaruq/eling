@@ -84,3 +84,79 @@ export const createAnnouncementSchema = z.object({
   status: z.enum(['Published', 'Scheduled', 'Draft']).default('Published'),
   publishDate: z.string().optional(),
 });
+
+export const createProgramSchema = z.object({
+  code: z.string().min(2).max(50).optional().default('NEW'),
+  name: z.string().min(2, 'Program name is required'),
+  period: z.string().optional().default('Semester 1 2026'),
+  learners: z.number().int().min(0).optional().default(0),
+  status: z.enum(['Active', 'Planning', 'Completed']).optional().default('Active'),
+  progress: z.number().int().min(0).max(100).optional().default(0),
+  tag: z.string().optional().default('Core'),
+  badgeBg: z.string().optional().default('emerald'),
+  description: z.string().optional().default(''),
+});
+
+export const bulkAssignLearnersSchema = z.object({
+  learnerIds: z.array(z.union([z.string(), z.number()])).min(1, 'At least one learner ID is required'),
+  targetClass: z.string().min(1, 'Target class is required'),
+});
+
+export const createTutorSchema = z.object({
+  tutorId: z.string().optional(),
+  name: z.string().min(2, 'Tutor name is required'),
+  email: z.string().email('Valid email is required'),
+  avatar: z.string().optional(),
+  phone: z.string().optional().default(''),
+  specialization: z.string().min(2, 'Specialization is required'),
+  status: z.enum(['Active', 'On Leave', 'Inactive']).optional().default('Active'),
+});
+
+export const createFeedbackSchema = z.object({
+  learnerName: z.string().min(2, 'Learner name is required'),
+  learnerId: z.string().optional(),
+  avatar: z.string().optional(),
+  activityTitle: z.string().min(2, 'Activity title is required'),
+  activityType: z.string().optional().default('Writing'),
+  programClass: z.string().optional().default('General English (USH)'),
+  submittedAt: z.string().optional(),
+  status: z.enum(['Feedback Given', 'Pending', 'Needs Follow Up']).optional().default('Feedback Given'),
+  score: z.number().min(0).max(100).nullable().optional(),
+  maxScore: z.number().int().min(1).optional().default(100),
+  feedbackText: z.string().optional().default(''),
+});
+
+export const updateFeedbackSchema = z.object({
+  status: z.enum(['Feedback Given', 'Pending', 'Needs Follow Up']),
+  score: z.number().min(0).max(100).nullable().optional(),
+  feedbackText: z.string().optional().default(''),
+});
+
+export const updateSettingsSchema = z.object({
+  institutionName: z.string().min(2, 'Institution name is required'),
+  institutionType: z.string().optional().default('University'),
+  address: z.string().optional().default(''),
+  website: z.string().optional().default(''),
+  contactEmail: z.string().email('Valid contact email is required'),
+  contactPhone: z.string().optional().default(''),
+  description: z.string().optional().default(''),
+  platformName: z.string().min(2, 'Platform name is required'),
+  primaryColor: z.string().optional().default('#10b981'),
+  secondaryColor: z.string().optional().default('#6366f1'),
+  accentColor: z.string().optional().default('#f59e0b'),
+  contactPersonName: z.string().optional().default(''),
+  contactPersonEmail: z.string().optional().default(''),
+  contactPersonPosition: z.string().optional().default(''),
+  contactPersonPhone: z.string().optional().default(''),
+  language: z.string().optional().default('English'),
+  timezone: z.string().optional().default('(GMT+7) Jakarta'),
+  dateFormat: z.string().optional().default('Mar 15, 2025'),
+  timeFormat: z.string().optional().default('24-hour (15:30)'),
+});
+
+export const createAdminTicketSchema = z.object({
+  subject: z.string().min(3, 'Subject must be at least 3 characters'),
+  category: z.string().min(2).optional().default('General'),
+  priority: z.enum(['High', 'Medium', 'Low']).optional().default('Medium'),
+  description: z.string().optional(),
+});

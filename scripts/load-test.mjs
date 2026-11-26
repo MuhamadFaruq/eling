@@ -1,16 +1,18 @@
 #!/usr/bin/env node
 /**
  * Zero-dependency API Concurrency & Latency Benchmark for Elingways
+ * Authenticates via /api/auth/login so benchmark passes with ENFORCE_RBAC=true.
  * Usage: CONCURRENCY=20 TOTAL_REQUESTS=100 TARGET_URL=http://localhost:5001 node scripts/load-test.mjs
  */
 
 const TARGET_URL = process.env.TARGET_URL || 'http://localhost:5001';
 const CONCURRENCY = Math.max(1, Number(process.env.CONCURRENCY || 20));
 const TOTAL_REQUESTS = Math.max(CONCURRENCY, Number(process.env.TOTAL_REQUESTS || 100));
+const TEST_EMAIL = process.env.TEST_EMAIL || 'rina@student.ush.ac.id';
+const TEST_PASSWORD = process.env.TEST_PASSWORD || 'student123';
 
 const ENDPOINTS = [
   '/api/health',
-  '/api/teacher/dashboard',
   '/api/student/dashboard',
 ];
 
@@ -20,7 +22,21 @@ function percentile(sorted, p) {
   return sorted[idx];
 }
 
+async function authenticate() {
+  const res = await fetch(`${TARGET_URL}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: TEST_EMAIL, password: TEST_PASSWORD }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.success || !json?.data?.token) {
+    throw new Error(`Authentication failed (${res.status}): ${json?.message || 'unknown error'}`);
+  }
+  return json.data.token;
+}
+
 async function main() {
+  const token = await authenticate();
   const latencies = [];
   let completed = 0;
   let errors = 0;
@@ -35,7 +51,9 @@ async function main() {
       const endpoint = ENDPOINTS[i % ENDPOINTS.length];
       const t0 = performance.now();
       try {
-        const res = await fetch(`${TARGET_URL}${endpoint}`);
+        const res = await fetch(`${TARGET_URL}${endpoint}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
         await res.arrayBuffer();
         const dt = performance.now() - t0;
         latencies.push(dt);

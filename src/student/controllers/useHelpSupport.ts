@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   HelpSupportTab,
   HelpCategory,
@@ -8,9 +8,20 @@ import {
 } from '../models/helpSupportModel';
 import { studentApi } from '../services/studentApi';
 
+export interface StudentSupportTicket {
+  id: string;
+  ticketId: string;
+  subject: string;
+  status: string;
+  lastUpdated: string;
+  category: string;
+  description?: string;
+}
+
 export const useHelpSupport = (initialTab: HelpSupportTab = 'help-center') => {
   const [activeTab, setActiveTab] = useState<HelpSupportTab>(initialTab);
   const [searchQuery, setSearchQuery] = useState('');
+  const [tickets, setTickets] = useState<StudentSupportTicket[]>([]);
 
   // 4 Main Categories for Help Center (Slide 16)
   const [categories] = useState<HelpCategory[]>([
@@ -132,7 +143,7 @@ export const useHelpSupport = (initialTab: HelpSupportTab = 'help-center') => {
       id: 'faq-1',
       question: 'How do I reset my password?',
       answer:
-        'To reset your password, click on your profile picture at the top right, go to Account Settings, and select "Change Password". Alternatively, you can use the "Forgot Password" link on the login screen.',
+        'To change your password, click on your profile picture at the top right and select "Ganti Password". Enter your current password and a new password (at least 8 characters).',
       category: 'Account & Login',
     },
     {
@@ -179,6 +190,22 @@ export const useHelpSupport = (initialTab: HelpSupportTab = 'help-center') => {
     },
   ]);
 
+  useEffect(() => {
+    let active = true;
+    studentApi
+      .getSupportTickets()
+      .then((res) => {
+        if (!active || !res.success || !Array.isArray(res.data)) return;
+        setTickets(res.data);
+      })
+      .catch(() => {
+        // Ignore gracefully when offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Handlers
   const handleSendMessage = (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,7 +214,7 @@ export const useHelpSupport = (initialTab: HelpSupportTab = 'help-center') => {
     const userMsg: ChatMessage = {
       id: `msg-${Date.now()}`,
       sender: 'user',
-      senderName: 'Alya Santosa',
+      senderName: 'Student',
       text: newMessageText.trim(),
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
@@ -201,7 +228,7 @@ export const useHelpSupport = (initialTab: HelpSupportTab = 'help-center') => {
         id: `reply-${Date.now()}`,
         sender: 'support',
         senderName: 'Elingway Support',
-        text: 'Thank you for your message! Our team is reviewing your account data right now. Please hold on a moment.',
+        text: 'Thank you for your message! Our team is reviewing your request right now. Please hold on a moment.',
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setChatMessages((prev) => [...prev, replyMsg]);
@@ -212,11 +239,14 @@ export const useHelpSupport = (initialTab: HelpSupportTab = 'help-center') => {
     e.preventDefault();
     if (!requestSubject.trim() || !requestDescription.trim()) return;
     try {
-      await studentApi.createSupportTicket({
+      const res = await studentApi.createSupportTicket({
         subject: requestSubject.trim(),
         category: requestCategory,
         description: requestDescription.trim(),
       });
+      if (res.success && res.data) {
+        setTickets((prev) => [res.data, ...prev]);
+      }
     } catch {
       // Fallback gracefully if offline
     }
@@ -238,6 +268,7 @@ export const useHelpSupport = (initialTab: HelpSupportTab = 'help-center') => {
     searchQuery,
     setSearchQuery,
     categories,
+    tickets,
     // Request form
     requestCategory,
     setRequestCategory,

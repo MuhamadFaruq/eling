@@ -31,6 +31,9 @@ async function tryRefreshAccessToken(): Promise<string | null> {
         const json = await res.json();
         if (json.success && json.data?.token) {
           localStorage.setItem(TOKEN_KEY, json.data.token);
+          if (json.data?.refreshToken) {
+            localStorage.setItem(REFRESH_TOKEN_KEY, json.data.refreshToken);
+          }
           return json.data.token as string;
         }
         return null;
@@ -91,11 +94,25 @@ export async function uploadBinaryFile(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch('/api/files/upload', {
+  let res = await fetch('/api/files/upload', {
     method: 'POST',
     headers,
     body: file,
   });
+
+  if (res.status === 401) {
+    const nextToken = await tryRefreshAccessToken();
+    if (nextToken) {
+      res = await fetch('/api/files/upload', {
+        method: 'POST',
+        headers: {
+          ...headers,
+          Authorization: `Bearer ${nextToken}`,
+        },
+        body: file,
+      });
+    }
+  }
 
   const json = await res.json();
   if (!res.ok || !json.success) {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   DataCompletenessItem,
   SmfAlertItem,
@@ -18,6 +18,7 @@ import {
   initialSmfStats,
   initialTopInsights,
 } from '../models/smfMonitoringModel';
+import { adminApi } from '../services/adminApi';
 
 export function useSmfMonitoring() {
   const [activeTab, setActiveTab] =
@@ -35,8 +36,9 @@ export function useSmfMonitoring() {
   // Datasets
   const [stats] = useState<SmfStatItem[]>(initialSmfStats);
   const [pillars] = useState<SmfPillarItem[]>(initialSmfPillars);
-  const [phases] = useState<SmfPhaseItem[]>(initialSmfPhases);
-  const [dimensions] = useState<SmfDimensionCardItem[]>(initialSmfDimensions);
+  const [phases, setPhases] = useState<SmfPhaseItem[]>(initialSmfPhases);
+  const [dimensions, setDimensions] =
+    useState<SmfDimensionCardItem[]>(initialSmfDimensions);
   const [insights] = useState<SmfInsightItem[]>(initialTopInsights);
   const [dataCompleteness] = useState<DataCompletenessItem[]>(
     initialDataCompleteness
@@ -53,6 +55,67 @@ export function useSmfMonitoring() {
   const [selectedDimension, setSelectedDimension] =
     useState<SmfDimensionCardItem | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .getSmf()
+      .then((res) => {
+        if (!active || !res.success || !res.data) return;
+
+        if (Array.isArray(res.data.dimensions) && res.data.dimensions.length > 0) {
+          setDimensions((prev) =>
+            res.data.dimensions.map((d: any, idx: number) => {
+              const existing = prev.find((p) => p.code === d.code) || prev[idx];
+              const code: SmfDimensionCardItem['code'] =
+                d.code === 'MOELAS' || d.code === 'FUSPOEL' || d.code === 'OSEL-OSE'
+                  ? d.code
+                  : existing?.code || 'MOELAS';
+              return {
+                id: String(d.id ?? existing?.id ?? idx + 1),
+                code,
+                fullTitle: d.name || existing?.fullTitle || code,
+                score: Number(d.score ?? existing?.score ?? 0),
+                delta: d.change || existing?.delta || '+0.0',
+                color: existing?.color || 'blue',
+                subIndicators: [
+                  { label: 'Clarity', score: Number(d.clarity ?? 0) },
+                  { label: 'Consistency', score: Number(d.consistency ?? 0) },
+                  { label: 'Usefulness', score: Number(d.usefulness ?? 0) },
+                  { label: 'Fairness', score: Number(d.fairness ?? 0) },
+                ],
+              };
+            })
+          );
+        }
+
+        if (Array.isArray(res.data.phases) && res.data.phases.length > 0) {
+          setPhases((prev) =>
+            prev.map((phase) => {
+              const dbPhase = res.data.phases.find(
+                (p: any) =>
+                  String(p.phaseName || '').toLowerCase() ===
+                  phase.name.toLowerCase()
+              );
+              if (!dbPhase) return phase;
+              return {
+                ...phase,
+                completionRate: Number(
+                  dbPhase.completionRate ?? phase.completionRate
+                ),
+                averageScore: Number(dbPhase.avgScore ?? phase.averageScore),
+              };
+            })
+          );
+        }
+      })
+      .catch(() => {
+        // Keep initial seed data gracefully on error
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -116,4 +179,3 @@ export function useSmfMonitoring() {
     addIntervention,
   };
 }
-

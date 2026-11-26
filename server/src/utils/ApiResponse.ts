@@ -7,14 +7,16 @@ export interface PaginationMeta {
   hasPrev: boolean;
 }
 
+export type ResponseMeta = PaginationMeta | Record<string, unknown>;
+
 export class ApiResponse<T = any> {
   public success: boolean;
   public message: string;
   public data?: T;
-  public meta?: PaginationMeta;
+  public meta?: ResponseMeta;
   public timestamp: string;
 
-  constructor(success: boolean, message: string, data?: T, meta?: PaginationMeta) {
+  constructor(success: boolean, message: string, data?: T, meta?: ResponseMeta) {
     this.success = success;
     this.message = message;
     this.data = data;
@@ -22,7 +24,7 @@ export class ApiResponse<T = any> {
     this.timestamp = new Date().toISOString();
   }
 
-  static ok<T>(data: T, message = 'Success', meta?: PaginationMeta) {
+  static ok<T>(data: T, message = 'Success', meta?: ResponseMeta) {
     return new ApiResponse(true, message, data, meta);
   }
 

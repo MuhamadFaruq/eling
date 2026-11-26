@@ -1,8 +1,17 @@
 node_modules
 server/node_modules
+server
 .git
 dist
 .env
 server/.env
 *.log
 .DS_Store
+12.pdf
+image
+image.png
+image copy.png
+image copy 2.png
+db_elingwaynew.sql
+backups
+scripts

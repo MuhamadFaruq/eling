@@ -1,24 +1,39 @@
-import rateLimit from 'express-rate-limit';
+import crypto from 'crypto';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { ApiError } from '../utils/ApiError.ts';
 
-// Standard API Rate Limiter: 100 requests per minute
+// Campus-safe API Rate Limiter: keyed by hashed Bearer token for authenticated users
+// (prevents shared campus Wi-Fi NAT IPs from throttling hundreds of concurrent learners)
 export const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 200,
+  max: 600,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: (req) => {
+    const auth = req.headers.authorization;
+    if (auth && auth.startsWith('Bearer ')) {
+      const tokenHash = crypto.createHash('sha256').update(auth.slice(7)).digest('hex').slice(0, 16);
+      return `user:${tokenHash}`;
+    }
+    return ipKeyGenerator(req.ip || '127.0.0.1');
+  },
   handler: (req, res, next) => {
-    next(new ApiError(429, 'Too many requests from this IP, please try again in a minute.'));
+    next(new ApiError(429, 'Too many requests, please try again in a minute.'));
   },
 });
 
-// Strict Limiter for sensitive endpoints (Login / Auth): 15 attempts per 15 minutes
+// Auth Limiter: keyed by normalized IP + target email so one failed login doesn't lock out a whole campus NAT
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 20,
+  max: 25,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: (req) => {
+    const ip = ipKeyGenerator(req.ip || '127.0.0.1');
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : 'anon';
+    return `${ip}:${email}`;
+  },
   handler: (req, res, next) => {
-    next(new ApiError(429, 'Too many login attempts. Please wait 15 minutes before trying again.'));
+    next(new ApiError(429, 'Too many login attempts for this account. Please wait 15 minutes before trying again.'));
   },
 });

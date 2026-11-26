@@ -72,11 +72,34 @@ export const adminApi = {
     return await res.json();
   },
 
+  async changePassword(currentPassword: string, newPassword: string) {
+    const res = await apiFetch(`${API_ROOT}/auth/change-password`, {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.message || 'Failed to update password');
+    }
+    if (json.data?.token) {
+      this.setToken(json.data.token);
+    }
+    if (json.data?.refreshToken) {
+      this.setRefreshToken(json.data.refreshToken);
+    }
+    return json;
+  },
+
   async logout() {
     const headers = getAuthHeaders();
+    const refreshToken = this.getRefreshToken();
     this.clearToken();
     try {
-      await fetch(`${API_ROOT}/auth/logout`, { method: 'POST', headers });
+      await fetch(`${API_ROOT}/auth/logout`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ refreshToken }),
+      });
     } catch {
       // Ignored
     }

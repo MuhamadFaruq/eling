@@ -580,6 +580,7 @@ function AppShell() {
         }
         isSidebarCollapsed={isSidebarCollapsed}
         onOpenSearch={() => setCommandPaletteOpen(true)}
+        onNavigate={(nav) => setActiveNav(nav)}
         currentUser={currentUser}
         onOpenLogin={() => setIsLoginModalOpen(true)}
         onLogout={handleLogout}

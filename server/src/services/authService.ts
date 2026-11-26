@@ -1,9 +1,11 @@
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { pool } from '../config/db.ts';
 import { env } from '../config/env.ts';
 import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from './auditService.ts';
+import { invalidateTokenVersionCache } from '../middlewares/auth.ts';
 
 function signAccessToken(user: any) {
   return jwt.sign(
@@ -13,24 +15,40 @@ function signAccessToken(user: any) {
       email: user.email,
       role: user.role,
       institutionId: user.institution_id,
+      tokenVersion: Number(user.token_version || 1),
     },
     env.JWT_SECRET,
     { expiresIn: env.JWT_ACCESS_EXPIRES_IN as any }
   );
 }
 
-function signRefreshToken(userId: number) {
-  return jwt.sign(
-    { id: userId, type: 'refresh' },
+async function issueRefreshToken(user: any): Promise<string> {
+  const jti = crypto.randomUUID();
+  const refreshToken = jwt.sign(
+    {
+      id: user.id,
+      jti,
+      tokenVersion: Number(user.token_version || 1),
+      type: 'refresh',
+    },
     env.JWT_REFRESH_SECRET,
     { expiresIn: env.JWT_REFRESH_EXPIRES_IN as any }
   );
+
+  await pool.query(
+    `INSERT INTO refresh_tokens (jti, user_id, expires_at)
+     VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 7 DAY))`,
+    [jti, user.id]
+  );
+
+  return refreshToken;
 }
 
 export const authService = {
   async login(email: string, pass: string, ipAddress = '127.0.0.1') {
     const [rows]: any = await pool.query(
-      `SELECT id, name, email, password_hash, role, avatar_url, institution_id, is_active FROM users WHERE email = ? LIMIT 1`,
+      `SELECT id, name, email, password_hash, role, avatar_url, institution_id, token_version, is_active
+       FROM users WHERE email = ? LIMIT 1`,
       [email]
     );
 
@@ -52,7 +70,7 @@ export const authService = {
     await pool.query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [user.id]);
 
     const token = signAccessToken(user);
-    const refreshToken = signRefreshToken(user.id);
+    const refreshToken = await issueRefreshToken(user);
 
     await auditService.record({
       userId: user.id,
@@ -62,6 +80,7 @@ export const authService = {
       resource: 'AUTH',
       details: `User logged in from ${ipAddress}`,
       ipAddress,
+      institutionId: Number(user.institution_id || 1),
     });
 
     return {
@@ -86,12 +105,26 @@ export const authService = {
       throw ApiError.unauthorized('Invalid or expired refresh token. Please log in again.');
     }
 
-    if (!decoded || decoded.type !== 'refresh' || !decoded.id) {
+    if (!decoded || decoded.type !== 'refresh' || !decoded.id || !decoded.jti) {
       throw ApiError.unauthorized('Invalid refresh token payload.');
     }
 
+    const [rtRows]: any = await pool.query(
+      `SELECT jti, user_id, expires_at, revoked_at FROM refresh_tokens WHERE jti = ? LIMIT 1`,
+      [decoded.jti]
+    );
+
+    if (
+      rtRows.length === 0 ||
+      rtRows[0].revoked_at !== null ||
+      new Date(rtRows[0].expires_at).getTime() <= Date.now()
+    ) {
+      throw ApiError.unauthorized('Refresh token has been revoked or expired. Please log in again.');
+    }
+
     const [rows]: any = await pool.query(
-      `SELECT id, name, email, role, avatar_url, institution_id, is_active FROM users WHERE id = ? LIMIT 1`,
+      `SELECT id, name, email, role, avatar_url, institution_id, token_version, is_active
+       FROM users WHERE id = ? LIMIT 1`,
       [decoded.id]
     );
 
@@ -100,10 +133,22 @@ export const authService = {
     }
 
     const user = rows[0];
+    if (
+      decoded.tokenVersion !== undefined &&
+      Number(decoded.tokenVersion) !== Number(user.token_version || 1)
+    ) {
+      throw ApiError.unauthorized('Session invalidated due to logout or password change.');
+    }
+
+    // Rotate refresh token: revoke the used jti and issue a fresh pair
+    await pool.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE jti = ?', [decoded.jti]);
+
     const token = signAccessToken(user);
+    const nextRefreshToken = await issueRefreshToken(user);
 
     return {
       token,
+      refreshToken: nextRefreshToken,
       user: {
         id: user.id,
         name: user.name,
@@ -115,9 +160,43 @@ export const authService = {
     };
   },
 
+  async logout(userId?: number, refreshToken?: string) {
+    let resolvedUserId = userId;
+
+    if (refreshToken) {
+      try {
+        const decoded: any = jwt.verify(refreshToken, env.JWT_REFRESH_SECRET, {
+          ignoreExpiration: true,
+        });
+        if (decoded?.jti) {
+          await pool.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE jti = ?', [decoded.jti]);
+        }
+        if (!resolvedUserId && decoded?.id) {
+          resolvedUserId = Number(decoded.id);
+        }
+      } catch {
+        // Ignore malformed token on logout
+      }
+    }
+
+    if (resolvedUserId) {
+      await pool.query(
+        'UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL',
+        [resolvedUserId]
+      );
+      await pool.query('UPDATE users SET token_version = token_version + 1 WHERE id = ?', [
+        resolvedUserId,
+      ]);
+      invalidateTokenVersionCache(resolvedUserId);
+    }
+
+    return { loggedOut: true };
+  },
+
   async changePassword(userId: number, currentPassword: string, newPassword: string) {
     const [rows]: any = await pool.query(
-      `SELECT id, name, role, password_hash FROM users WHERE id = ? LIMIT 1`,
+      `SELECT id, name, email, role, avatar_url, institution_id, token_version, password_hash
+       FROM users WHERE id = ? LIMIT 1`,
       [userId]
     );
     if (rows.length === 0) {
@@ -131,7 +210,22 @@ export const authService = {
     }
 
     const newHash = await bcrypt.hash(newPassword, 12);
-    await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [newHash, userId]);
+    const nextVersion = Number(user.token_version || 1) + 1;
+
+    await pool.query('UPDATE users SET password_hash = ?, token_version = ? WHERE id = ?', [
+      newHash,
+      nextVersion,
+      userId,
+    ]);
+    await pool.query(
+      'UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL',
+      [userId]
+    );
+    invalidateTokenVersionCache(userId);
+
+    const updatedUser = { ...user, token_version: nextVersion };
+    const token = signAccessToken(updatedUser);
+    const refreshToken = await issueRefreshToken(updatedUser);
 
     await auditService.record({
       userId: user.id,
@@ -139,10 +233,11 @@ export const authService = {
       userRole: user.role,
       action: 'UPDATE',
       resource: 'AUTH',
-      details: 'Password changed securely by user',
+      details: 'Password changed securely by user (previous sessions revoked)',
+      institutionId: Number(user.institution_id || 1),
     });
 
-    return { updated: true };
+    return { updated: true, token, refreshToken };
   },
 
   async getMe(userId: number) {

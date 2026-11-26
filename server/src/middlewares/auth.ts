@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { pool } from '../config/db.ts';
 import { env } from '../config/env.ts';
 import { ApiError } from '../utils/ApiError.ts';
 
@@ -9,6 +10,7 @@ export interface AuthUser {
   email: string;
   role: 'admin' | 'program_manager' | 'tutor' | 'superadmin' | 'student';
   institutionId?: number;
+  tokenVersion?: number;
 }
 
 declare global {
@@ -19,35 +21,82 @@ declare global {
   }
 }
 
-export function requireAuth(req: Request, res: Response, next: NextFunction) {
+interface TokenVersionEntry {
+  version: number;
+  isActive: boolean;
+  expiresAt: number;
+}
+
+const TOKEN_CACHE_TTL_MS = 15_000;
+const tokenVersionCache = new Map<number, TokenVersionEntry>();
+
+export function invalidateTokenVersionCache(userId: number) {
+  tokenVersionCache.delete(userId);
+}
+
+async function verifyUserTokenVersion(decoded: AuthUser): Promise<AuthUser> {
+  const now = Date.now();
+  let entry = tokenVersionCache.get(decoded.id);
+
+  if (!entry || entry.expiresAt <= now) {
+    const [rows]: any = await pool.query(
+      'SELECT token_version, is_active FROM users WHERE id = ? LIMIT 1',
+      [decoded.id]
+    );
+    if (rows.length === 0) {
+      throw ApiError.unauthorized('Account no longer exists.');
+    }
+    entry = {
+      version: Number(rows[0].token_version || 1),
+      isActive: Boolean(rows[0].is_active),
+      expiresAt: now + TOKEN_CACHE_TTL_MS,
+    };
+    tokenVersionCache.set(decoded.id, entry);
+  }
+
+  if (!entry.isActive) {
+    throw ApiError.unauthorized('Account is deactivated.');
+  }
+
+  if (decoded.tokenVersion !== undefined && Number(decoded.tokenVersion) !== entry.version) {
+    throw ApiError.unauthorized('Session has been revoked. Please log in again.');
+  }
+
+  return decoded;
+}
+
+export async function requireAuth(req: Request, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    throw ApiError.unauthorized('No authentication token provided. Please log in.');
+    return next(ApiError.unauthorized('No authentication token provided. Please log in.'));
   }
 
   const token = authHeader.split(' ')[1];
   try {
     const decoded = jwt.verify(token, env.JWT_SECRET) as AuthUser;
-    req.user = decoded;
+    req.user = await verifyUserTokenVersion(decoded);
     next();
   } catch (err: any) {
-    if (err.name === 'TokenExpiredError') {
-      throw ApiError.unauthorized('Session has expired. Please log in again.');
+    if (err instanceof ApiError) {
+      return next(err);
     }
-    throw ApiError.unauthorized('Invalid authentication token.');
+    if (err.name === 'TokenExpiredError') {
+      return next(ApiError.unauthorized('Session has expired. Please log in again.'));
+    }
+    return next(ApiError.unauthorized('Invalid authentication token.'));
   }
 }
 
-// Optional Auth: if token exists, decode it; if not, proceed as guest
-export function optionalAuth(req: Request, res: Response, next: NextFunction) {
+// Optional Auth: if valid non-revoked token exists, attach req.user; otherwise proceed as guest
+export async function optionalAuth(req: Request, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.split(' ')[1];
     try {
       const decoded = jwt.verify(token, env.JWT_SECRET) as AuthUser;
-      req.user = decoded;
+      req.user = await verifyUserTokenVersion(decoded);
     } catch {
-      // Ignored for optional auth
+      // Ignored for optional auth; guardRoles enforces auth when ENFORCE_RBAC or X-Enforce-RBAC is set
     }
   }
   next();

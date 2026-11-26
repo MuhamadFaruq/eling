@@ -114,6 +114,10 @@ export const fileController = {
       throw ApiError.badRequest(`Invalid file category '${rawCategory}'.`);
     }
 
+    if (rawCategory === 'materials' && req.user?.role === 'student') {
+      throw ApiError.forbidden('Students are not permitted to upload teaching materials.');
+    }
+
     const maxBytes = rawCategory === 'materials' ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
     if (buf.length > maxBytes) {
       throw ApiError.badRequest(`File exceeds maximum allowed size for ${rawCategory}.`);
@@ -140,17 +144,19 @@ export const fileController = {
     const id = crypto.randomUUID();
     const storedName = `${id}${ext}`;
     const categoryDir = path.join(UPLOADS_ROOT, rawCategory);
-    fs.mkdirSync(categoryDir, { recursive: true });
-    fs.writeFileSync(path.join(categoryDir, storedName), buf);
+    await fs.promises.mkdir(categoryDir, { recursive: true });
+    await fs.promises.writeFile(path.join(categoryDir, storedName), buf);
 
     const mimeType = MIME_MAP[ext] || 'application/octet-stream';
     const institutionId = req.user?.institutionId || 1;
     const actor = req.user?.name || 'User';
+    const actorId = req.user?.id || null;
+    const actorEmail = req.user?.email || null;
 
     await pool.query(
-      `INSERT INTO uploaded_files (id, stored_name, original_name, category, mime_type, size_bytes, institution_id, uploaded_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, storedName, safeOriginalName, rawCategory, mimeType, buf.length, institutionId, actor]
+      `INSERT INTO uploaded_files (id, stored_name, original_name, category, mime_type, size_bytes, institution_id, uploaded_by, uploaded_by_user_id, uploaded_by_email)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, storedName, safeOriginalName, rawCategory, mimeType, buf.length, institutionId, actor, actorId, actorEmail]
     );
 
     await auditService.record({
@@ -160,6 +166,7 @@ export const fileController = {
       action: 'CREATE',
       resource: 'FILE_UPLOAD',
       details: `Uploaded '${safeOriginalName}' (${buf.length} bytes) to ${rawCategory} [id=${id}]`,
+      institutionId,
     });
 
     res.status(201).json(
@@ -191,9 +198,26 @@ export const fileController = {
     }
 
     const record = rows[0];
+
+    // Intra-tenant IDOR protection: a student may only download their own submission files
+    if (record.category === 'submissions' && req.user?.role === 'student') {
+      const sameUserId =
+        record.uploaded_by_user_id !== null &&
+        record.uploaded_by_user_id !== undefined &&
+        Number(record.uploaded_by_user_id) === Number(req.user.id);
+      const sameEmail =
+        record.uploaded_by_email &&
+        String(record.uploaded_by_email).toLowerCase() === String(req.user.email).toLowerCase();
+      if (!sameUserId && !sameEmail) {
+        throw ApiError.forbidden('You are not authorized to download another student submission.');
+      }
+    }
+
     const filePath = path.join(UPLOADS_ROOT, record.category, record.stored_name);
 
-    if (!fs.existsSync(filePath)) {
+    try {
+      await fs.promises.access(filePath);
+    } catch {
       throw ApiError.notFound('Stored file missing on disk');
     }
 
@@ -202,6 +226,14 @@ export const fileController = {
     res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}"`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
-    fs.createReadStream(filePath).pipe(res);
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.status(500).json({ success: false, message: 'Failed to read stored file stream.' });
+      } else {
+        res.destroy();
+      }
+    });
+    stream.pipe(res);
   }),
 };

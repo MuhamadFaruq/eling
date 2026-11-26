@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   FaqItem,
   HelpCategoryItem,
@@ -15,6 +15,7 @@ import {
   initialUserGuides,
   initialVideoTutorials,
 } from '../models/helpSupportModel';
+import { adminApi } from '../services/adminApi';
 
 export function useHelpSupport() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -42,6 +43,30 @@ export function useHelpSupport() {
   const [isLiveChatOpen, setIsLiveChatOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .getSupport()
+      .then((res) => {
+        if (!active || !res.success || !Array.isArray(res.data?.tickets)) return;
+        const mapped: SupportTicketItem[] = res.data.tickets.map((t: any) => ({
+          id: String(t.id),
+          ticketCode: t.ticketId || `#ELW-${t.id}`,
+          subject: t.subject,
+          status: (t.status as SupportTicketItem['status']) || 'Open',
+          lastUpdated: t.lastUpdated || 'Recently',
+          description: t.description || t.category || 'Support request',
+        }));
+        setTickets(mapped);
+      })
+      .catch(() => {
+        // Keep fallback tickets gracefully
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
@@ -65,7 +90,32 @@ export function useHelpSupport() {
     setSelectedCategory((prev) => (prev === catTitle ? null : catTitle));
   };
 
-  const addTicket = (subject: string, description: string) => {
+  const addTicket = async (subject: string, description: string) => {
+    try {
+      const res = await adminApi.createSupportTicket({
+        subject: subject.trim(),
+        category: 'General',
+        priority: 'Medium',
+        description: description.trim(),
+      });
+      if (res.success && res.data) {
+        const created: SupportTicketItem = {
+          id: String(res.data.id),
+          ticketCode: res.data.ticketId || `#ELW-${res.data.id}`,
+          subject: res.data.subject || subject.trim(),
+          status: (res.data.status as SupportTicketItem['status']) || 'Open',
+          lastUpdated: res.data.lastUpdated || 'Just now',
+          description: res.data.description || description.trim(),
+        };
+        setTickets((prev) => [created, ...prev]);
+        setIsNewTicketModalOpen(false);
+        showToast(`Support ticket ${created.ticketCode} submitted.`);
+        return;
+      }
+    } catch {
+      // Fallback below if offline
+    }
+
     const nextNum = 422 + tickets.length;
     const newTicket: SupportTicketItem = {
       id: `tk-${Date.now()}`,
@@ -111,4 +161,3 @@ export function useHelpSupport() {
     addTicket,
   };
 }
-

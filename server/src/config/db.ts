@@ -9,7 +9,7 @@ export const dbConfig = {
   database: env.DB_NAME,
   waitForConnections: true,
   connectionLimit: parseInt(process.env.DB_POOL_LIMIT || '50', 10),
-  queueLimit: 0,
+  queueLimit: 200,
   timezone: '+07:00',
   enableKeepAlive: true,
   keepAliveInitialDelay: 10000,

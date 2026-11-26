@@ -69,6 +69,7 @@ export const superadminCollectionKeySchema = z.enum(SUPERADMIN_COLLECTION_KEYS);
 
 export const saveSuperadminCollectionSchema = z.object({
   data: z.any(),
+  expectedVersion: z.number().int().min(0).optional(),
 });
 
 export const refreshTokenSchema = z.object({

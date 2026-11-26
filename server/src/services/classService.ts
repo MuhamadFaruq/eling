@@ -47,6 +47,7 @@ export const classService = {
       resource: 'CLASSES',
       details: `Created new class '${data.name}' for ${data.program} with tutor ${data.tutor}`,
       userName: author,
+      institutionId,
     });
 
     return { id: result.insertId, ...data };
@@ -63,6 +64,7 @@ export const classService = {
       resource: 'CLASSES',
       details: `Deleted class ID ${id}`,
       userName: author,
+      institutionId,
     });
 
     return { id, deleted: true };

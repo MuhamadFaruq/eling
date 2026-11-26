@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Request, Response } from 'express';
 import { pool } from '../config/db.ts';
 import { asyncHandler } from '../utils/asyncHandler.ts';
@@ -14,38 +15,38 @@ function resolveStudentIdentity(req: Request) {
 
 export const studentController = {
   getDashboard: asyncHandler(async (req: Request, res: Response) => {
-    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const { email, institutionId } = resolveStudentIdentity(req);
 
     const [stepRows]: any = await pool.query(
-      'SELECT step_id, status, progress FROM student_learning_progress WHERE student_email = ?',
-      [email]
+      'SELECT step_id, status, progress FROM student_learning_progress WHERE student_email = ? AND institution_id = ?',
+      [email, institutionId]
     );
     const [subRows]: any = await pool.query(
-      `SELECT id, status, current_score FROM student_submissions WHERE institution_id = ? AND (student_email = ? OR student_name = ?)`,
-      [institutionId, email, name]
+      `SELECT id, status, current_score FROM student_submissions WHERE institution_id = ? AND student_email = ?`,
+      [institutionId, email]
     );
     const [scheduleRows]: any = await pool.query(
       'SELECT * FROM teaching_schedules WHERE institution_id = ? ORDER BY id ASC LIMIT 3',
       [institutionId]
     );
 
-    const totalActivities = 36;
+    const totalActivities = Math.max(stepRows.length, 8);
     const completedSteps = stepRows.filter((s: any) => s.status === 'Completed').length;
     const inProgressSteps = stepRows.filter((s: any) => s.status === 'In Progress').length;
-    const gradedCount = subRows.filter((s: any) => s.status === 'Graded').length;
+    const gradedRows = subRows.filter((s: any) => s.status === 'Graded' && s.current_score !== null);
+    const gradedCount = gradedRows.length;
     const pendingCount = subRows.filter((s: any) => s.status === 'Pending').length;
 
     const avgGradedScore =
       gradedCount > 0
-        ? Math.round(
-            subRows
-              .filter((s: any) => s.status === 'Graded' && s.current_score !== null)
-              .reduce((acc: number, cur: any) => acc + Number(cur.current_score), 0) / gradedCount
-          )
-        : 85;
+        ? Math.round(gradedRows.reduce((acc: number, cur: any) => acc + Number(cur.current_score), 0) / gradedCount)
+        : 0;
 
-    const completedUnits = Math.min(totalActivities, 28 + completedSteps);
-    const overallPercentage = Math.min(100, Math.round(((completedUnits + inProgressSteps * 0.4) / totalActivities) * 100));
+    const completedUnits = Math.min(totalActivities, completedSteps);
+    const overallPercentage = Math.min(
+      100,
+      Math.round(((completedUnits + inProgressSteps * 0.4) / totalActivities) * 100)
+    );
 
     res.json(
       ApiResponse.ok(
@@ -73,10 +74,10 @@ export const studentController = {
   }),
 
   getLearningProgress: asyncHandler(async (req: Request, res: Response) => {
-    const { email } = resolveStudentIdentity(req);
+    const { email, institutionId } = resolveStudentIdentity(req);
     const [rows]: any = await pool.query(
-      'SELECT step_id, status, progress FROM student_learning_progress WHERE student_email = ? ORDER BY step_id ASC',
-      [email]
+      'SELECT step_id, status, progress FROM student_learning_progress WHERE student_email = ? AND institution_id = ? ORDER BY step_id ASC',
+      [email, institutionId]
     );
 
     res.json(
@@ -92,15 +93,15 @@ export const studentController = {
   }),
 
   updateStepProgress: asyncHandler(async (req: Request, res: Response) => {
-    const { email } = resolveStudentIdentity(req);
+    const { email, institutionId } = resolveStudentIdentity(req);
     const stepId = Number(req.params.stepId);
     const { status, progress } = req.body;
 
     await pool.query(
-      `INSERT INTO student_learning_progress (student_email, step_id, status, progress)
-       VALUES (?, ?, ?, ?)
+      `INSERT INTO student_learning_progress (student_email, step_id, status, progress, institution_id)
+       VALUES (?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE status = VALUES(status), progress = VALUES(progress)`,
-      [email, stepId, status, progress]
+      [email, stepId, status, progress, institutionId]
     );
 
     res.json(
@@ -112,12 +113,12 @@ export const studentController = {
   }),
 
   getSubmissions: asyncHandler(async (req: Request, res: Response) => {
-    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const { email, institutionId } = resolveStudentIdentity(req);
     const [rows]: any = await pool.query(
       `SELECT * FROM student_submissions
-       WHERE institution_id = ? AND (student_email = ? OR student_name = ?)
+       WHERE institution_id = ? AND student_email = ?
        ORDER BY id DESC`,
-      [institutionId, email, name]
+      [institutionId, email]
     );
 
     const mapped = rows.map((sub: any) => ({
@@ -147,17 +148,18 @@ export const studentController = {
     const { taskTitle, classCode, taskType, fileAttachment, notes, fileId } = req.body;
 
     const [rosterRows]: any = await pool.query(
-      'SELECT student_id_code, avatar FROM teacher_students WHERE institution_id = ? AND (email = ? OR name = ?) LIMIT 1',
-      [institutionId, email, name]
+      'SELECT student_id_code, avatar FROM teacher_students WHERE institution_id = ? AND email = ? LIMIT 1',
+      [institutionId, email]
     );
 
-    const studentIdCode = rosterRows[0]?.student_id_code || 'USH24-001';
+    const studentIdCode = rosterRows[0]?.student_id_code || `USH-${req.user?.id || '001'}`;
     const studentAvatar = rosterRows[0]?.avatar || '/image/avatar-rina.png';
+    const submittedAtLabel = new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 
     const [result]: any = await pool.query(
       `INSERT INTO student_submissions
        (student_name, student_email, student_avatar, student_id_code, class_code, task_title, task_type, submitted_at_label, status, max_score, notes, file_attachment, file_id, institution_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'Baru saja', 'Pending', 100, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 100, ?, ?, ?, ?)`,
       [
         name,
         email,
@@ -166,6 +168,7 @@ export const studentController = {
         classCode || 'TOEFL-01',
         taskTitle,
         taskType || 'Individual Assignment',
+        submittedAtLabel,
         notes || '',
         fileAttachment,
         fileId || null,
@@ -183,6 +186,7 @@ export const studentController = {
       action: 'CREATE',
       resource: 'STUDENT_SUBMISSIONS',
       details: `Submitted assignment '${taskTitle}' (${fileAttachment})`,
+      institutionId,
     });
 
     res.status(201).json(
@@ -210,12 +214,12 @@ export const studentController = {
   }),
 
   getQuizProgress: asyncHandler(async (req: Request, res: Response) => {
-    const { email } = resolveStudentIdentity(req);
+    const { email, institutionId } = resolveStudentIdentity(req);
     const { quizKey } = req.params;
 
     const [rows]: any = await pool.query(
-      'SELECT * FROM student_quiz_attempts WHERE student_email = ? AND quiz_key = ? LIMIT 1',
-      [email, quizKey]
+      'SELECT * FROM student_quiz_attempts WHERE student_email = ? AND quiz_key = ? AND institution_id = ? LIMIT 1',
+      [email, quizKey, institutionId]
     );
 
     if (rows.length === 0) {
@@ -238,19 +242,19 @@ export const studentController = {
   }),
 
   saveQuizProgress: asyncHandler(async (req: Request, res: Response) => {
-    const { email } = resolveStudentIdentity(req);
+    const { email, institutionId } = resolveStudentIdentity(req);
     const { quizKey } = req.params;
     const { selectedOption, currentQuestion, score, attemptsUsed } = req.body;
 
     await pool.query(
-      `INSERT INTO student_quiz_attempts (student_email, quiz_key, selected_option, current_question, score, attempts_used)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO student_quiz_attempts (student_email, quiz_key, selected_option, current_question, score, attempts_used, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          selected_option = VALUES(selected_option),
          current_question = VALUES(current_question),
          score = COALESCE(VALUES(score), score),
          attempts_used = COALESCE(VALUES(attempts_used), attempts_used)`,
-      [email, quizKey, selectedOption ?? null, currentQuestion || 1, score ?? null, attemptsUsed || 1]
+      [email, quizKey, selectedOption ?? null, currentQuestion || 1, score ?? null, attemptsUsed || 1, institutionId]
     );
 
     res.json(
@@ -268,20 +272,20 @@ export const studentController = {
   }),
 
   getFeedbacks: asyncHandler(async (req: Request, res: Response) => {
-    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const { email, institutionId } = resolveStudentIdentity(req);
 
     const [feedbackRows]: any = await pool.query(
       `SELECT * FROM teacher_feedbacks
-       WHERE institution_id = ? AND (student_email = ? OR student_name = ?)
+       WHERE institution_id = ? AND student_email = ?
        ORDER BY id DESC`,
-      [institutionId, email, name]
+      [institutionId, email]
     );
 
     const [gradedRows]: any = await pool.query(
       `SELECT * FROM student_submissions
-       WHERE institution_id = ? AND (student_email = ? OR student_name = ?) AND status = 'Graded'
+       WHERE institution_id = ? AND student_email = ? AND status = 'Graded'
        ORDER BY COALESCE(graded_at, created_at) DESC`,
-      [institutionId, email, name]
+      [institutionId, email]
     );
 
     res.json(
@@ -314,16 +318,42 @@ export const studentController = {
     );
   }),
 
+  getSupportTickets: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const [rows]: any = await pool.query(
+      `SELECT * FROM support_tickets
+       WHERE institution_id = ? AND created_by_email = ?
+       ORDER BY id DESC`,
+      [institutionId, email]
+    );
+
+    res.json(
+      ApiResponse.ok(
+        rows.map((t: any) => ({
+          id: String(t.id),
+          ticketId: t.ticket_id,
+          subject: t.subject,
+          status: t.status,
+          lastUpdated: t.last_updated,
+          category: t.category,
+          priority: t.priority,
+          description: t.description || '',
+        })),
+        'Student support tickets retrieved'
+      )
+    );
+  }),
+
   createSupportTicket: asyncHandler(async (req: Request, res: Response) => {
-    const { name, institutionId } = resolveStudentIdentity(req);
-    const { subject, category } = req.body;
-    const ticketId = `#ELW-${Math.floor(1000 + Math.random() * 9000)}`;
-    const now = new Date().toLocaleString();
+    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const { subject, category, description } = req.body;
+    const ticketId = `#ELW-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const now = new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 
     const [result]: any = await pool.query(
-      `INSERT INTO support_tickets (ticket_id, subject, status, last_updated, category, priority, institution_id)
-       VALUES (?, ?, 'Open', ?, ?, 'Medium', ?)`,
-      [ticketId, subject, now, category || 'General', institutionId]
+      `INSERT INTO support_tickets (ticket_id, subject, status, last_updated, category, priority, created_by_email, description, institution_id)
+       VALUES (?, ?, 'Open', ?, ?, 'Medium', ?, ?, ?)`,
+      [ticketId, subject, now, category || 'General', email, description || '', institutionId]
     );
 
     await auditService.record({
@@ -333,6 +363,7 @@ export const studentController = {
       action: 'CREATE',
       resource: 'SUPPORT_TICKETS',
       details: `Student opened support ticket ${ticketId}: ${subject}`,
+      institutionId,
     });
 
     res.status(201).json(
@@ -345,6 +376,7 @@ export const studentController = {
           lastUpdated: now,
           category: category || 'General',
           priority: 'Medium',
+          description: description || '',
         },
         'Support ticket submitted successfully'
       )

@@ -549,6 +549,27 @@ export async function initializeDatabase() {
       ) ENGINE=InnoDB;
     `);
 
+    // 11. refresh_tokens (session rotation & revocation store)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS refresh_tokens (
+        jti VARCHAR(36) PRIMARY KEY,
+        user_id INT NOT NULL,
+        expires_at DATETIME NOT NULL,
+        revoked_at DATETIME NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_rt_user (user_id),
+        INDEX idx_rt_exp (expires_at)
+      ) ENGINE=InnoDB;
+    `);
+
+    // Security & session revocation columns
+    await ensureColumn(conn, 'users', 'token_version', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'uploaded_files', 'uploaded_by_user_id', 'INT NULL');
+    await ensureColumn(conn, 'uploaded_files', 'uploaded_by_email', 'VARCHAR(255) NULL');
+    await ensureColumn(conn, 'support_tickets', 'created_by_email', 'VARCHAR(255) NULL');
+    await ensureColumn(conn, 'support_tickets', 'description', 'TEXT NULL');
+    await ensureColumn(conn, 'superadmin_collections', 'version', 'INT NOT NULL DEFAULT 1');
+
     // Ensure multi-tenant institution_id and file_id columns on existing tables
     await ensureColumn(conn, 'teacher_classes', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'teaching_schedules', 'institution_id', 'INT NOT NULL DEFAULT 1');
@@ -559,7 +580,7 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'teacher_materials', 'file_id', 'VARCHAR(36) NULL');
     await ensureColumn(conn, 'student_submissions', 'file_id', 'VARCHAR(36) NULL');
 
-    // Ensure multi-tenant institution_id columns on Admin tables
+    // Ensure multi-tenant institution_id columns on Admin & remaining LMS tables
     await ensureColumn(conn, 'programs', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'courses', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'learners', 'institution_id', 'INT NOT NULL DEFAULT 1');
@@ -569,6 +590,16 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'feedbacks', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'announcements', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'support_tickets', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'milestones', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'recent_activities', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'institution_profile', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'smf_metrics', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'smf_dimensions', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'smf_phases', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'top_classes', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'audit_logs', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'student_learning_progress', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'student_quiz_attempts', 'institution_id', 'INT NOT NULL DEFAULT 1');
 
     logger.success('All enterprise database tables & indexes verified.');
 

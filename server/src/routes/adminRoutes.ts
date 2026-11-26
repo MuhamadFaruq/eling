@@ -10,69 +10,77 @@ import {
   createClassSchema,
   createAssessmentSchema,
   createAnnouncementSchema,
+  createProgramSchema,
+  bulkAssignLearnersSchema,
+  createTutorSchema,
+  createFeedbackSchema,
+  updateFeedbackSchema,
+  updateSettingsSchema,
+  createAdminTicketSchema,
 } from '../validators/adminValidators.ts';
 
 const router = Router();
+const adminGuard = guardRoles('admin', 'program_manager', 'superadmin');
+const staffGuard = guardRoles('tutor', 'admin', 'program_manager', 'superadmin');
 
 // Apply optionalAuth so user information is available if provided in Bearer token
 router.use(optionalAuth);
-router.use(guardRoles('admin', 'program_manager', 'superadmin'));
 
 // 1. Overview & Programs
-router.get('/overview', adminController.getOverview);
-router.get('/programs', adminController.getPrograms);
-router.post('/programs', adminController.createProgram);
+router.get('/overview', adminGuard, adminController.getOverview);
+router.get('/programs', adminGuard, adminController.getPrograms);
+router.post('/programs', adminGuard, validate({ body: createProgramSchema }), adminController.createProgram);
 
 // 2. Courses
-router.get('/courses', adminController.getCourses);
-router.post('/courses', validate({ body: createCourseSchema }), adminController.createCourse);
+router.get('/courses', adminGuard, adminController.getCourses);
+router.post('/courses', adminGuard, validate({ body: createCourseSchema }), adminController.createCourse);
 
 // 3. Learners (CRUD + Pagination + Filters + CSV Export)
-router.get('/learners', validate({ query: learnerQuerySchema }), adminController.getLearners);
-router.get('/learners/export/csv', adminController.exportLearnersCsv);
-router.post('/learners', validate({ body: createLearnerSchema }), adminController.createLearner);
-router.put('/learners/:id', validate({ body: updateLearnerSchema }), adminController.updateLearner);
-router.delete('/learners/:id', adminController.deleteLearner);
-router.post('/learners/bulk-assign', adminController.bulkAssignLearners);
+router.get('/learners', adminGuard, validate({ query: learnerQuerySchema }), adminController.getLearners);
+router.get('/learners/export/csv', adminGuard, adminController.exportLearnersCsv);
+router.post('/learners', adminGuard, validate({ body: createLearnerSchema }), adminController.createLearner);
+router.put('/learners/:id', adminGuard, validate({ body: updateLearnerSchema }), adminController.updateLearner);
+router.delete('/learners/:id', adminGuard, adminController.deleteLearner);
+router.post('/learners/bulk-assign', adminGuard, validate({ body: bulkAssignLearnersSchema }), adminController.bulkAssignLearners);
 
 // 4. Tutors
-router.get('/tutors', adminController.getTutors);
-router.post('/tutors', adminController.createTutor);
+router.get('/tutors', adminGuard, adminController.getTutors);
+router.post('/tutors', adminGuard, validate({ body: createTutorSchema }), adminController.createTutor);
 
 // 5. Classes & Scheduling
-router.get('/classes', adminController.getClasses);
-router.post('/classes', validate({ body: createClassSchema }), adminController.createClass);
-router.delete('/classes/:id', adminController.deleteClass);
+router.get('/classes', adminGuard, adminController.getClasses);
+router.post('/classes', adminGuard, validate({ body: createClassSchema }), adminController.createClass);
+router.delete('/classes/:id', adminGuard, adminController.deleteClass);
 
 // 6. Assessments
-router.get('/assessments', adminController.getAssessments);
-router.post('/assessments', validate({ body: createAssessmentSchema }), adminController.createAssessment);
+router.get('/assessments', adminGuard, adminController.getAssessments);
+router.post('/assessments', adminGuard, validate({ body: createAssessmentSchema }), adminController.createAssessment);
 
 // 7. MasterFeedback
-router.get('/feedbacks', adminController.getFeedbacks);
-router.post('/feedbacks', adminController.createFeedback);
-router.put('/feedbacks/:id', adminController.updateFeedback);
+router.get('/feedbacks', adminGuard, adminController.getFeedbacks);
+router.post('/feedbacks', adminGuard, validate({ body: createFeedbackSchema }), adminController.createFeedback);
+router.put('/feedbacks/:id', adminGuard, validate({ body: updateFeedbackSchema }), adminController.updateFeedback);
 
 // 8. SMF Monitoring
-router.get('/smf', adminController.getSmfMonitoring);
+router.get('/smf', adminGuard, adminController.getSmfMonitoring);
 
 // 9. Reports & Analytics
-router.get('/reports', adminController.getReports);
+router.get('/reports', adminGuard, adminController.getReports);
 
-// 10. Announcements
-router.get('/announcements', adminController.getAnnouncements);
-router.post('/announcements', validate({ body: createAnnouncementSchema }), adminController.createAnnouncement);
-router.delete('/announcements/:id', adminController.deleteAnnouncement);
+// 10. Announcements (Shared read access for tutors/educators; write restricted to admin roles)
+router.get('/announcements', staffGuard, adminController.getAnnouncements);
+router.post('/announcements', adminGuard, validate({ body: createAnnouncementSchema }), adminController.createAnnouncement);
+router.delete('/announcements/:id', adminGuard, adminController.deleteAnnouncement);
 
 // 11. Settings
-router.get('/settings', adminController.getSettings);
-router.put('/settings', adminController.updateSettings);
+router.get('/settings', adminGuard, adminController.getSettings);
+router.put('/settings', adminGuard, validate({ body: updateSettingsSchema }), adminController.updateSettings);
 
 // 12. Audit Logs
-router.get('/audit-logs', adminController.getAuditLogs);
+router.get('/audit-logs', adminGuard, adminController.getAuditLogs);
 
-// 13. Help & Support
-router.get('/support', adminController.getSupport);
-router.post('/support/tickets', adminController.createSupportTicket);
+// 13. Help & Support (Shared with tutors/educators)
+router.get('/support', staffGuard, adminController.getSupport);
+router.post('/support/tickets', staffGuard, validate({ body: createAdminTicketSchema }), adminController.createSupportTicket);
 
 export default router;

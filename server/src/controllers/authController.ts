@@ -29,6 +29,8 @@ export const authController = {
   }),
 
   logout: asyncHandler(async (req: Request, res: Response) => {
-    res.json(ApiResponse.ok({ loggedOut: true }, 'Logged out successfully'));
+    const refreshToken = typeof req.body?.refreshToken === 'string' ? req.body.refreshToken : undefined;
+    const result = await authService.logout(req.user?.id, refreshToken);
+    res.json(ApiResponse.ok(result, 'Logged out successfully'));
   }),
 };

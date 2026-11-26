@@ -26,6 +26,7 @@ router.get('/quiz/:quizKey', studentController.getQuizProgress);
 router.put('/quiz/:quizKey', validate({ body: saveQuizAttemptSchema }), studentController.saveQuizProgress);
 
 router.get('/feedbacks', studentController.getFeedbacks);
+router.get('/support-tickets', studentController.getSupportTickets);
 router.post('/support-tickets', validate({ body: createStudentTicketSchema }), studentController.createSupportTicket);
 
 export default router;

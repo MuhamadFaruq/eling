@@ -73,6 +73,12 @@ export const studentApi = {
     return await res.json();
   },
 
+  async getSupportTickets() {
+    const res = await apiFetch(`${API_STUDENT}/support-tickets`);
+    if (!res.ok) throw new Error('Failed to fetch student support tickets');
+    return await res.json();
+  },
+
   async createSupportTicket(payload: {
     subject: string;
     category: string;

@@ -4,7 +4,7 @@ import { validate } from '../middlewares/validate.ts';
 import { loginSchema } from '../validators/adminValidators.ts';
 import { refreshTokenSchema, changePasswordSchema } from '../validators/lmsValidators.ts';
 import { authLimiter } from '../middlewares/rateLimiter.ts';
-import { requireAuth } from '../middlewares/auth.ts';
+import { requireAuth, optionalAuth } from '../middlewares/auth.ts';
 
 const router = Router();
 
@@ -26,6 +26,6 @@ router.post(
 router.get('/me', requireAuth, authController.getMe);
 
 // POST /api/auth/logout
-router.post('/logout', authController.logout);
+router.post('/logout', optionalAuth, authController.logout);
 
 export default router;

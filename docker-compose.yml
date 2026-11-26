@@ -8,7 +8,7 @@ services:
     volumes:
       - elingways_mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD:-elingway_root_pass_2026}"]
+      test: ["CMD-SHELL", "MYSQL_PWD=\"${MYSQL_ROOT_PASSWORD:-elingway_root_pass_2026}\" mysqladmin ping -h localhost"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -38,7 +38,7 @@ services:
     volumes:
       - elingways_uploads_data:/app/uploads
     ports:
-      - "5001:5001"
+      - "127.0.0.1:5001:5001"
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:5001/api/health"]
       interval: 15s
@@ -57,6 +57,25 @@ services:
     ports:
       - "80:80"
 
+  caddy:
+    image: caddy:2.8-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - frontend
+      - backend
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - elingways_caddy_data:/data
+      - elingways_caddy_config:/config
+
 volumes:
   elingways_mysql_data:
   elingways_uploads_data:
+  elingways_caddy_data:
+  elingways_caddy_config:
