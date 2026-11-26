@@ -42,40 +42,78 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
         </div>
       )}
 
-      {/* Hero Banner Pengajar */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-teal-700 via-emerald-800 to-slate-900 text-white p-6 sm:p-8 shadow-sm">
-        <div className="relative z-10 max-w-2xl space-y-2.5">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs font-semibold text-emerald-200">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Portal Pendidik Elingways</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight">
-            Selamat Datang, Dr. Maya Lin, M.Hum.
-          </h1>
-          <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
-            Anda memiliki <strong>2 sesi mengajar</strong> aktif hari ini dan <strong>12 tugas mahasiswa</strong> yang
-            menunggu evaluasi umpan balik MasterFeedback.
-          </p>
+      {/* Top Grid: Hero Banner (9 cols) & Educator Quote Card (3 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* Main Hero Card */}
+        <div className="lg:col-span-9 rounded-2xl bg-gradient-to-r from-[#E6F5F2] via-[#EEF8F5] to-[#E0F3EE] border border-teal-200/80 p-5 sm:p-6 shadow-2xs relative overflow-hidden flex items-center justify-between min-h-[160px] sm:min-h-[175px]">
+          <div className="relative z-10 max-w-xl space-y-2.5">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-100/70 border border-teal-200/80 text-[11px] font-bold text-teal-800">
+              <Sparkles className="w-3.5 h-3.5 text-teal-600" />
+              <span>Portal Pendidik • Universitas Sanata Harma</span>
+            </div>
+            <h1 className="text-xl sm:text-2xl lg:text-[27px] font-black text-slate-900 tracking-tight leading-snug flex items-center gap-2">
+              <span>Selamat Datang, Dr. Maya Lin, M.Hum.</span>
+              <span className="text-amber-500 text-xl animate-pulse">✦</span>
+            </h1>
+            <p className="text-xs sm:text-[13px] text-slate-600 font-medium leading-relaxed max-w-lg">
+              Anda memiliki <strong className="text-teal-800 font-bold">2 sesi mengajar</strong> aktif hari ini dan{' '}
+              <strong className="text-teal-800 font-bold">12 tugas mahasiswa</strong> yang menunggu evaluasi umpan balik MasterFeedback.
+            </p>
 
-          <div className="flex items-center gap-3 pt-2">
-            <button
-              onClick={() => onNavigate && onNavigate('teacher-grading')}
-              className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
-            >
-              <CheckSquare className="w-3.5 h-3.5" />
-              <span>Periksa Tugas ({submissions.filter((s) => s.status === 'Pending').length})</span>
-            </button>
-            <button
-              onClick={() => onNavigate && onNavigate('teacher-classes')}
-              className="px-4 py-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-xs rounded-xl backdrop-blur-md transition-all cursor-pointer"
-            >
-              Lihat Semua Kelas
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5 pt-1.5">
+              <button
+                onClick={() => onNavigate && onNavigate('teacher-grading')}
+                className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <CheckSquare className="w-3.5 h-3.5" />
+                <span>Periksa Tugas ({submissions.filter((s) => s.status === 'Pending').length})</span>
+              </button>
+              <button
+                onClick={() => onNavigate && onNavigate('teacher-schedule')}
+                className="px-3.5 py-2 bg-white/80 hover:bg-white text-teal-800 border border-teal-200/80 font-bold text-xs rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-1.5"
+              >
+                <Calendar className="w-3.5 h-3.5 text-teal-600" />
+                <span>Jadwal Mengajar</span>
+              </button>
+              <button
+                onClick={() => onNavigate && onNavigate('teacher-classes')}
+                className="px-3.5 py-2 bg-teal-50/70 hover:bg-teal-100/70 text-teal-700 border border-teal-200/60 font-semibold text-xs rounded-xl transition-all cursor-pointer"
+              >
+                Lihat Semua Kelas
+              </button>
+            </div>
+          </div>
+
+          {/* Right Edge: Illustration Art Masked Edge-to-Edge */}
+          <div className="hidden md:block absolute right-0 top-0 bottom-0 w-[38%] lg:w-[35%] overflow-hidden pointer-events-none select-none">
+            <img
+              src="/image/video-classes.png"
+              alt="Interaksi Kelas dan Pengajaran"
+              className="w-full h-full object-cover object-right"
+            />
+            <div className="absolute inset-y-0 left-0 w-24 sm:w-36 bg-gradient-to-r from-[#EEF8F5] via-[#EEF8F5]/85 to-transparent pointer-events-none" />
           </div>
         </div>
 
-        {/* Decorative background circle */}
-        <div className="absolute -right-10 -bottom-10 w-64 h-64 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
+        {/* Right: Educator Wisdom / Quote Card */}
+        <div className="lg:col-span-3 rounded-2xl bg-white border border-slate-100 p-5 shadow-2xs flex flex-col justify-between relative overflow-hidden">
+          <div>
+            <div className="text-teal-600 font-serif text-3xl font-black leading-none select-none mb-1">
+              &ldquo;
+            </div>
+            <p className="text-xs sm:text-[12.5px] font-semibold text-slate-700 leading-snug">
+              Mengajar bukan hanya mentransfer materi, tetapi membimbing mahasiswa menemukan kepercayaan diri berbahasa global.
+            </p>
+          </div>
+          <div className="pt-3 border-t border-slate-100 mt-2">
+            <span className="text-xs font-bold text-slate-800 block">
+              Dr. Maya Lin, M.Hum.
+            </span>
+            <span className="text-[11px] text-teal-700 font-medium">
+              Koordinator Tutor USH
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* KPI Cards */}
@@ -219,7 +257,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
                 <div className="flex items-center justify-end">
                   <button
                     onClick={() => onNavigate && onNavigate('teacher-grading')}
-                    className="px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1"
+                    className="px-3 py-1.5 bg-teal-50 text-teal-700 hover:bg-teal-100 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1"
                   >
                     <span>{sub.status === 'Graded' ? 'Ubah Nilai' : 'Beri Nilai & Feedback'}</span>
                     <ArrowRight className="w-3 h-3" />
@@ -230,9 +268,9 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
           </div>
 
           {/* Quick Guidance Box */}
-          <div className="bg-gradient-to-br from-indigo-50 to-teal-50 border border-indigo-100 rounded-2xl p-4.5 space-y-2">
-            <div className="flex items-center gap-2 text-indigo-700 font-bold text-xs">
-              <BookOpen className="w-4 h-4" />
+          <div className="bg-gradient-to-br from-teal-50 via-emerald-50 to-teal-50/50 border border-teal-100 rounded-2xl p-4.5 space-y-2">
+            <div className="flex items-center gap-2 text-teal-800 font-bold text-xs">
+              <BookOpen className="w-4 h-4 text-teal-600" />
               <span>Panduan Penilaian SFL & SMF</span>
             </div>
             <p className="text-[11px] text-slate-600 leading-relaxed">

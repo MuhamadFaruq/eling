@@ -8,8 +8,10 @@ import {
   Award,
   ChevronRight,
   CheckCircle2,
+  BookOpen,
 } from 'lucide-react';
 import { useTeacherClasses } from '../controllers/useTeacherClasses';
+import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 
 export const TeacherClassesView: React.FC = () => {
   const {
@@ -35,13 +37,22 @@ export const TeacherClassesView: React.FC = () => {
         </div>
       )}
 
-      {/* Page Header */}
+      {/* Hero Banner with Illustration */}
+      <TeacherHeroBanner
+        icon={<BookOpen className="w-6 h-6 stroke-[2.2]" />}
+        badge="Portal Pendidik • USH"
+        title="Kelas yang Diampu (My Classes)"
+        description={`Total ${totalClassesCount} kelas aktif dengan mahasiswa binaan Anda semester ini. Pantau perkembangan silabus, kehadiran, dan aktivitas pembelajaran tatap muka.`}
+        image="/image/video-classes.png"
+        imageAlt="Kelas yang Diampu"
+        imageStyle="contain"
+      />
+
+      {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Kelas yang Diampu (My Classes)</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Total <strong>{totalClassesCount} kelas aktif</strong> dengan mahasiswa binaan Anda semester ini.
-          </p>
+          <h2 className="text-base font-bold text-slate-800">Daftar Rombel & Silabus</h2>
+          <p className="text-xs text-slate-500">Pilih kelas untuk melihat detail silabus atau update pertemuan</p>
         </div>
 
         {/* Search & Filter */}
@@ -53,14 +64,14 @@ export const TeacherClassesView: React.FC = () => {
               placeholder="Cari kode atau nama kelas..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500 w-52 sm:w-64"
+              className="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500 w-52 sm:w-64"
             />
           </div>
 
           <select
             value={programFilter}
             onChange={(e) => setProgramFilter(e.target.value)}
-            className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-emerald-500"
+            className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-teal-500"
           >
             {programs.map((prog) => (
               <option key={prog} value={prog}>

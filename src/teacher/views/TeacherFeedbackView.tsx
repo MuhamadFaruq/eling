@@ -4,6 +4,7 @@ import {
   Send,
   CheckCircle2,
 } from 'lucide-react';
+import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 
 export const TeacherFeedbackView: React.FC = () => {
   const [selectedStudent, setSelectedStudent] = useState('Rina Wijaya (TOEFL-01)');
@@ -80,13 +81,16 @@ export const TeacherFeedbackView: React.FC = () => {
         </div>
       )}
 
-      {/* Header */}
-      <div>
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">MasterFeedback Management Hub</h1>
-        <p className="text-xs text-slate-400 mt-1">
-          Kirim evaluasi personal, bimbingan bahasa spesifik, dan koreksi materi kepada mahasiswa.
-        </p>
-      </div>
+      {/* Hero Banner with Illustration */}
+      <TeacherHeroBanner
+        icon={<MessageSquare className="w-6 h-6 stroke-[2.2]" />}
+        badge="Portal Pendidik • USH"
+        title="MasterFeedback Pendidik (Tutor Feedback Hub)"
+        description="Kirim evaluasi personal, bimbingan penguasaan grammar, pelafalan, dan leksikogramatika langsung kepada mahasiswa binaan."
+        image="/image/masterfeedback-hero-art.png"
+        imageAlt="MasterFeedback - Reflect Understand Improve Grow"
+        imageStyle="contain"
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Feedback Composer Form */}
@@ -106,7 +110,7 @@ export const TeacherFeedbackView: React.FC = () => {
               <select
                 value={selectedStudent}
                 onChange={(e) => setSelectedStudent(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500"
               >
                 <option value="Rina Wijaya (TOEFL-01)">Rina Wijaya (TOEFL-01 - TOEFL ITP Preparation)</option>
                 <option value="Alya Rahmawati (TOEFL-01)">Alya Rahmawati (TOEFL-01 - TOEFL ITP Preparation)</option>
@@ -122,7 +126,7 @@ export const TeacherFeedbackView: React.FC = () => {
               <select
                 value={feedbackCategory}
                 onChange={(e) => setFeedbackCategory(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500"
               >
                 <option value="Grammar & Structure">Grammar & Structure</option>
                 <option value="Pronunciation & Speaking">Pronunciation & Speaking</option>
@@ -159,13 +163,13 @@ export const TeacherFeedbackView: React.FC = () => {
                 value={feedbackText}
                 onChange={(e) => setFeedbackText(e.target.value)}
                 placeholder="Tuliskan catatan detail untuk mahasiswa bersangkutan..."
-                className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500"
               />
             </div>
 
             <button
               onClick={handleSendFeedback}
-              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
+              className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
             >
               <Send className="w-3.5 h-3.5" />
               <span>Kirim MasterFeedback</span>

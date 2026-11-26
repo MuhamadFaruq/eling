@@ -10,6 +10,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { TeachingScheduleItem, initialTeachingSchedule } from '../models/teacherModel';
+import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 
 export const TeacherScheduleView: React.FC = () => {
   const [currentWeek] = useState('17 – 23 Maret 2025');
@@ -64,21 +65,30 @@ export const TeacherScheduleView: React.FC = () => {
         </div>
       )}
 
-      {/* Header */}
+      {/* Hero Banner with Illustration */}
+      <TeacherHeroBanner
+        icon={<CalendarIcon className="w-6 h-6 stroke-[2.2]" />}
+        badge="Portal Pendidik • USH"
+        title="Kalender & Jadwal Mengajar (Teaching Schedule)"
+        description="Pantau seluruh sesi tatap muka langsung via Zoom/Google Meet, sinkronisasi waktu perkuliahan, dan agenda bimbingan akademik pekan ini."
+        image="/image/toefl-campus.png"
+        imageAlt="Jadwal Perkuliahan dan Kampus"
+        imageStyle="contain"
+      />
+
+      {/* Week Navigation Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Kalender & Jadwal Mengajar</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Pantau seluruh sesi tatap muka daring dan luring untuk minggu berjalan.
-          </p>
+          <h2 className="text-base font-bold text-slate-800">Agenda Mingguan</h2>
+          <p className="text-xs text-slate-500">Pilih hari untuk meninjau jadwal sesi dan membuka ruang tatap muka</p>
         </div>
 
         <div className="flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs">
-          <button className="p-1 hover:bg-slate-100 rounded-lg text-slate-500">
+          <button className="p-1 hover:bg-slate-100 rounded-lg text-slate-500 cursor-pointer">
             <ChevronLeft className="w-4 h-4" />
           </button>
           <span className="text-xs font-bold text-slate-700">{currentWeek}</span>
-          <button className="p-1 hover:bg-slate-100 rounded-lg text-slate-500">
+          <button className="p-1 hover:bg-slate-100 rounded-lg text-slate-500 cursor-pointer">
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>

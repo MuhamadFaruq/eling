@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Plus,
 } from 'lucide-react';
+import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 
 export const TeacherMaterialsView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
@@ -106,37 +107,38 @@ export const TeacherMaterialsView: React.FC = () => {
         </div>
       )}
 
-      {/* Header */}
+      {/* Hero Banner with Illustration */}
+      <TeacherHeroBanner
+        icon={<FileText className="w-6 h-6 stroke-[2.2]" />}
+        badge="Portal Pendidik • USH"
+        title="Bank Materi & Bahan Ajar (Teaching Materials)"
+        description="Kelola slide perkuliahan, lembar kerja siswa format PDF, modul kurikulum terstruktur, dan bank audio listening terstandar."
+        image="/image/smartbook-hero-art.png"
+        imageAlt="SmartBook & Learning Materials"
+        imageStyle="contain"
+      />
+
+      {/* Action & Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Bank Materi & Bahan Ajar (Teaching Materials)</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Kelola slide pengajaran, lembar kerja siswa, modul latihan, dan bank audio.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => setIsUploadModalOpen(true)}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-1.5"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Unggah Materi Baru</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Search Bar */}
-      <div className="bg-white border border-slate-100 rounded-2xl p-4 shadow-2xs">
-        <div className="relative max-w-md">
+        <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Cari materi berdasarkan judul atau kelas..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+            className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500 shadow-2xs"
           />
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => setIsUploadModalOpen(true)}
+            className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Unggah Materi Baru</span>
+          </button>
         </div>
       </div>
 
@@ -207,7 +209,7 @@ export const TeacherMaterialsView: React.FC = () => {
                   placeholder="Contoh: Slide TOEFL Section 2 Week 4..."
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500"
                 />
               </div>
 
@@ -216,7 +218,7 @@ export const TeacherMaterialsView: React.FC = () => {
                 <select
                   value={newClass}
                   onChange={(e) => setNewClass(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500"
                 >
                   <option value="TOEFL-01">TOEFL-01 - TOEFL ITP Preparation</option>
                   <option value="AER-02">AER-02 - Academic English Readiness</option>
@@ -224,7 +226,7 @@ export const TeacherMaterialsView: React.FC = () => {
                 </select>
               </div>
 
-              <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center space-y-2 hover:border-emerald-400 transition-colors cursor-pointer bg-slate-50">
+              <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center space-y-2 hover:border-teal-400 transition-colors cursor-pointer bg-slate-50">
                 <Upload className="w-8 h-8 text-slate-400 mx-auto" />
                 <p className="text-xs font-semibold text-slate-700">Tarik berkas materi ke sini atau klik untuk memilih</p>
                 <p className="text-[10px] text-slate-400">Format didukung: PDF, PPTX, DOCX, ZIP, MP3 (maks. 50 MB)</p>
@@ -241,7 +243,7 @@ export const TeacherMaterialsView: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl shadow-xs cursor-pointer"
               >
                 Unggah Berkas
               </button>

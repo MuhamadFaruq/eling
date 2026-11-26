@@ -3,8 +3,10 @@ import {
   Search,
   CheckCircle2,
   MessageSquare,
+  Users,
 } from 'lucide-react';
 import { NavItemKey } from '../../types';
+import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 
 interface StudentRosterItem {
   id: string;
@@ -134,12 +136,23 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
         </div>
       )}
 
-      {/* Header */}
+      {/* Hero Banner with Illustration */}
+      <TeacherHeroBanner
+        icon={<Users className="w-6 h-6 stroke-[2.2]" />}
+        badge="Portal Pendidik • USH"
+        title="Daftar Mahasiswa Binaan (Student Roster)"
+        description="Direktori lengkap mahasiswa peserta program bimbingan, pantau tingkat kehadiran, rata-rata skor tugas, dan progres keaktifan belajar."
+        image="/image/superadmin/hero-users.png"
+        imageAlt="Direktori Mahasiswa Binaan"
+        imageStyle="contain"
+      />
+
+      {/* Header & Filter */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Daftar Mahasiswa Bimbingan (Learners Roster)</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Pantau kehadiran, pencapaian skor, dan tingkat penyelesaian tugas mahasiswa Anda.
+          <h2 className="text-base font-bold text-slate-800">Daftar Mahasiswa Aktif</h2>
+          <p className="text-xs text-slate-500">
+            Menampilkan <strong>{filtered.length} mahasiswa</strong> terdaftar dalam bimbingan Anda.
           </p>
         </div>
 
@@ -152,14 +165,14 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
               placeholder="Cari nama atau NIM..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500 w-52 sm:w-64"
+              className="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500 w-52 sm:w-64"
             />
           </div>
 
           <select
             value={selectedClass}
             onChange={(e) => setSelectedClass(e.target.value)}
-            className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-emerald-500"
+            className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-teal-500"
           >
             {classOptions.map((cls) => (
               <option key={cls} value={cls}>

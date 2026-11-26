@@ -6,6 +6,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useTeacherGrading } from '../controllers/useTeacherGrading';
+import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 
 export const TeacherGradingView: React.FC = () => {
   const {
@@ -39,13 +40,22 @@ export const TeacherGradingView: React.FC = () => {
         </div>
       )}
 
-      {/* Header */}
+      {/* Hero Banner with Illustration */}
+      <TeacherHeroBanner
+        icon={<Award className="w-6 h-6 stroke-[2.2]" />}
+        badge="Portal Pendidik • USH"
+        title="Pusat Penilaian Tugas (Assessment & Grading)"
+        description={`Terdapat ${pendingCount} tugas mahasiswa menunggu penilaian Anda, dan ${gradedCount} tugas telah selesai dievaluasi dengan catatan formatif terstandar.`}
+        image="/image/assessment-hero-art.png"
+        imageAlt="Assessment Tasks - Practice Apply Collaborate Achieve"
+        imageStyle="contain"
+      />
+
+      {/* Control Bar & Filter */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-800">Pusat Penilaian Tugas (Assessment & Grading)</h1>
-          <p className="text-xs text-slate-400 mt-1">
-            <strong>{pendingCount} tugas</strong> menunggu penilaian, dan <strong>{gradedCount} tugas</strong> telah selesai dievaluasi.
-          </p>
+          <h2 className="text-base font-bold text-slate-800">Daftar Kiriman Tugas Mahasiswa</h2>
+          <p className="text-xs text-slate-500">Pilih status atau filter kelas untuk memprioritaskan antrean penilaian</p>
         </div>
 
         {/* Status Quick Pills */}
@@ -56,7 +66,7 @@ export const TeacherGradingView: React.FC = () => {
               onClick={() => setStatusFilter(status)}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 statusFilter === status
-                  ? 'bg-white text-slate-800 shadow-2xs'
+                  ? 'bg-teal-700 text-white shadow-2xs'
                   : 'text-slate-500 hover:text-slate-700'
               }`}
             >
@@ -75,7 +85,7 @@ export const TeacherGradingView: React.FC = () => {
             placeholder="Cari mahasiswa atau nama tugas..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500"
           />
         </div>
 
@@ -87,7 +97,7 @@ export const TeacherGradingView: React.FC = () => {
           <select
             value={classFilter}
             onChange={(e) => setClassFilter(e.target.value)}
-            className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-emerald-500"
+            className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-teal-500"
           >
             {classes.map((cls) => (
               <option key={cls} value={cls}>
@@ -149,7 +159,7 @@ export const TeacherGradingView: React.FC = () => {
                   className={`px-4 py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs ${
                     isGraded
                       ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      : 'bg-teal-700 text-white hover:bg-teal-800'
                   }`}
                 >
                   <Award className="w-3.5 h-3.5" />
@@ -199,7 +209,7 @@ export const TeacherGradingView: React.FC = () => {
                     max="100"
                     value={gradeInput}
                     onChange={(e) => setGradeInput(Number(e.target.value))}
-                    className="w-32 px-3 py-2 bg-white border border-slate-200 rounded-xl text-base font-extrabold text-slate-800 text-center focus:outline-none focus:border-emerald-500"
+                    className="w-32 px-3 py-2 bg-white border border-slate-200 rounded-xl text-base font-extrabold text-slate-800 text-center focus:outline-none focus:border-teal-500"
                   />
                   <div className="flex-1">
                     <input
@@ -208,7 +218,7 @@ export const TeacherGradingView: React.FC = () => {
                       max="100"
                       value={gradeInput}
                       onChange={(e) => setGradeInput(Number(e.target.value))}
-                      className="w-full accent-emerald-600"
+                      className="w-full accent-teal-600"
                     />
                   </div>
                 </div>
@@ -223,7 +233,7 @@ export const TeacherGradingView: React.FC = () => {
                   placeholder="Berikan saran spesifik mengenai grammar, struktur wacana, kelancaran bicara, dsb..."
                   value={feedbackInput}
                   onChange={(e) => setFeedbackInput(e.target.value)}
-                  className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-emerald-500"
+                  className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500"
                 />
               </div>
             </div>
@@ -237,7 +247,7 @@ export const TeacherGradingView: React.FC = () => {
               </button>
               <button
                 onClick={handleSubmitGrade}
-                className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs cursor-pointer"
+                className="px-4 py-2 text-xs font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-xl shadow-xs cursor-pointer"
               >
                 Kirim Nilai & Feedback
               </button>
