@@ -5,6 +5,10 @@ import { ApiResponse } from '../utils/ApiResponse.ts';
 import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from '../services/auditService.ts';
 
+function resolveInstitutionId(req: Request): number {
+  return req.user?.institutionId || 1;
+}
+
 function mapClassRow(c: any) {
   return {
     id: String(c.id),
@@ -54,6 +58,7 @@ function mapSubmissionRow(sub: any) {
     maxScore: sub.max_score,
     notes: sub.notes || undefined,
     fileAttachment: sub.file_attachment || undefined,
+    fileId: sub.file_id || undefined,
     gradedBy: sub.graded_by || undefined,
   };
 }
@@ -104,16 +109,34 @@ function mapMaterialRow(m: any) {
     updatedAt: m.updated_label,
     iconType: m.icon_type,
     downloads: m.downloads,
+    fileId: m.file_id || undefined,
   };
 }
 
 export const teacherController = {
   getDashboard: asyncHandler(async (req: Request, res: Response) => {
-    const [classRows]: any = await pool.query('SELECT COUNT(*) as totalClasses, COALESCE(SUM(enrolled_count), 0) as totalEnrolled FROM teacher_classes');
-    const [studentCountRows]: any = await pool.query('SELECT COUNT(*) as rosterCount, COALESCE(ROUND(AVG(attendance_rate)), 96) as avgAttendance FROM teacher_students');
-    const [pendingRows]: any = await pool.query("SELECT COUNT(*) as pendingCount FROM student_submissions WHERE status = 'Pending'");
-    const [scheduleRows]: any = await pool.query('SELECT * FROM teaching_schedules ORDER BY id ASC LIMIT 3');
-    const [submissionRows]: any = await pool.query('SELECT * FROM student_submissions ORDER BY id DESC LIMIT 10');
+    const institutionId = resolveInstitutionId(req);
+
+    const [classRows]: any = await pool.query(
+      'SELECT COUNT(*) as totalClasses, COALESCE(SUM(enrolled_count), 0) as totalEnrolled FROM teacher_classes WHERE institution_id = ?',
+      [institutionId]
+    );
+    const [studentCountRows]: any = await pool.query(
+      'SELECT COUNT(*) as rosterCount, COALESCE(ROUND(AVG(attendance_rate)), 96) as avgAttendance FROM teacher_students WHERE institution_id = ?',
+      [institutionId]
+    );
+    const [pendingRows]: any = await pool.query(
+      "SELECT COUNT(*) as pendingCount FROM student_submissions WHERE institution_id = ? AND status = 'Pending'",
+      [institutionId]
+    );
+    const [scheduleRows]: any = await pool.query(
+      'SELECT * FROM teaching_schedules WHERE institution_id = ? ORDER BY id ASC LIMIT 3',
+      [institutionId]
+    );
+    const [submissionRows]: any = await pool.query(
+      'SELECT * FROM student_submissions WHERE institution_id = ? ORDER BY id DESC LIMIT 10',
+      [institutionId]
+    );
 
     const totalClasses = Number(classRows[0]?.totalClasses || 0);
     const totalStudents = Math.max(Number(classRows[0]?.totalEnrolled || 0), Number(studentCountRows[0]?.rosterCount || 0));
@@ -140,22 +163,36 @@ export const teacherController = {
   }),
 
   getClasses: asyncHandler(async (req: Request, res: Response) => {
-    const [rows]: any = await pool.query('SELECT * FROM teacher_classes ORDER BY id ASC');
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM teacher_classes WHERE institution_id = ? ORDER BY id ASC',
+      [institutionId]
+    );
     res.json(ApiResponse.ok(rows.map(mapClassRow), 'Teacher classes retrieved successfully'));
   }),
 
   updateClassProgress: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const { id } = req.params;
     const { syllabusProgress } = req.body;
     const author = req.user?.name || 'Dr. Maya Lin, M.Hum.';
 
-    const [existing]: any = await pool.query('SELECT * FROM teacher_classes WHERE id = ? LIMIT 1', [id]);
+    const [existing]: any = await pool.query(
+      'SELECT * FROM teacher_classes WHERE id = ? AND institution_id = ? LIMIT 1',
+      [id, institutionId]
+    );
     if (existing.length === 0) {
       throw ApiError.notFound('Class not found');
     }
 
-    await pool.query('UPDATE teacher_classes SET syllabus_progress = ? WHERE id = ?', [syllabusProgress, id]);
-    const [updated]: any = await pool.query('SELECT * FROM teacher_classes WHERE id = ? LIMIT 1', [id]);
+    await pool.query(
+      'UPDATE teacher_classes SET syllabus_progress = ? WHERE id = ? AND institution_id = ?',
+      [syllabusProgress, id, institutionId]
+    );
+    const [updated]: any = await pool.query(
+      'SELECT * FROM teacher_classes WHERE id = ? AND institution_id = ? LIMIT 1',
+      [id, institutionId]
+    );
 
     await auditService.record({
       userId: req.user?.id,
@@ -170,21 +207,82 @@ export const teacherController = {
   }),
 
   getSchedules: asyncHandler(async (req: Request, res: Response) => {
-    const [rows]: any = await pool.query('SELECT * FROM teaching_schedules ORDER BY id ASC');
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM teaching_schedules WHERE institution_id = ? ORDER BY id ASC',
+      [institutionId]
+    );
     res.json(ApiResponse.ok(rows.map(mapScheduleRow), 'Teaching schedules retrieved successfully'));
   }),
 
   getSubmissions: asyncHandler(async (req: Request, res: Response) => {
-    const [rows]: any = await pool.query('SELECT * FROM student_submissions ORDER BY id DESC');
-    res.json(ApiResponse.ok(rows.map(mapSubmissionRow), 'Submissions retrieved successfully'));
+    const institutionId = resolveInstitutionId(req);
+    const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
+    const conditions: string[] = ['institution_id = ?'];
+    const params: any[] = [institutionId];
+
+    if (req.query.status && req.query.status !== 'All') {
+      conditions.push('status = ?');
+      params.push(String(req.query.status));
+    }
+    if (req.query.classCode && req.query.classCode !== 'All') {
+      conditions.push('class_code = ?');
+      params.push(String(req.query.classCode));
+    }
+    if (req.query.search) {
+      conditions.push('(student_name LIKE ? OR task_title LIKE ?)');
+      const term = `%${String(req.query.search)}%`;
+      params.push(term, term);
+    }
+
+    const whereSql = conditions.join(' AND ');
+
+    if (!hasPagination) {
+      const [rows]: any = await pool.query(
+        `SELECT * FROM student_submissions WHERE ${whereSql} ORDER BY id DESC`,
+        params
+      );
+      return res.json(ApiResponse.ok(rows.map(mapSubmissionRow), 'Submissions retrieved successfully'));
+    }
+
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+    const offset = (page - 1) * limit;
+
+    const [countRows]: any = await pool.query(
+      `SELECT COUNT(*) as total FROM student_submissions WHERE ${whereSql}`,
+      params
+    );
+    const total = Number(countRows[0]?.total || 0);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+
+    const [rows]: any = await pool.query(
+      `SELECT * FROM student_submissions WHERE ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+
+    res.json(
+      ApiResponse.ok(rows.map(mapSubmissionRow), 'Submissions retrieved successfully', {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasNext: page < totalPages,
+        hasPrev: page > 1,
+      })
+    );
   }),
 
   gradeSubmission: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const { id } = req.params;
     const { score, notes, status } = req.body;
     const grader = req.user?.name || 'Dr. Maya Lin, M.Hum.';
 
-    const [existing]: any = await pool.query('SELECT * FROM student_submissions WHERE id = ? LIMIT 1', [id]);
+    const [existing]: any = await pool.query(
+      'SELECT * FROM student_submissions WHERE id = ? AND institution_id = ? LIMIT 1',
+      [id, institutionId]
+    );
     if (existing.length === 0) {
       throw ApiError.notFound('Submission not found');
     }
@@ -195,27 +293,29 @@ export const teacherController = {
     await pool.query(
       `UPDATE student_submissions
        SET current_score = ?, notes = ?, status = ?, graded_by = ?, graded_at = NOW()
-       WHERE id = ?`,
-      [Math.round(score), notes || '', nextStatus, grader, id]
+       WHERE id = ? AND institution_id = ?`,
+      [Math.round(score), notes || '', nextStatus, grader, id, institutionId]
     );
 
-    // Sync matching student's average score & completed tasks count if present in teacher_students
     const [avgRows]: any = await pool.query(
       `SELECT ROUND(AVG(current_score)) as avgScore, COUNT(*) as gradedCount
        FROM student_submissions
-       WHERE (student_email = ? OR student_name = ?) AND status = 'Graded' AND current_score IS NOT NULL`,
-      [sub.student_email, sub.student_name]
+       WHERE institution_id = ? AND (student_email = ? OR student_name = ?) AND status = 'Graded' AND current_score IS NOT NULL`,
+      [institutionId, sub.student_email, sub.student_name]
     );
     if (avgRows[0]?.avgScore !== null) {
       await pool.query(
         `UPDATE teacher_students
          SET average_score = ?, completed_tasks = GREATEST(completed_tasks, ?)
-         WHERE email = ? OR name = ?`,
-        [Number(avgRows[0].avgScore), Number(avgRows[0].gradedCount || 1), sub.student_email, sub.student_name]
+         WHERE institution_id = ? AND (email = ? OR name = ?)`,
+        [Number(avgRows[0].avgScore), Number(avgRows[0].gradedCount || 1), institutionId, sub.student_email, sub.student_name]
       );
     }
 
-    const [updated]: any = await pool.query('SELECT * FROM student_submissions WHERE id = ? LIMIT 1', [id]);
+    const [updated]: any = await pool.query(
+      'SELECT * FROM student_submissions WHERE id = ? AND institution_id = ? LIMIT 1',
+      [id, institutionId]
+    );
 
     await auditService.record({
       userId: req.user?.id,
@@ -230,11 +330,16 @@ export const teacherController = {
   }),
 
   getFeedbacks: asyncHandler(async (req: Request, res: Response) => {
-    const [rows]: any = await pool.query('SELECT * FROM teacher_feedbacks ORDER BY id DESC');
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM teacher_feedbacks WHERE institution_id = ? ORDER BY id DESC',
+      [institutionId]
+    );
     res.json(ApiResponse.ok(rows.map(mapFeedbackRow), 'Teacher feedbacks retrieved successfully'));
   }),
 
   createFeedback: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const { studentName, studentEmail, studentAvatar, classCode, category, text } = req.body;
     const author = req.user?.name || 'Dr. Maya Lin, M.Hum.';
 
@@ -260,9 +365,9 @@ export const teacherController = {
 
     const [result]: any = await pool.query(
       `INSERT INTO teacher_feedbacks
-       (student_name, student_email, student_avatar, class_code, category, feedback_text, author_name, author_role, author_avatar, date_label, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'English Tutor', '/image/avatar-tutor-1.png', 'Baru saja', 'Terkirim')`,
-      [studentName, resolvedEmail, resolvedAvatar, classCode, category, text, author]
+       (student_name, student_email, student_avatar, class_code, category, feedback_text, author_name, author_role, author_avatar, date_label, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'English Tutor', '/image/avatar-tutor-1.png', 'Baru saja', 'Terkirim', ?)`,
+      [studentName, resolvedEmail, resolvedAvatar, classCode, category, text, author, institutionId]
     );
 
     const [inserted]: any = await pool.query('SELECT * FROM teacher_feedbacks WHERE id = ? LIMIT 1', [result.insertId]);
@@ -280,17 +385,71 @@ export const teacherController = {
   }),
 
   getStudents: asyncHandler(async (req: Request, res: Response) => {
-    const [rows]: any = await pool.query('SELECT * FROM teacher_students ORDER BY id ASC');
-    res.json(ApiResponse.ok(rows.map(mapStudentRow), 'Teacher student roster retrieved successfully'));
+    const institutionId = resolveInstitutionId(req);
+    const hasPagination = req.query.page !== undefined || req.query.limit !== undefined;
+    const conditions: string[] = ['institution_id = ?'];
+    const params: any[] = [institutionId];
+
+    if (req.query.classCode && req.query.classCode !== 'All') {
+      conditions.push('class_code = ?');
+      params.push(String(req.query.classCode));
+    }
+    if (req.query.search) {
+      conditions.push('(name LIKE ? OR student_id_code LIKE ?)');
+      const term = `%${String(req.query.search)}%`;
+      params.push(term, term);
+    }
+
+    const whereSql = conditions.join(' AND ');
+
+    if (!hasPagination) {
+      const [rows]: any = await pool.query(
+        `SELECT * FROM teacher_students WHERE ${whereSql} ORDER BY id ASC`,
+        params
+      );
+      return res.json(ApiResponse.ok(rows.map(mapStudentRow), 'Teacher student roster retrieved successfully'));
+    }
+
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+    const offset = (page - 1) * limit;
+
+    const [countRows]: any = await pool.query(
+      `SELECT COUNT(*) as total FROM teacher_students WHERE ${whereSql}`,
+      params
+    );
+    const total = Number(countRows[0]?.total || 0);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+
+    const [rows]: any = await pool.query(
+      `SELECT * FROM teacher_students WHERE ${whereSql} ORDER BY id ASC LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+
+    res.json(
+      ApiResponse.ok(rows.map(mapStudentRow), 'Teacher student roster retrieved successfully', {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasNext: page < totalPages,
+        hasPrev: page > 1,
+      })
+    );
   }),
 
   getMaterials: asyncHandler(async (req: Request, res: Response) => {
-    const [rows]: any = await pool.query('SELECT * FROM teacher_materials ORDER BY id DESC');
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM teacher_materials WHERE institution_id = ? ORDER BY id DESC',
+      [institutionId]
+    );
     res.json(ApiResponse.ok(rows.map(mapMaterialRow), 'Teaching materials retrieved successfully'));
   }),
 
   createMaterial: asyncHandler(async (req: Request, res: Response) => {
-    const { title, classCode, program, type, size, iconType } = req.body;
+    const institutionId = resolveInstitutionId(req);
+    const { title, classCode, program, type, size, iconType, fileId } = req.body;
     const author = req.user?.name || 'Dr. Maya Lin, M.Hum.';
 
     const resolvedProgram =
@@ -303,9 +462,9 @@ export const teacherController = {
 
     const [result]: any = await pool.query(
       `INSERT INTO teacher_materials
-       (title, program, class_code, material_type, file_size, updated_label, icon_type, downloads, uploaded_by)
-       VALUES (?, ?, ?, ?, ?, 'Hari ini', ?, 0, ?)`,
-      [title, resolvedProgram, classCode, type || 'Bahan Ajar Tambahan (PDF)', size || '3.2 MB', iconType || 'pdf', author]
+       (title, program, class_code, material_type, file_size, updated_label, icon_type, downloads, uploaded_by, file_id, institution_id)
+       VALUES (?, ?, ?, ?, ?, 'Hari ini', ?, 0, ?, ?, ?)`,
+      [title, resolvedProgram, classCode, type || 'Bahan Ajar Tambahan (PDF)', size || '3.2 MB', iconType || 'pdf', author, fileId || null, institutionId]
     );
 
     const [inserted]: any = await pool.query('SELECT * FROM teacher_materials WHERE id = ? LIMIT 1', [result.insertId]);
@@ -323,13 +482,20 @@ export const teacherController = {
   }),
 
   trackMaterialDownload: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const { id } = req.params;
-    const [existing]: any = await pool.query('SELECT id, downloads FROM teacher_materials WHERE id = ? LIMIT 1', [id]);
+    const [existing]: any = await pool.query(
+      'SELECT id, downloads FROM teacher_materials WHERE id = ? AND institution_id = ? LIMIT 1',
+      [id, institutionId]
+    );
     if (existing.length === 0) {
       throw ApiError.notFound('Material not found');
     }
 
-    await pool.query('UPDATE teacher_materials SET downloads = downloads + 1 WHERE id = ?', [id]);
+    await pool.query(
+      'UPDATE teacher_materials SET downloads = downloads + 1 WHERE id = ? AND institution_id = ?',
+      [id, institutionId]
+    );
     const [updated]: any = await pool.query('SELECT id, downloads FROM teacher_materials WHERE id = ? LIMIT 1', [id]);
 
     res.json(

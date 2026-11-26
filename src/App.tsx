@@ -10,6 +10,7 @@ import {
 } from './superadmin/controllers/SuperadminContext';
 import { DEFAULT_NAV_BY_ROLE, NavItemKey, UserRole } from './types';
 import { adminApi } from './admin/services/adminApi';
+import { IS_DEMO_MODE } from './lib/appConfig';
 import type { LearnSpaceTab } from './student/models/learnSpaceModel';
 import type { AssessmentTab } from './student/models/assessmentTaskModel';
 import type { MasterFeedbackTab } from './student/models/masterFeedbackModel';
@@ -314,7 +315,7 @@ function AppShell() {
     return null;
   });
 
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(() => !IS_DEMO_MODE && !currentUser);
 
   // Student Sub-Tab states
   const [learnSpaceSubTab, setLearnSpaceSubTab] = useState<LearnSpaceTab>('watch-explore');

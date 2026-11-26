@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { UserRole } from '../types';
 import { AuthUserProfile } from './LoginModal';
+import { IS_DEMO_MODE } from '../lib/appConfig';
 
 interface HeaderProps {
   currentRole: UserRole;
@@ -300,7 +301,8 @@ export const Header: React.FC<HeaderProps> = ({
                 <span>Keluar (Sign Out)</span>
               </button>
 
-              {/* Quick Role Switcher Preview */}
+              {/* Quick Role Switcher Preview (Active locally when IS_DEMO_MODE=true) */}
+              {IS_DEMO_MODE && (
               <div className="border-t border-slate-100 mt-1 pt-1.5">
                 <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                   Mode Preview Cepat
@@ -378,6 +380,7 @@ export const Header: React.FC<HeaderProps> = ({
                   )}
                 </button>
               </div>
+              )}
             </div>
           )}
         </div>

@@ -28,12 +28,15 @@ services:
       DB_USER: root
       DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-elingway_root_pass_2026}
       DB_NAME: ${DB_NAME:-elingways}
+      DB_POOL_LIMIT: ${DB_POOL_LIMIT:-50}
       JWT_SECRET: ${JWT_SECRET:-change_me_to_long_random_jwt_secret}
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change_me_to_long_random_refresh_secret}
       JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-2h}
       JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost}
       ENFORCE_RBAC: ${ENFORCE_RBAC:-true}
+    volumes:
+      - elingways_uploads_data:/app/uploads
     ports:
       - "5001:5001"
     healthcheck:
@@ -45,6 +48,8 @@ services:
   frontend:
     build:
       context: .
+      args:
+        VITE_DEMO_MODE: ${VITE_DEMO_MODE:-false}
     restart: unless-stopped
     depends_on:
       backend:
@@ -54,3 +59,4 @@ services:
 
 volumes:
   elingways_mysql_data:
+  elingways_uploads_data:

@@ -11,6 +11,7 @@ import {
   GroupMember,
 } from '../models/assessmentTaskModel';
 import { studentApi } from '../services/studentApi';
+import { uploadBinaryFile } from '../../lib/apiClient';
 
 export interface SavedSubmissionRecord {
   id: string;
@@ -22,6 +23,7 @@ export interface SavedSubmissionRecord {
   maxScore: number;
   notes?: string;
   fileAttachment?: string;
+  fileId?: string;
   gradedBy?: string;
   submittedAt: string;
 }
@@ -40,6 +42,7 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
   // Assignment interactive states
   const [assignmentTab, setAssignmentTab] = useState<'instructions' | 'rubric' | 'submission' | 'feedback'>('instructions');
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [selectedRawFile, setSelectedRawFile] = useState<File | null>(null);
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
   const [assignmentSubmission, setAssignmentSubmission] = useState<SavedSubmissionRecord | null>(null);
 
@@ -141,14 +144,20 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
   };
 
   const handleSubmitAssignment = async () => {
-    const fileName = selectedFile || 'Alya_Campus_Observation_Report_Unit3.pdf';
+    const fileName = selectedRawFile?.name || selectedFile || 'Alya_Campus_Observation_Report_Unit3.pdf';
     try {
+      let fileId: string | undefined;
+      if (selectedRawFile) {
+        const uploaded = await uploadBinaryFile(selectedRawFile, 'submissions');
+        fileId = uploaded.id;
+      }
       const res = await studentApi.submitAssignment({
         taskTitle: 'Campus Observation Report',
         classCode: 'TOEFL-01',
         taskType: 'Individual Assignment',
         fileAttachment: fileName,
         notes: 'Submitted via Student Assessment Portal (Unit 3)',
+        fileId,
       });
       if (res.data) {
         setAssignmentSubmission(res.data);
@@ -188,6 +197,8 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
     setAssignmentTab,
     selectedFile,
     setSelectedFile,
+    selectedRawFile,
+    setSelectedRawFile,
     isSubmitted,
     setIsSubmitted,
     assignmentSubmission,

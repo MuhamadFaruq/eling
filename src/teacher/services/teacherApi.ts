@@ -1,34 +1,23 @@
-const API_TEACHER = '/api/teacher';
-const TOKEN_KEY = 'elingway_auth_token';
+import { apiFetch } from '../../lib/apiClient';
 
-function getAuthHeaders(): HeadersInit {
-  const token = typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  return headers;
-}
+const API_TEACHER = '/api/teacher';
 
 export const teacherApi = {
   async getDashboard() {
-    const res = await fetch(`${API_TEACHER}/dashboard`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_TEACHER}/dashboard`);
     if (!res.ok) throw new Error('Failed to fetch teacher dashboard');
     return await res.json();
   },
 
   async getClasses() {
-    const res = await fetch(`${API_TEACHER}/classes`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_TEACHER}/classes`);
     if (!res.ok) throw new Error('Failed to fetch teacher classes');
     return await res.json();
   },
 
   async updateClassProgress(id: string, syllabusProgress: number) {
-    const res = await fetch(`${API_TEACHER}/classes/${id}/progress`, {
+    const res = await apiFetch(`${API_TEACHER}/classes/${id}/progress`, {
       method: 'PATCH',
-      headers: getAuthHeaders(),
       body: JSON.stringify({ syllabusProgress }),
     });
     if (!res.ok) throw new Error('Failed to update class progress');
@@ -36,13 +25,20 @@ export const teacherApi = {
   },
 
   async getSchedules() {
-    const res = await fetch(`${API_TEACHER}/schedules`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_TEACHER}/schedules`);
     if (!res.ok) throw new Error('Failed to fetch teaching schedules');
     return await res.json();
   },
 
-  async getSubmissions() {
-    const res = await fetch(`${API_TEACHER}/submissions`, { headers: getAuthHeaders() });
+  async getSubmissions(params?: { page?: number; limit?: number; status?: string; classCode?: string; search?: string }) {
+    const query = params
+      ? new URLSearchParams(
+          Object.entries(params)
+            .filter(([, v]) => v !== undefined && v !== '')
+            .map(([k, v]) => [k, String(v)])
+        ).toString()
+      : '';
+    const res = await apiFetch(`${API_TEACHER}/submissions${query ? `?${query}` : ''}`);
     if (!res.ok) throw new Error('Failed to fetch student submissions');
     return await res.json();
   },
@@ -51,9 +47,8 @@ export const teacherApi = {
     id: string,
     payload: { score: number; notes?: string; status?: 'Graded' | 'Needs Revision' | 'Pending' }
   ) {
-    const res = await fetch(`${API_TEACHER}/submissions/${id}/grade`, {
+    const res = await apiFetch(`${API_TEACHER}/submissions/${id}/grade`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to save grade');
@@ -61,7 +56,7 @@ export const teacherApi = {
   },
 
   async getFeedbacks() {
-    const res = await fetch(`${API_TEACHER}/feedbacks`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_TEACHER}/feedbacks`);
     if (!res.ok) throw new Error('Failed to fetch teacher feedbacks');
     return await res.json();
   },
@@ -74,23 +69,29 @@ export const teacherApi = {
     category: string;
     text: string;
   }) {
-    const res = await fetch(`${API_TEACHER}/feedbacks`, {
+    const res = await apiFetch(`${API_TEACHER}/feedbacks`, {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to send MasterFeedback');
     return await res.json();
   },
 
-  async getStudents() {
-    const res = await fetch(`${API_TEACHER}/students`, { headers: getAuthHeaders() });
+  async getStudents(params?: { page?: number; limit?: number; classCode?: string; search?: string }) {
+    const query = params
+      ? new URLSearchParams(
+          Object.entries(params)
+            .filter(([, v]) => v !== undefined && v !== '')
+            .map(([k, v]) => [k, String(v)])
+        ).toString()
+      : '';
+    const res = await apiFetch(`${API_TEACHER}/students${query ? `?${query}` : ''}`);
     if (!res.ok) throw new Error('Failed to fetch student roster');
     return await res.json();
   },
 
   async getMaterials() {
-    const res = await fetch(`${API_TEACHER}/materials`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_TEACHER}/materials`);
     if (!res.ok) throw new Error('Failed to fetch teaching materials');
     return await res.json();
   },
@@ -102,10 +103,10 @@ export const teacherApi = {
     type?: string;
     size?: string;
     iconType?: 'pdf' | 'audio' | 'worksheet' | 'rubric';
+    fileId?: string;
   }) {
-    const res = await fetch(`${API_TEACHER}/materials`, {
+    const res = await apiFetch(`${API_TEACHER}/materials`, {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to upload material');
@@ -113,9 +114,8 @@ export const teacherApi = {
   },
 
   async trackDownload(id: string) {
-    const res = await fetch(`${API_TEACHER}/materials/${id}/download`, {
+    const res = await apiFetch(`${API_TEACHER}/materials/${id}/download`, {
       method: 'POST',
-      headers: getAuthHeaders(),
     });
     if (!res.ok) throw new Error('Failed to track material download');
     return await res.json();

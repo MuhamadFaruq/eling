@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { adminApi } from '../admin/services/adminApi';
 import { UserRole } from '../types';
+import { IS_DEMO_MODE } from '../lib/appConfig';
 
 export interface AuthUserProfile {
   id: number | string;
@@ -223,7 +224,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-6 space-y-4">
-          {/* Quick Demo Selector */}
+          {/* Quick Demo Selector (Active locally when IS_DEMO_MODE=true) */}
+          {IS_DEMO_MODE && (
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
@@ -259,6 +261,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               })}
             </div>
           </div>
+          )}
 
           {/* Alert Messages */}
           {errorMessage && (

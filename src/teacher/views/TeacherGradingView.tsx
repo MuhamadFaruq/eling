@@ -145,6 +145,18 @@ export const TeacherGradingView: React.FC = () => {
                       Catatan: &ldquo;{sub.notes}&rdquo;
                     </p>
                   )}
+
+                  {sub.fileId && (
+                    <div className="pt-1">
+                      <a
+                        href={`/api/files/${sub.fileId}/download`}
+                        download
+                        className="inline-flex items-center gap-1.5 text-[11px] font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-lg border border-teal-200 transition-colors"
+                      >
+                        <span>Unduh Lampiran: {sub.fileAttachment || 'Berkas Tugas'}</span>
+                      </a>
+                    </div>
+                  )}
                 </div>
               </div>
 

@@ -8,7 +8,7 @@ export const dbConfig = {
   password: env.DB_PASSWORD,
   database: env.DB_NAME,
   waitForConnections: true,
-  connectionLimit: 20,
+  connectionLimit: parseInt(process.env.DB_POOL_LIMIT || '50', 10),
   queueLimit: 0,
   timezone: '+07:00',
   enableKeepAlive: true,

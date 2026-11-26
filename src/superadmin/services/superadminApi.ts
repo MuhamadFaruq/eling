@@ -1,28 +1,17 @@
-const API_SUPERADMIN = '/api/superadmin';
-const TOKEN_KEY = 'elingway_auth_token';
+import { apiFetch } from '../../lib/apiClient';
 
-function getAuthHeaders(): HeadersInit {
-  const token = typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  return headers;
-}
+const API_SUPERADMIN = '/api/superadmin';
 
 export const superadminApi = {
   async getState() {
-    const res = await fetch(`${API_SUPERADMIN}/state`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_SUPERADMIN}/state`);
     if (!res.ok) throw new Error('Failed to fetch superadmin state');
     return await res.json();
   },
 
   async saveCollection(key: string, data: unknown) {
-    const res = await fetch(`${API_SUPERADMIN}/collections/${key}`, {
+    const res = await apiFetch(`${API_SUPERADMIN}/collections/${key}`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
       body: JSON.stringify({ data }),
     });
     if (!res.ok) throw new Error(`Failed to save superadmin collection ${key}`);
@@ -30,7 +19,7 @@ export const superadminApi = {
   },
 
   async getHealthMetrics() {
-    const res = await fetch(`${API_SUPERADMIN}/health-metrics`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_SUPERADMIN}/health-metrics`);
     if (!res.ok) throw new Error('Failed to fetch system health metrics');
     return await res.json();
   },

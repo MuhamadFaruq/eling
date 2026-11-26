@@ -38,6 +38,7 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
     setAssignmentTab,
     selectedFile,
     setSelectedFile,
+    setSelectedRawFile,
     isSubmitted,
     setIsSubmitted,
     assignmentSubmission,
@@ -116,6 +117,7 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
           setAssignmentTab={setAssignmentTab}
           selectedFile={selectedFile}
           setSelectedFile={setSelectedFile}
+          onSelectRawFile={setSelectedRawFile}
           isSubmitted={isSubmitted}
           setIsSubmitted={setIsSubmitted}
           assignmentSubmission={assignmentSubmission}

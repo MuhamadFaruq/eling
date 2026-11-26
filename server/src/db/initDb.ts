@@ -3,6 +3,17 @@ import { getRootConnection, pool, dbConfig } from '../config/db.ts';
 import { seedData } from './seedData.ts';
 import { logger } from '../utils/logger.ts';
 
+export async function ensureColumn(conn: any, tableName: string, columnName: string, columnDef: string) {
+  const [rows]: any = await conn.query(
+    `SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1`,
+    [tableName, columnName]
+  );
+  if (rows.length === 0) {
+    await conn.query(`ALTER TABLE \`${tableName}\` ADD COLUMN \`${columnName}\` ${columnDef}`);
+  }
+}
+
 export async function initializeDatabase() {
   logger.info(`Checking MySQL connection to ${dbConfig.host}:${dbConfig.port}...`);
   
@@ -520,6 +531,33 @@ export async function initializeDatabase() {
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB;
     `);
+
+    // 10. uploaded_files (real binary storage metadata)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS uploaded_files (
+        id VARCHAR(36) PRIMARY KEY,
+        stored_name VARCHAR(255) NOT NULL,
+        original_name VARCHAR(255) NOT NULL,
+        category VARCHAR(50) NOT NULL,
+        mime_type VARCHAR(150) NOT NULL,
+        size_bytes INT NOT NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        uploaded_by VARCHAR(255) DEFAULT 'System',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_files_inst (institution_id),
+        INDEX idx_files_category (category)
+      ) ENGINE=InnoDB;
+    `);
+
+    // Ensure multi-tenant institution_id and file_id columns on existing tables
+    await ensureColumn(conn, 'teacher_classes', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'teaching_schedules', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'student_submissions', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'teacher_materials', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'teacher_feedbacks', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'teacher_students', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'teacher_materials', 'file_id', 'VARCHAR(36) NULL');
+    await ensureColumn(conn, 'student_submissions', 'file_id', 'VARCHAR(36) NULL');
 
     logger.success('All enterprise database tables & indexes verified.');
 

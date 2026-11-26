@@ -35,6 +35,7 @@ export interface StudentSubmissionItem {
   maxScore: number;
   notes?: string;
   fileAttachment?: string;
+  fileId?: string;
 }
 
 export interface TeacherClassItem {

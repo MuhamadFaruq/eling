@@ -1,0 +1,24 @@
+# Automatic HTTPS (Let's Encrypt TLS 1.3) Reverse Proxy for Production Domain
+# Set APP_DOMAIN=elingway.ush.ac.id in your server environment before running Caddy.
+{$APP_DOMAIN:localhost} {
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	request_body {
+		max_size 30MB
+	}
+
+	handle /api/* {
+		reverse_proxy backend:5001
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+}

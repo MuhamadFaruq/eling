@@ -4,6 +4,7 @@ import adminRoutes from './adminRoutes.ts';
 import teacherRoutes from './teacherRoutes.ts';
 import studentRoutes from './studentRoutes.ts';
 import superadminRoutes from './superadminRoutes.ts';
+import fileRoutes from './fileRoutes.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
 
 const router = Router();
@@ -14,6 +15,7 @@ router.use('/admin', adminRoutes);
 router.use('/teacher', teacherRoutes);
 router.use('/student', studentRoutes);
 router.use('/superadmin', superadminRoutes);
+router.use('/files', fileRoutes);
 
 // Interactive API Documentation endpoint
 router.get('/docs', (req, res) => {
@@ -41,6 +43,7 @@ router.get('/docs', (req, res) => {
       { prefix: '/api/teacher/*', description: 'Educator dashboard, classes, schedules, grading, MasterFeedback, student roster & materials' },
       { prefix: '/api/student/*', description: 'Student dashboard, learning path progress, assignment submissions, quiz progress & feedbacks' },
       { prefix: '/api/superadmin/*', description: 'Global institutions, users, catalogue, content, assessments, tickets, settings & system metrics' },
+      { prefix: '/api/files/*', description: 'Secure binary file upload (magic-byte validated) & authenticated attachment download' },
     ],
   }, 'Elingways API Specification & Capabilities'));
 });

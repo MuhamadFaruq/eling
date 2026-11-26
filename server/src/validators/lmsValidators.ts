@@ -26,6 +26,7 @@ export const createMaterialSchema = z.object({
   type: z.string().optional(),
   size: z.string().optional(),
   iconType: z.enum(['pdf', 'audio', 'worksheet', 'rubric']).optional(),
+  fileId: z.string().uuid().optional(),
 });
 
 export const submitAssignmentSchema = z.object({
@@ -37,6 +38,7 @@ export const submitAssignmentSchema = z.object({
     .default('Individual Assignment'),
   fileAttachment: z.string().min(1, 'File attachment name is required'),
   notes: z.string().optional(),
+  fileId: z.string().uuid().optional(),
 });
 
 export const updateStepProgressSchema = z.object({

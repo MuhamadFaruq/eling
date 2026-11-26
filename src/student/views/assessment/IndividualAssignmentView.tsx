@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   FileText,
   ChevronRight,
@@ -17,6 +17,7 @@ interface IndividualAssignmentViewProps {
   setAssignmentTab: (tab: 'instructions' | 'rubric' | 'submission' | 'feedback') => void;
   selectedFile: string | null;
   setSelectedFile: (file: string | null) => void;
+  onSelectRawFile?: (file: File | null) => void;
   isSubmitted: boolean;
   setIsSubmitted: (val: boolean) => void;
   assignmentSubmission?: SavedSubmissionRecord | null;
@@ -28,11 +29,13 @@ export const IndividualAssignmentView: React.FC<IndividualAssignmentViewProps> =
   setAssignmentTab,
   selectedFile,
   setSelectedFile,
+  onSelectRawFile,
   isSubmitted,
   setIsSubmitted,
   assignmentSubmission,
   onSubmitAssignment,
 }) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   return (
     <div className="space-y-4">
       {/* Hero Banner */}
@@ -223,6 +226,19 @@ export const IndividualAssignmentView: React.FC<IndividualAssignmentViewProps> =
           {assignmentTab === 'submission' && (
             <div className="space-y-4">
               <div className="border-2 border-dashed border-purple-200 rounded-2xl p-6 text-center bg-purple-50/20 hover:bg-purple-50/40 transition-colors">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,.doc,.docx,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    if (file) {
+                      onSelectRawFile?.(file);
+                      setSelectedFile(file.name);
+                    }
+                  }}
+                />
                 <UploadCloud className="w-10 h-10 text-purple-500 mx-auto mb-2" />
                 <p className="text-xs font-bold text-slate-800">
                   Drag and drop your file here, or browse
@@ -231,7 +247,8 @@ export const IndividualAssignmentView: React.FC<IndividualAssignmentViewProps> =
                   Supports PDF or DOCX up to 10 MB
                 </p>
                 <button
-                  onClick={() => setSelectedFile('Alya_Campus_Observation_Report_Unit3.pdf')}
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
                   className="mt-3 px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition-all shadow-2xs cursor-pointer inline-block"
                 >
                   Select File

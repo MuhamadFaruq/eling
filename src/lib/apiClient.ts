@@ -1,0 +1,105 @@
+export const TOKEN_KEY = 'elingway_auth_token';
+export const REFRESH_TOKEN_KEY = 'elingway_refresh_token';
+
+export function getAuthHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...extra,
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+let refreshPromise: Promise<string | null> | null = null;
+
+async function tryRefreshAccessToken(): Promise<string | null> {
+  if (typeof localStorage === 'undefined') return null;
+  const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
+  if (!refreshToken) return null;
+
+  if (!refreshPromise) {
+    refreshPromise = fetch('/api/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const json = await res.json();
+        if (json.success && json.data?.token) {
+          localStorage.setItem(TOKEN_KEY, json.data.token);
+          return json.data.token as string;
+        }
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+
+  return await refreshPromise;
+}
+
+export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const mergedHeaders: Record<string, string> = {
+    ...getAuthHeaders(),
+    ...(init.headers as Record<string, string> | undefined),
+  };
+
+  let res = await fetch(input, { ...init, headers: mergedHeaders });
+
+  if (res.status === 401) {
+    const nextToken = await tryRefreshAccessToken();
+    if (nextToken) {
+      res = await fetch(input, {
+        ...init,
+        headers: {
+          ...mergedHeaders,
+          Authorization: `Bearer ${nextToken}`,
+        },
+      });
+    }
+  }
+
+  return res;
+}
+
+export interface UploadedFileMeta {
+  id: string;
+  originalName: string;
+  sizeBytes: number;
+  sizeLabel: string;
+  mimeType: string;
+  downloadUrl: string;
+}
+
+export async function uploadBinaryFile(
+  file: File,
+  category: 'materials' | 'submissions'
+): Promise<UploadedFileMeta> {
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
+  const headers: Record<string, string> = {
+    'Content-Type': file.type || 'application/octet-stream',
+    'X-File-Name': encodeURIComponent(file.name),
+    'X-File-Category': category,
+  };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const res = await fetch('/api/files/upload', {
+    method: 'POST',
+    headers,
+    body: file,
+  });
+
+  const json = await res.json();
+  if (!res.ok || !json.success) {
+    throw new Error(json.message || 'Failed to upload file');
+  }
+  return json.data as UploadedFileMeta;
+}

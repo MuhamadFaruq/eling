@@ -17,6 +17,9 @@ dist-ssr
 server/.env
 server/node_modules
 server/dist
+server/uploads/*
+!server/uploads/.gitkeep
+backups/
 
 # Editor directories and files
 .vscode/*

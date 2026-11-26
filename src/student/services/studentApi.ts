@@ -1,26 +1,16 @@
-const API_STUDENT = '/api/student';
-const TOKEN_KEY = 'elingway_auth_token';
+import { apiFetch } from '../../lib/apiClient';
 
-function getAuthHeaders(): HeadersInit {
-  const token = typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-  return headers;
-}
+const API_STUDENT = '/api/student';
 
 export const studentApi = {
   async getDashboard() {
-    const res = await fetch(`${API_STUDENT}/dashboard`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_STUDENT}/dashboard`);
     if (!res.ok) throw new Error('Failed to fetch student dashboard');
     return await res.json();
   },
 
   async getLearningProgress() {
-    const res = await fetch(`${API_STUDENT}/learning-progress`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_STUDENT}/learning-progress`);
     if (!res.ok) throw new Error('Failed to fetch learning progress');
     return await res.json();
   },
@@ -29,9 +19,8 @@ export const studentApi = {
     stepId: number,
     payload: { status: 'Completed' | 'In Progress' | 'Not Started'; progress: number }
   ) {
-    const res = await fetch(`${API_STUDENT}/learning-progress/${stepId}`, {
+    const res = await apiFetch(`${API_STUDENT}/learning-progress/${stepId}`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to update learning progress');
@@ -39,7 +28,7 @@ export const studentApi = {
   },
 
   async getSubmissions() {
-    const res = await fetch(`${API_STUDENT}/submissions`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_STUDENT}/submissions`);
     if (!res.ok) throw new Error('Failed to fetch submissions');
     return await res.json();
   },
@@ -50,10 +39,10 @@ export const studentApi = {
     taskType?: 'Writing Essay' | 'Speaking Audio' | 'Grammar Quiz' | 'Final Project' | 'Individual Assignment';
     fileAttachment: string;
     notes?: string;
+    fileId?: string;
   }) {
-    const res = await fetch(`${API_STUDENT}/submissions`, {
+    const res = await apiFetch(`${API_STUDENT}/submissions`, {
       method: 'POST',
-      headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to submit assignment');
@@ -61,7 +50,7 @@ export const studentApi = {
   },
 
   async getQuizProgress(quizKey: string) {
-    const res = await fetch(`${API_STUDENT}/quiz/${quizKey}`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_STUDENT}/quiz/${quizKey}`);
     if (!res.ok) throw new Error('Failed to fetch quiz progress');
     return await res.json();
   },
@@ -70,9 +59,8 @@ export const studentApi = {
     quizKey: string,
     payload: { selectedOption?: string | null; currentQuestion: number; score?: number | null; attemptsUsed?: number }
   ) {
-    const res = await fetch(`${API_STUDENT}/quiz/${quizKey}`, {
+    const res = await apiFetch(`${API_STUDENT}/quiz/${quizKey}`, {
       method: 'PUT',
-      headers: getAuthHeaders(),
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to save quiz progress');
@@ -80,7 +68,7 @@ export const studentApi = {
   },
 
   async getFeedbacks() {
-    const res = await fetch(`${API_STUDENT}/feedbacks`, { headers: getAuthHeaders() });
+    const res = await apiFetch(`${API_STUDENT}/feedbacks`);
     if (!res.ok) throw new Error('Failed to fetch student feedbacks');
     return await res.json();
   },

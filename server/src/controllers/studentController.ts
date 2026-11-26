@@ -8,23 +8,25 @@ function resolveStudentIdentity(req: Request) {
   return {
     email: req.user?.email || 'rina@student.ush.ac.id',
     name: req.user?.name || 'Rina Wijaya',
+    institutionId: req.user?.institutionId || 1,
   };
 }
 
 export const studentController = {
   getDashboard: asyncHandler(async (req: Request, res: Response) => {
-    const { email, name } = resolveStudentIdentity(req);
+    const { email, name, institutionId } = resolveStudentIdentity(req);
 
     const [stepRows]: any = await pool.query(
       'SELECT step_id, status, progress FROM student_learning_progress WHERE student_email = ?',
       [email]
     );
     const [subRows]: any = await pool.query(
-      `SELECT id, status, current_score FROM student_submissions WHERE student_email = ? OR student_name = ?`,
-      [email, name]
+      `SELECT id, status, current_score FROM student_submissions WHERE institution_id = ? AND (student_email = ? OR student_name = ?)`,
+      [institutionId, email, name]
     );
     const [scheduleRows]: any = await pool.query(
-      'SELECT * FROM teaching_schedules ORDER BY id ASC LIMIT 3'
+      'SELECT * FROM teaching_schedules WHERE institution_id = ? ORDER BY id ASC LIMIT 3',
+      [institutionId]
     );
 
     const totalActivities = 36;
@@ -110,12 +112,12 @@ export const studentController = {
   }),
 
   getSubmissions: asyncHandler(async (req: Request, res: Response) => {
-    const { email, name } = resolveStudentIdentity(req);
+    const { email, name, institutionId } = resolveStudentIdentity(req);
     const [rows]: any = await pool.query(
       `SELECT * FROM student_submissions
-       WHERE student_email = ? OR student_name = ?
+       WHERE institution_id = ? AND (student_email = ? OR student_name = ?)
        ORDER BY id DESC`,
-      [email, name]
+      [institutionId, email, name]
     );
 
     const mapped = rows.map((sub: any) => ({
@@ -133,6 +135,7 @@ export const studentController = {
       maxScore: sub.max_score,
       notes: sub.notes || undefined,
       fileAttachment: sub.file_attachment || undefined,
+      fileId: sub.file_id || undefined,
       gradedBy: sub.graded_by || undefined,
     }));
 
@@ -140,12 +143,12 @@ export const studentController = {
   }),
 
   submitAssignment: asyncHandler(async (req: Request, res: Response) => {
-    const { email, name } = resolveStudentIdentity(req);
-    const { taskTitle, classCode, taskType, fileAttachment, notes } = req.body;
+    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const { taskTitle, classCode, taskType, fileAttachment, notes, fileId } = req.body;
 
     const [rosterRows]: any = await pool.query(
-      'SELECT student_id_code, avatar FROM teacher_students WHERE email = ? OR name = ? LIMIT 1',
-      [email, name]
+      'SELECT student_id_code, avatar FROM teacher_students WHERE institution_id = ? AND (email = ? OR name = ?) LIMIT 1',
+      [institutionId, email, name]
     );
 
     const studentIdCode = rosterRows[0]?.student_id_code || 'USH24-001';
@@ -153,8 +156,8 @@ export const studentController = {
 
     const [result]: any = await pool.query(
       `INSERT INTO student_submissions
-       (student_name, student_email, student_avatar, student_id_code, class_code, task_title, task_type, submitted_at_label, status, max_score, notes, file_attachment)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'Baru saja', 'Pending', 100, ?, ?)`,
+       (student_name, student_email, student_avatar, student_id_code, class_code, task_title, task_type, submitted_at_label, status, max_score, notes, file_attachment, file_id, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'Baru saja', 'Pending', 100, ?, ?, ?, ?)`,
       [
         name,
         email,
@@ -165,6 +168,8 @@ export const studentController = {
         taskType || 'Individual Assignment',
         notes || '',
         fileAttachment,
+        fileId || null,
+        institutionId,
       ]
     );
 
@@ -197,6 +202,7 @@ export const studentController = {
           maxScore: sub.max_score,
           notes: sub.notes || undefined,
           fileAttachment: sub.file_attachment || undefined,
+          fileId: sub.file_id || undefined,
         },
         'Assignment submitted successfully'
       )
@@ -262,20 +268,20 @@ export const studentController = {
   }),
 
   getFeedbacks: asyncHandler(async (req: Request, res: Response) => {
-    const { email, name } = resolveStudentIdentity(req);
+    const { email, name, institutionId } = resolveStudentIdentity(req);
 
     const [feedbackRows]: any = await pool.query(
       `SELECT * FROM teacher_feedbacks
-       WHERE student_email = ? OR student_name = ?
+       WHERE institution_id = ? AND (student_email = ? OR student_name = ?)
        ORDER BY id DESC`,
-      [email, name]
+      [institutionId, email, name]
     );
 
     const [gradedRows]: any = await pool.query(
       `SELECT * FROM student_submissions
-       WHERE (student_email = ? OR student_name = ?) AND status = 'Graded'
+       WHERE institution_id = ? AND (student_email = ? OR student_name = ?) AND status = 'Graded'
        ORDER BY COALESCE(graded_at, created_at) DESC`,
-      [email, name]
+      [institutionId, email, name]
     );
 
     res.json(

@@ -1,16 +1,21 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { pool } from '../src/config/db.ts';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 const BASE_URL = process.env.TEST_API_URL || 'http://localhost:5001';
 
 async function api(
   method: string,
-  path: string,
+  pathStr: string,
   body?: unknown,
   headers: Record<string, string> = {}
 ) {
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const res = await fetch(`${BASE_URL}${pathStr}`, {
     method,
     headers: {
       'Content-Type': 'application/json',
@@ -27,6 +32,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
   let studentToken = '';
   let superadminToken = '';
   let createdSubmissionId: string | null = null;
+  let uploadedFileId: string | null = null;
   let hadGeneralSettingsRow = false;
   let previousGeneralSettings: unknown = null;
 
@@ -37,6 +43,14 @@ describe('Elingways Enterprise API & Security Suite', () => {
         'UPDATE teacher_students SET average_score = 88, completed_tasks = 10 WHERE student_id_code = ?',
         ['USH24-001']
       );
+    }
+    if (uploadedFileId) {
+      const [rows]: any = await pool.query('SELECT category, stored_name FROM uploaded_files WHERE id = ? LIMIT 1', [uploadedFileId]);
+      if (rows[0]) {
+        const diskPath = path.resolve(__dirname, '../uploads', rows[0].category, rows[0].stored_name);
+        if (fs.existsSync(diskPath)) fs.unlinkSync(diskPath);
+      }
+      await pool.query('DELETE FROM uploaded_files WHERE id = ?', [uploadedFileId]);
     }
     if (hadGeneralSettingsRow) {
       await pool.query(
@@ -61,6 +75,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
     assert.ok(prefixes.includes('/api/teacher/*'));
     assert.ok(prefixes.includes('/api/student/*'));
     assert.ok(prefixes.includes('/api/superadmin/*'));
+    assert.ok(prefixes.includes('/api/files/*'));
   });
 
   it('2. Unmatched /api route returns structured 404 JSON', async () => {
@@ -230,5 +245,62 @@ describe('Elingways Enterprise API & Security Suite', () => {
     });
     assert.equal(metrics.status, 200);
     assert.ok(metrics.json.data.tables.users >= 4);
+  });
+
+  it('8. Real binary file upload (PDF) and streaming download work end-to-end', async () => {
+    const pdfPayload = Buffer.from('%PDF-1.4\n%Elingways Test PDF\n%%EOF', 'utf8');
+    const upRes = await fetch(`${BASE_URL}/api/files/upload`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-File-Name': encodeURIComponent('sample-lesson.pdf'),
+        'X-File-Category': 'materials',
+        Authorization: `Bearer ${teacherToken}`,
+      },
+      body: pdfPayload,
+    });
+    const upJson = await upRes.json();
+    assert.equal(upRes.status, 201);
+    assert.equal(upJson.success, true);
+    uploadedFileId = upJson.data.id;
+
+    const dlRes = await fetch(`${BASE_URL}/api/files/${uploadedFileId}/download`, {
+      headers: { Authorization: `Bearer ${studentToken}` },
+    });
+    assert.equal(dlRes.status, 200);
+    const disp = dlRes.headers.get('content-disposition') || '';
+    assert.ok(disp.includes('attachment'));
+    assert.ok(disp.includes('sample-lesson.pdf'));
+    const dlBuf = Buffer.from(await dlRes.arrayBuffer());
+    assert.deepEqual(dlBuf, pdfPayload);
+  });
+
+  it('9. Magic-byte signature check rejects disguised malicious file upload', async () => {
+    const fakePdf = Buffer.from('<script>alert("xss")</script>', 'utf8');
+    const res = await fetch(`${BASE_URL}/api/files/upload`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-File-Name': 'evil.pdf',
+        'X-File-Category': 'submissions',
+        Authorization: `Bearer ${studentToken}`,
+      },
+      body: fakePdf,
+    });
+    const json = await res.json();
+    assert.equal(res.status, 400);
+    assert.equal(json.success, false);
+  });
+
+  it('10. Server-side pagination returns sliced data and meta for teacher endpoints', async () => {
+    const res = await api('GET', '/api/teacher/submissions?page=1&limit=2', undefined, {
+      Authorization: `Bearer ${teacherToken}`,
+    });
+    assert.equal(res.status, 200);
+    assert.ok(Array.isArray(res.json.data));
+    assert.ok(res.json.data.length <= 2);
+    assert.equal(res.json.meta.page, 1);
+    assert.equal(res.json.meta.limit, 2);
+    assert.equal(typeof res.json.meta.total, 'number');
   });
 });
