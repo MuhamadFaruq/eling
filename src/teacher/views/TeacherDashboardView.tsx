@@ -225,9 +225,11 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
                     <img
                       src={sub.studentAvatar}
                       alt={sub.studentName}
-                      className="w-9 h-9 rounded-xl object-cover border border-slate-200 shrink-0"
+                      className="w-9 h-9 rounded-xl object-cover border border-slate-200 bg-slate-100 shrink-0"
                       onError={(e) => {
-                        (e.target as HTMLImageElement).src = '/image/avatar-student-1.png';
+                        const target = e.target as HTMLImageElement;
+                        target.onerror = null;
+                        target.src = '/image/avatar-rina.png';
                       }}
                     />
                     <div className="min-w-0">

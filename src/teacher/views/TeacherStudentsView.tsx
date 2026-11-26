@@ -92,7 +92,7 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
     {
       id: 'st-5',
       name: 'Dimas Pratama',
-      avatar: '/image/avatar-student-1.png',
+      avatar: '/image/superadmin/user-andi.png',
       studentId: 'USH24-025',
       classCode: 'TOEFL-01',
       program: 'TOEFL ITP Preparation',
@@ -206,9 +206,11 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
                       <img
                         src={s.avatar}
                         alt={s.name}
-                        className="w-9 h-9 rounded-xl object-cover border border-slate-200 shrink-0"
+                        className="w-9 h-9 rounded-xl object-cover border border-slate-200 bg-slate-100 shrink-0"
                         onError={(e) => {
-                          (e.target as HTMLImageElement).src = '/image/avatar-student-1.png';
+                          const target = e.target as HTMLImageElement;
+                          target.onerror = null;
+                          target.src = '/image/avatar-rina.png';
                         }}
                       />
                       <div>
