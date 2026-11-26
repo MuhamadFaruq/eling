@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   ChevronRight,
   Search,
   ChevronDown,
   Check,
 } from 'lucide-react';
+import type { RecentFeedbackCard } from '../../models/masterFeedbackModel';
 
 interface FeedbackItem {
   id: number;
@@ -73,11 +74,30 @@ const mockFeedbacks: FeedbackItem[] = [
   },
 ];
 
-export const MyFeedbackListView: React.FC = () => {
+interface MyFeedbackListViewProps {
+  feedbacks?: RecentFeedbackCard[];
+}
+
+export const MyFeedbackListView: React.FC<MyFeedbackListViewProps> = ({ feedbacks }) => {
   const [sourceFilter, setSourceFilter] = useState<'all' | 'ai' | 'tutor' | 'self' | 'peer'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
-  const filtered = mockFeedbacks.filter((item) => {
+  const itemsSource = useMemo<FeedbackItem[]>(() => {
+    if (!feedbacks || feedbacks.length === 0) return mockFeedbacks;
+    const mapped: FeedbackItem[] = feedbacks.map((f) => ({
+      id: f.id,
+      title: f.title,
+      date: f.date,
+      type: f.category,
+      typeColor: f.categoryColor,
+      source: f.isAI ? 'ai' : 'tutor',
+      snippet: f.summary,
+    }));
+    const seen = new Set(mapped.map((m) => m.title.toLowerCase()));
+    return [...mapped, ...mockFeedbacks.filter((m) => !seen.has(m.title.toLowerCase()))];
+  }, [feedbacks]);
+
+  const filtered = itemsSource.filter((item) => {
     if (sourceFilter !== 'all' && item.source !== sourceFilter) return false;
     if (searchQuery && !item.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
     return true;

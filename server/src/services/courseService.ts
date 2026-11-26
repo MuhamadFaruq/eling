@@ -1,10 +1,12 @@
 import { pool } from '../config/db.ts';
-import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from './auditService.ts';
 
 export const courseService = {
-  async getAllCourses() {
-    const [rows]: any = await pool.query('SELECT * FROM courses ORDER BY updated_order ASC, id ASC');
+  async getAllCourses(institutionId = 1) {
+    const [rows]: any = await pool.query(
+      'SELECT * FROM courses WHERE institution_id = ? ORDER BY updated_order ASC, id ASC',
+      [institutionId]
+    );
     return rows.map((c: any) => ({
       id: String(c.id),
       title: c.title,
@@ -22,10 +24,10 @@ export const courseService = {
     }));
   },
 
-  async createCourse(data: any, author = 'Admin') {
+  async createCourse(data: any, author = 'Admin', institutionId = 1) {
     const [result]: any = await pool.query(
-      `INSERT INTO courses (title, category, category_key, category_color, program, description, units_count, materials_count, progress, status, thumbnail)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      `INSERT INTO courses (title, category, category_key, category_color, program, description, units_count, materials_count, progress, status, thumbnail, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
       [
         data.title,
         data.category,
@@ -37,6 +39,7 @@ export const courseService = {
         data.materialsCount || 0,
         data.status || 'Draft',
         data.thumbnail || '/image/hero_laptop.webp',
+        institutionId,
       ]
     );
 

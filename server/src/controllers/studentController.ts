@@ -313,4 +313,41 @@ export const studentController = {
       )
     );
   }),
+
+  createSupportTicket: asyncHandler(async (req: Request, res: Response) => {
+    const { name, institutionId } = resolveStudentIdentity(req);
+    const { subject, category } = req.body;
+    const ticketId = `#ELW-${Math.floor(1000 + Math.random() * 9000)}`;
+    const now = new Date().toLocaleString();
+
+    const [result]: any = await pool.query(
+      `INSERT INTO support_tickets (ticket_id, subject, status, last_updated, category, priority, institution_id)
+       VALUES (?, ?, 'Open', ?, ?, 'Medium', ?)`,
+      [ticketId, subject, now, category || 'General', institutionId]
+    );
+
+    await auditService.record({
+      userId: req.user?.id,
+      userName: name,
+      userRole: req.user?.role || 'student',
+      action: 'CREATE',
+      resource: 'SUPPORT_TICKETS',
+      details: `Student opened support ticket ${ticketId}: ${subject}`,
+    });
+
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          ticketId,
+          subject,
+          status: 'Open',
+          lastUpdated: now,
+          category: category || 'General',
+          priority: 'Medium',
+        },
+        'Support ticket submitted successfully'
+      )
+    );
+  }),
 };

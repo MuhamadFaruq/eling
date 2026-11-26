@@ -6,6 +6,7 @@ import {
   TutorialGuideItem,
   FaqItem,
 } from '../models/helpSupportModel';
+import { studentApi } from '../services/studentApi';
 
 export const useHelpSupport = (initialTab: HelpSupportTab = 'help-center') => {
   const [activeTab, setActiveTab] = useState<HelpSupportTab>(initialTab);
@@ -207,9 +208,18 @@ export const useHelpSupport = (initialTab: HelpSupportTab = 'help-center') => {
     }, 1200);
   };
 
-  const handleSubmitRequest = (e: React.FormEvent) => {
+  const handleSubmitRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestSubject.trim() || !requestDescription.trim()) return;
+    try {
+      await studentApi.createSupportTicket({
+        subject: requestSubject.trim(),
+        category: requestCategory,
+        description: requestDescription.trim(),
+      });
+    } catch {
+      // Fallback gracefully if offline
+    }
     setRequestSuccess(true);
     setTimeout(() => {
       setRequestSubject('');

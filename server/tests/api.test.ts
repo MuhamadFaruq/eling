@@ -33,6 +33,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
   let superadminToken = '';
   let createdSubmissionId: string | null = null;
   let uploadedFileId: string | null = null;
+  let createdTicketId: string | null = null;
   let hadGeneralSettingsRow = false;
   let previousGeneralSettings: unknown = null;
 
@@ -43,6 +44,9 @@ describe('Elingways Enterprise API & Security Suite', () => {
         'UPDATE teacher_students SET average_score = 88, completed_tasks = 10 WHERE student_id_code = ?',
         ['USH24-001']
       );
+    }
+    if (createdTicketId) {
+      await pool.query('DELETE FROM support_tickets WHERE id = ?', [createdTicketId]);
     }
     if (uploadedFileId) {
       const [rows]: any = await pool.query('SELECT category, stored_name FROM uploaded_files WHERE id = ? LIMIT 1', [uploadedFileId]);
@@ -302,5 +306,36 @@ describe('Elingways Enterprise API & Security Suite', () => {
     assert.equal(res.json.meta.page, 1);
     assert.equal(res.json.meta.limit, 2);
     assert.equal(typeof res.json.meta.total, 'number');
+  });
+
+  it('11. File upload endpoint blocks unauthenticated calls when RBAC is enforced', async () => {
+    const res = await fetch(`${BASE_URL}/api/files/upload`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/pdf',
+        'X-File-Name': 'unauth.pdf',
+        'X-File-Category': 'materials',
+        'X-Enforce-RBAC': 'true',
+      },
+      body: Buffer.from('%PDF-1.4\nunauth test\n%%EOF', 'utf8'),
+    });
+    assert.equal(res.status, 401);
+  });
+
+  it('12. Student helpdesk support ticket submission persists in MySQL', async () => {
+    const res = await api(
+      'POST',
+      '/api/student/support-tickets',
+      {
+        subject: 'Automated Test Help Ticket',
+        category: 'Technical Issue',
+        description: 'Testing end-to-end support ticket persistence.',
+      },
+      { Authorization: `Bearer ${studentToken}` }
+    );
+    assert.equal(res.status, 201);
+    assert.equal(res.json.success, true);
+    assert.ok(String(res.json.data.ticketId).startsWith('#ELW-'));
+    createdTicketId = res.json.data.id;
   });
 });

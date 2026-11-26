@@ -3,8 +3,11 @@ import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from './auditService.ts';
 
 export const classService = {
-  async getAllClasses() {
-    const [rows]: any = await pool.query('SELECT * FROM classes ORDER BY id ASC');
+  async getAllClasses(institutionId = 1) {
+    const [rows]: any = await pool.query(
+      'SELECT * FROM classes WHERE institution_id = ? ORDER BY id ASC',
+      [institutionId]
+    );
     return rows.map((c: any) => ({
       id: String(c.id),
       name: c.name,
@@ -21,10 +24,10 @@ export const classService = {
     }));
   },
 
-  async createClass(data: any, author = 'Admin') {
+  async createClass(data: any, author = 'Admin', institutionId = 1) {
     const [result]: any = await pool.query(
-      `INSERT INTO classes (name, program, tutor, tutor_avatar, schedule_day, schedule_time, mode, enrolled, capacity, status, room)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'Scheduled', ?)`,
+      `INSERT INTO classes (name, program, tutor, tutor_avatar, schedule_day, schedule_time, mode, enrolled, capacity, status, room, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'Scheduled', ?, ?)`,
       [
         data.name,
         data.program,
@@ -35,6 +38,7 @@ export const classService = {
         data.mode || 'Online',
         data.capacity || 20,
         data.room || 'Room 101',
+        institutionId,
       ]
     );
 
@@ -48,8 +52,8 @@ export const classService = {
     return { id: result.insertId, ...data };
   },
 
-  async deleteClass(id: string, author = 'Admin') {
-    const [result]: any = await pool.query('DELETE FROM classes WHERE id = ?', [id]);
+  async deleteClass(id: string, author = 'Admin', institutionId = 1) {
+    const [result]: any = await pool.query('DELETE FROM classes WHERE id = ? AND institution_id = ?', [id, institutionId]);
     if (result.affectedRows === 0) {
       throw ApiError.notFound('Class not found');
     }

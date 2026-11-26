@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useTeacherGrading } from '../controllers/useTeacherGrading';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
+import { downloadAuthenticatedFile } from '../../lib/apiClient';
 
 export const TeacherGradingView: React.FC = () => {
   const {
@@ -148,13 +149,13 @@ export const TeacherGradingView: React.FC = () => {
 
                   {sub.fileId && (
                     <div className="pt-1">
-                      <a
-                        href={`/api/files/${sub.fileId}/download`}
-                        download
-                        className="inline-flex items-center gap-1.5 text-[11px] font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-lg border border-teal-200 transition-colors"
+                      <button
+                        type="button"
+                        onClick={() => downloadAuthenticatedFile(sub.fileId!, sub.fileAttachment || 'lampiran').catch(() => {})}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-lg border border-teal-200 transition-colors cursor-pointer"
                       >
                         <span>Unduh Lampiran: {sub.fileAttachment || 'Berkas Tugas'}</span>
-                      </a>
+                      </button>
                     </div>
                   )}
                 </div>

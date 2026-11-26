@@ -79,3 +79,9 @@ export const changePasswordSchema = z.object({
   currentPassword: z.string().min(6, 'Current password must be at least 6 characters'),
   newPassword: z.string().min(8, 'New password must be at least 8 characters'),
 });
+
+export const createStudentTicketSchema = z.object({
+  subject: z.string().min(3, 'Subject must be at least 3 characters'),
+  category: z.string().min(2).default('General'),
+  description: z.string().min(5, 'Description must be at least 5 characters').optional(),
+});

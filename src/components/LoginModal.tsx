@@ -30,6 +30,7 @@ interface LoginModalProps {
   isOpen: boolean;
   onClose: () => void;
   onLoginSuccess: (user: AuthUserProfile) => void;
+  allowClose?: boolean;
 }
 
 const DEMO_ACCOUNTS = [
@@ -83,6 +84,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   isOpen,
   onClose,
   onLoginSuccess,
+  allowClose = true,
 }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -152,36 +154,38 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         throw new Error(response.message || 'Email atau kata sandi tidak valid.');
       }
     } catch (err: any) {
-      // 2. Offline fallback verification against demo credentials
-      const matchedDemo = DEMO_ACCOUNTS.find(
-        (acc) => acc.email.toLowerCase() === email.trim().toLowerCase() && acc.password === password
-      );
+      // 2. Offline demo fallback ONLY in local/demo mode (never in production)
+      if (IS_DEMO_MODE) {
+        const matchedDemo = DEMO_ACCOUNTS.find(
+          (acc) => acc.email.toLowerCase() === email.trim().toLowerCase() && acc.password === password
+        );
 
-      if (matchedDemo) {
-        const userProfile: AuthUserProfile = {
-          id: matchedDemo.role,
-          name: matchedDemo.name,
-          email: matchedDemo.email,
-          role: matchedDemo.role,
-          avatarUrl: matchedDemo.avatar,
-        };
+        if (matchedDemo) {
+          const userProfile: AuthUserProfile = {
+            id: matchedDemo.role,
+            name: matchedDemo.name,
+            email: matchedDemo.email,
+            role: matchedDemo.role,
+            avatarUrl: matchedDemo.avatar,
+          };
 
-        if (rememberMe) {
-          localStorage.setItem('elingway_auth_user', JSON.stringify(userProfile));
-          localStorage.setItem('elingway_auth_token', `offline_token_${Date.now()}`);
+          if (rememberMe) {
+            localStorage.setItem('elingway_auth_user', JSON.stringify(userProfile));
+            localStorage.setItem('elingway_auth_token', `offline_token_${Date.now()}`);
+          }
+
+          setSuccessNotice(`Mode Offline: Masuk sebagai ${userProfile.name}`);
+          setTimeout(() => {
+            setIsLoading(false);
+            onLoginSuccess(userProfile);
+            onClose();
+          }, 500);
+          return;
         }
-
-        setSuccessNotice(`Mode Offline: Masuk sebagai ${userProfile.name}`);
-        setTimeout(() => {
-          setIsLoading(false);
-          onLoginSuccess(userProfile);
-          onClose();
-        }, 500);
-        return;
       }
 
       setErrorMessage(
-        err.message || 'Email atau kata sandi salah. Silakan periksa kembali atau pilih akun demo.'
+        err.message || 'Email atau kata sandi salah. Silakan periksa kembali.'
       );
     } finally {
       setIsLoading(false);
@@ -197,14 +201,16 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       <div className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-in zoom-in-95 duration-200">
         {/* Top Header Card */}
         <div className="relative bg-gradient-to-br from-[#0F5132] via-[#1E7E44] to-[#146C43] px-6 pt-7 pb-6 text-white text-center">
-          <button
-            type="button"
-            onClick={onClose}
-            className="absolute top-4 right-4 p-1.5 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-            aria-label="Tutup modal"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {allowClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="absolute top-4 right-4 p-1.5 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              aria-label="Tutup modal"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
 
           <div className="w-12 h-12 mx-auto bg-white rounded-2xl p-2 shadow-md flex items-center justify-center mb-3">
             <img

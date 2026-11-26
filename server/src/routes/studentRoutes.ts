@@ -6,6 +6,7 @@ import {
   updateStepProgressSchema,
   submitAssignmentSchema,
   saveQuizAttemptSchema,
+  createStudentTicketSchema,
 } from '../validators/lmsValidators.ts';
 
 const router = Router();
@@ -25,5 +26,6 @@ router.get('/quiz/:quizKey', studentController.getQuizProgress);
 router.put('/quiz/:quizKey', validate({ body: saveQuizAttemptSchema }), studentController.saveQuizProgress);
 
 router.get('/feedbacks', studentController.getFeedbacks);
+router.post('/support-tickets', validate({ body: createStudentTicketSchema }), studentController.createSupportTicket);
 
 export default router;

@@ -559,6 +559,17 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'teacher_materials', 'file_id', 'VARCHAR(36) NULL');
     await ensureColumn(conn, 'student_submissions', 'file_id', 'VARCHAR(36) NULL');
 
+    // Ensure multi-tenant institution_id columns on Admin tables
+    await ensureColumn(conn, 'programs', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'courses', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'learners', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'tutors', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'classes', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'assessments', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'feedbacks', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'announcements', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'support_tickets', 'institution_id', 'INT NOT NULL DEFAULT 1');
+
     logger.success('All enterprise database tables & indexes verified.');
 
     // 3. Seed users & initial data
@@ -576,6 +587,10 @@ export async function initializeDatabase() {
 async function seedUsers(conn: any) {
   const [userRows]: any = await conn.query('SELECT COUNT(*) as count FROM users');
   if (userRows[0].count === 0) {
+    if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
+      logger.info('Production mode: skipping default demo user seeding (set ALLOW_DEMO_SEED=true to seed demo accounts).');
+      return;
+    }
     logger.info('Seeding default administrator accounts...');
     
     // Hash passwords

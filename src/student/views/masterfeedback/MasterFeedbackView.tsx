@@ -93,7 +93,7 @@ export const MasterFeedbackView: React.FC<MasterFeedbackViewProps> = ({
 
       {/* 2. My Feedback Tab */}
       {activeTab === 'my-feedback' && (
-        <MyFeedbackListView />
+        <MyFeedbackListView feedbacks={recentFeedbacks} />
       )}
 
       {/* 3. Feedback by Skill Tab */}

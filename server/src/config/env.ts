@@ -7,6 +7,27 @@ const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+const isProduction = process.env.NODE_ENV === 'production';
+
+if (isProduction) {
+  const jwtSecret = process.env.JWT_SECRET || '';
+  const refreshSecret = process.env.JWT_REFRESH_SECRET || '';
+  if (
+    jwtSecret.length < 16 ||
+    jwtSecret.startsWith('change_me') ||
+    jwtSecret.startsWith('replace_with')
+  ) {
+    throw new Error('[SECURITY FATAL] JWT_SECRET must be set to a strong random string (>=16 chars) in production.');
+  }
+  if (
+    refreshSecret.length < 16 ||
+    refreshSecret.startsWith('change_me') ||
+    refreshSecret.startsWith('replace_with')
+  ) {
+    throw new Error('[SECURITY FATAL] JWT_REFRESH_SECRET must be set to a strong random string (>=16 chars) in production.');
+  }
+}
+
 export const env = {
   PORT: parseInt(process.env.PORT || '5001', 10),
   NODE_ENV: process.env.NODE_ENV || 'development',
@@ -22,5 +43,5 @@ export const env = {
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '2h',
   CORS_ORIGIN: process.env.CORS_ORIGIN || '*',
   ENFORCE_RBAC: process.env.ENFORCE_RBAC === 'true',
-  isProduction: process.env.NODE_ENV === 'production',
+  isProduction,
 };

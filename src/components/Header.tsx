@@ -268,7 +268,14 @@ export const Header: React.FC<HeaderProps> = ({
                   {displayName}
                 </p>
                 <p className="text-[10.5px] text-slate-400 font-medium mt-0.5 truncate">
-                  {currentUser?.email || (currentRole === 'student' ? 'rina@student.ush.ac.id' : currentRole === 'admin' ? 'karin@ush.ac.id' : 'superadmin@elingway.id')}
+                  {currentUser?.email ||
+                    (currentRole === 'student'
+                      ? 'rina@student.ush.ac.id'
+                      : currentRole === 'teacher'
+                      ? 'maya@tutor.ush.ac.id'
+                      : currentRole === 'admin'
+                      ? 'karin@ush.ac.id'
+                      : 'superadmin@elingway.id')}
                 </p>
                 <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600">
                   Role: {currentRole}

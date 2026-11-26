@@ -3,6 +3,7 @@ import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { FloatingBottomNav } from './components/FloatingBottomNav';
 import { LoginModal, AuthUserProfile } from './components/LoginModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { CommandPalette, ToastProvider } from './superadmin/views/ui';
 import {
   SuperadminProvider,
@@ -262,7 +263,7 @@ function readInitialRoute(): { role: UserRole; nav: NavItemKey } {
 
   let validRole: UserRole = 'student';
 
-  if (roleParam === 'student' || roleParam === 'admin' || roleParam === 'superadmin') {
+  if (roleParam === 'student' || roleParam === 'teacher' || roleParam === 'admin' || roleParam === 'superadmin') {
     validRole = roleParam;
   } else {
     // Check saved user in localStorage
@@ -270,7 +271,7 @@ function readInitialRoute(): { role: UserRole; nav: NavItemKey } {
     if (saved) {
       try {
         const u = JSON.parse(saved);
-        if (u.role === 'student' || u.role === 'admin' || u.role === 'superadmin') {
+        if (u.role === 'student' || u.role === 'teacher' || u.role === 'admin' || u.role === 'superadmin') {
           validRole = u.role;
         }
       } catch {
@@ -717,8 +718,13 @@ function AppShell() {
       {/* Global Login Modal */}
       <LoginModal
         isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
+        onClose={() => {
+          if (IS_DEMO_MODE || currentUser) {
+            setIsLoginModalOpen(false);
+          }
+        }}
         onLoginSuccess={handleLoginSuccess}
+        allowClose={IS_DEMO_MODE || Boolean(currentUser)}
       />
     </div>
   );
@@ -726,10 +732,12 @@ function AppShell() {
 
 export default function App() {
   return (
-    <ToastProvider>
-      <SuperadminProvider>
-        <AppShell />
-      </SuperadminProvider>
-    </ToastProvider>
+    <ErrorBoundary>
+      <ToastProvider>
+        <SuperadminProvider>
+          <AppShell />
+        </SuperadminProvider>
+      </ToastProvider>
+    </ErrorBoundary>
   );
 }

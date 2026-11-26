@@ -9,6 +9,10 @@ import { classService } from '../services/classService.ts';
 import { courseService } from '../services/courseService.ts';
 import { auditService } from '../services/auditService.ts';
 
+function resolveInstitutionId(req: Request): number {
+  return req.user?.institutionId || 1;
+}
+
 export const adminController = {
   // --- 1. OVERVIEW & PROGRAMS ---
   getOverview: asyncHandler(async (req: Request, res: Response) => {
@@ -17,17 +21,22 @@ export const adminController = {
   }),
 
   getPrograms: asyncHandler(async (req: Request, res: Response) => {
-    const [rows]: any = await pool.query('SELECT * FROM programs ORDER BY id ASC');
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM programs WHERE institution_id = ? ORDER BY id ASC',
+      [institutionId]
+    );
     res.json(ApiResponse.ok(rows, 'Programs retrieved successfully'));
   }),
 
   createProgram: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const { code, name, period, learners, status, progress, tag, badgeBg, description } = req.body;
     const author = req.user?.name || 'Admin';
     const [result]: any = await pool.query(
-      `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [code || 'NEW', name, period, learners || 0, status || 'Active', progress || 0, tag, badgeBg || 'emerald', description]
+      `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [code || 'NEW', name, period, learners || 0, status || 'Active', progress || 0, tag, badgeBg || 'emerald', description, institutionId]
     );
 
     await auditService.record({
@@ -42,49 +51,57 @@ export const adminController = {
 
   // --- 2. COURSES & CONTENT ---
   getCourses: asyncHandler(async (req: Request, res: Response) => {
-    const courses = await courseService.getAllCourses();
+    const institutionId = resolveInstitutionId(req);
+    const courses = await courseService.getAllCourses(institutionId);
     res.json(ApiResponse.ok(courses, 'Courses retrieved successfully'));
   }),
 
   createCourse: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
-    const course = await courseService.createCourse(req.body, author);
+    const course = await courseService.createCourse(req.body, author, institutionId);
     res.status(201).json(ApiResponse.created(course, 'Course created successfully'));
   }),
 
   // --- 3. LEARNERS ---
   getLearners: asyncHandler(async (req: Request, res: Response) => {
-    const result = await learnerService.getLearners(req.query);
+    const institutionId = resolveInstitutionId(req);
+    const result = await learnerService.getLearners(req.query, institutionId);
     res.json(ApiResponse.ok(result.learners, 'Learners retrieved successfully', result.meta));
   }),
 
   createLearner: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
-    const learner = await learnerService.createLearner(req.body, author);
+    const learner = await learnerService.createLearner(req.body, author, institutionId);
     res.status(201).json(ApiResponse.created(learner, 'Learner created successfully'));
   }),
 
   updateLearner: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
-    const updated = await learnerService.updateLearner(req.params.id, req.body, author);
+    const updated = await learnerService.updateLearner(req.params.id, req.body, author, institutionId);
     res.json(ApiResponse.ok(updated, 'Learner updated successfully'));
   }),
 
   deleteLearner: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
-    const result = await learnerService.deleteLearner(req.params.id, author);
+    const result = await learnerService.deleteLearner(req.params.id, author, institutionId);
     res.json(ApiResponse.ok(result, 'Learner deleted successfully'));
   }),
 
   bulkAssignLearners: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const { learnerIds, targetClass } = req.body;
     const author = req.user?.name || 'Admin';
-    const result = await learnerService.bulkAssign(learnerIds, targetClass, author);
+    const result = await learnerService.bulkAssign(learnerIds, targetClass, author, institutionId);
     res.json(ApiResponse.ok(result, `Learners assigned to ${targetClass}`));
   }),
 
   exportLearnersCsv: asyncHandler(async (req: Request, res: Response) => {
-    const csvData = await learnerService.exportCsv();
+    const institutionId = resolveInstitutionId(req);
+    const csvData = await learnerService.exportCsv(institutionId);
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', 'attachment; filename="learners-export.csv"');
     res.send(csvData);
@@ -92,7 +109,11 @@ export const adminController = {
 
   // --- 4. TUTORS ---
   getTutors: asyncHandler(async (req: Request, res: Response) => {
-    const [rows]: any = await pool.query('SELECT * FROM tutors ORDER BY id ASC');
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM tutors WHERE institution_id = ? ORDER BY id ASC',
+      [institutionId]
+    );
     const tutors = rows.map((t: any) => ({
       id: String(t.id),
       tutorId: t.tutor_id,
@@ -111,12 +132,13 @@ export const adminController = {
   }),
 
   createTutor: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const { tutorId, name, email, avatar, phone, specialization, status } = req.body;
     const author = req.user?.name || 'Admin';
     const [result]: any = await pool.query(
-      `INSERT INTO tutors (tutor_id, name, email, avatar, phone, specialization, assigned_classes, active_learners, rating, hours_taught, status)
-       VALUES (?, ?, ?, ?, ?, ?, 0, 0, 5.0, 0, ?)`,
-      [tutorId || `TUT-${Math.floor(100 + Math.random() * 900)}`, name, email, avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150', phone, specialization, status || 'Active']
+      `INSERT INTO tutors (tutor_id, name, email, avatar, phone, specialization, assigned_classes, active_learners, rating, hours_taught, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, 0, 0, 5.0, 0, ?, ?)`,
+      [tutorId || `TUT-${Math.floor(100 + Math.random() * 900)}`, name, email, avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150', phone, specialization, status || 'Active', institutionId]
     );
 
     await auditService.record({
@@ -131,25 +153,32 @@ export const adminController = {
 
   // --- 5. CLASSES & SCHEDULING ---
   getClasses: asyncHandler(async (req: Request, res: Response) => {
-    const classes = await classService.getAllClasses();
+    const institutionId = resolveInstitutionId(req);
+    const classes = await classService.getAllClasses(institutionId);
     res.json(ApiResponse.ok(classes, 'Classes retrieved successfully'));
   }),
 
   createClass: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
-    const cls = await classService.createClass(req.body, author);
+    const cls = await classService.createClass(req.body, author, institutionId);
     res.status(201).json(ApiResponse.created(cls, 'Class scheduled successfully'));
   }),
 
   deleteClass: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
-    const result = await classService.deleteClass(req.params.id, author);
+    const result = await classService.deleteClass(req.params.id, author, institutionId);
     res.json(ApiResponse.ok(result, 'Class deleted successfully'));
   }),
 
   // --- 6. ASSESSMENTS ---
   getAssessments: asyncHandler(async (req: Request, res: Response) => {
-    const [rows]: any = await pool.query('SELECT * FROM assessments ORDER BY id ASC');
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM assessments WHERE institution_id = ? ORDER BY id ASC',
+      [institutionId]
+    );
     const assessments = rows.map((a: any) => ({
       id: String(a.id),
       title: a.title,
@@ -166,12 +195,13 @@ export const adminController = {
   }),
 
   createAssessment: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const { title, type, program, className, dueDate, totalSubmissions, status } = req.body;
     const author = req.user?.name || 'Admin';
     const [result]: any = await pool.query(
-      `INSERT INTO assessments (title, type, program, class_name, due_date, submissions, total_submissions, avg_score, status)
-       VALUES (?, ?, ?, ?, ?, 0, ?, NULL, ?)`,
-      [title, type || 'Quiz', program, className, dueDate, totalSubmissions || 20, status || 'Scheduled']
+      `INSERT INTO assessments (title, type, program, class_name, due_date, submissions, total_submissions, avg_score, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, 0, ?, NULL, ?, ?)`,
+      [title, type || 'Quiz', program, className, dueDate, totalSubmissions || 20, status || 'Scheduled', institutionId]
     );
 
     await auditService.record({
@@ -186,7 +216,11 @@ export const adminController = {
 
   // --- 7. MASTERFEEDBACK ---
   getFeedbacks: asyncHandler(async (req: Request, res: Response) => {
-    const [rows]: any = await pool.query('SELECT * FROM feedbacks ORDER BY id ASC');
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM feedbacks WHERE institution_id = ? ORDER BY id ASC',
+      [institutionId]
+    );
     const feedbacks = rows.map((f: any) => ({
       id: String(f.id),
       learnerName: f.learner_name,
@@ -205,6 +239,7 @@ export const adminController = {
   }),
 
   createFeedback: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const {
       learnerName,
       learnerId,
@@ -221,8 +256,8 @@ export const adminController = {
     const author = req.user?.name || 'Admin';
 
     const [result]: any = await pool.query(
-      `INSERT INTO feedbacks (learner_name, learner_id, avatar, activity_title, activity_type, program_class, submitted_at, status, score, max_score, feedback_text)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO feedbacks (learner_name, learner_id, avatar, activity_title, activity_type, program_class, submitted_at, status, score, max_score, feedback_text, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         learnerName,
         learnerId || `USH24-${Math.floor(100 + Math.random() * 900)}`,
@@ -235,6 +270,7 @@ export const adminController = {
         score ?? null,
         maxScore || 100,
         feedbackText || '',
+        institutionId,
       ]
     );
 
@@ -249,13 +285,14 @@ export const adminController = {
   }),
 
   updateFeedback: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const { id } = req.params;
     const { status, score, feedbackText } = req.body;
     const author = req.user?.name || 'Admin';
 
     await pool.query(
-      `UPDATE feedbacks SET status = ?, score = ?, feedback_text = ? WHERE id = ?`,
-      [status, score, feedbackText, id]
+      `UPDATE feedbacks SET status = ?, score = ?, feedback_text = ? WHERE id = ? AND institution_id = ?`,
+      [status, score, feedbackText, id, institutionId]
     );
 
     await auditService.record({
@@ -315,7 +352,11 @@ export const adminController = {
 
   // --- 10. ANNOUNCEMENTS ---
   getAnnouncements: asyncHandler(async (req: Request, res: Response) => {
-    const [rows]: any = await pool.query('SELECT * FROM announcements ORDER BY id DESC');
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM announcements WHERE institution_id = ? ORDER BY id DESC',
+      [institutionId]
+    );
     const announcements = rows.map((a: any) => ({
       id: String(a.id),
       title: a.title,
@@ -330,12 +371,13 @@ export const adminController = {
   }),
 
   createAnnouncement: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const { title, content, audience, type, status, publishDate } = req.body;
     const author = req.user?.name || 'Admin';
     const [result]: any = await pool.query(
-      `INSERT INTO announcements (title, content, audience, type, status, publish_date, views_count)
-       VALUES (?, ?, ?, ?, ?, ?, 0)`,
-      [title, content, audience || 'All Users', type || 'General', status || 'Published', publishDate || new Date().toLocaleString()]
+      `INSERT INTO announcements (title, content, audience, type, status, publish_date, views_count, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?)`,
+      [title, content, audience || 'All Users', type || 'General', status || 'Published', publishDate || new Date().toLocaleString(), institutionId]
     );
 
     await auditService.record({
@@ -349,8 +391,9 @@ export const adminController = {
   }),
 
   deleteAnnouncement: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
-    await pool.query('DELETE FROM announcements WHERE id = ?', [req.params.id]);
+    await pool.query('DELETE FROM announcements WHERE id = ? AND institution_id = ?', [req.params.id, institutionId]);
     await auditService.record({
       action: 'DELETE',
       resource: 'ANNOUNCEMENTS',
@@ -430,7 +473,11 @@ export const adminController = {
 
   // --- 13. HELP & SUPPORT ---
   getSupport: asyncHandler(async (req: Request, res: Response) => {
-    const [tickets]: any = await pool.query('SELECT * FROM support_tickets ORDER BY id DESC');
+    const institutionId = resolveInstitutionId(req);
+    const [tickets]: any = await pool.query(
+      'SELECT * FROM support_tickets WHERE institution_id = ? ORDER BY id DESC',
+      [institutionId]
+    );
     const [articles]: any = await pool.query('SELECT * FROM articles ORDER BY reads_count DESC');
 
     res.json(ApiResponse.ok({
@@ -453,13 +500,14 @@ export const adminController = {
   }),
 
   createSupportTicket: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
     const { subject, category, priority } = req.body;
     const ticketId = `#ELW-${Math.floor(1000 + Math.random() * 9000)}`;
     const now = new Date().toLocaleString();
     const [result]: any = await pool.query(
-      `INSERT INTO support_tickets (ticket_id, subject, status, last_updated, category, priority)
-       VALUES (?, ?, 'Open', ?, ?, ?)`,
-      [ticketId, subject, now, category || 'General', priority || 'Medium']
+      `INSERT INTO support_tickets (ticket_id, subject, status, last_updated, category, priority, institution_id)
+       VALUES (?, ?, 'Open', ?, ?, ?, ?)`,
+      [ticketId, subject, now, category || 'General', priority || 'Medium', institutionId]
     );
 
     res.status(201).json(ApiResponse.created({

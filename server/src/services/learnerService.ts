@@ -4,12 +4,12 @@ import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from './auditService.ts';
 
 export const learnerService = {
-  async getLearners(query: any) {
+  async getLearners(query: any, institutionId = 1) {
     const { page, limit, offset } = getPagination(query);
     const { search, program, status, sortBy = 'id', sortOrder = 'ASC' } = query;
 
-    let whereClause = 'WHERE 1=1';
-    const params: any[] = [];
+    let whereClause = 'WHERE institution_id = ?';
+    const params: any[] = [institutionId];
 
     if (search) {
       whereClause += ' AND (name LIKE ? OR email LIKE ? OR learner_id LIKE ?)';
@@ -27,19 +27,16 @@ export const learnerService = {
       params.push(status);
     }
 
-    // Allowed sort columns to prevent SQL injection
     const allowedSort = ['id', 'name', 'email', 'progress', 'attendance', 'avg_score', 'join_date'];
     const safeSortBy = allowedSort.includes(sortBy) ? sortBy : 'id';
     const safeOrder = String(sortOrder).toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
 
-    // Count total query
     const [countRows]: any = await pool.query(
       `SELECT COUNT(*) as total FROM learners ${whereClause}`,
       params
     );
     const total = countRows[0]?.total || 0;
 
-    // Data query
     const [rows]: any = await pool.query(
       `SELECT * FROM learners ${whereClause} ORDER BY ${safeSortBy} ${safeOrder} LIMIT ? OFFSET ?`,
       [...params, limit, offset]
@@ -66,11 +63,11 @@ export const learnerService = {
     };
   },
 
-  async createLearner(data: any, authorName = 'Admin') {
+  async createLearner(data: any, authorName = 'Admin', institutionId = 1) {
     const learnerId = data.learnerId || `USH24-${Math.floor(100 + Math.random() * 900)}`;
     const [result]: any = await pool.query(
-      `INSERT INTO learners (learner_id, name, email, avatar, program, class_name, progress, attendance, avg_score, status, join_date)
-       VALUES (?, ?, ?, ?, ?, ?, 0, 100, 0, ?, CURDATE())`,
+      `INSERT INTO learners (learner_id, name, email, avatar, program, class_name, progress, attendance, avg_score, status, join_date, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, 0, 100, 0, ?, CURDATE(), ?)`,
       [
         learnerId,
         data.name,
@@ -79,6 +76,7 @@ export const learnerService = {
         data.program,
         data.className,
         data.status || 'Active',
+        institutionId,
       ]
     );
 
@@ -92,7 +90,7 @@ export const learnerService = {
     return { id: result.insertId, learnerId, ...data };
   },
 
-  async updateLearner(id: string, data: any, authorName = 'Admin') {
+  async updateLearner(id: string, data: any, authorName = 'Admin', institutionId = 1) {
     const fields: string[] = [];
     const values: any[] = [];
 
@@ -107,8 +105,8 @@ export const learnerService = {
       throw ApiError.badRequest('No fields provided for update');
     }
 
-    values.push(id);
-    await pool.query(`UPDATE learners SET ${fields.join(', ')} WHERE id = ?`, values);
+    values.push(id, institutionId);
+    await pool.query(`UPDATE learners SET ${fields.join(', ')} WHERE id = ? AND institution_id = ?`, values);
 
     await auditService.record({
       action: 'UPDATE',
@@ -120,8 +118,8 @@ export const learnerService = {
     return { id, ...data };
   },
 
-  async deleteLearner(id: string, authorName = 'Admin') {
-    const [result]: any = await pool.query('DELETE FROM learners WHERE id = ?', [id]);
+  async deleteLearner(id: string, authorName = 'Admin', institutionId = 1) {
+    const [result]: any = await pool.query('DELETE FROM learners WHERE id = ? AND institution_id = ?', [id, institutionId]);
     if (result.affectedRows === 0) {
       throw ApiError.notFound('Learner not found');
     }
@@ -136,13 +134,13 @@ export const learnerService = {
     return { id, deleted: true };
   },
 
-  async bulkAssign(learnerIds: string[], targetClass: string, authorName = 'Admin') {
+  async bulkAssign(learnerIds: string[], targetClass: string, authorName = 'Admin', institutionId = 1) {
     if (!learnerIds || learnerIds.length === 0) {
       throw ApiError.badRequest('No learner IDs provided');
     }
     await pool.query(
-      `UPDATE learners SET class_name = ? WHERE id IN (?)`,
-      [targetClass, learnerIds]
+      `UPDATE learners SET class_name = ? WHERE id IN (?) AND institution_id = ?`,
+      [targetClass, learnerIds, institutionId]
     );
 
     await auditService.record({
@@ -155,8 +153,11 @@ export const learnerService = {
     return { assignedCount: learnerIds.length, targetClass };
   },
 
-  async exportCsv() {
-    const [rows]: any = await pool.query('SELECT learner_id, name, email, program, class_name, progress, attendance, avg_score, status, join_date FROM learners ORDER BY id ASC');
+  async exportCsv(institutionId = 1) {
+    const [rows]: any = await pool.query(
+      'SELECT learner_id, name, email, program, class_name, progress, attendance, avg_score, status, join_date FROM learners WHERE institution_id = ? ORDER BY id ASC',
+      [institutionId]
+    );
     const headers = ['Learner ID', 'Name', 'Email', 'Program', 'Class', 'Progress (%)', 'Attendance (%)', 'Avg Score', 'Status', 'Join Date'];
     const csvLines = [headers.join(',')];
 

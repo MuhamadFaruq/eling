@@ -1,10 +1,11 @@
 import express, { Router } from 'express';
 import { fileController } from '../controllers/fileController.ts';
-import { optionalAuth } from '../middlewares/auth.ts';
+import { optionalAuth, guardRoles } from '../middlewares/auth.ts';
 
 const router = Router();
 
 router.use(optionalAuth);
+router.use(guardRoles('student', 'tutor', 'admin', 'program_manager', 'superadmin'));
 
 router.post(
   '/upload',

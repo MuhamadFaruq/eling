@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 import { teacherApi } from '../services/teacherApi';
-import { uploadBinaryFile } from '../../lib/apiClient';
+import { uploadBinaryFile, downloadAuthenticatedFile } from '../../lib/apiClient';
 
 interface MaterialItem {
   id: string;
@@ -124,12 +124,13 @@ export const TeacherMaterialsView: React.FC = () => {
       );
     }
     if (item.fileId) {
-      const link = document.createElement('a');
-      link.href = `/api/files/${item.fileId}/download`;
-      link.download = item.title;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      try {
+        await downloadAuthenticatedFile(item.fileId, item.title);
+      } catch {
+        setToastMessage(`Gagal mengunduh lampiran: ${item.title}`);
+        setTimeout(() => setToastMessage(null), 3000);
+        return;
+      }
     }
     setToastMessage(`Mengunduh berkas materi: ${item.title}`);
     setTimeout(() => setToastMessage(null), 3000);

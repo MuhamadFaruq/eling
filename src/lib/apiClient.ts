@@ -103,3 +103,29 @@ export async function uploadBinaryFile(
   }
   return json.data as UploadedFileMeta;
 }
+
+export async function downloadAuthenticatedFile(
+  fileId: string,
+  fallbackFilename = 'download'
+): Promise<void> {
+  const res = await apiFetch(`/api/files/${fileId}/download`, {
+    headers: {},
+  });
+  if (!res.ok) {
+    throw new Error('Gagal mengunduh berkas lampiran');
+  }
+
+  const disposition = res.headers.get('content-disposition') || '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] || fallbackFilename;
+
+  const blob = await res.blob();
+  const objectUrl = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objectUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.URL.revokeObjectURL(objectUrl);
+}
