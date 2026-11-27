@@ -915,6 +915,13 @@ export const superadminController = {
           sectionOrder: Number(s.section_order || 1),
           navigationMode: s.navigation_mode || 'flexible',
           programCode: s.program_code || 'SHINE',
+          timeLimitMinutes: Number(s.time_limit_minutes ?? 15),
+          maxAttempts: Number(s.max_attempts ?? 3),
+          passingScore: Number(s.passing_score ?? 70),
+          shuffleQuestions: Boolean(s.shuffle_questions),
+          shuffleOptions: Boolean(s.shuffle_options),
+          reviewPolicy: s.review_policy || 'full_review',
+          status: s.status || 'Published',
           questions: bySection.get(Number(s.id)) || [],
         })),
         'Exam sections retrieved'
@@ -923,12 +930,40 @@ export const superadminController = {
   }),
 
   createExamSection: asyncHandler(async (req: Request, res: Response) => {
-    const { assessmentId, title, sectionOrder, navigationMode, programCode } = req.body;
+    const {
+      assessmentId,
+      title,
+      sectionOrder,
+      navigationMode,
+      programCode,
+      timeLimitMinutes,
+      maxAttempts,
+      passingScore,
+      shuffleQuestions,
+      shuffleOptions,
+      reviewPolicy,
+      status,
+    } = req.body;
     const institutionId = req.user?.institutionId || 1;
     const [result]: any = await pool.query(
-      `INSERT INTO assessment_sections (assessment_id, title, section_order, navigation_mode, program_code, institution_id)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [assessmentId || 0, title, sectionOrder || 1, navigationMode || 'flexible', programCode || 'SHINE', institutionId]
+      `INSERT INTO assessment_sections
+       (assessment_id, title, section_order, navigation_mode, program_code, time_limit_minutes, max_attempts, passing_score, shuffle_questions, shuffle_options, review_policy, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        assessmentId || 0,
+        title,
+        sectionOrder || 1,
+        navigationMode || 'flexible',
+        programCode || 'SHINE',
+        timeLimitMinutes ?? 15,
+        maxAttempts ?? 3,
+        passingScore ?? 70,
+        shuffleQuestions ? 1 : 0,
+        shuffleOptions ? 1 : 0,
+        reviewPolicy || 'full_review',
+        status || 'Published',
+        institutionId,
+      ]
     );
     res.status(201).json(
       ApiResponse.created(
@@ -939,9 +974,59 @@ export const superadminController = {
           sectionOrder: Number(sectionOrder || 1),
           navigationMode: navigationMode || 'flexible',
           programCode: programCode || 'SHINE',
+          timeLimitMinutes: Number(timeLimitMinutes ?? 15),
+          maxAttempts: Number(maxAttempts ?? 3),
+          passingScore: Number(passingScore ?? 70),
+          shuffleQuestions: Boolean(shuffleQuestions),
+          shuffleOptions: Boolean(shuffleOptions),
+          reviewPolicy: reviewPolicy || 'full_review',
+          status: status || 'Published',
           questions: [],
         },
         'Exam section created'
+      )
+    );
+  }),
+
+  updateExamSectionSettings: asyncHandler(async (req: Request, res: Response) => {
+    const { id } = req.params;
+    const [existing]: any = await pool.query('SELECT * FROM assessment_sections WHERE id = ? LIMIT 1', [id]);
+    if (!Array.isArray(existing) || existing.length === 0) {
+      throw ApiError.notFound('Exam section not found');
+    }
+    const cur = existing[0];
+    const nextTime = req.body.timeLimitMinutes ?? cur.time_limit_minutes ?? 15;
+    const nextAttempts = req.body.maxAttempts ?? cur.max_attempts ?? 3;
+    const nextPassing = req.body.passingScore ?? cur.passing_score ?? 70;
+    const nextShuffleQ =
+      req.body.shuffleQuestions !== undefined ? (req.body.shuffleQuestions ? 1 : 0) : cur.shuffle_questions;
+    const nextShuffleO =
+      req.body.shuffleOptions !== undefined ? (req.body.shuffleOptions ? 1 : 0) : cur.shuffle_options;
+    const nextReview = req.body.reviewPolicy ?? cur.review_policy ?? 'full_review';
+    const nextNav = req.body.navigationMode ?? cur.navigation_mode ?? 'flexible';
+    const nextStatus = req.body.status ?? cur.status ?? 'Published';
+
+    await pool.query(
+      `UPDATE assessment_sections
+       SET time_limit_minutes = ?, max_attempts = ?, passing_score = ?, shuffle_questions = ?, shuffle_options = ?, review_policy = ?, navigation_mode = ?, status = ?
+       WHERE id = ?`,
+      [nextTime, nextAttempts, nextPassing, nextShuffleQ, nextShuffleO, nextReview, nextNav, nextStatus, id]
+    );
+
+    res.json(
+      ApiResponse.ok(
+        {
+          id: String(id),
+          timeLimitMinutes: Number(nextTime),
+          maxAttempts: Number(nextAttempts),
+          passingScore: Number(nextPassing),
+          shuffleQuestions: Boolean(nextShuffleQ),
+          shuffleOptions: Boolean(nextShuffleO),
+          reviewPolicy: nextReview,
+          navigationMode: nextNav,
+          status: nextStatus,
+        },
+        'Exam section settings updated'
       )
     );
   }),

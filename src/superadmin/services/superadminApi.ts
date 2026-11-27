@@ -161,12 +161,40 @@ export const superadminApi = {
     sectionOrder?: number;
     navigationMode?: 'sequential' | 'flexible';
     programCode?: string;
+    timeLimitMinutes?: number;
+    maxAttempts?: number;
+    passingScore?: number;
+    shuffleQuestions?: boolean;
+    shuffleOptions?: boolean;
+    reviewPolicy?: 'full_review' | 'score_only' | 'after_deadline';
+    status?: 'Published' | 'Draft' | 'Archived';
   }) {
     const res = await apiFetch(`${API_SUPERADMIN}/exam-sections`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to create exam section');
+    return await res.json();
+  },
+
+  async updateExamSectionSettings(
+    id: string,
+    payload: {
+      timeLimitMinutes?: number;
+      maxAttempts?: number;
+      passingScore?: number;
+      shuffleQuestions?: boolean;
+      shuffleOptions?: boolean;
+      reviewPolicy?: 'full_review' | 'score_only' | 'after_deadline';
+      navigationMode?: 'sequential' | 'flexible';
+      status?: 'Published' | 'Draft' | 'Archived';
+    }
+  ) {
+    const res = await apiFetch(`${API_SUPERADMIN}/exam-sections/${id}/settings`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to update exam section settings');
     return await res.json();
   },
 

@@ -854,7 +854,7 @@ export const studentController = {
   getExams: asyncHandler(async (req: Request, res: Response) => {
     const { email, institutionId } = resolveStudentIdentity(req);
     const [sections]: any = await pool.query(
-      'SELECT * FROM assessment_sections WHERE institution_id = ? ORDER BY section_order ASC, id ASC LIMIT 100',
+      "SELECT * FROM assessment_sections WHERE institution_id = ? AND status = 'Published' ORDER BY section_order ASC, id ASC LIMIT 100",
       [institutionId]
     );
     const [questions]: any = await pool.query(
@@ -880,6 +880,7 @@ export const studentController = {
         status: d.status || 'draft',
         answers,
         totalScore: d.total_score !== null ? Number(d.total_score) : null,
+        attemptsUsed: Number(d.attempts_used || 0),
         skillBreakdown,
         updatedAt: d.updated_at,
       });
@@ -915,10 +916,17 @@ export const studentController = {
             sectionOrder: Number(s.section_order || 1),
             navigationMode: s.navigation_mode || 'flexible',
             programCode: s.program_code || 'SHINE',
+            timeLimitMinutes: Number(s.time_limit_minutes ?? 15),
+            maxAttempts: Number(s.max_attempts ?? 3),
+            passingScore: Number(s.passing_score ?? 70),
+            shuffleQuestions: Boolean(s.shuffle_questions),
+            shuffleOptions: Boolean(s.shuffle_options),
+            reviewPolicy: s.review_policy || 'full_review',
             questions: bySection.get(Number(s.id)) || [],
             draftStatus: d?.status || 'draft',
             savedAnswers: d?.answers || {},
             totalScore: d?.totalScore ?? null,
+            attemptsUsed: d?.attemptsUsed ?? 0,
             skillBreakdown: d?.skillBreakdown || {},
           };
         }),
@@ -952,6 +960,23 @@ export const studentController = {
     const { answers } = req.body;
     const answerMap: Record<string, string> = answers || {};
 
+    const [secRows]: any = await pool.query(
+      'SELECT max_attempts, passing_score, review_policy FROM assessment_sections WHERE id = ? LIMIT 1',
+      [sectionId]
+    );
+    const maxAttempts = Number(secRows[0]?.max_attempts ?? 3);
+    const passingScore = Number(secRows[0]?.passing_score ?? 70);
+    const reviewPolicy = String(secRows[0]?.review_policy || 'full_review');
+
+    const [draftRows]: any = await pool.query(
+      'SELECT attempts_used FROM student_exam_drafts WHERE institution_id = ? AND student_email = ? AND section_id = ? LIMIT 1',
+      [institutionId, email, sectionId]
+    );
+    const prevAttempts = Number(draftRows[0]?.attempts_used || 0);
+    if (maxAttempts > 0 && prevAttempts >= maxAttempts) {
+      throw ApiError.forbidden(`Maximum attempts (${maxAttempts}) reached for this section.`);
+    }
+
     const [questions]: any = await pool.query(
       'SELECT * FROM assessment_questions WHERE section_id = ? ORDER BY question_order ASC',
       [sectionId]
@@ -960,6 +985,7 @@ export const studentController = {
     let totalEarned = 0;
     let totalPossible = 0;
     const skillBreakdown: Record<string, { earned: number; possible: number }> = {};
+    const answerKey: Record<string, string> = {};
 
     for (const q of questions) {
       const weight = Number(q.weight || 10);
@@ -970,6 +996,9 @@ export const studentController = {
 
       const userAns = String(answerMap[String(q.id)] || '').trim();
       const expected = String(q.correct_answer || '').trim();
+      if (reviewPolicy === 'full_review' && expected) {
+        answerKey[String(q.id)] = expected;
+      }
 
       if (q.question_type === 'Multiple Choice' || q.question_type === 'Fill in the Blank') {
         if (expected && userAns.toLowerCase() === expected.toLowerCase()) {
@@ -977,23 +1006,25 @@ export const studentController = {
           skillBreakdown[skill].earned += weight;
         }
       } else if (userAns.length > 0) {
-        // Open-ended / Assignment direct answer: provisional credit pending teacher review
         totalEarned += weight;
         skillBreakdown[skill].earned += weight;
       }
     }
 
     const totalScore = totalPossible > 0 ? Math.round((totalEarned / totalPossible) * 100) : 100;
+    const nextAttempts = prevAttempts + 1;
+    const passed = totalScore >= passingScore;
 
     await pool.query(
-      `INSERT INTO student_exam_drafts (student_email, section_id, answers_json, status, total_score, skill_breakdown_json, institution_id)
-       VALUES (?, ?, ?, 'submitted', ?, ?, ?)
+      `INSERT INTO student_exam_drafts (student_email, section_id, answers_json, status, total_score, attempts_used, skill_breakdown_json, institution_id)
+       VALUES (?, ?, ?, 'submitted', ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          answers_json = VALUES(answers_json),
          status = 'submitted',
          total_score = VALUES(total_score),
+         attempts_used = VALUES(attempts_used),
          skill_breakdown_json = VALUES(skill_breakdown_json)`,
-      [email, sectionId, JSON.stringify(answerMap), totalScore, JSON.stringify(skillBreakdown), institutionId]
+      [email, sectionId, JSON.stringify(answerMap), totalScore, nextAttempts, JSON.stringify(skillBreakdown), institutionId]
     );
 
     res.json(
@@ -1002,6 +1033,11 @@ export const studentController = {
           sectionId: String(sectionId),
           status: 'submitted',
           totalScore,
+          passingScore,
+          passed,
+          attemptsUsed: nextAttempts,
+          reviewPolicy,
+          answerKey: reviewPolicy === 'full_review' ? answerKey : undefined,
           skillBreakdown,
         },
         'Exam submitted and scored successfully'

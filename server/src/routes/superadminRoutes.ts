@@ -9,6 +9,7 @@ import {
   reviewTeacherProposalSchema,
   createLearningContentSchema,
   createExamSectionSchema,
+  updateExamSectionSettingsSchema,
   createExamQuestionSchema,
 } from '../validators/lmsValidators.ts';
 
@@ -42,6 +43,7 @@ router.delete('/learning-contents/:id', superadminController.deleteLearningConte
 // Fase 3 PRD: Test Sections & 5-Type / 6-Skill Question Engine
 router.get('/exam-sections', superadminController.getExamSections);
 router.post('/exam-sections', validate({ body: createExamSectionSchema }), superadminController.createExamSection);
+router.patch('/exam-sections/:id/settings', validate({ body: updateExamSectionSettingsSchema }), superadminController.updateExamSectionSettings);
 router.delete('/exam-sections/:id', superadminController.deleteExamSection);
 router.post('/exam-questions', validate({ body: createExamQuestionSchema }), superadminController.createExamQuestion);
 router.delete('/exam-questions/:id', superadminController.deleteExamQuestion);

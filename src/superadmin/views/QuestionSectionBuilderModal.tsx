@@ -20,6 +20,13 @@ interface ExamSection {
   sectionOrder: number;
   navigationMode: 'sequential' | 'flexible';
   programCode: string;
+  timeLimitMinutes: number;
+  maxAttempts: number;
+  passingScore: number;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+  reviewPolicy: 'full_review' | 'score_only' | 'after_deadline';
+  status: 'Published' | 'Draft' | 'Archived';
   questions: ExamQuestion[];
 }
 
@@ -45,6 +52,13 @@ export const QuestionSectionBuilderModal: React.FC<{
   const [secProgram, setSecProgram] = useState('SHINE');
   const [secOrder, setSecOrder] = useState(1);
   const [secMode, setSecMode] = useState<'sequential' | 'flexible'>('flexible');
+  const [secTimeLimit, setSecTimeLimit] = useState(15);
+  const [secMaxAttempts, setSecMaxAttempts] = useState(3);
+  const [secPassingScore, setSecPassingScore] = useState(70);
+  const [secShuffleQ, setSecShuffleQ] = useState(false);
+  const [secShuffleO, setSecShuffleO] = useState(false);
+  const [secReviewPolicy, setSecReviewPolicy] = useState<'full_review' | 'score_only' | 'after_deadline'>('full_review');
+  const [secStatus, setSecStatus] = useState<'Published' | 'Draft' | 'Archived'>('Published');
 
   // Question form
   const [qType, setQType] = useState(FIVE_TYPES[0]!);
@@ -85,6 +99,13 @@ export const QuestionSectionBuilderModal: React.FC<{
         programCode: secProgram,
         sectionOrder: secOrder,
         navigationMode: secMode,
+        timeLimitMinutes: secTimeLimit,
+        maxAttempts: secMaxAttempts,
+        passingScore: secPassingScore,
+        shuffleQuestions: secShuffleQ,
+        shuffleOptions: secShuffleO,
+        reviewPolicy: secReviewPolicy,
+        status: secStatus,
       });
       if (res?.success) {
         onNotify(`Test Section "${secTitle.trim()}" dibuat.`, 'success');
@@ -187,16 +208,85 @@ export const QuestionSectionBuilderModal: React.FC<{
                 <option value="sequential">Mode: Sequential (Berurutan)</option>
               </select>
             </div>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-slate-500 font-semibold">Urutan:</span>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Time Limit (mnt)</label>
                 <input
                   type="number"
-                  min={1}
-                  value={secOrder}
-                  onChange={(e) => setSecOrder(Number(e.target.value) || 1)}
-                  className="w-16 px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
+                  min={0}
+                  max={300}
+                  value={secTimeLimit}
+                  onChange={(e) => setSecTimeLimit(Number(e.target.value) || 0)}
+                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
                 />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Max Attempts</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={secMaxAttempts}
+                  onChange={(e) => setSecMaxAttempts(Number(e.target.value) || 0)}
+                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">KKM (Passing)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={secPassingScore}
+                  onChange={(e) => setSecPassingScore(Number(e.target.value) || 0)}
+                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Review Policy</label>
+                <select
+                  value={secReviewPolicy}
+                  onChange={(e) => setSecReviewPolicy(e.target.value as any)}
+                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
+                >
+                  <option value="full_review">Skor + Kunci</option>
+                  <option value="score_only">Hanya Skor</option>
+                  <option value="after_deadline">Setelah Deadline</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Status</label>
+                <select
+                  value={secStatus}
+                  onChange={(e) => setSecStatus(e.target.value as any)}
+                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
+                >
+                  <option value="Published">Published</option>
+                  <option value="Draft">Draft</option>
+                  <option value="Archived">Archived</option>
+                </select>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-slate-500 font-semibold">Urutan:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={secOrder}
+                    onChange={(e) => setSecOrder(Number(e.target.value) || 1)}
+                    className="w-14 px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                  <input type="checkbox" checked={secShuffleQ} onChange={(e) => setSecShuffleQ(e.target.checked)} />
+                  <span>Acak Soal</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
+                  <input type="checkbox" checked={secShuffleO} onChange={(e) => setSecShuffleO(e.target.checked)} />
+                  <span>Acak Opsi</span>
+                </label>
               </div>
               <button
                 type="submit"

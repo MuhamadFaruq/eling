@@ -172,6 +172,24 @@ export const createExamSectionSchema = z.object({
   sectionOrder: z.coerce.number().int().min(1).optional().default(1),
   navigationMode: z.enum(['sequential', 'flexible']).optional().default('flexible'),
   programCode: z.string().trim().min(2).max(50).optional().default('SHINE'),
+  timeLimitMinutes: z.coerce.number().int().min(0).max(300).optional().default(15),
+  maxAttempts: z.coerce.number().int().min(0).max(50).optional().default(3),
+  passingScore: z.coerce.number().int().min(0).max(100).optional().default(70),
+  shuffleQuestions: z.boolean().optional().default(false),
+  shuffleOptions: z.boolean().optional().default(false),
+  reviewPolicy: z.enum(['full_review', 'score_only', 'after_deadline']).optional().default('full_review'),
+  status: z.enum(['Published', 'Draft', 'Archived']).optional().default('Published'),
+});
+
+export const updateExamSectionSettingsSchema = z.object({
+  timeLimitMinutes: z.coerce.number().int().min(0).max(300).optional(),
+  maxAttempts: z.coerce.number().int().min(0).max(50).optional(),
+  passingScore: z.coerce.number().int().min(0).max(100).optional(),
+  shuffleQuestions: z.boolean().optional(),
+  shuffleOptions: z.boolean().optional(),
+  reviewPolicy: z.enum(['full_review', 'score_only', 'after_deadline']).optional(),
+  navigationMode: z.enum(['sequential', 'flexible']).optional(),
+  status: z.enum(['Published', 'Draft', 'Archived']).optional(),
 });
 
 export const createExamQuestionSchema = z.object({

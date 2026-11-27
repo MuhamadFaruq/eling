@@ -19,10 +19,17 @@ interface ExamSection {
   sectionOrder: number;
   navigationMode: 'sequential' | 'flexible';
   programCode: string;
+  timeLimitMinutes?: number;
+  maxAttempts?: number;
+  passingScore?: number;
+  shuffleQuestions?: boolean;
+  shuffleOptions?: boolean;
+  reviewPolicy?: 'full_review' | 'score_only' | 'after_deadline';
   questions: ExamQuestion[];
   draftStatus: 'draft' | 'submitted';
   savedAnswers: Record<string, string>;
   totalScore: number | null;
+  attemptsUsed?: number;
   skillBreakdown: Record<string, { earned: number; possible: number }>;
 }
 
@@ -152,8 +159,25 @@ export const InteractiveExamRunner: React.FC = () => {
         <p className="text-xs text-slate-400 py-4 text-center">Belum ada soal di section ini.</p>
       ) : activeSection.draftStatus === 'submitted' ? (
         <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/70 space-y-2">
-          <p className="text-sm font-extrabold text-emerald-900">
-            Section Selesai — Skor Akhir: {activeSection.totalScore ?? 0}/100
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-extrabold text-emerald-900">
+              Section Selesai — Skor Akhir: {activeSection.totalScore ?? 0}/100
+            </p>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                (activeSection.totalScore ?? 0) >= (activeSection.passingScore ?? 70)
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-rose-100 text-rose-700'
+              }`}
+            >
+              {(activeSection.totalScore ?? 0) >= (activeSection.passingScore ?? 70)
+                ? `LULUS (KKM ${activeSection.passingScore ?? 70})`
+                : `BELUM LULUS (KKM ${activeSection.passingScore ?? 70})`}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-600">
+            Attempts: {activeSection.attemptsUsed ?? 1}/{activeSection.maxAttempts || '∞'} · Policy:{' '}
+            {activeSection.reviewPolicy || 'full_review'}
           </p>
           <div className="flex flex-wrap gap-2">
             {Object.entries(activeSection.skillBreakdown || {}).map(([skill, val]) => (

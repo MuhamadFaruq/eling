@@ -896,6 +896,26 @@ export async function initializeDatabase() {
       'ai_feedback_status',
       "ENUM('none', 'ai_draft', 'approved') DEFAULT 'none'"
     );
+
+    // Superadmin Quiz & Assessment Settings columns on assessment_sections & attempts tracking
+    await ensureColumn(conn, 'assessment_sections', 'time_limit_minutes', 'INT NOT NULL DEFAULT 15');
+    await ensureColumn(conn, 'assessment_sections', 'max_attempts', 'INT NOT NULL DEFAULT 3');
+    await ensureColumn(conn, 'assessment_sections', 'passing_score', 'INT NOT NULL DEFAULT 70');
+    await ensureColumn(conn, 'assessment_sections', 'shuffle_questions', 'TINYINT(1) NOT NULL DEFAULT 0');
+    await ensureColumn(conn, 'assessment_sections', 'shuffle_options', 'TINYINT(1) NOT NULL DEFAULT 0');
+    await ensureColumn(
+      conn,
+      'assessment_sections',
+      'review_policy',
+      "ENUM('full_review', 'score_only', 'after_deadline') NOT NULL DEFAULT 'full_review'"
+    );
+    await ensureColumn(
+      conn,
+      'assessment_sections',
+      'status',
+      "ENUM('Published', 'Draft', 'Archived') NOT NULL DEFAULT 'Published'"
+    );
+    await ensureColumn(conn, 'student_exam_drafts', 'attempts_used', 'INT NOT NULL DEFAULT 0');
     await ensureColumn(conn, 'learners', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'tutors', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'classes', 'institution_id', 'INT NOT NULL DEFAULT 1');

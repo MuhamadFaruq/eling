@@ -1844,4 +1844,78 @@ describe('Elingways Enterprise API & Security Suite', () => {
     await api('DELETE', `/api/teacher/groups/${groupId}`, undefined, teacherAuth);
     await pool.query('DELETE FROM student_submissions WHERE id = ?', [subId]);
   });
+
+  it('43. Superadmin Quiz Settings (Time Limit, Max Attempts, Passing Score, Shuffle, Review Policy, Status) control Student Exam behavior', async () => {
+    const superAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+    const studentAuth = { Authorization: `Bearer ${studentToken}`, 'X-Enforce-RBAC': 'true' };
+
+    // 1. Create Draft section -> must NOT appear in Student exams
+    const secRes = await api(
+      'POST',
+      '/api/superadmin/exam-sections',
+      {
+        title: `Configured Quiz ${Date.now()}`,
+        programCode: 'SHINE',
+        timeLimitMinutes: 20,
+        maxAttempts: 1,
+        passingScore: 80,
+        shuffleQuestions: true,
+        shuffleOptions: true,
+        reviewPolicy: 'score_only',
+        status: 'Draft',
+      },
+      superAuth
+    );
+    assert.equal(secRes.status, 201);
+    const secId = secRes.json.data.id;
+
+    const studentDraftCheck = await api('GET', '/api/student/exams', undefined, studentAuth);
+    assert.ok(!(studentDraftCheck.json.data || []).some((s: any) => String(s.id) === String(secId)));
+
+    // 2. Superadmin publishes section & updates settings
+    const patchRes = await api(
+      'PATCH',
+      `/api/superadmin/exam-sections/${secId}/settings`,
+      { status: 'Published', maxAttempts: 1, passingScore: 80, reviewPolicy: 'full_review' },
+      superAuth
+    );
+    assert.equal(patchRes.status, 200);
+
+    const qRes = await api(
+      'POST',
+      '/api/superadmin/exam-questions',
+      {
+        sectionId: Number(secId),
+        questionType: 'Multiple Choice',
+        skillCategory: 'Grammar',
+        weight: 100,
+        prompt: 'They ___ studying now.',
+        options: ['is', 'are'],
+        correctAnswer: 'are',
+      },
+      superAuth
+    );
+    assert.equal(qRes.status, 201);
+    const qId = qRes.json.data.id;
+
+    // 3. Student sees published section with settings, submits once (passes), second submit blocked by maxAttempts=1 (403)
+    const studentPubCheck = await api('GET', '/api/student/exams', undefined, studentAuth);
+    const pubSec = (studentPubCheck.json.data || []).find((s: any) => String(s.id) === String(secId));
+    assert.ok(pubSec);
+    assert.equal(pubSec.timeLimitMinutes, 20);
+    assert.equal(pubSec.passingScore, 80);
+    assert.equal(pubSec.shuffleQuestions, true);
+
+    const sub1 = await api('POST', `/api/student/exams/${secId}/submit`, { answers: { [qId]: 'are' } }, studentAuth);
+    assert.equal(sub1.status, 200);
+    assert.equal(sub1.json.data.passed, true);
+    assert.equal(sub1.json.data.attemptsUsed, 1);
+    assert.equal(sub1.json.data.answerKey[qId], 'are');
+
+    const sub2 = await api('POST', `/api/student/exams/${secId}/submit`, { answers: { [qId]: 'are' } }, studentAuth);
+    assert.equal(sub2.status, 403);
+
+    // Cleanup
+    await api('DELETE', `/api/superadmin/exam-sections/${secId}`, undefined, superAuth);
+  });
 });
