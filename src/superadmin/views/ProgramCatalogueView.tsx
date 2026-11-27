@@ -35,6 +35,7 @@ import {
   Tone,
   useToast,
 } from './ui';
+import { AssignProgramModal } from './AssignProgramModal';
 
 type ProgramTab = 'all' | ProgramStatus;
 
@@ -61,6 +62,7 @@ export const ProgramCatalogueView: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState('All');
   const [levelFilter, setLevelFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
 
   const kpiCounts = useMemo(() => {
     const activeNow = programs.filter((p) => p.status === 'Active').length;
@@ -171,6 +173,12 @@ export const ProgramCatalogueView: React.FC = () => {
           <Panel title="Quick Actions">
             <QuickActionList
               actions={[
+                {
+                  label: 'Assign Program to Student',
+                  icon: <Users />,
+                  tone: 'green',
+                  onClick: () => setIsAssignModalOpen(true),
+                },
                 {
                   label: 'Add New Program',
                   icon: <Plus />,
@@ -460,6 +468,12 @@ export const ProgramCatalogueView: React.FC = () => {
           onPageSizeChange={table.setPageSize}
         />
       </Panel>
+
+      <AssignProgramModal
+        isOpen={isAssignModalOpen}
+        onClose={() => setIsAssignModalOpen(false)}
+        onNotify={notify}
+      />
     </SuperadminPage>
   );
 };

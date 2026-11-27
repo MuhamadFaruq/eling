@@ -120,4 +120,24 @@ export const teacherApi = {
     if (!res.ok) throw new Error('Failed to track material download');
     return await res.json();
   },
+
+  async getProposals() {
+    const res = await apiFetch(`${API_TEACHER}/proposals`);
+    if (!res.ok) throw new Error('Failed to fetch proposals');
+    return await res.json();
+  },
+
+  async createProposal(payload: {
+    title: string;
+    proposalType: 'Material' | 'Course Change' | 'Assessment';
+    programCode: string;
+    description: string;
+  }) {
+    const res = await apiFetch(`${API_TEACHER}/proposals`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to submit proposal');
+    return await res.json();
+  },
 };

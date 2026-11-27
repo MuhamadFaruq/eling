@@ -735,12 +735,60 @@ export async function initializeDatabase() {
     // Ensure multi-tenant institution_id columns on Admin & remaining LMS tables
     await ensureColumn(conn, 'programs', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'courses', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'courses', 'program_code', "VARCHAR(50) DEFAULT 'SHINE'");
+    await ensureColumn(conn, 'courses', 'assigned_teacher', 'VARCHAR(255) DEFAULT NULL');
     await conn.query(
       "ALTER TABLE courses MODIFY COLUMN status ENUM('Published', 'Pending Approval', 'Draft', 'Archived') DEFAULT 'Pending Approval'"
     );
     await conn.query(
       "ALTER TABLE assessments MODIFY COLUMN type VARCHAR(60) DEFAULT 'Quiz'"
     );
+
+    // Fase 1 PRD Tables: units, student_programs, teacher_proposals
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS units (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        course_id INT NOT NULL,
+        unit_number INT NOT NULL DEFAULT 1,
+        title VARCHAR(255) NOT NULL,
+        learning_objectives TEXT,
+        skill_focus VARCHAR(120) DEFAULT 'Grammar',
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+    `);
+
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_programs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255),
+        program_code VARCHAR(50) NOT NULL,
+        program_name VARCHAR(255) NOT NULL,
+        assigned_by VARCHAR(255),
+        institution_id INT NOT NULL DEFAULT 1,
+        assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_student_program (institution_id, student_email, program_code)
+      ) ENGINE=InnoDB;
+    `);
+
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS teacher_proposals (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        proposal_type VARCHAR(60) NOT NULL DEFAULT 'Material',
+        program_code VARCHAR(50) DEFAULT 'SHINE',
+        description TEXT,
+        submitted_by_email VARCHAR(255) NOT NULL,
+        submitted_by_name VARCHAR(255) NOT NULL,
+        status ENUM('Pending', 'Approved', 'Rejected') DEFAULT 'Pending',
+        review_note TEXT,
+        reviewed_by VARCHAR(255),
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+    `);
     await ensureColumn(conn, 'learners', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'tutors', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'classes', 'institution_id', 'INT NOT NULL DEFAULT 1');
@@ -919,6 +967,67 @@ async function seedTables(conn: any) {
         `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [p.code, p.name, p.period, p.learners, p.status, p.progress, p.tag, p.badge_bg, p.description]
+      );
+    }
+  }
+
+  // Ensure 4 canonical PRD programs exist (SHINE, GLORY, TRIUMPH, EXCLUSIVE)
+  const canonicalPrograms = [
+    {
+      code: 'SHINE',
+      name: 'SHINE Program',
+      period: '2026 Academic Year',
+      learners: 120,
+      status: 'Active',
+      progress: 72,
+      tag: 'Language Program',
+      badge_bg: 'emerald',
+      description: 'Foundational English fluency and confidence building (SHINE track).',
+    },
+    {
+      code: 'GLORY',
+      name: 'GLORY Program',
+      period: '2026 Academic Year',
+      learners: 95,
+      status: 'Active',
+      progress: 68,
+      tag: 'Language Program',
+      badge_bg: 'blue',
+      description: 'Intermediate academic communication and skill mastery (GLORY track).',
+    },
+    {
+      code: 'TRIUMPH',
+      name: 'TRIUMPH Program',
+      period: '2026 Academic Year',
+      learners: 80,
+      status: 'Active',
+      progress: 78,
+      tag: 'Test Preparation',
+      badge_bg: 'purple',
+      description: 'Advanced English mastery and standardized test preparation (TRIUMPH track).',
+    },
+    {
+      code: 'EXCLUSIVE',
+      name: 'EXCLUSIVE Program',
+      period: '2026 Academic Year',
+      learners: 45,
+      status: 'Active',
+      progress: 85,
+      tag: 'Professional Development',
+      badge_bg: 'amber',
+      description: 'Intensive personalized coaching and executive fluency track (EXCLUSIVE).',
+    },
+  ];
+  for (const cp of canonicalPrograms) {
+    const [exists]: any = await conn.query(
+      'SELECT id FROM programs WHERE code = ? AND institution_id = 1 LIMIT 1',
+      [cp.code]
+    );
+    if (!Array.isArray(exists) || exists.length === 0) {
+      await conn.query(
+        `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description, institution_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [cp.code, cp.name, cp.period, cp.learners, cp.status, cp.progress, cp.tag, cp.badge_bg, cp.description]
       );
     }
   }

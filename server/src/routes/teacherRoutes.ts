@@ -7,6 +7,7 @@ import {
   gradeSubmissionSchema,
   createTeacherFeedbackSchema,
   createMaterialSchema,
+  createTeacherProposalSchema,
 } from '../validators/lmsValidators.ts';
 
 const router = Router();
@@ -32,5 +33,9 @@ router.get('/students', teacherController.getStudents);
 router.get('/materials', teacherController.getMaterials);
 router.post('/materials', validate({ body: createMaterialSchema }), teacherController.createMaterial);
 router.post('/materials/:id/download', teacherController.trackMaterialDownload);
+
+// Fase 1 PRD: Teacher Proposals to Superadmin
+router.get('/proposals', teacherController.getProposals);
+router.post('/proposals', validate({ body: createTeacherProposalSchema }), teacherController.createProposal);
 
 export default router;

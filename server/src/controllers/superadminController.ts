@@ -539,4 +539,203 @@ export const superadminController = {
       )
     );
   }),
+
+  // --- Fase 1 PRD: Units (Program -> Course -> Unit) ---
+  getUnits: asyncHandler(async (req: Request, res: Response) => {
+    const courseId = req.query.courseId ? Number(req.query.courseId) : null;
+    const [rows]: any = courseId
+      ? await pool.query(
+          'SELECT * FROM units WHERE course_id = ? ORDER BY unit_number ASC, id ASC LIMIT 200',
+          [courseId]
+        )
+      : await pool.query('SELECT * FROM units ORDER BY course_id ASC, unit_number ASC LIMIT 200');
+
+    res.json(
+      ApiResponse.ok(
+        rows.map((u: any) => ({
+          id: String(u.id),
+          courseId: Number(u.course_id),
+          unitNumber: Number(u.unit_number),
+          title: u.title,
+          learningObjectives: u.learning_objectives || '',
+          skillFocus: u.skill_focus || 'Grammar',
+          createdAt: u.created_at,
+        })),
+        'Units retrieved successfully'
+      )
+    );
+  }),
+
+  createUnit: asyncHandler(async (req: Request, res: Response) => {
+    const { courseId, unitNumber, title, learningObjectives, skillFocus } = req.body;
+    const institutionId = req.user?.institutionId || 1;
+    const [result]: any = await pool.query(
+      `INSERT INTO units (course_id, unit_number, title, learning_objectives, skill_focus, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [courseId, unitNumber || 1, title, learningObjectives || '', skillFocus || 'Grammar', institutionId]
+    );
+    await auditService.record({
+      userId: req.user?.id,
+      userName: req.user?.name || 'Super Administrator',
+      userRole: 'superadmin',
+      action: 'CREATE',
+      resource: 'UNITS',
+      details: `Created Unit ${unitNumber || 1}: ${title} (Course #${courseId}, Skill: ${skillFocus || 'Grammar'})`,
+      institutionId,
+    });
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          courseId: Number(courseId),
+          unitNumber: Number(unitNumber || 1),
+          title,
+          learningObjectives: learningObjectives || '',
+          skillFocus: skillFocus || 'Grammar',
+        },
+        'Unit created successfully'
+      )
+    );
+  }),
+
+  deleteUnit: asyncHandler(async (req: Request, res: Response) => {
+    await pool.query('DELETE FROM units WHERE id = ?', [req.params.id]);
+    res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Unit deleted successfully'));
+  }),
+
+  // --- Fase 1 PRD: Assign Program (SHINE/GLORY/TRIUMPH/EXCLUSIVE) to Student ---
+  getStudentPrograms: asyncHandler(async (_req: Request, res: Response) => {
+    const [rows]: any = await pool.query(
+      'SELECT * FROM student_programs ORDER BY assigned_at DESC LIMIT 200'
+    );
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => ({
+          id: String(r.id),
+          studentEmail: r.student_email,
+          studentName: r.student_name || r.student_email.split('@')[0],
+          programCode: r.program_code,
+          programName: r.program_name,
+          assignedBy: r.assigned_by || 'Super Administrator',
+          assignedAt: r.assigned_at,
+        })),
+        'Student program assignments retrieved'
+      )
+    );
+  }),
+
+  assignStudentProgram: asyncHandler(async (req: Request, res: Response) => {
+    const { studentEmail, studentName, programCode, programName } = req.body;
+    const institutionId = req.user?.institutionId || 1;
+    const assignedBy = req.user?.name || 'Super Administrator';
+    const resolvedName = programName || `${programCode} Program`;
+    const normalizedEmail = String(studentEmail).trim().toLowerCase();
+
+    await pool.query(
+      `INSERT INTO student_programs (student_email, student_name, program_code, program_name, assigned_by, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE program_name = VALUES(program_name), student_name = VALUES(student_name), assigned_by = VALUES(assigned_by)`,
+      [normalizedEmail, studentName || normalizedEmail.split('@')[0], programCode, resolvedName, assignedBy, institutionId]
+    );
+
+    const [rows]: any = await pool.query(
+      'SELECT * FROM student_programs WHERE institution_id = ? AND student_email = ? AND program_code = ? LIMIT 1',
+      [institutionId, normalizedEmail, programCode]
+    );
+
+    await auditService.record({
+      userId: req.user?.id,
+      userName: assignedBy,
+      userRole: 'superadmin',
+      action: 'CREATE',
+      resource: 'STUDENT_PROGRAMS',
+      details: `Assigned program ${programCode} to ${normalizedEmail}`,
+      institutionId,
+    });
+
+    const row = rows[0];
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(row?.id || ''),
+          studentEmail: normalizedEmail,
+          studentName: row?.student_name || studentName || normalizedEmail.split('@')[0],
+          programCode,
+          programName: resolvedName,
+          assignedBy,
+          assignedAt: row?.assigned_at || new Date().toISOString(),
+        },
+        `Program ${programCode} assigned to ${normalizedEmail}`
+      )
+    );
+  }),
+
+  removeStudentProgram: asyncHandler(async (req: Request, res: Response) => {
+    await pool.query('DELETE FROM student_programs WHERE id = ?', [req.params.id]);
+    res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Student program assignment removed'));
+  }),
+
+  // --- Fase 1 PRD: Teacher Proposals Approval Queue ---
+  getProposals: asyncHandler(async (_req: Request, res: Response) => {
+    const [rows]: any = await pool.query(
+      'SELECT * FROM teacher_proposals ORDER BY FIELD(status, "Pending", "Approved", "Rejected"), created_at DESC LIMIT 200'
+    );
+    res.json(
+      ApiResponse.ok(
+        rows.map((p: any) => ({
+          id: String(p.id),
+          title: p.title,
+          proposalType: p.proposal_type,
+          programCode: p.program_code,
+          description: p.description || '',
+          submittedByEmail: p.submitted_by_email,
+          submittedByName: p.submitted_by_name,
+          status: p.status,
+          reviewNote: p.review_note || '',
+          reviewedBy: p.reviewed_by || '',
+          createdAt: p.created_at,
+        })),
+        'Teacher proposals retrieved'
+      )
+    );
+  }),
+
+  reviewProposal: asyncHandler(async (req: Request, res: Response) => {
+    const { status, reviewNote } = req.body;
+    const reviewer = req.user?.name || 'Super Administrator';
+    const [existing]: any = await pool.query(
+      'SELECT * FROM teacher_proposals WHERE id = ? LIMIT 1',
+      [req.params.id]
+    );
+    if (!Array.isArray(existing) || existing.length === 0) {
+      throw ApiError.notFound('Proposal not found');
+    }
+
+    await pool.query(
+      'UPDATE teacher_proposals SET status = ?, review_note = ?, reviewed_by = ? WHERE id = ?',
+      [status, reviewNote || '', reviewer, req.params.id]
+    );
+
+    await auditService.record({
+      userId: req.user?.id,
+      userName: reviewer,
+      userRole: 'superadmin',
+      action: 'UPDATE',
+      resource: 'TEACHER_PROPOSALS',
+      details: `${status} teacher proposal #${req.params.id} ('${existing[0].title}')`,
+      institutionId: req.user?.institutionId || 1,
+    });
+
+    res.json(
+      ApiResponse.ok(
+        {
+          id: String(req.params.id),
+          status,
+          reviewNote: reviewNote || '',
+          reviewedBy: reviewer,
+        },
+        `Proposal marked as ${status}`
+      )
+    );
+  }),
 };

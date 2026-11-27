@@ -82,6 +82,36 @@ export const changePasswordSchema = z.object({
   newPassword: z.string().min(8, 'New password must be at least 8 characters'),
 });
 
+export const createUnitSchema = z.object({
+  courseId: z.coerce.number().int().min(1, 'Course ID is required'),
+  unitNumber: z.coerce.number().int().min(1).default(1),
+  title: z.string().trim().min(2, 'Unit title is required').max(255),
+  learningObjectives: z.string().trim().optional().default(''),
+  skillFocus: z
+    .enum(['Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar'])
+    .optional()
+    .default('Grammar'),
+});
+
+export const assignStudentProgramSchema = z.object({
+  studentEmail: z.string().email('Valid student email is required'),
+  studentName: z.string().trim().optional().default(''),
+  programCode: z.string().trim().min(2, 'Program code is required').max(50),
+  programName: z.string().trim().optional(),
+});
+
+export const createTeacherProposalSchema = z.object({
+  title: z.string().trim().min(3, 'Proposal title is required').max(255),
+  proposalType: z.enum(['Material', 'Course Change', 'Assessment']).default('Material'),
+  programCode: z.string().trim().min(2).max(50).default('SHINE'),
+  description: z.string().trim().min(5, 'Description is required'),
+});
+
+export const reviewTeacherProposalSchema = z.object({
+  status: z.enum(['Approved', 'Rejected']),
+  reviewNote: z.string().trim().optional().default(''),
+});
+
 export const forgotPasswordSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
 });

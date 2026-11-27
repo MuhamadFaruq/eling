@@ -38,6 +38,7 @@ import {
   useToast,
 } from './ui';
 import { CategoryManagerModal } from './CategoryManagerModal';
+import { TeacherProposalsPanel } from './TeacherProposalsPanel';
 
 type ContentTab =
   | 'all'
@@ -308,6 +309,9 @@ export const ContentManagementView: React.FC = () => {
           },
         ]}
       />
+
+      {/* Teacher Proposals Approval Queue */}
+      <TeacherProposalsPanel onNotify={notify} />
 
       {/* Main Table Panel */}
       <Panel className="space-y-4">

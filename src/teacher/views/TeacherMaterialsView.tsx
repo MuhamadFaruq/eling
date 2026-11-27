@@ -9,6 +9,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
+import { TeacherProposalSection } from './components/TeacherProposalSection';
 import { teacherApi } from '../services/teacherApi';
 import { uploadBinaryFile, downloadAuthenticatedFile } from '../../lib/apiClient';
 
@@ -211,6 +212,14 @@ export const TeacherMaterialsView: React.FC = () => {
         image="/image/smartbook-hero-art.png"
         imageAlt="SmartBook & Learning Materials"
         imageStyle="contain"
+      />
+
+      {/* Fase 1 PRD: Pengajuan Usulan Materi / Perubahan ke Superadmin */}
+      <TeacherProposalSection
+        onNotify={(msg) => {
+          setToastMessage(msg);
+          setTimeout(() => setToastMessage(null), 3500);
+        }}
       />
 
       {/* Action & Search Bar */}

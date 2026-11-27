@@ -25,21 +25,22 @@ import {
 
 const router = Router();
 const adminGuard = guardRoles('admin', 'program_manager', 'superadmin');
+const superadminOnlyGuard = guardRoles('superadmin');
 const staffGuard = guardRoles('tutor', 'admin', 'program_manager', 'superadmin');
 
 // Apply optionalAuth so user information is available if provided in Bearer token
 router.use(optionalAuth);
 
-// 1. Overview & Programs
+// 1. Overview & Programs (Admin can view; only Superadmin mutates curriculum structure per PRD)
 router.get('/overview', adminGuard, adminController.getOverview);
 router.get('/programs', adminGuard, adminController.getPrograms);
-router.post('/programs', adminGuard, validate({ body: createProgramSchema }), adminController.createProgram);
+router.post('/programs', superadminOnlyGuard, validate({ body: createProgramSchema }), adminController.createProgram);
 
-// 2. Courses
+// 2. Courses (Admin can view; only Superadmin creates/modifies/deletes main course structure per PRD)
 router.get('/courses', adminGuard, adminController.getCourses);
-router.post('/courses', adminGuard, validate({ body: createCourseSchema }), adminController.createCourse);
-router.patch('/courses/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateCourseStatus);
-router.delete('/courses/:id', adminGuard, adminController.deleteCourse);
+router.post('/courses', superadminOnlyGuard, validate({ body: createCourseSchema }), adminController.createCourse);
+router.patch('/courses/:id/status', superadminOnlyGuard, validate({ body: updateStatusSchema }), adminController.updateCourseStatus);
+router.delete('/courses/:id', superadminOnlyGuard, adminController.deleteCourse);
 
 // 3. Learners (CRUD + Pagination + Filters + CSV Export)
 router.get('/learners', adminGuard, validate({ query: learnerQuerySchema }), adminController.getLearners);
@@ -64,11 +65,11 @@ router.get('/classes/recurring', adminGuard, adminController.getRecurringRules);
 router.post('/classes/recurring', adminGuard, validate({ body: createRecurringRuleSchema }), adminController.createRecurringRule);
 router.patch('/classes/recurring/:id/toggle', adminGuard, adminController.toggleRecurringRule);
 
-// 6. Assessments
+// 6. Assessments (Admin can view results/reports; only Superadmin mutates assessment structure per PRD)
 router.get('/assessments', adminGuard, adminController.getAssessments);
-router.post('/assessments', adminGuard, validate({ body: createAssessmentSchema }), adminController.createAssessment);
-router.patch('/assessments/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateAssessmentStatus);
-router.delete('/assessments/:id', adminGuard, adminController.deleteAssessment);
+router.post('/assessments', superadminOnlyGuard, validate({ body: createAssessmentSchema }), adminController.createAssessment);
+router.patch('/assessments/:id/status', superadminOnlyGuard, validate({ body: updateStatusSchema }), adminController.updateAssessmentStatus);
+router.delete('/assessments/:id', superadminOnlyGuard, adminController.deleteAssessment);
 
 // 7. MasterFeedback
 router.get('/feedbacks', adminGuard, adminController.getFeedbacks);

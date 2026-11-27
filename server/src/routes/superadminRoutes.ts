@@ -2,7 +2,12 @@ import { Router } from 'express';
 import { superadminController } from '../controllers/superadminController.ts';
 import { optionalAuth, guardRoles } from '../middlewares/auth.ts';
 import { validate } from '../middlewares/validate.ts';
-import { saveSuperadminCollectionSchema } from '../validators/lmsValidators.ts';
+import {
+  saveSuperadminCollectionSchema,
+  createUnitSchema,
+  assignStudentProgramSchema,
+  reviewTeacherProposalSchema,
+} from '../validators/lmsValidators.ts';
 
 const router = Router();
 
@@ -13,5 +18,17 @@ router.get('/state', superadminController.getState);
 router.put('/collections/:key', validate({ body: saveSuperadminCollectionSchema }), superadminController.saveCollection);
 router.get('/health-metrics', superadminController.getHealthMetrics);
 router.get('/security-logs', superadminController.getSecurityLogs);
+
+// Fase 1 PRD: Units, Assign Program to Student, Teacher Proposal Approval
+router.get('/units', superadminController.getUnits);
+router.post('/units', validate({ body: createUnitSchema }), superadminController.createUnit);
+router.delete('/units/:id', superadminController.deleteUnit);
+
+router.get('/student-programs', superadminController.getStudentPrograms);
+router.post('/student-programs', validate({ body: assignStudentProgramSchema }), superadminController.assignStudentProgram);
+router.delete('/student-programs/:id', superadminController.removeStudentProgram);
+
+router.get('/proposals', superadminController.getProposals);
+router.patch('/proposals/:id', validate({ body: reviewTeacherProposalSchema }), superadminController.reviewProposal);
 
 export default router;

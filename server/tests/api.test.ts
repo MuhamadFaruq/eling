@@ -1307,25 +1307,41 @@ describe('Elingways Enterprise API & Security Suite', () => {
 
     const uniqueTitle = `Approval Flow Course ${Date.now()}`;
 
-    // 1. Admin creates course (even if status='Published' is sent, backend forces 'Pending Approval')
+    // 1. Per PRD RBAC: Admin cannot directly create/mutate main course structure (403)
+    const adminBlockedCreate = await api(
+      'POST',
+      '/api/admin/courses',
+      {
+        title: uniqueTitle,
+        category: 'Speaking',
+        program: 'SHINE Program',
+        description: 'Blocked for Admin per PRD',
+        unitsCount: 6,
+        status: 'Pending Approval',
+      },
+      adminAuth
+    );
+    assert.equal(adminBlockedCreate.status, 403);
+
+    // 2. Superadmin creates course as Pending Approval -> hidden from Student until approved
     const createRes = await api(
       'POST',
       '/api/admin/courses',
       {
         title: uniqueTitle,
         category: 'Speaking',
-        program: 'General English (USH)',
+        program: 'SHINE Program',
         description: 'End-to-end approval flow verification course',
         unitsCount: 6,
-        status: 'Published',
+        status: 'Pending Approval',
       },
-      adminAuth
+      superAuth
     );
     assert.equal(createRes.status, 201);
     const courseId = createRes.json.data.id;
     assert.equal(createRes.json.data.status, 'Pending Approval');
 
-    // 2. Admin cannot directly self-publish via PATCH /status
+    // 3. Admin cannot directly self-publish via PATCH /status
     const selfPublishRes = await api(
       'PATCH',
       `/api/admin/courses/${courseId}/status`,
@@ -1334,7 +1350,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
     );
     assert.equal(selfPublishRes.status, 403);
 
-    // 3. Student LearnSpace must NOT show the course before Superadmin approval
+    // 4. Student LearnSpace must NOT show the course before Superadmin approval
     const studentBefore = await api('GET', '/api/student/learnspace', undefined, studentAuth);
     assert.equal(studentBefore.status, 200);
     assert.ok(
@@ -1342,7 +1358,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
       'Unapproved course must not appear in Student LearnSpace'
     );
 
-    // 4. Superadmin sees course as Pending Approval and approves it
+    // 5. Superadmin sees course as Pending Approval and approves it
     const stateBefore = await api('GET', '/api/superadmin/state', undefined, superAuth);
     assert.equal(stateBefore.status, 200);
     const contentRecords: any[] = stateBefore.json.data.contentRecords || [];
@@ -1361,7 +1377,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
     );
     assert.equal(saveRes.status, 200);
 
-    // 5. Student LearnSpace NOW shows the approved course
+    // 6. Student LearnSpace NOW shows the approved course
     const studentAfter = await api('GET', '/api/student/learnspace', undefined, studentAuth);
     assert.equal(studentAfter.status, 200);
     assert.ok(
@@ -1370,7 +1386,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
     );
 
     // Cleanup
-    await api('DELETE', `/api/admin/courses/${courseId}`, undefined, adminAuth);
+    await api('DELETE', `/api/admin/courses/${courseId}`, undefined, superAuth);
     await api(
       'PUT',
       '/api/superadmin/collections/contentRecords',
@@ -1380,13 +1396,8 @@ describe('Elingways Enterprise API & Security Suite', () => {
   });
 
   it('37. Unified 5 Assessment categories persist in MySQL and sync to Student Calendar', async () => {
-    const adminLogin = await api('POST', '/api/auth/login', {
-      email: 'karin@ush.ac.id',
-      password: 'password123',
-    });
-    assert.equal(adminLogin.status, 200);
-    const adminAuth = {
-      Authorization: `Bearer ${adminLogin.json.data.token}`,
+    const superAuth = {
+      Authorization: `Bearer ${superadminToken}`,
       'X-Enforce-RBAC': 'true',
     };
     const studentAuth = {
@@ -1405,13 +1416,13 @@ describe('Elingways Enterprise API & Security Suite', () => {
         {
           title,
           type: cat,
-          program: 'General English (USH)',
+          program: 'SHINE Program',
           className: 'GE-01',
           dueDate: '2026-06-15',
           totalSubmissions: 25,
           status: 'Active',
         },
-        adminAuth
+        superAuth
       );
       assert.equal(res.status, 201, `Failed creating ${cat}`);
       createdIds.push(Number(res.json.data.id));
@@ -1427,22 +1438,13 @@ describe('Elingways Enterprise API & Security Suite', () => {
     }
 
     for (const id of createdIds) {
-      await api('DELETE', `/api/admin/assessments/${id}`, undefined, adminAuth);
+      await api('DELETE', `/api/admin/assessments/${id}`, undefined, superAuth);
     }
   });
 
-  it('38. Dynamic catalogCategories: Superadmin adds custom category -> GET /api/catalog/categories -> Admin creates Assessment with it', async () => {
+  it('38. Dynamic catalogCategories: Superadmin adds custom category -> GET /api/catalog/categories -> Superadmin creates Assessment with it', async () => {
     const superAuth = {
       Authorization: `Bearer ${superadminToken}`,
-      'X-Enforce-RBAC': 'true',
-    };
-    const adminLogin = await api('POST', '/api/auth/login', {
-      email: 'karin@ush.ac.id',
-      password: 'password123',
-    });
-    assert.equal(adminLogin.status, 200);
-    const adminAuth = {
-      Authorization: `Bearer ${adminLogin.json.data.token}`,
       'X-Enforce-RBAC': 'true',
     };
 
@@ -1479,23 +1481,116 @@ describe('Elingways Enterprise API & Security Suite', () => {
       {
         title: `Dynamic ${customCat}`,
         type: customCat,
-        program: 'General English (USH)',
+        program: 'SHINE Program',
         className: 'GE-01',
         dueDate: '2026-06-20',
         totalSubmissions: 20,
         status: 'Active',
       },
-      adminAuth
+      superAuth
     );
     assert.equal(createAssRes.status, 201);
 
     // Cleanup
-    await api('DELETE', `/api/admin/assessments/${createAssRes.json.data.id}`, undefined, adminAuth);
+    await api('DELETE', `/api/admin/assessments/${createAssRes.json.data.id}`, undefined, superAuth);
     await api(
       'PUT',
       '/api/superadmin/collections/catalogCategories',
       { data: origData },
       superAuth
     );
+  });
+
+  it('39. Fase 1 PRD: 4 Canonical Programs (SHINE/GLORY/TRIUMPH/EXCLUSIVE), Units, Assign Program, Teacher Proposal Approval, & Admin RBAC Guard', async () => {
+    const superAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+    const teacherAuth = { Authorization: `Bearer ${teacherToken}`, 'X-Enforce-RBAC': 'true' };
+    const adminLogin = await api('POST', '/api/auth/login', {
+      email: 'karin@ush.ac.id',
+      password: 'password123',
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminAuth = { Authorization: `Bearer ${adminLogin.json.data.token}`, 'X-Enforce-RBAC': 'true' };
+
+    // 1. Verify 4 canonical PRD programs exist
+    const progRes = await api('GET', '/api/admin/programs', undefined, adminAuth);
+    assert.equal(progRes.status, 200);
+    const codes = new Set((progRes.json.data || []).map((p: any) => p.code));
+    for (const required of ['SHINE', 'GLORY', 'TRIUMPH', 'EXCLUSIVE']) {
+      assert.ok(codes.has(required), `Missing canonical program ${required}`);
+    }
+
+    // 2. Verify Admin is blocked from mutating assessments (403)
+    const adminBlockedAss = await api(
+      'POST',
+      '/api/admin/assessments',
+      { title: 'Blocked', type: 'Quiz', program: 'SHINE Program', className: 'GE-01', dueDate: '2026-06-01' },
+      adminAuth
+    );
+    assert.equal(adminBlockedAss.status, 403);
+
+    // 3. Superadmin creates a Unit & assigns SHINE program to Student
+    const unitRes = await api(
+      'POST',
+      '/api/superadmin/units',
+      {
+        courseId: 1,
+        unitNumber: 1,
+        title: `Unit 1: SHINE Listening Foundations ${Date.now()}`,
+        learningObjectives: 'Understand everyday spoken English conversations',
+        skillFocus: 'Listening',
+      },
+      superAuth
+    );
+    assert.equal(unitRes.status, 201);
+    const unitId = unitRes.json.data.id;
+
+    const assignRes = await api(
+      'POST',
+      '/api/superadmin/student-programs',
+      {
+        studentEmail: 'rina@student.ush.ac.id',
+        studentName: 'Rina Wijaya',
+        programCode: 'SHINE',
+        programName: 'SHINE Program',
+      },
+      superAuth
+    );
+    assert.equal(assignRes.status, 201);
+    const assignId = assignRes.json.data.id;
+
+    // 4. Teacher submits proposal -> Superadmin approves -> Teacher sees Approved
+    const propTitle = `Speaking Drill Proposal ${Date.now()}`;
+    const propRes = await api(
+      'POST',
+      '/api/teacher/proposals',
+      {
+        title: propTitle,
+        proposalType: 'Material',
+        programCode: 'SHINE',
+        description: 'Add interactive dialogue audio for Unit 1',
+      },
+      teacherAuth
+    );
+    assert.equal(propRes.status, 201);
+    const propId = propRes.json.data.id;
+
+    const reviewRes = await api(
+      'PATCH',
+      `/api/superadmin/proposals/${propId}`,
+      { status: 'Approved', reviewNote: 'Great addition for SHINE Unit 1' },
+      superAuth
+    );
+    assert.equal(reviewRes.status, 200);
+
+    const teacherPropsRes = await api('GET', '/api/teacher/proposals', undefined, teacherAuth);
+    assert.equal(teacherPropsRes.status, 200);
+    const matchedProp = (teacherPropsRes.json.data || []).find((p: any) => String(p.id) === String(propId));
+    assert.ok(matchedProp);
+    assert.equal(matchedProp.status, 'Approved');
+
+    // Cleanup
+    await api('DELETE', `/api/superadmin/units/${unitId}`, undefined, superAuth);
+    await api('DELETE', `/api/superadmin/student-programs/${assignId}`, undefined, superAuth);
+    await pool.query('DELETE FROM teacher_proposals WHERE id = ?', [propId]);
   });
 });

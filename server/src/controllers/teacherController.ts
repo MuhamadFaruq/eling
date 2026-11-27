@@ -629,4 +629,80 @@ export const teacherController = {
       )
     );
   }),
+
+  // --- Fase 1 PRD: Teacher Proposals to Superadmin ---
+  getProposals: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const email = String(req.user?.email || '').toLowerCase();
+    const isAdminOrSuper = req.user?.role === 'superadmin' || req.user?.role === 'admin';
+    const [rows]: any = isAdminOrSuper
+      ? await pool.query(
+          'SELECT * FROM teacher_proposals WHERE institution_id = ? ORDER BY created_at DESC LIMIT 100',
+          [institutionId]
+        )
+      : await pool.query(
+          'SELECT * FROM teacher_proposals WHERE institution_id = ? AND LOWER(submitted_by_email) = ? ORDER BY created_at DESC LIMIT 100',
+          [institutionId, email]
+        );
+
+    res.json(
+      ApiResponse.ok(
+        rows.map((p: any) => ({
+          id: String(p.id),
+          title: p.title,
+          proposalType: p.proposal_type,
+          programCode: p.program_code,
+          description: p.description || '',
+          submittedByEmail: p.submitted_by_email,
+          submittedByName: p.submitted_by_name,
+          status: p.status,
+          reviewNote: p.review_note || '',
+          reviewedBy: p.reviewed_by || '',
+          createdAt: p.created_at,
+        })),
+        'Teacher proposals retrieved'
+      )
+    );
+  }),
+
+  createProposal: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { title, proposalType, programCode, description } = req.body;
+    const submittedByEmail = String(req.user?.email || 'maya@tutor.ush.ac.id').toLowerCase();
+    const submittedByName = req.user?.name || 'Dr. Maya Lin, M.Hum.';
+
+    const [result]: any = await pool.query(
+      `INSERT INTO teacher_proposals (title, proposal_type, program_code, description, submitted_by_email, submitted_by_name, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?)`,
+      [title, proposalType || 'Material', programCode || 'SHINE', description, submittedByEmail, submittedByName, institutionId]
+    );
+
+    await auditService.record({
+      userId: req.user?.id,
+      userName: submittedByName,
+      userRole: req.user?.role || 'tutor',
+      action: 'CREATE',
+      resource: 'TEACHER_PROPOSALS',
+      details: `Submitted ${proposalType || 'Material'} proposal '${title}' (${programCode || 'SHINE'}) for Superadmin approval`,
+      institutionId,
+    });
+
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          title,
+          proposalType: proposalType || 'Material',
+          programCode: programCode || 'SHINE',
+          description,
+          submittedByEmail,
+          submittedByName,
+          status: 'Pending',
+          reviewNote: '',
+          reviewedBy: '',
+        },
+        'Proposal submitted to Superadmin for approval'
+      )
+    );
+  }),
 };

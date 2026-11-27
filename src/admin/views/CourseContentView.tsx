@@ -69,6 +69,13 @@ export const CourseContentView: React.FC = () => {
           {/* 1. Hero Banner with hero_oke.jpg */}
           <CourseContentHero />
 
+          {/* PRD RBAC Notice */}
+          <div className="px-4 py-2.5 rounded-xl bg-blue-50/80 border border-blue-200/70 text-[11.5px] text-blue-800 flex items-center justify-between gap-2">
+            <span>
+              <strong>Info Hak Akses (PRD):</strong> Struktur utama Program (SHINE, GLORY, TRIUMPH, EXCLUSIVE), Course, Materi, dan Assessment dikelola oleh <strong>Superadmin</strong>. Admin dapat memantau daftar course dan membantu operasional jadwal & kelas.
+            </span>
+          </div>
+
           {/* 2. Top 5 Stat Cards */}
           <CourseContentStats stats={stats} />
 
