@@ -52,7 +52,15 @@ describe('Elingways Enterprise API & Security Suite', () => {
         'UPDATE teacher_students SET average_score = 88, completed_tasks = 10 WHERE student_id_code = ?',
         ['USH24-001']
       );
+      await pool.query(
+        'UPDATE learners SET avg_score = 88, progress = 78 WHERE learner_id = ?',
+        ['USH24-001']
+      );
     }
+    await pool.query(
+      "DELETE FROM feedbacks WHERE activity_title = 'Automated Test Essay Submission' OR feedback_text LIKE 'Authorized feedback%' OR feedback_text LIKE 'Teacher reverse synced feedback%'"
+    );
+    await pool.query("DELETE FROM teacher_students WHERE student_id_code LIKE 'SHARED-%' OR student_id_code = 'TEST-CSV-1'");
     if (createdTicketId) {
       await pool.query('DELETE FROM support_tickets WHERE id = ?', [createdTicketId]);
     }
@@ -1002,5 +1010,75 @@ describe('Elingways Enterprise API & Security Suite', () => {
     assert.ok(listRes.json.data.some((u: any) => u.email === inviteEmail));
 
     await pool.query('DELETE FROM users WHERE email = ?', [inviteEmail]);
+  });
+
+  it('26. Two-way reverse sync: Student step progress & Teacher feedback/grading propagate back to Admin tables', async () => {
+    const adminAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+    const teacherAuth = { Authorization: `Bearer ${teacherToken}`, 'X-Enforce-RBAC': 'true' };
+    const studentAuth = { Authorization: `Bearer ${studentToken}`, 'X-Enforce-RBAC': 'true' };
+
+    // 1. Student updates learning step progress -> updates Admin learners.progress
+    const stepRes = await api(
+      'PUT',
+      '/api/student/learning-progress/1',
+      { status: 'Completed', progress: 100 },
+      studentAuth
+    );
+    assert.equal(stepRes.status, 200);
+    assert.equal(typeof stepRes.json.data.overallProgress, 'number');
+
+    // 2. Teacher sends MasterFeedback -> propagates back to Admin GET /api/admin/feedbacks
+    const reverseFbText = `Teacher reverse synced feedback ${Date.now()}`;
+    const tFbRes = await api(
+      'POST',
+      '/api/teacher/feedbacks',
+      {
+        studentName: 'Rina Wijaya',
+        studentEmail: 'rina@student.ush.ac.id',
+        classCode: 'TOEFL-01',
+        category: 'Speaking Fluency',
+        text: reverseFbText,
+      },
+      teacherAuth
+    );
+    assert.equal(tFbRes.status, 201);
+    tempFeedbackIds.push(Number(tFbRes.json.data.id));
+
+    const adminFbs = await api('GET', '/api/admin/feedbacks', undefined, adminAuth);
+    assert.equal(adminFbs.status, 200);
+    const syncedAdminFb = adminFbs.json.data.find((f: any) => f.feedbackText === reverseFbText);
+    assert.ok(syncedAdminFb);
+
+    // Cleanup reverse-synced Admin feedback
+    await pool.query('DELETE FROM feedbacks WHERE id = ?', [syncedAdminFb.id]);
+  });
+
+  it('27. Student LearnSpace & Meet Eling AI Chat endpoints return published content and persist AI chat history in MySQL', async () => {
+    const studentAuth = { Authorization: `Bearer ${studentToken}`, 'X-Enforce-RBAC': 'true' };
+
+    const lsRes = await api('GET', '/api/student/learnspace', undefined, studentAuth);
+    assert.equal(lsRes.status, 200);
+    assert.ok(Array.isArray(lsRes.json.data.videos));
+    assert.ok(Array.isArray(lsRes.json.data.materials));
+
+    const msgText = `How do I improve my grammar in Unit 3? (${Date.now()})`;
+    const sendRes = await api(
+      'POST',
+      '/api/student/ai-chat',
+      {
+        message: msgText,
+        contextModule: 'meet-eling',
+      },
+      studentAuth
+    );
+    assert.equal(sendRes.status, 201);
+    assert.ok(String(sendRes.json.data.aiReply).includes('subject-verb agreement'));
+    const chatId = sendRes.json.data.id;
+
+    const histRes = await api('GET', '/api/student/ai-chat?contextModule=meet-eling', undefined, studentAuth);
+    assert.equal(histRes.status, 200);
+    assert.ok(histRes.json.data.some((c: any) => String(c.id) === String(chatId) && c.userMessage === msgText));
+
+    await pool.query('DELETE FROM student_ai_chats WHERE id = ?', [chatId]);
   });
 });

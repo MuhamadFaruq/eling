@@ -360,13 +360,40 @@ export const teacherController = {
         [institutionId, sub.student_email]
       );
       if (avgRows[0]?.avgScore !== null) {
+        const computedAvg = Number(avgRows[0].avgScore);
+        const computedCount = Number(avgRows[0].gradedCount || 1);
         await conn.query(
           `UPDATE teacher_students
            SET average_score = ?, completed_tasks = GREATEST(completed_tasks, ?)
            WHERE institution_id = ? AND email = ?`,
-          [Number(avgRows[0].avgScore), Number(avgRows[0].gradedCount || 1), institutionId, sub.student_email]
+          [computedAvg, computedCount, institutionId, sub.student_email]
+        );
+        await conn.query(
+          `UPDATE learners
+           SET avg_score = ?
+           WHERE institution_id = ? AND (email = ? OR learner_id = ?)`,
+          [computedAvg, institutionId, sub.student_email, sub.student_id_code]
         );
       }
+
+      await conn.query(
+        `INSERT INTO feedbacks
+         (learner_name, learner_id, avatar, activity_title, activity_type, program_class, submitted_at, status, score, max_score, feedback_text, institution_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'Feedback Given', ?, ?, ?, ?)`,
+        [
+          sub.student_name,
+          sub.student_id_code || 'USH24-001',
+          sub.student_avatar || '/image/avatar-rina.png',
+          sub.task_title,
+          sub.task_type || 'Assignment',
+          sub.class_code,
+          sub.submitted_at_label || 'Baru saja',
+          Math.round(score),
+          sub.max_score || 100,
+          notes || `Graded by ${grader}`,
+          institutionId,
+        ]
+      );
 
       const [updated]: any = await conn.query(
         'SELECT * FROM student_submissions WHERE id = ? AND institution_id = ? LIMIT 1',
@@ -411,7 +438,7 @@ export const teacherController = {
     await assertTutorOwnsClass(req, institutionId, classCode);
 
     const [rosterRows]: any = await pool.query(
-      `SELECT email, avatar FROM teacher_students
+      `SELECT student_id_code, email, avatar, program FROM teacher_students
        WHERE institution_id = ? AND (${studentEmail ? 'email = ?' : 'name = ?'})
        LIMIT 1`,
       [institutionId, studentEmail || studentName]
@@ -419,6 +446,8 @@ export const teacherController = {
 
     const resolvedEmail = studentEmail || rosterRows[0]?.email || '';
     const resolvedAvatar = studentAvatar || rosterRows[0]?.avatar || '/image/avatar-rina.png';
+    const resolvedStudentId = rosterRows[0]?.student_id_code || 'USH24-001';
+    const resolvedProgram = rosterRows[0]?.program || 'General English (USH)';
     const dateLabel = new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 
     const [result]: any = await pool.query(
@@ -426,6 +455,23 @@ export const teacherController = {
        (student_name, student_email, student_avatar, class_code, category, feedback_text, author_name, author_role, author_avatar, date_label, status, institution_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'English Tutor', '/image/avatar-tutor-1.png', ?, 'Terkirim', ?)`,
       [studentName, resolvedEmail, resolvedAvatar, classCode, category, text, author, dateLabel, institutionId]
+    );
+
+    await pool.query(
+      `INSERT INTO feedbacks
+       (learner_name, learner_id, avatar, activity_title, activity_type, program_class, submitted_at, status, score, max_score, feedback_text, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'Feedback Given', NULL, 100, ?, ?)`,
+      [
+        studentName,
+        resolvedStudentId,
+        resolvedAvatar,
+        `${category} (${classCode})`,
+        category,
+        `${resolvedProgram} - ${classCode}`,
+        dateLabel,
+        text,
+        institutionId,
+      ]
     );
 
     const [inserted]: any = await pool.query('SELECT * FROM teacher_feedbacks WHERE id = ? LIMIT 1', [result.insertId]);

@@ -8,6 +8,7 @@ import {
   saveQuizAttemptSchema,
   createStudentTicketSchema,
   createStudentGoalSchema,
+  sendAiChatSchema,
 } from '../validators/lmsValidators.ts';
 
 const router = Router();
@@ -19,6 +20,9 @@ router.get('/dashboard', studentController.getDashboard);
 router.get('/calendar', studentController.getCalendar);
 router.get('/progress', studentController.getProgress);
 router.post('/goals', validate({ body: createStudentGoalSchema }), studentController.createGoal);
+router.get('/learnspace', studentController.getLearnSpace);
+router.get('/ai-chat', studentController.getAiChats);
+router.post('/ai-chat', validate({ body: sendAiChatSchema }), studentController.sendAiChat);
 
 router.get('/learning-progress', studentController.getLearningProgress);
 router.put('/learning-progress/:stepId', validate({ body: updateStepProgressSchema }), studentController.updateStepProgress);

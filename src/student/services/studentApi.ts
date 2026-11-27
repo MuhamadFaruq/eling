@@ -112,4 +112,29 @@ export const studentApi = {
     if (!res.ok) throw new Error('Failed to create student goal');
     return await res.json();
   },
+
+  async getLearnSpace() {
+    const res = await apiFetch(`${API_STUDENT}/learnspace`);
+    if (!res.ok) throw new Error('Failed to fetch learnspace content');
+    return await res.json();
+  },
+
+  async getAiChats(contextModule = 'meet-eling') {
+    const res = await apiFetch(`${API_STUDENT}/ai-chat?contextModule=${encodeURIComponent(contextModule)}`);
+    if (!res.ok) throw new Error('Failed to fetch AI chat history');
+    return await res.json();
+  },
+
+  async sendAiChat(payload: {
+    message: string;
+    contextModule?: 'meet-eling' | 'learnspace' | 'support';
+    unitTitle?: string;
+  }) {
+    const res = await apiFetch(`${API_STUDENT}/ai-chat`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to send AI chat message');
+    return await res.json();
+  },
 };

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   defaultUnitInfo,
   defaultAboutVideo,
@@ -8,17 +8,49 @@ import {
   AboutVideoDetails,
   VideoItem,
 } from '../models/learnSpaceModel';
+import { studentApi } from '../services/studentApi';
 
 export function useLearnSpace(initialTab: LearnSpaceTab = 'watch-explore') {
   const [activeTab, setActiveTab] = useState<LearnSpaceTab>(initialTab);
   const [unitInfo, setUnitInfo] = useState<UnitInfo>(defaultUnitInfo);
   const [aboutVideo] = useState<AboutVideoDetails>(defaultAboutVideo);
-  const [moreVideos] = useState<VideoItem[]>(defaultMoreVideos);
+  const [moreVideos, setMoreVideos] = useState<VideoItem[]>(defaultMoreVideos);
   const [selectedVideoId, setSelectedVideoId] = useState<number>(2); // Campus Facilities playing
   const [activeInfoTab, setActiveInfoTab] = useState<'overview' | 'takeaways' | 'transcript'>('overview');
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [chatInput, setChatInput] = useState<string>('');
   const [chatReplies, setChatReplies] = useState<string[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    studentApi
+      .getLearnSpace()
+      .then((res) => {
+        if (!active || !res?.success || !res.data) return;
+        if (Array.isArray(res.data.videos) && res.data.videos.length > 0) {
+          setMoreVideos((prev) => {
+            const existingTitles = new Set(prev.map((v) => v.title.toLowerCase()));
+            const extra = res.data.videos.filter(
+              (v: VideoItem) => !existingTitles.has(String(v.title).toLowerCase())
+            );
+            return [...prev, ...extra];
+          });
+        }
+      })
+      .catch(() => {});
+
+    studentApi
+      .getAiChats('learnspace')
+      .then((res) => {
+        if (!active || !res?.success || !Array.isArray(res.data) || res.data.length === 0) return;
+        setChatReplies(res.data.map((item: any) => item.aiReply));
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const togglePlay = () => setIsPlaying((prev) => !prev);
 
@@ -41,10 +73,29 @@ export function useLearnSpace(initialTab: LearnSpaceTab = 'watch-explore') {
     if (!chatInput.trim()) return;
     const query = chatInput.trim();
     setChatInput('');
-    setChatReplies((prev) => [
-      ...prev,
-      `Great question about "${query}"! In Unit 3 "${unitInfo.unitName}", remember to practice expressions like "Could you tell me where..." and "What time does class start?".`,
-    ]);
+
+    studentApi
+      .sendAiChat({
+        message: query,
+        contextModule: 'learnspace',
+        unitTitle: unitInfo.unitName,
+      })
+      .then((res) => {
+        if (res?.success && res.data?.aiReply) {
+          setChatReplies((prev) => [...prev, res.data.aiReply]);
+        } else {
+          setChatReplies((prev) => [
+            ...prev,
+            `Great question about "${query}"! In Unit 3 "${unitInfo.unitName}", remember to practice expressions like "Could you tell me where..." and "What time does class start?".`,
+          ]);
+        }
+      })
+      .catch(() => {
+        setChatReplies((prev) => [
+          ...prev,
+          `Great question about "${query}"! In Unit 3 "${unitInfo.unitName}", remember to practice expressions like "Could you tell me where..." and "What time does class start?".`,
+        ]);
+      });
   };
 
   return {

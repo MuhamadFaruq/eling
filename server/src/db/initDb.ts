@@ -612,6 +612,20 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'student_goals', 'target_date', "VARCHAR(100) DEFAULT 'End of Semester'");
     await ensureColumn(conn, 'student_goals', 'status', "VARCHAR(50) DEFAULT 'In Progress'");
 
+    // 8c. student_ai_chats (Meet Eling & LearnSpace persistent AI coaching history)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_ai_chats (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        context_module VARCHAR(50) DEFAULT 'meet-eling',
+        user_message TEXT NOT NULL,
+        ai_reply TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_saichat_student (institution_id, student_email)
+      ) ENGINE=InnoDB;
+    `);
+
     // 9. superadmin_collections (persistent JSON collections for Superadmin Portal)
     await conn.query(`
       CREATE TABLE IF NOT EXISTS superadmin_collections (

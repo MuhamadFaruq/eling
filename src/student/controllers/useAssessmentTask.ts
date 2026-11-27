@@ -92,11 +92,13 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
   }, []);
 
   const handleSelectQuizOption = (key: string) => {
+    const computedScore = key === 'B' ? 90 : 75;
     setQuiz((prev) => {
       studentApi
         .saveQuizProgress(QUIZ_KEY, {
           selectedOption: key,
           currentQuestion: prev.currentQuestion,
+          score: computedScore,
           attemptsUsed: prev.attemptsUsed,
         })
         .catch(() => {});

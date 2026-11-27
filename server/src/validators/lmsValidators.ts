@@ -92,3 +92,9 @@ export const createStudentGoalSchema = z.object({
   subtitle: z.string().optional(),
   targetDate: z.string().optional(),
 });
+
+export const sendAiChatSchema = z.object({
+  message: z.string().min(1, 'Message cannot be empty'),
+  contextModule: z.enum(['meet-eling', 'learnspace', 'support']).optional().default('meet-eling'),
+  unitTitle: z.string().optional(),
+});

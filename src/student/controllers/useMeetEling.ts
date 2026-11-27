@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   MeetElingTab,
   ChatMessage,
@@ -6,6 +6,7 @@ import {
   PracticeScenarioItem,
   defaultScenarios,
 } from '../models/meetElingModel';
+import { studentApi } from '../services/studentApi';
 
 export function useMeetEling(initialTab: MeetElingTab = 'chat') {
   const [activeTab, setActiveTab] = useState<MeetElingTab>(initialTab);
@@ -37,6 +38,35 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
   // Conversation history selection
   const [selectedConvId, setSelectedConvId] = useState<string>('c1');
 
+  useEffect(() => {
+    let active = true;
+    studentApi
+      .getAiChats('meet-eling')
+      .then((res) => {
+        if (!active || !res?.success || !Array.isArray(res.data) || res.data.length === 0) return;
+        const dbMessages: ChatMessage[] = [];
+        res.data.forEach((row: any) => {
+          dbMessages.push({
+            id: `u-${row.id}`,
+            sender: 'user',
+            text: row.userMessage,
+            time: row.time || 'Saved',
+          });
+          dbMessages.push({
+            id: `a-${row.id}`,
+            sender: 'eling',
+            text: row.aiReply,
+            time: row.time || 'Saved',
+          });
+        });
+        setMessages((prev) => [...prev, ...dbMessages]);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleSendMessage = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!chatInput.trim()) return;
@@ -52,25 +82,36 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
     setMessages((prev) => [...prev, newMsg]);
     setChatInput('');
 
-    // Simulated intelligent response from Eling AI
-    setTimeout(() => {
-      let replyText = `Sure! I'd love to help you with that. In this context, remember to use polite phrases such as "Could you please tell me..." and verify with "Is that correct?".`;
-      if (userText.toLowerCase().includes('mistake') || userText.toLowerCase().includes('grammar')) {
-        replyText = `Looking at your previous practice: your verb agreement is solid! Just watch out for irregular past tenses like "went" instead of "goed".`;
-      } else if (userText.toLowerCase().includes('example')) {
-        replyText = `Here is a practical example for campus situations: "Excuse me, Dr. Smith, do you have a few minutes during office hours to discuss the essay draft?"`;
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: (Date.now() + 1).toString(),
-          sender: 'eling',
-          text: replyText,
-          time: 'Just now',
-        },
-      ]);
-    }, 600);
+    studentApi
+      .sendAiChat({
+        message: userText,
+        contextModule: 'meet-eling',
+      })
+      .then((res) => {
+        const replyText =
+          res?.data?.aiReply ||
+          `Sure! I'd love to help you with that. In this context, remember to use polite phrases such as "Could you please tell me..." and verify with "Is that correct?".`;
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: String(res?.data?.id || Date.now() + 1),
+            sender: 'eling',
+            text: replyText,
+            time: 'Just now',
+          },
+        ]);
+      })
+      .catch(() => {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            sender: 'eling',
+            text: `Sure! I'd love to help you with that. In this context, remember to use polite phrases such as "Could you please tell me..." and verify with "Is that correct?".`,
+            time: 'Just now',
+          },
+        ]);
+      });
   };
 
   const handleQuickPrompt = (promptText: string) => {

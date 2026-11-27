@@ -60,7 +60,7 @@ export function useLearners() {
 
   useEffect(() => {
     let active = true;
-    adminApi.getLearners()
+    adminApi.getLearners({ limit: 200 })
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data)) {
           const mapped: LearnerItem[] = res.data.map((l: any, idx: number) => {

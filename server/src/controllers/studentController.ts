@@ -105,9 +105,28 @@ export const studentController = {
       [email, stepId, status, progress, institutionId]
     );
 
+    const [aggRows]: any = await pool.query(
+      `SELECT ROUND(AVG(progress)) as avgProg,
+              SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) as completedCount
+       FROM student_learning_progress
+       WHERE institution_id = ? AND student_email = ?`,
+      [institutionId, email]
+    );
+    const avgProg = Number(aggRows[0]?.avgProg ?? progress);
+    const completedCount = Number(aggRows[0]?.completedCount ?? 0);
+
+    await pool.query(
+      'UPDATE learners SET progress = ? WHERE institution_id = ? AND email = ?',
+      [avgProg, institutionId, email]
+    );
+    await pool.query(
+      'UPDATE teacher_students SET completed_tasks = GREATEST(completed_tasks, ?) WHERE institution_id = ? AND email = ?',
+      [completedCount, institutionId, email]
+    );
+
     res.json(
       ApiResponse.ok(
-        { stepId, status, progress },
+        { stepId, status, progress, overallProgress: avgProg },
         'Step progress saved to database'
       )
     );
@@ -583,6 +602,111 @@ export const studentController = {
           status: 'In Progress',
         },
         'Learning goal created successfully'
+      )
+    );
+  }),
+
+  getLearnSpace: asyncHandler(async (req: Request, res: Response) => {
+    const { institutionId } = resolveStudentIdentity(req);
+    const [courses]: any = await pool.query(
+      "SELECT id, title, category, program, description, units_count, materials_count, thumbnail FROM courses WHERE institution_id = ? AND status = 'Published' ORDER BY id ASC LIMIT 50",
+      [institutionId]
+    );
+    const [materials]: any = await pool.query(
+      'SELECT id, title, program, class_code, material_type, file_size, updated_label, icon_type, file_id FROM teacher_materials WHERE institution_id = ? ORDER BY id DESC LIMIT 50',
+      [institutionId]
+    );
+
+    const videos = courses.map((c: any, idx: number) => ({
+      id: 100 + Number(c.id || idx),
+      title: c.title,
+      duration: `${Math.max(4, Number(c.units_count || 3))} mins`,
+      status: idx === 0 ? 'completed' : 'not-started',
+      thumbnail: c.thumbnail || '/image/hero_laptop.webp',
+    }));
+
+    res.json(
+      ApiResponse.ok(
+        {
+          videos,
+          materials: materials.map((m: any) => ({
+            id: String(m.id),
+            title: m.title,
+            program: m.program,
+            classCode: m.class_code,
+            type: m.material_type,
+            size: m.file_size,
+            updatedAt: m.updated_label,
+            iconType: m.icon_type,
+            fileId: m.file_id || undefined,
+          })),
+        },
+        'LearnSpace content retrieved'
+      )
+    );
+  }),
+
+  getAiChats: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const contextModule = String(req.query.contextModule || 'meet-eling');
+
+    const [rows]: any = await pool.query(
+      `SELECT id, context_module, user_message, ai_reply, created_at
+       FROM student_ai_chats
+       WHERE institution_id = ? AND student_email = ? AND context_module = ?
+       ORDER BY id ASC LIMIT 100`,
+      [institutionId, email, contextModule]
+    );
+
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => ({
+          id: String(r.id),
+          contextModule: r.context_module,
+          userMessage: r.user_message,
+          aiReply: r.ai_reply,
+          time: r.created_at
+            ? new Date(r.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : 'Saved',
+        })),
+        'AI chat history retrieved'
+      )
+    );
+  }),
+
+  sendAiChat: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const { message, contextModule, unitTitle } = req.body;
+    const lower = String(message).toLowerCase();
+
+    let aiReply = `Sure! In ${unitTitle ? `Unit "${unitTitle}"` : 'this context'}, remember to use polite academic expressions such as "Could you please clarify..." and verify with "Does that align with the rubric?".`;
+    if (lower.includes('mistake') || lower.includes('grammar') || lower.includes('tense')) {
+      aiReply =
+        'Looking at your structure: your subject-verb agreement is solid! Pay special attention to irregular past participles and present perfect transitions when describing ongoing campus activities.';
+    } else if (lower.includes('example') || lower.includes('phrase') || lower.includes('vocab')) {
+      aiReply =
+        'Here is a high-scoring academic example: "Excuse me, Dr. Lin, do you have a few minutes during office hours to review my thesis synthesis paragraph?"';
+    } else if (lower.includes('speaking') || lower.includes('pronunciation')) {
+      aiReply =
+        'For clear academic speaking, stress the syllable right before "-tion" and "-ity" suffixes (e.g., com-mu-ni-CA-tion, u-ni-VER-si-ty) and pause briefly at clause boundaries.';
+    }
+
+    const [result]: any = await pool.query(
+      `INSERT INTO student_ai_chats (student_email, institution_id, context_module, user_message, ai_reply)
+       VALUES (?, ?, ?, ?, ?)`,
+      [email, institutionId, contextModule || 'meet-eling', message, aiReply]
+    );
+
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          contextModule: contextModule || 'meet-eling',
+          userMessage: message,
+          aiReply,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+        'AI coaching response generated and saved'
       )
     );
   }),
