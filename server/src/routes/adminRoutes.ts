@@ -50,11 +50,12 @@ router.put('/learners/:id', adminGuard, validate({ body: updateLearnerSchema }),
 router.delete('/learners/:id', adminGuard, adminController.deleteLearner);
 router.post('/learners/bulk-assign', adminGuard, validate({ body: bulkAssignLearnersSchema }), adminController.bulkAssignLearners);
 
-// 4. Tutors
+// 4. Tutors (Admin can view tutors for scheduling; only Superadmin creates, modifies, assigns, or removes tutors)
 router.get('/tutors', adminGuard, adminController.getTutors);
-router.post('/tutors', adminGuard, validate({ body: createTutorSchema }), adminController.createTutor);
-router.patch('/tutors/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateTutorStatus);
-router.delete('/tutors/:id', adminGuard, adminController.deleteTutor);
+router.post('/tutors', superadminOnlyGuard, validate({ body: createTutorSchema }), adminController.createTutor);
+router.patch('/tutors/:id/status', superadminOnlyGuard, validate({ body: updateStatusSchema }), adminController.updateTutorStatus);
+router.post('/tutors/:id/assign-class', superadminOnlyGuard, adminController.assignTutorToClass);
+router.delete('/tutors/:id', superadminOnlyGuard, adminController.deleteTutor);
 
 // 5. Classes & Scheduling
 router.get('/classes', adminGuard, adminController.getClasses);

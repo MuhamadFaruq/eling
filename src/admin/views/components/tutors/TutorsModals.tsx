@@ -264,12 +264,18 @@ export const AssignTutorClassModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
   tutors: TutorItem[];
-  onAssign: (tutorName: string, classCode: string) => void;
-}> = ({ isOpen, onClose, tutors, onAssign }) => {
-  const [selectedTutor, setSelectedTutor] = useState(
-    tutors[0]?.name ?? 'Aditya Pratama, M.A.'
-  );
-  const [classCode, setClassCode] = useState('GE-A1');
+  classes: { id: string; name: string; program: string; tutor: string }[];
+  onAssign: (tutorId: string, classId: string) => void;
+}> = ({ isOpen, onClose, tutors, classes, onAssign }) => {
+  const [selectedTutorId, setSelectedTutorId] = useState(tutors[0]?.id ?? '');
+  const [selectedClassId, setSelectedClassId] = useState(classes[0]?.id ?? '');
+
+  React.useEffect(() => {
+    if (isOpen) {
+      if (!selectedTutorId && tutors[0]?.id) setSelectedTutorId(tutors[0].id);
+      if (!selectedClassId && classes[0]?.id) setSelectedClassId(classes[0].id);
+    }
+  }, [isOpen, tutors, classes]);
 
   if (!isOpen) return null;
 
@@ -300,12 +306,12 @@ export const AssignTutorClassModal: React.FC<{
               Select Tutor
             </label>
             <select
-              value={selectedTutor}
-              onChange={(e) => setSelectedTutor(e.target.value)}
+              value={selectedTutorId}
+              onChange={(e) => setSelectedTutorId(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
             >
               {tutors.map((t) => (
-                <option key={t.id} value={t.name}>
+                <option key={t.id} value={t.id}>
                   {t.name}
                 </option>
               ))}
@@ -313,18 +319,22 @@ export const AssignTutorClassModal: React.FC<{
           </div>
           <div>
             <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Class Code
+              Target Class (Live DB)
             </label>
             <select
-              value={classCode}
-              onChange={(e) => setClassCode(e.target.value)}
+              value={selectedClassId}
+              onChange={(e) => setSelectedClassId(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
             >
-              <option value="GE-A1">GE-A1 (General English)</option>
-              <option value="TOEFL-B1">TOEFL-B1 (TOEFL ITP)</option>
-              <option value="AE-A2">AE-A2 (Academic English)</option>
-              <option value="BE-01">BE-01 (Business English)</option>
-              <option value="DEV-01">DEV-01 (Digital English Village)</option>
+              {classes.length === 0 ? (
+                <option value="">Belum ada kelas tersedia</option>
+              ) : (
+                classes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.program}) — saat ini: {c.tutor || 'Belum ditentukan'}
+                  </option>
+                ))
+              )}
             </select>
           </div>
         </div>
@@ -339,8 +349,9 @@ export const AssignTutorClassModal: React.FC<{
           </button>
           <button
             type="button"
-            onClick={() => onAssign(selectedTutor, classCode)}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
+            disabled={!selectedTutorId || !selectedClassId}
+            onClick={() => onAssign(selectedTutorId, selectedClassId)}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white cursor-pointer"
           >
             Assign
           </button>

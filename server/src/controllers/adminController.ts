@@ -217,6 +217,81 @@ export const adminController = {
     res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Tutor removed successfully'));
   }),
 
+  assignTutorToClass: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const tutorId = Number(req.params.id);
+    const { classId, className } = req.body || {};
+    const author = req.user?.name || 'Superadmin';
+
+    if (!tutorId) {
+      throw new ApiError(400, 'Invalid tutor ID');
+    }
+
+    const [tutorRows]: any = await pool.query(
+      'SELECT id, name, avatar FROM tutors WHERE id = ? AND institution_id = ? LIMIT 1',
+      [tutorId, institutionId]
+    );
+    if (!tutorRows.length) {
+      throw new ApiError(404, 'Tutor not found');
+    }
+    const tutor = tutorRows[0];
+
+    let targetClass: any = null;
+    if (classId) {
+      const [clsRows]: any = await pool.query(
+        'SELECT id, name FROM classes WHERE id = ? AND institution_id = ? LIMIT 1',
+        [Number(classId), institutionId]
+      );
+      targetClass = clsRows[0] || null;
+    } else if (className) {
+      const [clsRows]: any = await pool.query(
+        'SELECT id, name FROM classes WHERE name LIKE ? AND institution_id = ? LIMIT 1',
+        [`%${String(className).trim()}%`, institutionId]
+      );
+      targetClass = clsRows[0] || null;
+    }
+
+    if (!targetClass) {
+      throw new ApiError(404, 'Target class not found');
+    }
+
+    await pool.query(
+      'UPDATE classes SET tutor = ?, tutor_avatar = COALESCE(?, tutor_avatar) WHERE id = ? AND institution_id = ?',
+      [tutor.name, tutor.avatar || null, targetClass.id, institutionId]
+    );
+
+    const [countRows]: any = await pool.query(
+      'SELECT COUNT(*) AS cnt FROM classes WHERE tutor = ? AND institution_id = ?',
+      [tutor.name, institutionId]
+    );
+    const assignedClasses = Number(countRows[0]?.cnt || 1);
+    await pool.query(
+      'UPDATE tutors SET assigned_classes = ? WHERE id = ? AND institution_id = ?',
+      [assignedClasses, tutor.id, institutionId]
+    );
+
+    await auditService.record({
+      action: 'UPDATE',
+      resource: 'TUTORS',
+      details: `Assigned tutor ${tutor.name} to class ${targetClass.name}`,
+      userName: author,
+      institutionId,
+    });
+
+    res.json(
+      ApiResponse.ok(
+        {
+          tutorId: String(tutor.id),
+          tutorName: tutor.name,
+          classId: String(targetClass.id),
+          className: targetClass.name,
+          assignedClasses,
+        },
+        'Tutor assigned to class successfully'
+      )
+    );
+  }),
+
   // --- 5. CLASSES & SCHEDULING ---
   getClasses: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);

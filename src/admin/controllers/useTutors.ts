@@ -31,6 +31,9 @@ export function useTutors() {
   const [activeTab, setActiveTab] = useState<TutorsTab>('tutor-list');
   const [stats] = useState<TutorStatItem[]>(initialTutorStats);
   const [tutors, setTutors] = useState<TutorItem[]>([]);
+  const [availableClasses, setAvailableClasses] = useState<
+    { id: string; name: string; program: string; tutor: string }[]
+  >([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
     'General English (USH)',
     'TOEFL ITP Prep',
@@ -118,6 +121,22 @@ export function useTutors() {
       .catch((err) => {
         console.error('Failed to load tutors:', err);
       });
+
+    adminApi
+      .getClasses()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          setAvailableClasses(
+            res.data.map((c: any) => ({
+              id: String(c.id),
+              name: String(c.name || ''),
+              program: String(c.program || ''),
+              tutor: String(c.tutor || ''),
+            }))
+          );
+        }
+      })
+      .catch(() => {});
     adminApi
       .getPrograms()
       .then((res) => {
@@ -281,12 +300,40 @@ export function useTutors() {
       .catch(() => showToast('Gagal menghapus tutor dari server.'));
   };
 
+  const assignTutorToClass = async (tutorId: string, classId: string) => {
+    try {
+      const res = await adminApi.assignTutorToClass(tutorId, { classId });
+      if (res?.success) {
+        const assignedName = res.data?.tutorName || 'Tutor';
+        const className = res.data?.className || 'Class';
+        const newCount = res.data?.assignedClasses;
+        setTutors((prev) =>
+          prev.map((t) =>
+            t.id === tutorId && typeof newCount === 'number'
+              ? { ...t, classesThisMonth: newCount }
+              : t
+          )
+        );
+        setAvailableClasses((prev) =>
+          prev.map((c) => (c.id === classId ? { ...c, tutor: assignedName } : c))
+        );
+        setIsAssignClassModalOpen(false);
+        showToast(`${assignedName} berhasil ditugaskan ke ${className} (tersimpan di MySQL).`);
+      } else {
+        showToast(res?.message || 'Gagal menugaskan tutor ke kelas.');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Gagal menghubungi server.');
+    }
+  };
+
   return {
     activeTab,
     setActiveTab,
     stats,
     tutors: filteredTutors,
     allTutors: tutors,
+    availableClasses,
     summarySegments,
     schedule,
     feedbacks,
@@ -329,6 +376,7 @@ export function useTutors() {
     addTutor,
     updateTutorStatus,
     deleteTutor,
+    assignTutorToClass,
   };
 }
 

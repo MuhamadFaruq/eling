@@ -26,6 +26,7 @@ export const TutorsView: React.FC = () => {
     stats,
     tutors,
     allTutors,
+    availableClasses,
     summarySegments,
     schedule,
     feedbacks,
@@ -68,6 +69,7 @@ export const TutorsView: React.FC = () => {
     addTutor,
     updateTutorStatus,
     deleteTutor,
+    assignTutorToClass,
   } = useTutors();
 
   return (
@@ -180,10 +182,8 @@ export const TutorsView: React.FC = () => {
         isOpen={isAssignClassModalOpen}
         onClose={() => setIsAssignClassModalOpen(false)}
         tutors={allTutors}
-        onAssign={(tutorName, classCode) => {
-          setIsAssignClassModalOpen(false);
-          showToast(`${tutorName} assigned to ${classCode}.`);
-        }}
+        classes={availableClasses}
+        onAssign={assignTutorToClass}
       />
 
       <ManageAvailabilityModal
