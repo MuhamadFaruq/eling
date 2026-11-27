@@ -143,7 +143,7 @@ export function DataTable<T>({
           <thead>
             <tr className="text-[10.5px] font-bold text-slate-700">
               {selection && (
-                <th scope="col" className="w-8 px-3 py-2.5 border-b border-slate-100 text-left">
+                <th scope="col" className="w-8 px-2.5 py-2.5 border-b border-slate-100 text-left">
                   <Checkbox
                     checked={rows.length > 0 && selectedOnPage === rows.length}
                     indeterminate={selectedOnPage > 0 && selectedOnPage < rows.length}
@@ -157,7 +157,7 @@ export function DataTable<T>({
                   key={c.key}
                   scope="col"
                   className={cn(
-                    'px-3 py-2.5 border-b border-slate-100 whitespace-nowrap',
+                    'px-2.5 py-2.5 border-b border-slate-100 whitespace-nowrap',
                     alignClass[c.align ?? 'left'],
                     c.className,
                   )}
@@ -166,7 +166,7 @@ export function DataTable<T>({
                 </th>
               ))}
               {rowActions && (
-                <th scope="col" className="w-12 px-3 py-2.5 border-b border-slate-100 text-center">
+                <th scope="col" className="w-12 px-2.5 py-2.5 border-b border-slate-100 text-center">
                   Action
                 </th>
               )}
@@ -226,7 +226,7 @@ export function DataTable<T>({
                   )}
                 >
                   {selection && (
-                    <td className="px-3 py-2.5 border-b border-slate-100">
+                    <td className="px-2.5 py-2.5 border-b border-slate-100">
                       <Checkbox
                         checked={selection.selectedIds.has(id)}
                         onChange={() => selection.onToggle(id)}
@@ -238,7 +238,7 @@ export function DataTable<T>({
                     <td
                       key={c.key}
                       className={cn(
-                        'px-3 py-2.5 border-b border-slate-100 text-slate-600 align-middle',
+                        'px-2.5 py-2.5 border-b border-slate-100 text-slate-600 align-middle',
                         alignClass[c.align ?? 'left'],
                         c.className,
                       )}
@@ -247,7 +247,7 @@ export function DataTable<T>({
                     </td>
                   ))}
                   {rowActions && (
-                    <td className="px-3 py-2.5 border-b border-slate-100 text-center">
+                    <td className="px-2.5 py-2.5 border-b border-slate-100 text-center">
                       <RowActionsMenu actions={rowActions(row)} label={`Actions for ${label}`} />
                     </td>
                   )}

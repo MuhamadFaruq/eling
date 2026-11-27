@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { EllipsisVertical } from 'lucide-react';
 import { cn } from '../../../lib/cn';
 
@@ -14,12 +15,18 @@ interface RowActionsMenuProps {
   label: string;
 }
 
+interface MenuPosition {
+  top?: number;
+  bottom?: number;
+  right: number;
+}
+
 /**
- * Kebab menu for table rows. Rendered with fixed positioning so it isn't clipped by the
- * table's horizontal scroll container.
+ * Kebab menu for table rows. Portaled into document.body with fixed positioning so it is
+ * never clipped by table overflow containers or offset by CSS transforms on ancestor panels.
  */
 export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({ actions, label }) => {
-  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  const [pos, setPos] = useState<MenuPosition | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const open = pos !== null;
@@ -53,7 +60,15 @@ export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({ actions, label }
     e.stopPropagation();
     if (open) return setPos(null);
     const r = triggerRef.current!.getBoundingClientRect();
-    setPos({ top: r.bottom + 4, right: window.innerWidth - r.right });
+    const estimatedMenuHeight = actions.length * 36 + 16;
+    const spaceBelow = window.innerHeight - r.bottom;
+    const right = Math.max(8, window.innerWidth - r.right);
+
+    if (spaceBelow < estimatedMenuHeight && r.top > estimatedMenuHeight) {
+      setPos({ bottom: window.innerHeight - r.top + 4, right });
+    } else {
+      setPos({ top: r.bottom + 4, right });
+    }
   };
 
   return (
@@ -69,33 +84,40 @@ export const RowActionsMenu: React.FC<RowActionsMenuProps> = ({ actions, label }
       >
         <EllipsisVertical className="w-4 h-4" aria-hidden />
       </button>
-      {open && (
-        <div
-          ref={menuRef}
-          role="menu"
-          style={{ top: pos.top, right: pos.right }}
-          className="fixed z-50 min-w-[160px] bg-white border border-slate-200 rounded-xl shadow-lg py-1"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {actions.map((a) => (
-            <button
-              key={a.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setPos(null);
-                a.onClick();
-              }}
-              className={cn(
-                'w-full text-left px-3 py-1.5 text-xs font-medium cursor-pointer focus:outline-none',
-                a.danger ? 'text-rose-600 hover:bg-rose-50 focus:bg-rose-50' : 'text-slate-700 hover:bg-slate-50 focus:bg-slate-50',
-              )}
-            >
-              {a.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{
+              top: pos.top,
+              bottom: pos.bottom,
+              right: pos.right,
+            }}
+            className="fixed z-[9999] min-w-[170px] bg-white border border-slate-200 rounded-xl shadow-lg py-1"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {actions.map((a) => (
+              <button
+                key={a.label}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setPos(null);
+                  a.onClick();
+                }}
+                className={cn(
+                  'w-full text-left px-3 py-1.5 text-xs font-medium cursor-pointer focus:outline-none',
+                  a.danger ? 'text-rose-600 hover:bg-rose-50 focus:bg-rose-50' : 'text-slate-700 hover:bg-slate-50 focus:bg-slate-50',
+                )}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
     </>
   );
 };

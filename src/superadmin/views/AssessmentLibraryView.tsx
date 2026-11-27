@@ -733,11 +733,11 @@ export const AssessmentLibraryView: React.FC = () => {
                   key: 'title',
                   header: 'Title',
                   render: (r) => (
-                    <div className="flex items-center gap-3 min-w-[210px]">
+                    <div className="flex items-center gap-2.5 min-w-[165px] max-w-[210px]">
                       {rowIcon(r)}
                       <div className="min-w-0">
-                        <p className="font-bold text-slate-800 leading-tight">{r.title}</p>
-                        <p className="text-[10.5px] text-slate-500 mt-0.5 line-clamp-2 max-w-[200px]">
+                        <p className="font-bold text-slate-800 leading-tight line-clamp-2">{r.title}</p>
+                        <p className="text-[10.5px] text-slate-500 mt-0.5 line-clamp-1">
                           {r.description}
                         </p>
                       </div>
