@@ -55,6 +55,34 @@ export async function ensureCompositeUnique(
   }
 }
 
+export async function ensureMultiColCompositeUnique(
+  conn: any,
+  tableName: string,
+  oldIndexName: string,
+  newIndexName: string,
+  columnsSql: string
+) {
+  const [oldRows]: any = await conn.query(
+    `SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1`,
+    [tableName, oldIndexName]
+  );
+  if (oldRows.length > 0) {
+    await conn.query(`ALTER TABLE \`${tableName}\` DROP INDEX \`${oldIndexName}\``);
+  }
+
+  const [newRows]: any = await conn.query(
+    `SELECT 1 FROM INFORMATION_SCHEMA.STATISTICS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ? LIMIT 1`,
+    [tableName, newIndexName]
+  );
+  if (newRows.length === 0) {
+    await conn.query(
+      `ALTER TABLE \`${tableName}\` ADD UNIQUE KEY \`${newIndexName}\` (${columnsSql})`
+    );
+  }
+}
+
 export async function initializeDatabase() {
   logger.info(`Checking MySQL connection to ${dbConfig.host}:${dbConfig.port}...`);
   
@@ -668,6 +696,20 @@ export async function initializeDatabase() {
     await ensureCompositeUnique(conn, 'tutors', 'tutor_id', 'uq_tutors_inst_tid');
     await ensureCompositeUnique(conn, 'teacher_classes', 'class_code', 'uq_tc_inst_code');
     await ensureCompositeUnique(conn, 'teacher_students', 'student_id_code', 'uq_ts_inst_sid');
+    await ensureMultiColCompositeUnique(
+      conn,
+      'student_learning_progress',
+      'uq_student_step',
+      'uq_slp_inst_student_step',
+      'institution_id, student_email, step_id'
+    );
+    await ensureMultiColCompositeUnique(
+      conn,
+      'student_quiz_attempts',
+      'uq_student_quiz',
+      'uq_sqa_inst_student_quiz',
+      'institution_id, student_email, quiz_key'
+    );
 
     // Add multi-tenant & tutor indexes to eliminate full table scans at scale
     const institutionIndexedTables: Array<[string, string]> = [

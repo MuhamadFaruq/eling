@@ -316,6 +316,13 @@ export function useClassesScheduling() {
     setClassList((prev) =>
       prev.map((c) => (c.id === id ? { ...c, status } : c))
     );
+    setEvents((prev) =>
+      prev.map((e) => (e.id === `ev-${id}` ? { ...e, status } : e))
+    );
+    adminApi
+      .updateClassStatus(id, status)
+      .then(() => showToast(`Class status updated to ${status}.`))
+      .catch(() => showToast('Gagal menyimpan status kelas ke server.'));
   };
 
   const deleteClassItem = async (id: string) => {

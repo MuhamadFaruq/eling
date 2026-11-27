@@ -257,14 +257,27 @@ export function useMasterFeedback() {
   };
 
   const updateRecordStatus = (id: string, status: FeedbackStatus) => {
+    const existing = records.find((r) => r.id === id);
     setRecords((prev) =>
       prev.map((r) => (r.id === id ? { ...r, status } : r))
     );
+    adminApi
+      .updateFeedback(id, {
+        status,
+        score: existing?.scoreNum ?? null,
+        feedbackText: existing?.comment ?? '',
+      })
+      .then(() => showToast(`Feedback status updated to ${status}.`))
+      .catch(() => showToast('Gagal menyimpan status feedback ke server.'));
   };
 
   const deleteRecord = (id: string) => {
     setRecords((prev) => prev.filter((r) => r.id !== id));
     setSelectedIds((prev) => prev.filter((item) => item !== id));
+    adminApi
+      .deleteFeedback(id)
+      .then(() => showToast('Feedback record deleted from MySQL.'))
+      .catch(() => showToast('Gagal menghapus feedback dari server.'));
   };
 
   return {

@@ -71,6 +71,7 @@ export const learnerService = {
 
   async createLearner(data: any, authorName = 'Admin', institutionId = 1) {
     const learnerId = data.learnerId || `USH24-${Math.floor(100 + Math.random() * 900)}`;
+    const statusVal = data.status || 'Active';
     const [result]: any = await pool.query(
       `INSERT INTO learners (learner_id, name, email, avatar, program, class_name, progress, attendance, avg_score, status, join_date, institution_id)
        VALUES (?, ?, ?, ?, ?, ?, 0, 100, 0, ?, CURDATE(), ?)`,
@@ -81,7 +82,30 @@ export const learnerService = {
         data.avatar || '/image/avatar-rina.png',
         data.program,
         data.className,
-        data.status || 'Active',
+        statusVal,
+        institutionId,
+      ]
+    );
+
+    const mappedRosterStatus = statusVal === 'At Risk' ? 'At Risk' : 'Active';
+    await pool.query(
+      `INSERT INTO teacher_students
+       (student_id_code, name, email, avatar, class_code, program, attendance_rate, average_score, completed_tasks, total_tasks, last_active, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, 100, 0, 0, 12, 'Baru saja', ?, ?)
+       ON DUPLICATE KEY UPDATE
+         name = VALUES(name),
+         email = VALUES(email),
+         class_code = VALUES(class_code),
+         program = VALUES(program),
+         status = VALUES(status)`,
+      [
+        learnerId,
+        data.name,
+        data.email,
+        data.avatar || '/image/avatar-rina.png',
+        data.className,
+        data.program,
+        mappedRosterStatus,
         institutionId,
       ]
     );
@@ -98,6 +122,10 @@ export const learnerService = {
   },
 
   async updateLearner(id: string, data: any, authorName = 'Admin', institutionId = 1) {
+    const [existing]: any = await pool.query(
+      'SELECT learner_id, email FROM learners WHERE id = ? AND institution_id = ? LIMIT 1',
+      [id, institutionId]
+    );
     const fields: string[] = [];
     const values: any[] = [];
 
@@ -115,6 +143,27 @@ export const learnerService = {
     values.push(id, institutionId);
     await pool.query(`UPDATE learners SET ${fields.join(', ')} WHERE id = ? AND institution_id = ?`, values);
 
+    if (existing.length > 0) {
+      const rosterFields: string[] = [];
+      const rosterVals: any[] = [];
+      if (data.name !== undefined) { rosterFields.push('name = ?'); rosterVals.push(data.name); }
+      if (data.email !== undefined) { rosterFields.push('email = ?'); rosterVals.push(data.email); }
+      if (data.program !== undefined) { rosterFields.push('program = ?'); rosterVals.push(data.program); }
+      if (data.className !== undefined) { rosterFields.push('class_code = ?'); rosterVals.push(data.className); }
+      if (data.status !== undefined) {
+        rosterFields.push('status = ?');
+        rosterVals.push(data.status === 'At Risk' ? 'At Risk' : 'Active');
+      }
+      if (rosterFields.length > 0) {
+        rosterVals.push(institutionId, existing[0].learner_id, existing[0].email);
+        await pool.query(
+          `UPDATE teacher_students SET ${rosterFields.join(', ')}
+           WHERE institution_id = ? AND (student_id_code = ? OR email = ?)`,
+          rosterVals
+        );
+      }
+    }
+
     await auditService.record({
       action: 'UPDATE',
       resource: 'LEARNERS',
@@ -127,9 +176,20 @@ export const learnerService = {
   },
 
   async deleteLearner(id: string, authorName = 'Admin', institutionId = 1) {
+    const [existing]: any = await pool.query(
+      'SELECT learner_id, email FROM learners WHERE id = ? AND institution_id = ? LIMIT 1',
+      [id, institutionId]
+    );
     const [result]: any = await pool.query('DELETE FROM learners WHERE id = ? AND institution_id = ?', [id, institutionId]);
     if (result.affectedRows === 0) {
       throw ApiError.notFound('Learner not found');
+    }
+
+    if (existing.length > 0) {
+      await pool.query(
+        'DELETE FROM teacher_students WHERE institution_id = ? AND (student_id_code = ? OR email = ?)',
+        [institutionId, existing[0].learner_id, existing[0].email]
+      );
     }
 
     await auditService.record({
@@ -147,10 +207,22 @@ export const learnerService = {
     if (!learnerIds || learnerIds.length === 0) {
       throw ApiError.badRequest('No learner IDs provided');
     }
+    const [existing]: any = await pool.query(
+      'SELECT learner_id, email FROM learners WHERE id IN (?) AND institution_id = ?',
+      [learnerIds, institutionId]
+    );
     await pool.query(
       `UPDATE learners SET class_name = ? WHERE id IN (?) AND institution_id = ?`,
       [targetClass, learnerIds, institutionId]
     );
+
+    if (existing.length > 0) {
+      const codes = existing.map((e: any) => e.learner_id);
+      await pool.query(
+        'UPDATE teacher_students SET class_code = ? WHERE institution_id = ? AND student_id_code IN (?)',
+        [targetClass, institutionId, codes]
+      );
+    }
 
     await auditService.record({
       action: 'UPDATE',

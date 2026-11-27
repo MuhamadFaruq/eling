@@ -262,6 +262,14 @@ export const adminApi = {
     return await res.json();
   },
 
+  async updateClassStatus(id: string, status: string) {
+    const res = await apiFetch(`${API_ADMIN}/classes/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    return await res.json();
+  },
+
   async deleteClass(id: string) {
     const res = await apiFetch(`${API_ADMIN}/classes/${id}`, {
       method: 'DELETE',
@@ -322,6 +330,13 @@ export const adminApi = {
     return await res.json();
   },
 
+  async deleteFeedback(id: string) {
+    const res = await apiFetch(`${API_ADMIN}/feedbacks/${id}`, {
+      method: 'DELETE',
+    });
+    return await res.json();
+  },
+
   // --- 8. SMF MONITORING ---
   async getSmf() {
     const res = await apiFetch(`${API_ADMIN}/smf`);
@@ -376,6 +391,20 @@ export const adminApi = {
   async updateSettings(data: any) {
     const res = await apiFetch(`${API_ADMIN}/settings`, {
       method: 'PUT',
+      body: JSON.stringify(data),
+    });
+    return await res.json();
+  },
+
+  async getAdminUsers() {
+    const res = await apiFetch(`${API_ADMIN}/users`);
+    if (!res.ok) throw new Error('Failed to fetch admin users');
+    return await res.json();
+  },
+
+  async inviteAdminUser(data: { name: string; email: string; role: string }) {
+    const res = await apiFetch(`${API_ADMIN}/users`, {
+      method: 'POST',
       body: JSON.stringify(data),
     });
     return await res.json();

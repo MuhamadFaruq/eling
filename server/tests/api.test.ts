@@ -890,4 +890,117 @@ describe('Elingways Enterprise API & Security Suite', () => {
 
     await pool.query('DELETE FROM student_goals WHERE id = ?', [createdGoalId]);
   });
+
+  it('24. Cross-portal synchronization: Admin class, learner, and feedback propagate to Teacher and Student views', async () => {
+    const adminAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+    const teacherAuth = { Authorization: `Bearer ${teacherToken}`, 'X-Enforce-RBAC': 'true' };
+    const studentAuth = { Authorization: `Bearer ${studentToken}`, 'X-Enforce-RBAC': 'true' };
+
+    // 1. Admin schedules a new class -> propagates to Student Calendar & Teacher Schedules
+    const clsName = `Synced Class ${Date.now()}`;
+    const createCls = await api(
+      'POST',
+      '/api/admin/classes',
+      {
+        name: clsName,
+        program: 'TOEFL ITP Preparation',
+        tutor: 'Dr. Maya Lin, M.Hum.',
+        scheduleDay: 'Jumat',
+        scheduleTime: '15:00 - 16:30',
+        mode: 'Online',
+        capacity: 25,
+        room: 'Zoom Sync Room',
+      },
+      adminAuth
+    );
+    assert.equal(createCls.status, 201);
+    const clsId = createCls.json.data.id;
+
+    const patchCls = await api('PATCH', `/api/admin/classes/${clsId}/status`, { status: 'Ongoing' }, adminAuth);
+    assert.equal(patchCls.status, 200);
+
+    const calRes = await api('GET', '/api/student/calendar', undefined, studentAuth);
+    assert.equal(calRes.status, 200);
+    assert.ok(calRes.json.data.events.some((ev: any) => String(ev.title).includes(clsName)));
+
+    // 2. Admin adds a learner -> propagates to Teacher Student Roster
+    const syncLearnerId = `SYNC-${Date.now().toString().slice(-5)}`;
+    const syncLearnerEmail = `sync-learner-${Date.now()}@student.ush.ac.id`;
+    const createLrn = await api(
+      'POST',
+      '/api/admin/learners',
+      {
+        learnerId: syncLearnerId,
+        name: 'Cross Portal Synced Student',
+        email: syncLearnerEmail,
+        program: 'TOEFL ITP Preparation',
+        className: 'TOEFL-01',
+        status: 'Active',
+      },
+      adminAuth
+    );
+    assert.equal(createLrn.status, 201);
+    const lrnId = createLrn.json.data.id;
+
+    const teacherRoster = await api('GET', '/api/teacher/students?limit=200', undefined, teacherAuth);
+    assert.equal(teacherRoster.status, 200);
+    assert.ok(teacherRoster.json.data.some((s: any) => s.studentId === syncLearnerId));
+
+    // 3. Admin creates MasterFeedback for Rina Wijaya -> propagates to Student MasterFeedback
+    const fbComment = `Admin cross-portal feedback ${Date.now()}`;
+    const createFb = await api(
+      'POST',
+      '/api/admin/feedbacks',
+      {
+        learnerName: 'Rina Wijaya',
+        activityTitle: 'Cross Portal Essay Check',
+        activityType: 'Writing',
+        programClass: 'TOEFL ITP Preparation - TOEFL-01',
+        status: 'Feedback Given',
+        score: 94,
+        feedbackText: fbComment,
+      },
+      adminAuth
+    );
+    assert.equal(createFb.status, 201);
+    const fbId = createFb.json.data.id;
+
+    const studentFb = await api('GET', '/api/student/feedbacks', undefined, studentAuth);
+    assert.equal(studentFb.status, 200);
+    assert.ok(studentFb.json.data.tutorFeedbacks.some((f: any) => f.summary === fbComment));
+
+    // Cleanup all synced records via Admin DELETE endpoints
+    const delFb = await api('DELETE', `/api/admin/feedbacks/${fbId}`, undefined, adminAuth);
+    assert.equal(delFb.status, 200);
+    await pool.query('DELETE FROM teacher_feedbacks WHERE feedback_text = ?', [fbComment]);
+
+    const delLrn = await api('DELETE', `/api/admin/learners/${lrnId}`, undefined, adminAuth);
+    assert.equal(delLrn.status, 200);
+
+    const delCls = await api('DELETE', `/api/admin/classes/${clsId}`, undefined, adminAuth);
+    assert.equal(delCls.status, 200);
+  });
+
+  it('25. Admin Settings User Management persists invited admin team accounts in MySQL users table', async () => {
+    const adminAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+    const inviteEmail = `invited-pm-${Date.now()}@ush.ac.id`;
+
+    const inviteRes = await api(
+      'POST',
+      '/api/admin/users',
+      {
+        name: 'Invited Program Coordinator',
+        email: inviteEmail,
+        role: 'Coordinator',
+      },
+      adminAuth
+    );
+    assert.equal(inviteRes.status, 201);
+
+    const listRes = await api('GET', '/api/admin/users', undefined, adminAuth);
+    assert.equal(listRes.status, 200);
+    assert.ok(listRes.json.data.some((u: any) => u.email === inviteEmail));
+
+    await pool.query('DELETE FROM users WHERE email = ?', [inviteEmail]);
+  });
 });

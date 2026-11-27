@@ -117,6 +117,12 @@ export const updateStatusSchema = z.object({
   dueDate: z.string().optional(),
 });
 
+export const inviteAdminUserSchema = z.object({
+  name: z.string().min(2, 'Name is required'),
+  email: z.string().email('Valid email is required'),
+  role: z.string().min(2).default('Program Manager'),
+});
+
 export const createFeedbackSchema = z.object({
   learnerName: z.string().min(2, 'Learner name is required'),
   learnerId: z.string().optional(),

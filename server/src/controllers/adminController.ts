@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import { Request, Response } from 'express';
 import { pool } from '../config/db.ts';
 import { asyncHandler } from '../utils/asyncHandler.ts';
@@ -214,6 +215,13 @@ export const adminController = {
     res.status(201).json(ApiResponse.created(cls, 'Class scheduled successfully'));
   }),
 
+  updateClassStatus: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    const updated = await classService.updateClassStatus(req.params.id, req.body.status, author, institutionId);
+    res.json(ApiResponse.ok(updated, 'Class status updated successfully'));
+  }),
+
   deleteClass: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
@@ -363,6 +371,34 @@ export const adminController = {
       ]
     );
 
+    const [learnerRows]: any = await pool.query(
+      'SELECT email, class_name FROM learners WHERE institution_id = ? AND (name = ? OR learner_id = ?) LIMIT 1',
+      [institutionId, learnerName, learnerId || '']
+    );
+    const resolvedStudentEmail = learnerRows[0]?.email || 'rina@student.ush.ac.id';
+    const classCodePart = String(programClass || '').includes(' - ')
+      ? String(programClass).split(' - ')[1]
+      : learnerRows[0]?.class_name || 'TOEFL-01';
+
+    if (feedbackText) {
+      await pool.query(
+        `INSERT INTO teacher_feedbacks
+         (student_name, student_email, student_avatar, class_code, category, feedback_text, author_name, author_role, date_label, status, institution_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'Program Admin', ?, 'Terkirim', ?)`,
+        [
+          learnerName,
+          resolvedStudentEmail,
+          avatar || '/image/avatar-rina.png',
+          classCodePart,
+          `${activityType || 'Writing'}: ${activityTitle}`,
+          feedbackText,
+          author,
+          submittedAt || 'Baru saja',
+          institutionId,
+        ]
+      );
+    }
+
     await auditService.record({
       action: 'CREATE',
       resource: 'FEEDBACKS',
@@ -394,6 +430,20 @@ export const adminController = {
     });
 
     res.json(ApiResponse.ok({ id, status, score }, 'Feedback submitted successfully'));
+  }),
+
+  deleteFeedback: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    await pool.query('DELETE FROM feedbacks WHERE id = ? AND institution_id = ?', [req.params.id, institutionId]);
+    await auditService.record({
+      action: 'DELETE',
+      resource: 'FEEDBACKS',
+      details: `Deleted feedback ID ${req.params.id}`,
+      userName: author,
+      institutionId,
+    });
+    res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Feedback record deleted'));
   }),
 
   // --- 8. SMF MONITORING ---
@@ -627,6 +677,65 @@ export const adminController = {
     });
 
     res.json(ApiResponse.ok(b, 'Settings updated successfully'));
+  }),
+
+  getAdminUsers: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      `SELECT id, name, email, role, is_active, created_at
+       FROM users
+       WHERE institution_id = ? AND role IN ('admin', 'program_manager')
+       ORDER BY id ASC LIMIT 200`,
+      [institutionId]
+    );
+    const mapped = rows.map((u: any) => ({
+      id: String(u.id),
+      name: u.name,
+      email: u.email,
+      role: u.role === 'program_manager' ? 'Program Manager' : 'Coordinator',
+      status: u.is_active ? 'Active' : 'Invited',
+      lastLogin: u.created_at
+        ? new Date(u.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        : 'Active',
+    }));
+    res.json(ApiResponse.ok(mapped, 'Admin users retrieved'));
+  }),
+
+  inviteAdminUser: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { name, email, role } = req.body;
+    const author = req.user?.name || 'Admin';
+    const dbRole = String(role || '').toLowerCase().includes('manager') ? 'program_manager' : 'admin';
+    const tempHash = await bcrypt.hash(crypto.randomBytes(12).toString('hex'), 10);
+
+    const [result]: any = await pool.query(
+      `INSERT INTO users (name, email, password_hash, role, institution_id, is_active)
+       VALUES (?, ?, ?, ?, ?, 1)
+       ON DUPLICATE KEY UPDATE name = VALUES(name), role = VALUES(role)`,
+      [name, email, tempHash, dbRole, institutionId]
+    );
+
+    await auditService.record({
+      action: 'CREATE',
+      resource: 'USERS',
+      details: `Invited admin user ${name} (${email}) as ${role}`,
+      userName: author,
+      institutionId,
+    });
+
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId || Date.now()),
+          name,
+          email,
+          role: role || 'Program Manager',
+          status: 'Invited',
+          lastLogin: 'Pending invite',
+        },
+        'Admin user invited successfully'
+      )
+    );
   }),
 
   // --- 12. AUDIT LOGS ---

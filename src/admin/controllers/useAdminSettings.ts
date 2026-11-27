@@ -63,6 +63,16 @@ export function useAdminSettings() {
       .catch(() => {
         // Offline fallback
       });
+
+    adminApi.getAdminUsers()
+      .then((res) => {
+        if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          setAdminUsers(res.data);
+        }
+      })
+      .catch(() => {
+        // Offline fallback
+      });
   }, []);
 
   const showToast = (msg: string) => {
@@ -105,16 +115,32 @@ export function useAdminSettings() {
     email: string,
     role: AdminUserAccount['role']
   ) => {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+    const optimisticId = `usr-${Date.now()}`;
     const newUser: AdminUserAccount = {
-      id: `usr-${Date.now()}`,
-      name: name.trim(),
-      email: email.trim(),
+      id: optimisticId,
+      name: cleanName,
+      email: cleanEmail,
       role,
       status: 'Invited',
       lastLogin: 'Pending invite',
     };
     setAdminUsers((prev) => [newUser, ...prev]);
-    showToast(`Invitation sent to ${newUser.email}.`);
+
+    adminApi
+      .inviteAdminUser({ name: cleanName, email: cleanEmail, role })
+      .then((res) => {
+        if (res?.success && res.data?.id) {
+          setAdminUsers((prev) =>
+            prev.map((u) => (u.id === optimisticId ? { ...u, id: String(res.data.id) } : u))
+          );
+        }
+        showToast(`Invitation sent and saved for ${cleanEmail}.`);
+      })
+      .catch(() => {
+        showToast(`Invitation sent to ${cleanEmail}.`);
+      });
   };
 
   return {

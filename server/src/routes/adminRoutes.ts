@@ -18,6 +18,7 @@ import {
   updateSettingsSchema,
   createAdminTicketSchema,
   updateStatusSchema,
+  inviteAdminUserSchema,
 } from '../validators/adminValidators.ts';
 
 const router = Router();
@@ -55,6 +56,7 @@ router.delete('/tutors/:id', adminGuard, adminController.deleteTutor);
 // 5. Classes & Scheduling
 router.get('/classes', adminGuard, adminController.getClasses);
 router.post('/classes', adminGuard, validate({ body: createClassSchema }), adminController.createClass);
+router.patch('/classes/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateClassStatus);
 router.delete('/classes/:id', adminGuard, adminController.deleteClass);
 
 // 6. Assessments
@@ -67,6 +69,7 @@ router.delete('/assessments/:id', adminGuard, adminController.deleteAssessment);
 router.get('/feedbacks', adminGuard, adminController.getFeedbacks);
 router.post('/feedbacks', adminGuard, validate({ body: createFeedbackSchema }), adminController.createFeedback);
 router.put('/feedbacks/:id', adminGuard, validate({ body: updateFeedbackSchema }), adminController.updateFeedback);
+router.delete('/feedbacks/:id', adminGuard, adminController.deleteFeedback);
 
 // 8. SMF Monitoring
 router.get('/smf', adminGuard, adminController.getSmfMonitoring);
@@ -80,9 +83,11 @@ router.post('/announcements', adminGuard, validate({ body: createAnnouncementSch
 router.patch('/announcements/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateAnnouncementStatus);
 router.delete('/announcements/:id', adminGuard, adminController.deleteAnnouncement);
 
-// 11. Settings
+// 11. Settings & Admin Team Users
 router.get('/settings', adminGuard, adminController.getSettings);
 router.put('/settings', adminGuard, validate({ body: updateSettingsSchema }), adminController.updateSettings);
+router.get('/users', adminGuard, adminController.getAdminUsers);
+router.post('/users', adminGuard, validate({ body: inviteAdminUserSchema }), adminController.inviteAdminUser);
 
 // 12. Audit Logs
 router.get('/audit-logs', adminGuard, adminController.getAuditLogs);
