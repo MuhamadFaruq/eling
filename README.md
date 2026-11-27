@@ -1,117 +1,108 @@
-# ELINGWAY - AI-powered Digital English Village
+# ELINGWAY — AI-Powered Digital English Village (Enterprise LMS)
 
-Modern Enterprise Web Application for **ELINGWAY** (*AI-powered Digital English Village*), built with **React 19**, **TypeScript**, **Vite 8**, **Tailwind CSS v4**, and **Node.js / Express Backend with MySQL** using a clean, scalable **MVC (Model-View-Controller)** pattern.
+Modern Multi-Tenant Enterprise Learning Management System for **ELINGWAY** (*AI-powered Digital English Village*), built with **React 19**, **TypeScript 5**, **Vite 8**, **Tailwind CSS v4**, and **Node.js / Express + MySQL** using a clean, scalable **MVC (Model-View-Controller)** architecture.
 
 ---
 
-## 🌟 Key Features & Complete Modules
+## Key Features & Complete Modules (4 Integrated Portals)
 
-### 1. 🎓 Learner / Student Module (`src/student/`)
-- **Student Dashboard (Home)**:
-  - *Hero Banner*: High-resolution campus backdrop with Alya character and motivational quotes.
-  - *Meet Eling AI Companion*: Interactive AI co-facilitator with *Practice* and *Reflect & Review* quick actions.
-  - *My Progress*: Donut gauge (65% Overall), completed units, average score, and learning streak.
-  - *My Learning Program*: Grid of enrolled courses (*Academic English Readiness, English for Discussion & Presentation, TOEFL Preparation, Cross-Cultural Communication*).
-  - *Upcoming Activities*: Live class sessions, quizzes, and assignments.
-- **My Learning Program**: Detailed course overview, Enrolled Program Card, right-hand progress widget, and step-by-step 5-stage **Structured Learning Path** with vertical active progress line.
+### 1. Learner / Student Portal (`src/student/`)
+- **Student Dashboard (Home)**: Aggregated progress donut gauge, average score from MySQL, active learning programs, upcoming live classes/deadlines, and quick access to Meet Eling AI.
+- **My Learning Program**: Enrolled program overview and 5-stage **Structured Learning Path** with two-way progress synchronization back to Admin (`learners.progress`) and Teacher (`teacher_students`).
 - **LearnSpace**:
-  - *Watch & Explore*: Video player with speed controls, bookmarks, interactive script, and related video library.
-  - *Gamified Comprehension*: Vocabulary, listening, grammar, and reading scenario mini-games.
-  - *SmartBook*: Digital reader with audio narration and vocabulary notes.
-- **Assessment Tasks**:
-  - *Form-focused Tasks*: Targeted grammar, listening, and vocabulary exercises.
-  - *Quiz*: Timed interactive quizzes with immediate evaluation.
-  - *Individual & Group Assignments*: Task briefs, deadline countdowns, and submission portals.
-  - *Achievement Tests*: End-of-unit tests with certification milestones.
-- **MasterFeedback**:
-  - *Feedback Overview*: Radar charts and score breakdowns.
-  - *Feedback by Skill*: Granular analysis for Speaking, Writing, Listening, and Reading.
-  - *My Feedback List & Tutor Feedback*: Actionable feedback notes directly from academic tutors and Eling AI.
-- **Meet Eling AI Co-Facilitator**:
-  - *AI Chat*: Real-time conversational English practice with grammar correction.
-  - *Speaking Practice*: Pronunciation exercises and acoustic feedback.
-  - *Writing Assistant*: Essay drafting, thesis feedback, and vocabulary enhancement.
-  - *Practice Scenarios*: Real-world simulation roleplays (interviews, academic debates).
-- **My Progress**:
-  - Comprehensive progress overview, CEFR level gauge, skill competency breakdown, assessment score history, study streak analytics, and personalized goals.
-- **Calendar & Deadlines**:
-  - Monthly, Weekly, and List views for classes and assignment deadlines, plus calendar synchronization.
-- **Help & Support**:
-  - Searchable Help Center, Tutorials & Guides, FAQs, Live Chat support, and Ticket Submission.
+  - *Watch & Explore*: Published courses approved by Superadmin, video player controls, bookmarks, and persistent AI Q&A (`student_ai_chats`).
+  - *Gamified Comprehension* & *SmartBook*: Interactive mini-games and narrated digital reader.
+- **Assessment & Tasks (5 Unified Categories)**:
+  1. *Form-focused Task*
+  2. *Quiz* (with authoritative server-side auto-grading)
+  3. *Individual Assignment* (real binary PDF/document upload with ownership validation)
+  4. *Group Assignment*
+  5. *Achievement Test*
+- **MasterFeedback**: Real-time scores and feedback synced from Teacher grading and Eling AI, plus student-to-tutor replies.
+- **Meet Eling AI Co-Facilitator**: 6-in-1 workspace (*AI Chat*, *Practice Scenarios*, *Speaking Practice*, *Writing Assistant*, *Learning Support*, *My Conversation*) persisted in MySQL.
+- **My Progress**: CEFR gauge, assessment history, study streak analytics, and persistent personal learning goals (`student_goals`).
+- **Calendar & Deadlines**: Live class schedules and Admin assessments synced from MySQL.
+- **Help & Support**: Searchable Help Center, FAQs, and cross-portal Support Ticket submission with file attachments.
 
 ---
 
-### 2. 🏛️ Program Management Dashboard (`src/admin/`)
-- **Program Management (Overview)**: Real-time cohort KPIs, enrolled learners count, completion rate, ongoing classes, milestone timeline, and recent activity logs.
-- **Course & Content**: Unit materials, question bank, and template library.
-- **Learners Directory**: Searchable, paginated learner table with filter by program/status and CSV export.
-- **Tutors Directory**: Academic roster, teaching hours, specializations, and student ratings.
-- **Classes & Scheduling**: Weekly class calendar grid and room allocations.
-- **Assessment Review**: Evaluation pipeline and class average score trackers.
-- **MasterFeedback Review**: Student submission grading and tutor feedback input.
-- **SMF Monitoring**: Comprehensive framework tracking (*MOELAS, FUSPOEL, OSEL-OSE*).
-- **Reports & Analytics**: Top-performing classes, retention graphs, and milestone analytics.
-- **Announcements**: Campus-wide broadcast notifications and news.
-- **Settings & Help**: Institution profile configuration, branding, and admin helpdesk.
+### 2. Teacher / Educator Portal (`src/teacher/`)
+- **Teacher Dashboard**: Live KPIs for assigned classes, active students, and pending submissions to grade.
+- **My Classes (`Kelas Saya`)**: Classes scheduled by Admin with syllabus progress tracking (`PUT /api/teacher/classes/:id/progress`) protected by intra-tenant tutor ownership guards.
+- **Teaching Schedule (`Jadwal Mengajar`)**: Weekly timetable synchronized from Admin `Classes & Scheduling`.
+- **Active Student Roster (`Daftar Mahasiswa Aktif`)**: Synchronized learner directory per class with progress and average score.
+- **Teaching Materials (`Materi Ajar & Modul`)**: Real binary file upload (PDF/Audio/Docs) with magic-byte verification, streaming downloads, and download counters.
+- **Grading & Submissions (`Penilaian & Tugas`)**: Download student submissions, assign grades + feedback, and automatically reverse-sync scores to Student `MasterFeedback` and Admin `learners.avg_score`.
+- **MasterFeedback Mahasiswa**: Send targeted skill feedback synced to both Student and Admin portals.
 
 ---
 
-### 3. 🌐 Central System Administration (`src/superadmin/`)
-- **Superadmin Dashboard**: Multi-institution node oversight (USH, SMAK PNK, etc.), system health, and real-time user demographics.
-- **Institutions Management**: Partner institution onboarding, license allocation, and active status control.
-- **User Management**: Global RBAC table for Superadmin, Admin, Tutor, and Student accounts.
-- **Program & Content Catalogue**: Central repository of accredited learning tracks and global assets.
-- **Assessment Library**: Standardized question pools, TOEFL/IELTS simulation banks, and scoring rubrics.
-- **System Settings & Security Logs**: Platform configuration, audit trail, security events, and rate limiting controls.
-- **Command Palette & Toast Notifications**: Quick search (`Ctrl+K` / `Cmd+K`) and reactive system toasts.
+### 3. Institution Admin Portal (`src/admin/`)
+- **Program Management (Dashboard)**: Multi-tenant institution KPIs, program creation (`programs` table), and cohort progress overview.
+- **Course & Content (Program → Course → Superadmin Approval Flow)**:
+  - Live **Program** dropdown loaded directly from MySQL `programs`.
+  - Dynamic **Course Categories** loaded from `GET /api/catalog/categories`.
+  - New courses are submitted with status **`Pending Approval`** (or saved as **`Draft`**) — Admin cannot self-publish directly to Students; courses appear in Student LearnSpace only after **Superadmin approval**.
+- **Learners Directory**: Paginated directory, manual creation, bulk CSV import, bulk class assignment, and formula-safe CSV export.
+- **Tutors Directory**: Academic roster, specializations, teaching hours, and persistent status toggles.
+- **Classes & Scheduling**: Class creation (auto-synced to Teacher classes, schedules, and Student calendar) plus persistent **Recurring Class Rules**.
+- **Assessment Management**: Uses the 5 unified categories (dynamically extensible via Superadmin) synced to Student Calendar and Superadmin Assessment Library.
+- **MasterFeedback & SMF Monitoring**: Review tutor feedback and track *MOELAS, FUSPOEL, OSEL-OSE* metrics with persistent SMF Interventions.
+- **Reports & Analytics, Announcements, Settings & Helpdesk**: Exportable CSV reports, campus-wide header notifications, institution profile & admin team invitations, audit logs, and support ticket tracking.
 
 ---
 
-### 4. 🧭 Interactive Navigation & Global Layout
-- **Unified Header**: Seamless navbar with search palette shortcut, notification center, profile card, and **Instant Role Switcher** (`Student`, `Admin`, `Superadmin`).
-- **Collapsible Rail Sidebar**: Responsive sidebar with auto-expanding child menus on active modules, mobile drawer support, and mascot card.
-- **Floating Bottom Dock**: Quick-switch navigation dock for Student mode (*Home, LearnSpace, Assessment Tasks, MasterFeedback, Meet Eling, My Progress*).
+### 4. Central Superadmin Portal (`src/superadmin/`)
+- **Global Overview**: Multi-institution oversight, live server health metrics (`GET /api/superadmin/health-metrics`), and global activity feed from `audit_logs`.
+- **Institutions & User Management**: Multi-tenant onboarding and transactional user synchronization to MySQL `users` with Optimistic Locking (`version` / HTTP `409`).
+- **Program Catalogue & Content Management**:
+  - Review courses submitted by Institution Admins (`Pending Approval`) and click **Approve & Publish** (or **Reject to Draft**), syncing immediately back to MySQL `courses` so approved courses appear in Student LearnSpace.
+  - **Manage Categories** modal (Course Categories) persisted to MySQL (`catalogCategories`).
+- **Assessment Library**: Standardized test packages, question pools, rubrics, and **Manage Categories** modal (Assessment Categories) synced dynamically to Admin & Student.
+- **Support Helpdesk**: Unified cross-portal ticket queue where marking a ticket `Resolved` syncs back to Student and Admin MySQL tickets.
+- **System Settings & Security Logs**: Persistent platform feature flags and categorized security audit trail (*Login History*, *Security Events*, *Access Control*, *Audit Trail*).
+- **Command Palette (`Ctrl+K` / `Cmd+K`)**: Instant navigation across all Superadmin views.
 
 ---
 
-## 🗄️ Backend API & Database Engine (`server/`)
+## Backend API, Security & Database Engine (`server/`)
 
-The application includes an enterprise REST API backend built with Express, TypeScript, and MySQL:
-- **Database Name**: `elingways` (configurable via `server/.env`)
-- **Auto-Initialization**: On startup, the server automatically creates the `elingways` database, relational schemas (`users`, `learners`, `classes`, `courses`, `audit_logs`, etc.), and seeds demo credentials.
-- **Authentication**: JWT with Role-Based Access Control (RBAC).
-- **Audit Logging**: Automatic trail logging for administrative operations.
+Built with Express, TypeScript, Zod, and MySQL (`elingways`):
+- **Auto-Initialization & Migrations**: Automatically creates database `elingways`, all relational tables, composite multi-tenant indexes, and demo accounts on startup.
+- **Security Hardening**:
+  - JWT Access Token + Refresh Token rotation & logout revocation (`token_version` invalidation).
+  - Forgot Password & Reset Password token workflow (`password_reset_tokens`).
+  - Strict Role-Based Access Control (RBAC), multi-tenant `institution_id` isolation, intra-tenant tutor ownership guards, and IDOR protection on file downloads.
+  - Zod schema validation and magic-byte binary file signature verification on uploads.
+  - Formula-injection sanitization on CSV exports and comprehensive `audit_logs`.
+- **Dynamic Catalog Metadata**: `GET /api/catalog/categories` serves Superadmin-managed Course & Assessment categories with safe centralized defaults.
 
 ---
 
-## 📁 Project Architecture (MVC)
+## Project Architecture (MVC)
 
-```
+```text
 Elingways_New_Template/
 ├── server/                           # Backend API Server (Express + TypeScript + MySQL)
 │   ├── src/
-│   │   ├── config/                   # Database connection pool (elingways) & env
-│   │   ├── controllers/              # Auth & Admin REST controllers
-│   │   ├── db/                       # Auto-migration & seed scripts
-│   │   ├── middlewares/              # JWT Auth, rate limiter, error handlers
-│   │   ├── routes/                   # Modular API routers (/api/auth, /api/admin)
-│   │   └── services/                 # Business logic, SQL queries, audit logging
+│   │   ├── config/                   # DB pool, env config, catalogDefaults.ts
+│   │   ├── controllers/              # Auth, Admin, Teacher, Student, Superadmin, File controllers
+│   │   ├── db/                       # Auto-migration (initDb.ts) & seed scripts
+│   │   ├── middlewares/              # JWT Auth, RBAC, rate limiter, Zod validator, error handler
+│   │   ├── routes/                   # /api/auth, /api/admin, /api/teacher, /api/student, /api/superadmin, /api/files, /api/catalog
+│   │   ├── services/                 # Business logic, SQL queries, audit logging
+│   │   └── validators/               # Zod schemas (adminValidators, lmsValidators)
+│   ├── tests/
+│   │   └── api.test.ts               # 38 End-to-End Enterprise API & Security Integration Tests
 │   └── .env                          # Backend environment configuration
 ├── src/
-│   ├── student/                      # Student Module (MVC)
-│   │   ├── models/                   # Datasets & types (LearnSpace, Assessment, Meet Eling, Progress)
-│   │   ├── controllers/              # Custom hooks for state & data flow
-│   │   └── views/                    # Full views for all student sub-features
-│   ├── admin/                        # Admin Module (MVC)
-│   │   ├── models/                   # Admin data models
-│   │   ├── controllers/              # Admin hooks & state controllers
-│   │   ├── services/                 # adminApi client connecting to backend
-│   │   └── views/                    # 11 Admin feature views
-│   ├── superadmin/                   # Superadmin Module (MVC)
-│   │   ├── models/                   # Multi-tenant data structures
-│   │   ├── controllers/              # Superadmin context & table controls
-│   │   └── views/                    # 10 Superadmin operational views
-│   ├── components/                   # Shared UI (Header, Sidebar, FloatingBottomNav)
+│   ├── config/                       # Shared frontend defaults (catalogDefaults.ts)
+│   ├── lib/                          # Unified apiClient with auto JWT & refresh retry
+│   ├── student/                      # Student Portal (MVC)
+│   ├── teacher/                      # Teacher / Educator Portal (MVC)
+│   ├── admin/                        # Institution Admin Portal (MVC)
+│   ├── superadmin/                   # Central Superadmin Portal (MVC)
+│   ├── components/                   # Shared UI (Header, Sidebar, LoginModal, FloatingBottomNav)
 │   ├── types/                        # Global navigation & role interfaces
 │   ├── App.tsx                       # Main router & layout shell with lazy loading
 │   └── main.tsx
@@ -122,18 +113,16 @@ Elingways_New_Template/
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
-- **Node.js** (v18 or higher recommended)
-- **MySQL** (e.g. XAMPP MySQL or standalone MySQL server on port 3306)
-- **npm** or **pnpm**
-
----
+- **Node.js** v18+
+- **MySQL 8 / MariaDB** (e.g., XAMPP MySQL on port `3306`)
+- **npm**
 
 ### 1. Database Setup
-1. Pastikan service MySQL sudah berjalan (misalnya klik **Start** pada MySQL di XAMPP Control Panel).
-2. Periksa kredensial database di [`server/.env`](server/.env) *(sudah terkonfigurasi ke database `elingways`)*:
+1. Start your MySQL service (e.g., XAMPP Control Panel → Start **MySQL**).
+2. Verify database credentials in `server/.env`:
    ```ini
    DB_HOST=127.0.0.1
    DB_PORT=3306
@@ -142,60 +131,57 @@ Elingways_New_Template/
    DB_NAME=elingways
    ```
 
----
-
-### 2. Install Dependensi
+### 2. Install Dependencies
 ```bash
-# Install dependensi frontend root
 npm install
-
-# Install dependensi backend
 cd server && npm install && cd ..
 ```
 
----
-
-### 3. Menjalankan Aplikasi
-
-Jalankan di 2 terminal terpisah:
+### 3. Run Development Servers
+Start backend and frontend in two terminals:
 
 **Terminal 1 — Backend API (Port 5001):**
 ```bash
 npm run server
 ```
-> Database `elingways` dan seluruh tabel serta data akun admin demo akan dibuat otomatis saat server pertama kali dijalankan.
+> Automatically initializes the `elingways` database, tables, indexes, and demo accounts on first startup.
 
-**Terminal 2 — Frontend Vite (Port 5173):**
+**Terminal 2 — Frontend Vite Dev Server (Port 5173):**
 ```bash
 npm run dev
 ```
-Buka browser di: [http://localhost:5173/](http://localhost:5173/)
+Open in browser: [http://localhost:5173/](http://localhost:5173/)
 
----
-
-### 4. Build untuk Production
+### 4. Run Automated Integration Tests (38 Tests)
+With the backend server running on port `5001`:
 ```bash
+npm run test:api
+```
+Verifies authentication, token rotation, password reset, RBAC, IDOR, magic-byte file upload, course approval flow (Admin → Superadmin → Student), dynamic catalog categories, two-way portal synchronization, and multi-tenant isolation directly against MySQL.
+
+### 5. Production Build
+```bash
+npm --prefix server run build
 npm run build
 ```
-Menghasilkan bundle statis teroptimasi di folder `dist/` dengan *code splitting* dan *lazy loading*.
+> Set `VITE_DEMO_MODE=false` in production builds to hide demo login shortcuts and the header role switcher.
 
 ---
 
-## 🔑 Kredensial Demo Administrator
+## Demo Accounts (Local Mode)
 
-| Nama | Email | Role | Password |
-|---|---|---|---|
-| **Karin Sari Saputra** | `karin@ush.ac.id` | Program Manager / Admin | `password123` |
-| **Super Administrator** | `superadmin@elingway.id` | Superadmin | `admin123` |
+| Role | Name | Email | Password |
+| :--- | :--- | :--- | :--- |
+| **Superadmin** | Super Administrator | `superadmin@elingway.id` | `admin123` |
+| **Institution Admin** | Karin Sari Saputra | `karin@ush.ac.id` | `password123` |
+| **Teacher / Tutor** | Dr. Maya Lin, M.Hum. | `maya@tutor.ush.ac.id` | `tutor123` |
+| **Student / Learner** | Rina Wijaya | `rina@student.ush.ac.id` | `student123` |
 
 ---
 
-## 🛠️ Tech Stack
-- **Frontend Framework:** React 19
-- **Language:** TypeScript 5
-- **Bundler:** Vite 8
-- **Styling:** Tailwind CSS v4
-- **Icons:** Lucide React
-- **Backend Engine:** Node.js, Express, tsx
-- **Database:** MySQL 8 / MariaDB (XAMPP Compatible)
-- **Architecture:** MVC (Model - View - Controller)
+## Tech Stack
+- **Frontend:** React 19, TypeScript 5, Vite 8, Tailwind CSS v4, Lucide React
+- **Backend:** Node.js, Express, TypeScript, Zod, JWT, Multer, tsx
+- **Database:** MySQL 8 / MariaDB
+- **Testing:** Node Test Runner (`tsx --test`) — 38 Integration Tests
+- **Architecture:** Modular Multi-Tenant MVC
