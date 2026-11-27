@@ -59,11 +59,19 @@ export function useAdminSettings() {
     setFormProfile((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSaveChanges = () => {
-    setSavedProfile(formProfile);
-    setIsEditingHeader(false);
-    showToast('Institution settings saved successfully.');
-    adminApi.updateSettings(formProfile).catch(() => {});
+  const handleSaveChanges = async () => {
+    try {
+      const res = await adminApi.updateSettings(formProfile);
+      if (res?.success) {
+        setSavedProfile(formProfile);
+        setIsEditingHeader(false);
+        showToast('Institution settings saved successfully.');
+      } else {
+        showToast(res?.message || 'Failed to save institution settings.');
+      }
+    } catch {
+      showToast('Failed to reach server. Settings were not saved.');
+    }
   };
 
   const handleCancelChanges = () => {

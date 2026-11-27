@@ -1,6 +1,7 @@
-import React from 'react';
-import { Upload, CheckCircle2, Check, HelpCircle, Ticket } from 'lucide-react';
+import React, { useState } from 'react';
+import { Upload, CheckCircle2, Check, HelpCircle, Ticket, X } from 'lucide-react';
 import type { StudentSupportTicket } from '../../controllers/useHelpSupport';
+import { uploadBinaryFile, UploadedFileMeta } from '../../../lib/apiClient';
 
 interface SubmitRequestViewProps {
   requestCategory: string;
@@ -38,7 +39,30 @@ export const SubmitRequestView: React.FC<SubmitRequestViewProps> = ({
     'Other',
   ];
 
+  const [attachedFile, setAttachedFile] = useState<UploadedFileMeta | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
   const latestTicketId = tickets[0]?.ticketId;
+
+  const handleAttachmentChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError(null);
+    setIsUploading(true);
+    try {
+      const meta = await uploadBinaryFile(file, 'submissions');
+      setAttachedFile(meta);
+      if (!requestDescription.includes(meta.downloadUrl)) {
+        const note = `\n[Attachment: ${meta.originalName} (${meta.downloadUrl})]`;
+        setRequestDescription(`${requestDescription}${note}`.trim());
+      }
+    } catch (err: unknown) {
+      setUploadError(err instanceof Error ? err.message : 'Failed to upload attachment.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -124,13 +148,41 @@ export const SubmitRequestView: React.FC<SubmitRequestViewProps> = ({
                 <label className="block text-xs font-bold text-gray-800 mb-1.5">
                   Attachments <span className="text-gray-400 font-normal">(optional)</span>
                 </label>
-                <div className="border-2 border-dashed border-gray-200 rounded-xl p-4 text-center hover:border-teal-400 transition-colors cursor-pointer bg-gray-50/50">
+                <label className="block border-2 border-dashed border-gray-200 rounded-xl p-4 text-center hover:border-teal-400 transition-colors cursor-pointer bg-gray-50/50">
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.txt"
+                    onChange={handleAttachmentChange}
+                    className="sr-only"
+                  />
                   <Upload className="w-5 h-5 text-gray-400 mx-auto mb-1.5" />
-                  <p className="text-xs font-semibold text-gray-700">Choose Files or Drag &amp; Drop here</p>
-                  <p className="text-[11px] text-gray-400 mt-0.5">
-                    You can upload screenshots or documents (PDF, PNG, JPG) &lt; 10 MB
+                  <p className="text-xs font-semibold text-gray-700">
+                    {isUploading
+                      ? 'Uploading attachment...'
+                      : attachedFile
+                      ? `${attachedFile.originalName} (${attachedFile.sizeLabel})`
+                      : 'Choose File to Attach'}
                   </p>
-                </div>
+                  <p className="text-[11px] text-gray-400 mt-0.5">
+                    PDF, PNG, JPG, WEBP, DOC/DOCX &lt; 10 MB
+                  </p>
+                </label>
+                {attachedFile && (
+                  <div className="mt-2 flex items-center justify-between text-[11px] bg-teal-50 text-teal-800 px-3 py-1.5 rounded-lg border border-teal-200">
+                    <span className="truncate font-semibold">Attached: {attachedFile.originalName}</span>
+                    <button
+                      type="button"
+                      onClick={() => setAttachedFile(null)}
+                      className="text-teal-700 hover:text-teal-900 ml-2 cursor-pointer"
+                      aria-label="Remove attachment"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+                {uploadError && (
+                  <p className="mt-2 text-[11px] font-semibold text-rose-600">{uploadError}</p>
+                )}
               </div>
 
               {/* Submit Button */}

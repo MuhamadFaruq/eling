@@ -419,12 +419,13 @@ export const teacherController = {
 
     const resolvedEmail = studentEmail || rosterRows[0]?.email || '';
     const resolvedAvatar = studentAvatar || rosterRows[0]?.avatar || '/image/avatar-rina.png';
+    const dateLabel = new Date().toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 
     const [result]: any = await pool.query(
       `INSERT INTO teacher_feedbacks
        (student_name, student_email, student_avatar, class_code, category, feedback_text, author_name, author_role, author_avatar, date_label, status, institution_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'English Tutor', '/image/avatar-tutor-1.png', 'Baru saja', 'Terkirim', ?)`,
-      [studentName, resolvedEmail, resolvedAvatar, classCode, category, text, author, institutionId]
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'English Tutor', '/image/avatar-tutor-1.png', ?, 'Terkirim', ?)`,
+      [studentName, resolvedEmail, resolvedAvatar, classCode, category, text, author, dateLabel, institutionId]
     );
 
     const [inserted]: any = await pool.query('SELECT * FROM teacher_feedbacks WHERE id = ? LIMIT 1', [result.insertId]);
@@ -532,11 +533,13 @@ export const teacherController = {
       resolvedProgram = classRows[0]?.program || 'General English (USH)';
     }
 
+    const updatedLabel = new Date().toLocaleDateString('id-ID', { dateStyle: 'medium' });
+
     const [result]: any = await pool.query(
       `INSERT INTO teacher_materials
        (title, program, class_code, material_type, file_size, updated_label, icon_type, downloads, uploaded_by, file_id, institution_id)
-       VALUES (?, ?, ?, ?, ?, 'Hari ini', ?, 0, ?, ?, ?)`,
-      [title, resolvedProgram, classCode, type || 'Bahan Ajar Tambahan (PDF)', size || '3.2 MB', iconType || 'pdf', author, fileId || null, institutionId]
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
+      [title, resolvedProgram, classCode, type || 'Bahan Ajar Tambahan (PDF)', size || '3.2 MB', updatedLabel, iconType || 'pdf', author, fileId || null, institutionId]
     );
 
     const [inserted]: any = await pool.query('SELECT * FROM teacher_materials WHERE id = ? LIMIT 1', [result.insertId]);

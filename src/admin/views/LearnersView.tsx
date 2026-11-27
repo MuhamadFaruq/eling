@@ -60,6 +60,7 @@ export const LearnersView: React.FC = () => {
     toastMessage,
     showToast,
     addLearner,
+    importLearnersCsv,
     updateLearnerStatus,
     assignLearnersToClass,
     deleteLearner,
@@ -160,10 +161,7 @@ export const LearnersView: React.FC = () => {
       <ImportCsvModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
-        onConfirm={() => {
-          setIsImportModalOpen(false);
-          showToast('CSV learners batch queued for import.');
-        }}
+        onConfirm={importLearnersCsv}
       />
 
       <SendMessageModal

@@ -32,8 +32,22 @@ export const TeacherGradingView: React.FC = () => {
     toastMessage,
   } = useTeacherGrading();
 
+  const [downloadError, setDownloadError] = React.useState<string | null>(null);
+
   return (
     <div className="p-4 lg:p-6 space-y-6">
+      {downloadError && (
+        <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl flex items-center justify-between gap-2 shadow-sm">
+          <span>{downloadError}</span>
+          <button
+            type="button"
+            onClick={() => setDownloadError(null)}
+            className="text-[11px] font-bold underline cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
       {toastMessage && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center gap-2 shadow-sm animate-fade-in">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -151,7 +165,14 @@ export const TeacherGradingView: React.FC = () => {
                     <div className="pt-1">
                       <button
                         type="button"
-                        onClick={() => downloadAuthenticatedFile(sub.fileId!, sub.fileAttachment || 'lampiran').catch(() => {})}
+                        onClick={() =>
+                          downloadAuthenticatedFile(sub.fileId!, sub.fileAttachment || 'lampiran').catch(
+                            (err: unknown) =>
+                              setDownloadError(
+                                err instanceof Error ? err.message : 'Gagal mengunduh berkas lampiran'
+                              )
+                          )
+                        }
                         className="inline-flex items-center gap-1.5 text-[11px] font-bold text-teal-700 hover:text-teal-900 bg-teal-50 hover:bg-teal-100 px-2.5 py-1 rounded-lg border border-teal-200 transition-colors cursor-pointer"
                       >
                         <span>Unduh Lampiran: {sub.fileAttachment || 'Berkas Tugas'}</span>

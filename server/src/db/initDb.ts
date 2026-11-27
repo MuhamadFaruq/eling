@@ -761,6 +761,11 @@ async function seedUsers(conn: any) {
 }
 
 async function seedTables(conn: any) {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
+    logger.info('Production mode: skipping demo table seeding (set ALLOW_DEMO_SEED=true to seed sample data).');
+    return;
+  }
+
   // Admin Stats
   const [statRows]: any = await conn.query('SELECT COUNT(*) as count FROM admin_stats');
   if (statRows[0].count === 0) {

@@ -227,14 +227,89 @@ export function useLearners() {
     showToast(`${newLearner.name} added to learners list.`);
 
     // Persist to MySQL backend
-    adminApi.createLearner({
-      learnerId: newLearner.studentId,
-      name: newLearner.name,
-      email: newLearner.email,
-      program: newLearner.program,
-      className: newLearner.classCode,
-      status: newLearner.status,
-    }).catch(() => {});
+    adminApi
+      .createLearner({
+        learnerId: newLearner.studentId,
+        name: newLearner.name,
+        email: newLearner.email,
+        program: newLearner.program,
+        className: newLearner.classCode,
+        status: newLearner.status,
+      })
+      .then((res) => {
+        if (res?.success && res.data?.id) {
+          setLearners((prev) =>
+            prev.map((l) => (l.id === newLearner.id ? { ...l, id: String(res.data.id) } : l))
+          );
+        } else if (!res?.success) {
+          showToast(res?.message || 'Warning: learner not persisted to server.');
+        }
+      })
+      .catch(() => {
+        showToast('Warning: failed to persist learner to server.');
+      });
+  };
+
+  const importLearnersCsv = async (
+    rows: Array<{ name: string; email: string; program: string; classCode: string }>
+  ) => {
+    let imported = 0;
+    let failed = 0;
+    const createdItems: LearnerItem[] = [];
+
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const parts = r.name.trim().split(/\s+/);
+      const initials =
+        parts.length >= 2
+          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+          : r.name.slice(0, 2).toUpperCase();
+      const lid = `USH24-${String(learners.length + i + 1).padStart(3, '0')}`;
+      try {
+        const res = await adminApi.createLearner({
+          learnerId: lid,
+          name: r.name,
+          email: r.email,
+          program: r.program,
+          className: r.classCode,
+          status: 'Active',
+        });
+        if (res?.success) {
+          imported++;
+          createdItems.push({
+            id: String(res.data?.id || `lr-${Date.now()}-${i}`),
+            name: r.name,
+            email: r.email,
+            studentId: res.data?.learnerId || lid,
+            initials,
+            initialsBg: 'bg-emerald-100 text-emerald-700',
+            program: r.program,
+            classCode: r.classCode,
+            progress: 0,
+            status: 'Active',
+            lastActive: 'Just now',
+            enrollmentDate: new Date().toISOString().slice(0, 10),
+            engagementScore: 80,
+            completedUnits: 0,
+            totalUnits: 10,
+          });
+        } else {
+          failed++;
+        }
+      } catch {
+        failed++;
+      }
+    }
+
+    if (createdItems.length > 0) {
+      setLearners((prev) => [...createdItems, ...prev]);
+    }
+    setIsImportModalOpen(false);
+    showToast(
+      failed > 0
+        ? `Imported ${imported} learners (${failed} skipped/failed).`
+        : `Successfully imported ${imported} learners to MySQL.`
+    );
   };
 
   const updateLearnerStatus = (id: string, status: LearnerStatus) => {
@@ -302,6 +377,7 @@ export function useLearners() {
     toastMessage,
     showToast,
     addLearner,
+    importLearnersCsv,
     updateLearnerStatus,
     assignLearnersToClass,
     deleteLearner,

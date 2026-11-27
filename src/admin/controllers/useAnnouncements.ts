@@ -163,7 +163,7 @@ export function useAnnouncements() {
     );
   };
 
-  const addAnnouncement = (input: NewAnnouncementInput) => {
+  const addAnnouncement = async (input: NewAnnouncementInput) => {
     const newAnn: AnnouncementItem = {
       id: `ann-${Date.now()}`,
       title: input.title.trim(),
@@ -172,15 +172,35 @@ export function useAnnouncements() {
       iconBg: 'bg-emerald-50 text-emerald-600 border-emerald-100',
       audiences: [input.audience],
       category: input.category,
-      publishDate: input.publishDate || 'Mar 17, 2025',
+      publishDate: input.publishDate || new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
       publishTime: input.publishTime || '09:00',
       status: input.status,
     };
-    setAnnouncements((prev) => [newAnn, ...prev]);
-    setIsCreateModalOpen(false);
-    setIsTemplateModalOpen(false);
-    setIsScheduleModalOpen(false);
-    showToast(`Announcement "${newAnn.title}" (${newAnn.status}) saved.`);
+
+    try {
+      const res = await adminApi.createAnnouncement({
+        title: newAnn.title,
+        content: newAnn.preview,
+        audience: input.audience,
+        type: input.category,
+        status: input.status,
+        publishDate: newAnn.publishDate,
+      });
+      if (!res?.success) {
+        showToast(res?.message || 'Failed to publish announcement.');
+        return;
+      }
+      if (res.data?.id) {
+        newAnn.id = String(res.data.id);
+      }
+      setAnnouncements((prev) => [newAnn, ...prev]);
+      setIsCreateModalOpen(false);
+      setIsTemplateModalOpen(false);
+      setIsScheduleModalOpen(false);
+      showToast(`Announcement "${newAnn.title}" (${newAnn.status}) saved.`);
+    } catch {
+      showToast('Failed to save announcement to server.');
+    }
   };
 
   const updateStatus = (id: string, status: AnnouncementStatus) => {
@@ -189,9 +209,19 @@ export function useAnnouncements() {
     );
   };
 
-  const deleteAnnouncement = (id: string) => {
-    setAnnouncements((prev) => prev.filter((a) => a.id !== id));
-    setSelectedIds((prev) => prev.filter((item) => item !== id));
+  const deleteAnnouncement = async (id: string) => {
+    try {
+      const res = await adminApi.deleteAnnouncement(id);
+      if (res?.success) {
+        setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+        setSelectedIds((prev) => prev.filter((item) => item !== id));
+        showToast('Announcement deleted.');
+      } else {
+        showToast(res?.message || 'Failed to delete announcement.');
+      }
+    } catch {
+      showToast('Failed to delete announcement from server.');
+    }
   };
 
   return {

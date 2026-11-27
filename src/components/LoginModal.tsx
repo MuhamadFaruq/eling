@@ -24,6 +24,7 @@ export interface AuthUserProfile {
   email: string;
   role: UserRole;
   avatarUrl?: string;
+  institutionId?: number;
 }
 
 interface LoginModalProps {

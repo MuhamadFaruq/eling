@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { pool } from '../config/db.ts';
 import { asyncHandler } from '../utils/asyncHandler.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
+import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from '../services/auditService.ts';
 
 function resolveStudentIdentity(req: Request) {
@@ -146,6 +147,29 @@ export const studentController = {
   submitAssignment: asyncHandler(async (req: Request, res: Response) => {
     const { email, name, institutionId } = resolveStudentIdentity(req);
     const { taskTitle, classCode, taskType, fileAttachment, notes, fileId } = req.body;
+
+    if (fileId) {
+      const [fileRows]: any = await pool.query(
+        'SELECT id, uploaded_by_user_id, uploaded_by_email FROM uploaded_files WHERE id = ? AND institution_id = ? LIMIT 1',
+        [fileId, institutionId]
+      );
+      if (fileRows.length === 0) {
+        throw ApiError.notFound('Uploaded attachment file not found');
+      }
+      const f = fileRows[0];
+      if (req.user?.role === 'student') {
+        const sameId =
+          f.uploaded_by_user_id !== null &&
+          f.uploaded_by_user_id !== undefined &&
+          Number(f.uploaded_by_user_id) === Number(req.user.id);
+        const sameEmail =
+          f.uploaded_by_email &&
+          String(f.uploaded_by_email).toLowerCase() === String(email).toLowerCase();
+        if (!sameId && !sameEmail) {
+          throw ApiError.forbidden('You cannot attach another student file.');
+        }
+      }
+    }
 
     const [rosterRows]: any = await pool.query(
       'SELECT student_id_code, avatar FROM teacher_students WHERE institution_id = ? AND email = ? LIMIT 1',

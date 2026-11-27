@@ -166,9 +166,77 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
 export const ImportCsvModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (
+    rows: Array<{ name: string; email: string; program: string; classCode: string }>
+  ) => Promise<void> | void;
 }> = ({ isOpen, onClose, onConfirm }) => {
+  const [parsedRows, setParsedRows] = useState<
+    Array<{ name: string; email: string; program: string; classCode: string }>
+  >([]);
+  const [fileName, setFileName] = useState<string>('');
+  const [parseError, setParseError] = useState<string | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+
   if (!isOpen) return null;
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    setParseError(null);
+    if (!file) {
+      setFileName('');
+      setParsedRows([]);
+      return;
+    }
+    setFileName(file.name);
+    try {
+      const text = await file.text();
+      const lines = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length === 0) {
+        setParseError('File CSV kosong.');
+        setParsedRows([]);
+        return;
+      }
+      const rows: Array<{ name: string; email: string; program: string; classCode: string }> = [];
+      for (let i = 0; i < lines.length && rows.length < 500; i++) {
+        const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+        if (i === 0 && /^(name|nama|learner)/i.test(cols[0] || '')) {
+          continue;
+        }
+        const [name, email, program, classCode] = cols;
+        if (name && email && email.includes('@')) {
+          rows.push({
+            name,
+            email,
+            program: program || 'General English (USH)',
+            classCode: classCode || 'GE-03',
+          });
+        }
+      }
+      if (rows.length === 0) {
+        setParseError('Tidak ditemukan baris valid (format: Name,Email,Program,Class).');
+      }
+      setParsedRows(rows);
+    } catch {
+      setParseError('Gagal membaca file CSV.');
+      setParsedRows([]);
+    }
+  };
+
+  const handleConfirm = async () => {
+    if (parsedRows.length === 0 || isImporting) return;
+    setIsImporting(true);
+    try {
+      await onConfirm(parsedRows);
+      setFileName('');
+      setParsedRows([]);
+      setParseError(null);
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
@@ -191,15 +259,29 @@ export const ImportCsvModal: React.FC<{
           </button>
         </div>
 
-        <div className="border-2 border-dashed border-slate-200 rounded-2xl p-6 text-center bg-slate-50/60">
+        <label className="block border-2 border-dashed border-slate-200 rounded-2xl p-6 text-center bg-slate-50/60 hover:border-blue-400 transition-colors cursor-pointer">
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            onChange={handleFileChange}
+            className="sr-only"
+          />
           <UploadCloud className="w-8 h-8 text-blue-500 mx-auto mb-2" />
           <p className="text-xs font-bold text-slate-700">
-            Select a CSV file with Name, Email, Program &amp; Class columns
+            {fileName || 'Select a CSV file with Name, Email, Program & Class columns'}
           </p>
           <p className="text-[11px] text-slate-400 mt-1">
-            Maximum 500 learners per batch upload
+            {parsedRows.length > 0
+              ? `${parsedRows.length} valid learner row(s) ready to import`
+              : 'Maximum 500 learners per batch upload'}
           </p>
-        </div>
+        </label>
+
+        {parseError && (
+          <p className="text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+            {parseError}
+          </p>
+        )}
 
         <div className="flex justify-end gap-2">
           <button
@@ -211,10 +293,11 @@ export const ImportCsvModal: React.FC<{
           </button>
           <button
             type="button"
-            onClick={onConfirm}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+            disabled={parsedRows.length === 0 || isImporting}
+            onClick={handleConfirm}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white cursor-pointer"
           >
-            Simulate Import
+            {isImporting ? 'Importing...' : `Import ${parsedRows.length || ''} Learners`}
           </button>
         </div>
       </div>

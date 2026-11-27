@@ -341,6 +341,45 @@ function AppShell() {
     }
   }, [currentRole, hydrateSuperadminState]);
 
+  // Verify persisted session against /api/auth/me on mount/reload
+  useEffect(() => {
+    const token = adminApi.getToken();
+    if (!token) return;
+    let active = true;
+    adminApi
+      .getMe()
+      .then((res) => {
+        if (!active) return;
+        if (res?.success && res.data) {
+          const dbRole: UserRole =
+            res.data.role === 'tutor'
+              ? 'teacher'
+              : res.data.role === 'program_manager'
+              ? 'admin'
+              : res.data.role;
+          const verifiedUser: AuthUserProfile = {
+            id: res.data.id,
+            name: res.data.name,
+            email: res.data.email,
+            role: dbRole,
+            avatarUrl: res.data.avatar_url || undefined,
+            institutionId: res.data.institution_id,
+          };
+          localStorage.setItem('elingway_auth_user', JSON.stringify(verifiedUser));
+          setCurrentUser(verifiedUser);
+        } else if (!IS_DEMO_MODE) {
+          adminApi.clearToken();
+          localStorage.removeItem('elingway_auth_user');
+          setCurrentUser(null);
+          setIsLoginModalOpen(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Synchronize URL with current role and navigation
   useEffect(() => {
     mainRef.current?.scrollTo({

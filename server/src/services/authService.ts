@@ -72,6 +72,14 @@ export const authService = {
     );
 
     if (rows.length === 0) {
+      await auditService.record({
+        userName: email,
+        userRole: 'unknown',
+        action: 'LOGIN',
+        resource: 'AUTH',
+        details: `Failed login attempt (unknown email) from ${ipAddress}`,
+        ipAddress,
+      });
       throw ApiError.unauthorized('Invalid email or password');
     }
 
@@ -83,6 +91,16 @@ export const authService = {
 
     const isMatch = await bcrypt.compare(pass, user.password_hash);
     if (!isMatch) {
+      await auditService.record({
+        userId: user.id,
+        userName: user.name,
+        userRole: user.role,
+        action: 'LOGIN',
+        resource: 'AUTH',
+        details: `Failed login attempt (invalid password) from ${ipAddress}`,
+        ipAddress,
+        institutionId: Number(user.institution_id || 1),
+      });
       throw ApiError.unauthorized('Invalid email or password');
     }
 

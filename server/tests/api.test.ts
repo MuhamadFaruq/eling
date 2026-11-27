@@ -384,6 +384,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
   });
 
   it('13. Refresh token rotation & logout revocation invalidate active and refresh tokens', async () => {
+    await pool.query('DELETE FROM users WHERE email = ?', ['logout-test@elingway.id']);
     const hash = await bcrypt.hash('password123', 10);
     const [ins]: any = await pool.query(
       `INSERT INTO users (name, email, password_hash, role, institution_id, is_active)
@@ -458,6 +459,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
     const subFileId = subUpJson.data.id;
     tempUploadIds.push(subFileId);
 
+    await pool.query('DELETE FROM users WHERE email = ?', ['student-b@elingway.id']);
     const hash = await bcrypt.hash('password123', 10);
     const [ins]: any = await pool.query(
       `INSERT INTO users (name, email, password_hash, role, institution_id, is_active)
@@ -498,6 +500,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
     );
     assert.equal(badProgram.status, 400);
 
+    await pool.query('DELETE FROM learners WHERE learner_id = ? AND institution_id = 1', ['TEST-CSV-1']);
     const [ins]: any = await pool.query(
       `INSERT INTO learners (learner_id, name, email, program, class_name, progress, attendance, avg_score, status, join_date, institution_id)
        VALUES (?, ?, ?, ?, ?, 0, 100, 0, 'Active', CURDATE(), 1)`,
@@ -514,6 +517,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
   });
 
   it('16. Multi-tenant isolation scopes Admin overview, settings, and audit logs to institutionId', async () => {
+    await pool.query('DELETE FROM users WHERE email = ?', ['admin-inst2@elingway.id']);
     const hash = await bcrypt.hash('password123', 10);
     const [ins]: any = await pool.query(
       `INSERT INTO users (name, email, password_hash, role, institution_id, is_active)
@@ -725,5 +729,37 @@ describe('Elingways Enterprise API & Security Suite', () => {
     );
     assert.equal(ownerFb.status, 201);
     tempFeedbackIds.push(Number(ownerFb.json.data.id));
+  });
+
+  it('21. Submission validates fileId ownership & failed login attempts are recorded in audit_logs', async () => {
+    // Missing fileId must return 404
+    const missingFileRes = await api(
+      'POST',
+      '/api/student/submissions',
+      {
+        taskTitle: 'Fake FileId Assignment',
+        classCode: 'TOEFL-01',
+        fileAttachment: 'missing.pdf',
+        fileId: '00000000-0000-0000-0000-000000000000',
+      },
+      { Authorization: `Bearer ${studentToken}` }
+    );
+    assert.equal(missingFileRes.status, 404);
+
+    // Failed login attempt must write an audit log entry
+    const failEmail = `audit-fail-${Date.now()}@student.ush.ac.id`;
+    const badLogin = await api('POST', '/api/auth/login', {
+      email: failEmail,
+      password: 'WrongPassword123',
+    });
+    assert.equal(badLogin.status, 401);
+
+    const [auditRows]: any = await pool.query(
+      'SELECT action, resource, details FROM audit_logs WHERE user_name = ? AND action = ? ORDER BY id DESC LIMIT 1',
+      [failEmail, 'LOGIN']
+    );
+    assert.equal(auditRows.length, 1);
+    assert.ok(String(auditRows[0].details).includes('Failed login attempt'));
+    await pool.query('DELETE FROM audit_logs WHERE user_name = ?', [failEmail]);
   });
 });

@@ -78,7 +78,21 @@ function usePersistedSetter<T>(
             versionsRef.current[key] = Number(res.data.version);
           }
         })
-        .catch(() => {});
+        .catch((err: any) => {
+          if (err?.status === 409) {
+            // Version conflict: force re-hydrate authoritative state from MySQL
+            superadminApi
+              .getState()
+              .then((res) => {
+                if (res?.meta?.versions && typeof res.meta.versions === 'object') {
+                  versionsRef.current = { ...res.meta.versions };
+                }
+              })
+              .catch(() => {});
+          } else {
+            console.warn(`[Superadmin] Failed to persist ${key}:`, err?.message || err);
+          }
+        });
     },
     [key, stateRef, rawSetter, versionsRef]
   );
