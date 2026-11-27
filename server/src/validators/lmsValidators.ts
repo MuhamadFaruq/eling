@@ -33,12 +33,36 @@ export const submitAssignmentSchema = z.object({
   taskTitle: z.string().min(3, 'Task title is required'),
   classCode: z.string().optional().default('TOEFL-01'),
   taskType: z
-    .enum(['Writing Essay', 'Speaking Audio', 'Grammar Quiz', 'Final Project', 'Individual Assignment'])
+    .enum([
+      'Writing Essay',
+      'Speaking Audio',
+      'Grammar Quiz',
+      'Final Project',
+      'Individual Assignment',
+      'Group Assignment',
+      'Assessment Test / Task',
+    ])
     .optional()
     .default('Individual Assignment'),
-  fileAttachment: z.string().min(1, 'File attachment name is required'),
+  fileAttachment: z.string().optional().default('direct-answer.txt'),
+  directAnswer: z.string().max(10000).optional(),
+  groupId: z.coerce.number().int().min(1).optional(),
+  groupName: z.string().max(120).optional(),
   notes: z.string().optional(),
   fileId: z.string().uuid().optional(),
+});
+
+export const createStudentGroupSchema = z.object({
+  classCode: z.string().trim().min(2, 'Class code is required').max(50),
+  groupName: z.string().trim().min(2, 'Group name is required').max(120),
+  members: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1),
+        email: z.string().email(),
+      })
+    )
+    .min(1, 'At least one group member is required'),
 });
 
 export const updateStepProgressSchema = z.object({

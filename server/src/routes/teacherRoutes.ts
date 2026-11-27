@@ -8,6 +8,7 @@ import {
   createTeacherFeedbackSchema,
   createMaterialSchema,
   createTeacherProposalSchema,
+  createStudentGroupSchema,
 } from '../validators/lmsValidators.ts';
 
 const router = Router();
@@ -24,6 +25,12 @@ router.get('/schedules', teacherController.getSchedules);
 
 router.get('/submissions', teacherController.getSubmissions);
 router.put('/submissions/:id/grade', validate({ body: gradeSubmissionSchema }), teacherController.gradeSubmission);
+router.post('/submissions/:id/ai-draft', teacherController.generateAiFeedbackDraft);
+
+// Fase 4 PRD: Teacher Student Groups Management
+router.get('/groups', teacherController.getGroups);
+router.post('/groups', validate({ body: createStudentGroupSchema }), teacherController.createGroup);
+router.delete('/groups/:id', teacherController.deleteGroup);
 
 router.get('/feedbacks', teacherController.getFeedbacks);
 router.post('/feedbacks', validate({ body: createTeacherFeedbackSchema }), teacherController.createFeedback);

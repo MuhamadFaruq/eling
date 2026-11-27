@@ -140,4 +140,37 @@ export const teacherApi = {
     if (!res.ok) throw new Error('Failed to submit proposal');
     return await res.json();
   },
+
+  async generateAiFeedbackDraft(submissionId: string) {
+    const res = await apiFetch(`${API_TEACHER}/submissions/${submissionId}/ai-draft`, {
+      method: 'POST',
+    });
+    if (!res.ok) throw new Error('Failed to generate AI feedback draft');
+    return await res.json();
+  },
+
+  async getGroups() {
+    const res = await apiFetch(`${API_TEACHER}/groups`);
+    if (!res.ok) throw new Error('Failed to fetch student groups');
+    return await res.json();
+  },
+
+  async createGroup(payload: {
+    classCode: string;
+    groupName: string;
+    members: { name: string; email: string }[];
+  }) {
+    const res = await apiFetch(`${API_TEACHER}/groups`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to create student group');
+    return await res.json();
+  },
+
+  async deleteGroup(id: string) {
+    const res = await apiFetch(`${API_TEACHER}/groups/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete student group');
+    return await res.json();
+  },
 };

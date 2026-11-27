@@ -155,9 +155,13 @@ export const studentController = {
       currentScore: sub.current_score !== null ? Number(sub.current_score) : undefined,
       maxScore: sub.max_score,
       notes: sub.notes || undefined,
+      directAnswer: sub.direct_answer || undefined,
+      groupId: sub.group_id ? Number(sub.group_id) : undefined,
+      groupName: sub.group_name || undefined,
       fileAttachment: sub.file_attachment || undefined,
       fileId: sub.file_id || undefined,
       gradedBy: sub.graded_by || undefined,
+      aiFeedbackStatus: sub.ai_feedback_status || 'none',
     }));
 
     res.json(ApiResponse.ok(mapped, 'Student submissions retrieved'));
@@ -165,7 +169,7 @@ export const studentController = {
 
   submitAssignment: asyncHandler(async (req: Request, res: Response) => {
     const { email, name, institutionId } = resolveStudentIdentity(req);
-    const { taskTitle, classCode, taskType, fileAttachment, notes, fileId } = req.body;
+    const { taskTitle, classCode, taskType, fileAttachment, directAnswer, groupId, groupName, notes, fileId } = req.body;
 
     if (fileId) {
       const [fileRows]: any = await pool.query(
@@ -201,8 +205,8 @@ export const studentController = {
 
     const [result]: any = await pool.query(
       `INSERT INTO student_submissions
-       (student_name, student_email, student_avatar, student_id_code, class_code, task_title, task_type, submitted_at_label, status, max_score, notes, file_attachment, file_id, institution_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 100, ?, ?, ?, ?)`,
+       (student_name, student_email, student_avatar, student_id_code, class_code, task_title, task_type, submitted_at_label, status, max_score, notes, direct_answer, group_id, group_name, file_attachment, file_id, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 100, ?, ?, ?, ?, ?, ?, ?)`,
       [
         name,
         email,
@@ -213,7 +217,10 @@ export const studentController = {
         taskType || 'Individual Assignment',
         submittedAtLabel,
         notes || '',
-        fileAttachment,
+        directAnswer || null,
+        groupId || null,
+        groupName || null,
+        fileAttachment || (directAnswer ? 'direct-answer.txt' : 'submission.pdf'),
         fileId || null,
         institutionId,
       ]

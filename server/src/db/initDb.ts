@@ -486,7 +486,7 @@ export async function initializeDatabase() {
         student_id_code VARCHAR(50) NOT NULL,
         class_code VARCHAR(50) NOT NULL,
         task_title VARCHAR(255) NOT NULL,
-        task_type ENUM('Writing Essay', 'Speaking Audio', 'Grammar Quiz', 'Final Project', 'Individual Assignment') DEFAULT 'Writing Essay',
+        task_type VARCHAR(100) DEFAULT 'Individual Assignment',
         submitted_at_label VARCHAR(100) DEFAULT 'Baru saja',
         status ENUM('Pending', 'Graded', 'Needs Revision') DEFAULT 'Pending',
         current_score INT NULL,
@@ -870,6 +870,32 @@ export async function initializeDatabase() {
         UNIQUE KEY uniq_student_section_draft (institution_id, student_email, section_id)
       ) ENGINE=InnoDB;
     `);
+
+    // Fase 4 PRD: student_groups + Dual Submission & Human-in-the-Loop AI Feedback columns
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_groups (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        class_code VARCHAR(50) NOT NULL,
+        group_name VARCHAR(120) NOT NULL,
+        members_json TEXT NOT NULL,
+        created_by_email VARCHAR(255) NOT NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+    `);
+    await conn.query(
+      "ALTER TABLE student_submissions MODIFY COLUMN task_type VARCHAR(100) DEFAULT 'Individual Assignment'"
+    );
+    await ensureColumn(conn, 'student_submissions', 'direct_answer', 'TEXT DEFAULT NULL');
+    await ensureColumn(conn, 'student_submissions', 'group_id', 'INT DEFAULT NULL');
+    await ensureColumn(conn, 'student_submissions', 'group_name', 'VARCHAR(120) DEFAULT NULL');
+    await ensureColumn(conn, 'student_submissions', 'ai_feedback_draft', 'TEXT DEFAULT NULL');
+    await ensureColumn(
+      conn,
+      'student_submissions',
+      'ai_feedback_status',
+      "ENUM('none', 'ai_draft', 'approved') DEFAULT 'none'"
+    );
     await ensureColumn(conn, 'learners', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'tutors', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'classes', 'institution_id', 'INT NOT NULL DEFAULT 1');

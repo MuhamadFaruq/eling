@@ -4,10 +4,12 @@ import {
   Filter,
   Award,
   CheckCircle2,
+  Sparkles,
 } from 'lucide-react';
 import { useTeacherGrading } from '../controllers/useTeacherGrading';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 import { downloadAuthenticatedFile } from '../../lib/apiClient';
+import { teacherApi } from '../services/teacherApi';
 
 export const TeacherGradingView: React.FC = () => {
   const {
@@ -33,6 +35,22 @@ export const TeacherGradingView: React.FC = () => {
   } = useTeacherGrading();
 
   const [downloadError, setDownloadError] = React.useState<string | null>(null);
+  const [generatingAi, setGeneratingAi] = React.useState(false);
+
+  const handleGenerateAiDraft = async () => {
+    if (!selectedSubmission) return;
+    setGeneratingAi(true);
+    try {
+      const res = await teacherApi.generateAiFeedbackDraft(selectedSubmission.id);
+      if (res?.success && res.data?.aiFeedbackDraft) {
+        setFeedbackInput(res.data.aiFeedbackDraft);
+      }
+    } catch {
+      setDownloadError('Gagal membuat AI Draft Feedback.');
+    } finally {
+      setGeneratingAi(false);
+    }
+  };
 
   return (
     <div className="p-4 lg:p-6 space-y-6">
@@ -231,6 +249,16 @@ export const TeacherGradingView: React.FC = () => {
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
               <span className="text-xs font-bold text-slate-800">{selectedSubmission.taskTitle}</span>
               <p className="text-[11px] text-slate-500">Batas Nilai Maksimal: {selectedSubmission.maxScore} Poin</p>
+              {(selectedSubmission as any).groupName && (
+                <p className="text-[11px] font-bold text-teal-700">
+                  Group Submission: {(selectedSubmission as any).groupName}
+                </p>
+              )}
+              {(selectedSubmission as any).directAnswer && (
+                <div className="mt-1.5 p-2 rounded-lg bg-white border border-slate-200 text-[11px] text-slate-700 max-h-24 overflow-y-auto">
+                  <strong>Direct Answer:</strong> {(selectedSubmission as any).directAnswer}
+                </div>
+              )}
             </div>
 
             <div className="space-y-3">
@@ -261,9 +289,20 @@ export const TeacherGradingView: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Umpan Balik Kualitatif (Feedback & Saran):
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Umpan Balik Kualitatif (Review & ACC sebelum dikirim):
+                  </label>
+                  <button
+                    type="button"
+                    disabled={generatingAi}
+                    onClick={handleGenerateAiDraft}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{generatingAi ? 'Menganalisis...' : 'Generate AI Draft Feedback'}</span>
+                  </button>
+                </div>
                 <textarea
                   rows={4}
                   placeholder="Berikan saran spesifik mengenai grammar, struktur wacana, kelancaran bicara, dsb..."

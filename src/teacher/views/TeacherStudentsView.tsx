@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { NavItemKey } from '../../types';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
+import { TeacherGroupsSection } from './components/TeacherGroupsSection';
 import { teacherApi } from '../services/teacherApi';
 
 interface StudentRosterItem {
@@ -163,6 +164,9 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
         imageAlt="Direktori Mahasiswa Binaan"
         imageStyle="contain"
       />
+
+      {/* Fase 4 PRD: Pembagian Grup Siswa */}
+      <TeacherGroupsSection />
 
       {/* Header & Filter */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

@@ -1774,4 +1774,74 @@ describe('Elingways Enterprise API & Security Suite', () => {
     // Cleanup
     await api('DELETE', `/api/superadmin/exam-sections/${secId}`, undefined, superAuth);
   });
+
+  it('42. Fase 4 PRD: Teacher Student Groups, Dual/Group Submission (Direct Answer), & Human-in-the-Loop AI Feedback Approval', async () => {
+    const teacherAuth = { Authorization: `Bearer ${teacherToken}`, 'X-Enforce-RBAC': 'true' };
+    const studentAuth = { Authorization: `Bearer ${studentToken}`, 'X-Enforce-RBAC': 'true' };
+
+    // 1. Teacher creates a Student Group
+    const grpRes = await api(
+      'POST',
+      '/api/teacher/groups',
+      {
+        classCode: 'TOEFL-01',
+        groupName: `Group Alpha ${Date.now()}`,
+        members: [
+          { name: 'Rina Wijaya', email: 'rina@student.ush.ac.id' },
+          { name: 'Alya Rahmawati', email: 'alya@student.ush.ac.id' },
+        ],
+      },
+      teacherAuth
+    );
+    assert.equal(grpRes.status, 201);
+    const groupId = Number(grpRes.json.data.id);
+    const groupName = grpRes.json.data.groupName;
+
+    // 2. Student submits Group Assignment using Direct Answer method
+    const subRes = await api(
+      'POST',
+      '/api/student/submissions',
+      {
+        taskTitle: `Group Presentation Essay ${Date.now()}`,
+        classCode: 'TOEFL-01',
+        taskType: 'Group Assignment',
+        directAnswer: 'Our group researched campus digital literacy and observed strong student engagement.',
+        groupId,
+        groupName,
+      },
+      studentAuth
+    );
+    assert.equal(subRes.status, 201);
+    const subId = subRes.json.data.id;
+
+    // 3. Teacher generates AI Draft Feedback (status: ai_draft — must NOT leak to student)
+    const aiRes = await api('POST', `/api/teacher/submissions/${subId}/ai-draft`, undefined, teacherAuth);
+    assert.equal(aiRes.status, 200);
+    assert.equal(aiRes.json.data.aiFeedbackStatus, 'ai_draft');
+    assert.ok(String(aiRes.json.data.aiFeedbackDraft).length > 20);
+
+    const stdBefore = await api('GET', '/api/student/submissions', undefined, studentAuth);
+    const stdSubBefore = (stdBefore.json.data || []).find((s: any) => String(s.id) === String(subId));
+    assert.ok(stdSubBefore);
+    assert.equal(stdSubBefore.aiFeedbackDraft, undefined);
+    assert.equal(stdSubBefore.groupName, groupName);
+
+    // 4. Teacher reviews, edits, & approves feedback via grade endpoint
+    const gradeRes = await api(
+      'PUT',
+      `/api/teacher/submissions/${subId}/grade`,
+      {
+        score: 94,
+        notes: `${aiRes.json.data.aiFeedbackDraft}\n[Approved by Dr. Maya Lin]`,
+        status: 'Graded',
+      },
+      teacherAuth
+    );
+    assert.equal(gradeRes.status, 200);
+    assert.equal(gradeRes.json.data.aiFeedbackStatus, 'approved');
+
+    // Cleanup
+    await api('DELETE', `/api/teacher/groups/${groupId}`, undefined, teacherAuth);
+    await pool.query('DELETE FROM student_submissions WHERE id = ?', [subId]);
+  });
 });
