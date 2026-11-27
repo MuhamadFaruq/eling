@@ -242,12 +242,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { key: 'faqs' as const, label: 'FAQs', icon: <HelpCircle className="w-3 h-3" /> },
   ];
 
-  // Navigation items for Admin (Operational: Classes & Scheduling, MasterFeedback, Reports, Announcements, Settings)
+  // Navigation items for Admin (Operational: Data Siswa, Classes & Scheduling, MasterFeedback, Reports, Announcements, Settings)
   const adminNavItems: {
     key: NavItemKey;
     label: string;
     icon: React.ReactNode;
   }[] = [
+    {
+      key: 'learners',
+      label: 'Learners (Data Siswa)',
+      icon: <Users className="w-4 h-4 shrink-0" />,
+    },
     {
       key: 'classes-scheduling',
       label: 'Classes & Scheduling',

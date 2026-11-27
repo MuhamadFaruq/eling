@@ -466,6 +466,8 @@ function AppShell() {
 
     if (currentRole === 'admin') {
       switch (activeNav) {
+        case 'learners':
+          return <LearnersView />;
         case 'masterfeedback':
           return <AdminMasterFeedbackView />;
         case 'reports-analytics':
