@@ -112,6 +112,36 @@ export const reviewTeacherProposalSchema = z.object({
   reviewNote: z.string().trim().optional().default(''),
 });
 
+export const createLearningContentSchema = z.object({
+  programCode: z.string().trim().min(2).max(50).default('SHINE'),
+  unitNumber: z.coerce.number().int().min(1).default(1),
+  unitTitle: z.string().trim().min(2, 'Unit title is required').max(255),
+  contentType: z.enum(['watch_explore', 'gamified', 'smartbook']),
+  title: z.string().trim().min(2, 'Content title is required').max(255),
+  description: z.string().trim().optional().default(''),
+  bodyText: z.string().trim().optional().default(''),
+  videoUrl: z.string().trim().optional().default(''),
+  audioUrl: z.string().trim().optional().default(''),
+  pptUrl: z.string().trim().optional().default(''),
+  embeddedQuiz: z
+    .array(
+      z.object({
+        question: z.string().min(2),
+        options: z.array(z.string().min(1)).min(2),
+        answerIndex: z.number().int().min(0),
+      })
+    )
+    .optional()
+    .default([]),
+  durationLabel: z.string().trim().optional().default('10 mins'),
+  status: z.enum(['Published', 'Draft']).optional().default('Published'),
+});
+
+export const updateUnitContentProgressSchema = z.object({
+  status: z.enum(['not-started', 'in-progress', 'completed']),
+  quizScore: z.number().int().min(0).max(100).nullable().optional(),
+});
+
 export const forgotPasswordSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
 });

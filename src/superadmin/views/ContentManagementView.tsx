@@ -39,6 +39,7 @@ import {
 } from './ui';
 import { CategoryManagerModal } from './CategoryManagerModal';
 import { TeacherProposalsPanel } from './TeacherProposalsPanel';
+import { UnitContentManagerModal } from './UnitContentManagerModal';
 
 type ContentTab =
   | 'all'
@@ -87,6 +88,7 @@ export const ContentManagementView: React.FC = () => {
   } = useSuperadminStore();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [isUnitContentModalOpen, setIsUnitContentModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<ContentTab>('all');
   const [programFilter, setProgramFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
@@ -146,7 +148,7 @@ export const ContentManagementView: React.FC = () => {
                   icon: <Plus />,
                   tone: 'blue',
                   primary: true,
-                  onClick: () => notify('Opening New Content editor...'),
+                  onClick: () => setIsUnitContentModalOpen(true),
                 },
                 {
                   label: 'Bulk Upload Content',
@@ -605,6 +607,12 @@ export const ContentManagementView: React.FC = () => {
           }));
           notify('Course categories saved to MySQL.', 'success');
         }}
+      />
+
+      <UnitContentManagerModal
+        isOpen={isUnitContentModalOpen}
+        onClose={() => setIsUnitContentModalOpen(false)}
+        onNotify={notify}
       />
     </SuperadminPage>
   );

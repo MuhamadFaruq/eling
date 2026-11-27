@@ -7,6 +7,7 @@ import {
   createUnitSchema,
   assignStudentProgramSchema,
   reviewTeacherProposalSchema,
+  createLearningContentSchema,
 } from '../validators/lmsValidators.ts';
 
 const router = Router();
@@ -30,5 +31,10 @@ router.delete('/student-programs/:id', superadminController.removeStudentProgram
 
 router.get('/proposals', superadminController.getProposals);
 router.patch('/proposals/:id', validate({ body: reviewTeacherProposalSchema }), superadminController.reviewProposal);
+
+// Fase 2 PRD: Unit-Based Learning Content CMS (Watch & Explore, Gamified, Smartbook)
+router.get('/learning-contents', superadminController.getLearningContents);
+router.post('/learning-contents', validate({ body: createLearningContentSchema }), superadminController.createLearningContent);
+router.delete('/learning-contents/:id', superadminController.deleteLearningContent);
 
 export default router;

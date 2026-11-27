@@ -738,4 +738,136 @@ export const superadminController = {
       )
     );
   }),
+
+  // --- Fase 2 PRD: Unit-Based Learning Content CMS (Watch & Explore, Gamified, Smartbook) ---
+  getLearningContents: asyncHandler(async (req: Request, res: Response) => {
+    const { programCode, contentType } = req.query;
+    const conditions: string[] = [];
+    const params: any[] = [];
+    if (programCode) {
+      conditions.push('program_code = ?');
+      params.push(String(programCode));
+    }
+    if (contentType) {
+      conditions.push('content_type = ?');
+      params.push(String(contentType));
+    }
+    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const [rows]: any = await pool.query(
+      `SELECT * FROM learning_contents ${whereClause} ORDER BY program_code ASC, unit_number ASC, id ASC LIMIT 200`,
+      params
+    );
+
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => {
+          let embeddedQuiz: any[] = [];
+          if (r.embedded_quiz_json) {
+            try {
+              embeddedQuiz = JSON.parse(r.embedded_quiz_json);
+            } catch {
+              embeddedQuiz = [];
+            }
+          }
+          return {
+            id: String(r.id),
+            programCode: r.program_code,
+            unitNumber: Number(r.unit_number),
+            unitTitle: r.unit_title,
+            contentType: r.content_type,
+            title: r.title,
+            description: r.description || '',
+            bodyText: r.body_text || '',
+            videoUrl: r.video_url || '',
+            audioUrl: r.audio_url || '',
+            pptUrl: r.ppt_url || '',
+            embeddedQuiz,
+            durationLabel: r.duration_label || '10 mins',
+            status: r.status || 'Published',
+            createdAt: r.created_at,
+          };
+        }),
+        'Learning contents retrieved'
+      )
+    );
+  }),
+
+  createLearningContent: asyncHandler(async (req: Request, res: Response) => {
+    const {
+      programCode,
+      unitNumber,
+      unitTitle,
+      contentType,
+      title,
+      description,
+      bodyText,
+      videoUrl,
+      audioUrl,
+      pptUrl,
+      embeddedQuiz,
+      durationLabel,
+      status,
+    } = req.body;
+    const institutionId = req.user?.institutionId || 1;
+
+    const [result]: any = await pool.query(
+      `INSERT INTO learning_contents
+       (program_code, unit_number, unit_title, content_type, title, description, body_text, video_url, audio_url, ppt_url, embedded_quiz_json, duration_label, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        programCode || 'SHINE',
+        unitNumber || 1,
+        unitTitle,
+        contentType,
+        title,
+        description || '',
+        bodyText || '',
+        videoUrl || '',
+        audioUrl || '',
+        pptUrl || '',
+        JSON.stringify(Array.isArray(embeddedQuiz) ? embeddedQuiz : []),
+        durationLabel || '10 mins',
+        status || 'Published',
+        institutionId,
+      ]
+    );
+
+    await auditService.record({
+      userId: req.user?.id,
+      userName: req.user?.name || 'Super Administrator',
+      userRole: 'superadmin',
+      action: 'CREATE',
+      resource: 'LEARNING_CONTENTS',
+      details: `Created ${contentType} content '${title}' (Program: ${programCode}, Unit ${unitNumber})`,
+      institutionId,
+    });
+
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          programCode: programCode || 'SHINE',
+          unitNumber: Number(unitNumber || 1),
+          unitTitle,
+          contentType,
+          title,
+          description: description || '',
+          bodyText: bodyText || '',
+          videoUrl: videoUrl || '',
+          audioUrl: audioUrl || '',
+          pptUrl: pptUrl || '',
+          embeddedQuiz: Array.isArray(embeddedQuiz) ? embeddedQuiz : [],
+          durationLabel: durationLabel || '10 mins',
+          status: status || 'Published',
+        },
+        'Unit learning content created successfully'
+      )
+    );
+  }),
+
+  deleteLearningContent: asyncHandler(async (req: Request, res: Response) => {
+    await pool.query('DELETE FROM learning_contents WHERE id = ?', [req.params.id]);
+    await pool.query('DELETE FROM student_unit_content_progress WHERE content_id = ?', [req.params.id]);
+    res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Learning content deleted'));
+  }),
 };

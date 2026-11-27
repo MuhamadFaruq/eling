@@ -1593,4 +1593,94 @@ describe('Elingways Enterprise API & Security Suite', () => {
     await api('DELETE', `/api/superadmin/student-programs/${assignId}`, undefined, superAuth);
     await pool.query('DELETE FROM teacher_proposals WHERE id = ?', [propId]);
   });
+
+  it('40. Fase 2 PRD: Unit-Based Learning Content CMS (Watch & Explore, Gamified PPT+Quiz, Smartbook Multimodal) & Student Progress Persistence', async () => {
+    const superAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+    const studentAuth = { Authorization: `Bearer ${studentToken}`, 'X-Enforce-RBAC': 'true' };
+
+    const ts = Date.now();
+    const watchRes = await api(
+      'POST',
+      '/api/superadmin/learning-contents',
+      {
+        programCode: 'SHINE',
+        unitNumber: 1,
+        unitTitle: 'Unit 1: Greetings',
+        contentType: 'watch_explore',
+        title: `Video Greetings ${ts}`,
+        videoUrl: 'https://example.com/greetings.mp4',
+      },
+      superAuth
+    );
+    assert.equal(watchRes.status, 201);
+
+    const gamifiedRes = await api(
+      'POST',
+      '/api/superadmin/learning-contents',
+      {
+        programCode: 'SHINE',
+        unitNumber: 1,
+        unitTitle: 'Unit 1: Greetings',
+        contentType: 'gamified',
+        title: `Gamified PPT ${ts}`,
+        pptUrl: 'https://example.com/unit1-slides.pptx',
+        embeddedQuiz: [
+          { question: 'Choose the polite greeting:', options: ['Good morning!', 'Go away!'], answerIndex: 0 },
+        ],
+      },
+      superAuth
+    );
+    assert.equal(gamifiedRes.status, 201);
+
+    const smartRes = await api(
+      'POST',
+      '/api/superadmin/learning-contents',
+      {
+        programCode: 'GLORY',
+        unitNumber: 2,
+        unitTitle: 'Unit 2: Academic Reading',
+        contentType: 'smartbook',
+        title: `Smartbook Multimodal ${ts}`,
+        bodyText: 'Internal multimodal Smartbook passage for Unit 2.',
+        videoUrl: 'https://example.com/smartbook-u2.mp4',
+        audioUrl: 'https://example.com/smartbook-u2.mp3',
+        embeddedQuiz: [
+          { question: 'What is the main idea?', options: ['Academic reading', 'Cooking'], answerIndex: 0 },
+        ],
+      },
+      superAuth
+    );
+    assert.equal(smartRes.status, 201);
+
+    const ids = [watchRes.json.data.id, gamifiedRes.json.data.id, smartRes.json.data.id];
+
+    // Student fetches LearnSpace -> sees all 3 unit contents
+    const lsBefore = await api('GET', '/api/student/learnspace', undefined, studentAuth);
+    assert.equal(lsBefore.status, 200);
+    const unitContents: any[] = lsBefore.json.data.unitContents || [];
+    for (const id of ids) {
+      assert.ok(unitContents.some((c: any) => String(c.id) === String(id)), `Missing content ${id}`);
+    }
+
+    // Student completes Gamified content with embedded quiz score 100
+    const progRes = await api(
+      'PUT',
+      `/api/student/learnspace/content-progress/${ids[1]}`,
+      { status: 'completed', quizScore: 100 },
+      studentAuth
+    );
+    assert.equal(progRes.status, 200);
+
+    const lsAfter = await api('GET', '/api/student/learnspace', undefined, studentAuth);
+    const updatedGamified = (lsAfter.json.data.unitContents || []).find(
+      (c: any) => String(c.id) === String(ids[1])
+    );
+    assert.equal(updatedGamified.progressStatus, 'completed');
+    assert.equal(updatedGamified.quizScore, 100);
+
+    // Cleanup
+    for (const id of ids) {
+      await api('DELETE', `/api/superadmin/learning-contents/${id}`, undefined, superAuth);
+    }
+  });
 });

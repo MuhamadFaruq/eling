@@ -628,7 +628,7 @@ export const studentController = {
   }),
 
   getLearnSpace: asyncHandler(async (req: Request, res: Response) => {
-    const { institutionId } = resolveStudentIdentity(req);
+    const { email, institutionId } = resolveStudentIdentity(req);
     const [courses]: any = await pool.query(
       "SELECT id, title, category, program, description, units_count, materials_count, thumbnail FROM courses WHERE institution_id = ? AND status = 'Published' ORDER BY id ASC LIMIT 50",
       [institutionId]
@@ -637,6 +637,51 @@ export const studentController = {
       'SELECT id, title, program, class_code, material_type, file_size, updated_label, icon_type, file_id FROM teacher_materials WHERE institution_id = ? ORDER BY id DESC LIMIT 50',
       [institutionId]
     );
+    const [contentRows]: any = await pool.query(
+      "SELECT * FROM learning_contents WHERE institution_id = ? AND status = 'Published' ORDER BY unit_number ASC, id ASC LIMIT 200",
+      [institutionId]
+    );
+    const [progressRows]: any = await pool.query(
+      'SELECT content_id, status, quiz_score FROM student_unit_content_progress WHERE institution_id = ? AND student_email = ?',
+      [institutionId, email]
+    );
+
+    const progressByContent = new Map<number, { status: string; quizScore: number | null }>();
+    for (const pr of progressRows) {
+      progressByContent.set(Number(pr.content_id), {
+        status: pr.status || 'not-started',
+        quizScore: pr.quiz_score !== null ? Number(pr.quiz_score) : null,
+      });
+    }
+
+    const unitContents = contentRows.map((r: any) => {
+      let embeddedQuiz: any[] = [];
+      if (r.embedded_quiz_json) {
+        try {
+          embeddedQuiz = JSON.parse(r.embedded_quiz_json);
+        } catch {
+          embeddedQuiz = [];
+        }
+      }
+      const prog = progressByContent.get(Number(r.id));
+      return {
+        id: String(r.id),
+        programCode: r.program_code,
+        unitNumber: Number(r.unit_number),
+        unitTitle: r.unit_title,
+        contentType: r.content_type,
+        title: r.title,
+        description: r.description || '',
+        bodyText: r.body_text || '',
+        videoUrl: r.video_url || '',
+        audioUrl: r.audio_url || '',
+        pptUrl: r.ppt_url || '',
+        embeddedQuiz,
+        durationLabel: r.duration_label || '10 mins',
+        progressStatus: prog?.status || 'not-started',
+        quizScore: prog?.quizScore ?? null,
+      };
+    });
 
     const videos = courses.map((c: any, idx: number) => ({
       id: 100 + Number(c.id || idx),
@@ -650,6 +695,7 @@ export const studentController = {
       ApiResponse.ok(
         {
           videos,
+          unitContents,
           materials: materials.map((m: any) => ({
             id: String(m.id),
             title: m.title,
@@ -663,6 +709,33 @@ export const studentController = {
           })),
         },
         'LearnSpace content retrieved'
+      )
+    );
+  }),
+
+  updateUnitContentProgress: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const contentId = Number(req.params.contentId);
+    if (!Number.isFinite(contentId) || contentId <= 0) {
+      throw ApiError.badRequest('Invalid contentId');
+    }
+    const { status, quizScore } = req.body;
+
+    await pool.query(
+      `INSERT INTO student_unit_content_progress (student_email, content_id, status, quiz_score, institution_id)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE status = VALUES(status), quiz_score = COALESCE(VALUES(quiz_score), quiz_score)`,
+      [email, contentId, status, quizScore ?? null, institutionId]
+    );
+
+    res.json(
+      ApiResponse.ok(
+        {
+          contentId: String(contentId),
+          status,
+          quizScore: quizScore ?? null,
+        },
+        'Unit content progress saved'
       )
     );
   }),

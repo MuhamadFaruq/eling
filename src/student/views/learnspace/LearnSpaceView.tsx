@@ -8,6 +8,7 @@ import { MoreVideosGrid } from './MoreVideosGrid';
 import { LearnSpaceRightSidebar } from './LearnSpaceRightSidebar';
 import { GamifiedComprehensionView } from './GamifiedComprehensionView';
 import { SmartBookView } from './SmartBookView';
+import { UnitContentSection } from './UnitContentSection';
 import { LearnSpaceTab } from '../../models/learnSpaceModel';
 
 interface LearnSpaceViewProps {
@@ -25,6 +26,8 @@ export const LearnSpaceView: React.FC<LearnSpaceViewProps> = ({
     unitInfo,
     aboutVideo,
     moreVideos,
+    unitContents,
+    markContentProgress,
     selectedVideoId,
     setSelectedVideoId,
     activeInfoTab,
@@ -87,6 +90,12 @@ export const LearnSpaceView: React.FC<LearnSpaceViewProps> = ({
                 selectedVideoId={selectedVideoId}
                 onSelectVideo={setSelectedVideoId}
               />
+
+              <UnitContentSection
+                contentType="watch_explore"
+                items={unitContents}
+                onMarkProgress={markContentProgress}
+              />
             </div>
 
             {/* Right 4 cols: Progress Donut, In This Unit, Next Activity, Meet Eling */}
@@ -105,12 +114,26 @@ export const LearnSpaceView: React.FC<LearnSpaceViewProps> = ({
 
       {/* 2. Gamified Comprehension Tab Content */}
       {activeTab === 'gamified' && (
-        <GamifiedComprehensionView />
+        <div className="space-y-4">
+          <UnitContentSection
+            contentType="gamified"
+            items={unitContents}
+            onMarkProgress={markContentProgress}
+          />
+          <GamifiedComprehensionView />
+        </div>
       )}
 
       {/* 3. SmartBook Tab Content */}
       {activeTab === 'smartbook' && (
-        <SmartBookView />
+        <div className="space-y-4">
+          <UnitContentSection
+            contentType="smartbook"
+            items={unitContents}
+            onMarkProgress={markContentProgress}
+          />
+          <SmartBookView />
+        </div>
       )}
     </div>
   );

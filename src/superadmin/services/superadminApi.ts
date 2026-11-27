@@ -107,4 +107,46 @@ export const superadminApi = {
     if (!res.ok) throw new Error('Failed to review teacher proposal');
     return await res.json();
   },
+
+  async getLearningContents(params?: { programCode?: string; contentType?: string }) {
+    const query = params
+      ? new URLSearchParams(
+          Object.entries(params)
+            .filter(([, v]) => Boolean(v))
+            .map(([k, v]) => [k, String(v)])
+        ).toString()
+      : '';
+    const res = await apiFetch(`${API_SUPERADMIN}/learning-contents${query ? `?${query}` : ''}`);
+    if (!res.ok) throw new Error('Failed to fetch learning contents');
+    return await res.json();
+  },
+
+  async createLearningContent(payload: {
+    programCode: string;
+    unitNumber: number;
+    unitTitle: string;
+    contentType: 'watch_explore' | 'gamified' | 'smartbook';
+    title: string;
+    description?: string;
+    bodyText?: string;
+    videoUrl?: string;
+    audioUrl?: string;
+    pptUrl?: string;
+    embeddedQuiz?: { question: string; options: string[]; answerIndex: number }[];
+    durationLabel?: string;
+    status?: 'Published' | 'Draft';
+  }) {
+    const res = await apiFetch(`${API_SUPERADMIN}/learning-contents`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to create learning content');
+    return await res.json();
+  },
+
+  async deleteLearningContent(id: string) {
+    const res = await apiFetch(`${API_SUPERADMIN}/learning-contents/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete learning content');
+    return await res.json();
+  },
 };

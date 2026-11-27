@@ -789,6 +789,41 @@ export async function initializeDatabase() {
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
       ) ENGINE=InnoDB;
     `);
+
+    // Fase 2 PRD Tables: learning_contents (Watch & Explore, Gamified, Smartbook per Unit) & student progress
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS learning_contents (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        program_code VARCHAR(50) NOT NULL DEFAULT 'SHINE',
+        unit_number INT NOT NULL DEFAULT 1,
+        unit_title VARCHAR(255) NOT NULL,
+        content_type ENUM('watch_explore', 'gamified', 'smartbook') NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        description TEXT,
+        body_text TEXT,
+        video_url VARCHAR(500),
+        audio_url VARCHAR(500),
+        ppt_url VARCHAR(500),
+        embedded_quiz_json LONGTEXT,
+        duration_label VARCHAR(50) DEFAULT '10 mins',
+        status ENUM('Published', 'Draft') DEFAULT 'Published',
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+    `);
+
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_unit_content_progress (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        content_id INT NOT NULL,
+        status ENUM('not-started', 'in-progress', 'completed') DEFAULT 'in-progress',
+        quiz_score INT DEFAULT NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_student_content (institution_id, student_email, content_id)
+      ) ENGINE=InnoDB;
+    `);
     await ensureColumn(conn, 'learners', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'tutors', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'classes', 'institution_id', 'INT NOT NULL DEFAULT 1');

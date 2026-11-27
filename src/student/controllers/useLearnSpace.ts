@@ -9,6 +9,7 @@ import {
   VideoItem,
 } from '../models/learnSpaceModel';
 import { studentApi } from '../services/studentApi';
+import { StudentUnitContentItem } from '../views/learnspace/UnitContentSection';
 
 export function useLearnSpace(initialTab: LearnSpaceTab = 'watch-explore') {
   const [activeTab, setActiveTab] = useState<LearnSpaceTab>(initialTab);
@@ -20,6 +21,7 @@ export function useLearnSpace(initialTab: LearnSpaceTab = 'watch-explore') {
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [chatInput, setChatInput] = useState<string>('');
   const [chatReplies, setChatReplies] = useState<string[]>([]);
+  const [unitContents, setUnitContents] = useState<StudentUnitContentItem[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -35,6 +37,9 @@ export function useLearnSpace(initialTab: LearnSpaceTab = 'watch-explore') {
             );
             return [...prev, ...extra];
           });
+        }
+        if (Array.isArray(res.data.unitContents)) {
+          setUnitContents(res.data.unitContents);
         }
       })
       .catch(() => {});
@@ -98,12 +103,31 @@ export function useLearnSpace(initialTab: LearnSpaceTab = 'watch-explore') {
       });
   };
 
+  const markContentProgress = (
+    contentId: string,
+    status: 'in-progress' | 'completed',
+    quizScore?: number
+  ) => {
+    setUnitContents((prev) =>
+      prev.map((item) =>
+        item.id === contentId
+          ? { ...item, progressStatus: status, quizScore: quizScore ?? item.quizScore }
+          : item
+      )
+    );
+    studentApi
+      .updateUnitContentProgress(contentId, { status, quizScore: quizScore ?? null })
+      .catch(() => {});
+  };
+
   return {
     activeTab,
     setActiveTab,
     unitInfo,
     aboutVideo,
     moreVideos,
+    unitContents,
+    markContentProgress,
     selectedVideoId,
     setSelectedVideoId,
     activeInfoTab,

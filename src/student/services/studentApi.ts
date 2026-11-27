@@ -119,6 +119,18 @@ export const studentApi = {
     return await res.json();
   },
 
+  async updateUnitContentProgress(
+    contentId: string,
+    payload: { status: 'not-started' | 'in-progress' | 'completed'; quizScore?: number | null }
+  ) {
+    const res = await apiFetch(`${API_STUDENT}/learnspace/content-progress/${contentId}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to update unit content progress');
+    return await res.json();
+  },
+
   async getAiChats(contextModule = 'meet-eling') {
     const res = await apiFetch(`${API_STUDENT}/ai-chat?contextModule=${encodeURIComponent(contextModule)}`);
     if (!res.ok) throw new Error('Failed to fetch AI chat history');
