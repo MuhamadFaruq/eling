@@ -148,6 +148,7 @@ export const MeetElingView: React.FC<MeetElingViewProps> = ({
         <MyConversationsView
           selectedId={selectedConvId}
           onSelectId={setSelectedConvId}
+          messages={messages}
         />
       )}
     </div>

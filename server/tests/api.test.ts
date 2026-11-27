@@ -1190,12 +1190,13 @@ describe('Elingways Enterprise API & Security Suite', () => {
     assert.equal(correctAttempt.json.data.score, 100);
   });
 
-  it('32. Superadmin state merges relational programs from MySQL programs table', async () => {
+  it('32. Superadmin state merges relational programs, courses, and assessments from MySQL tables', async () => {
     const saAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
     const stateRes = await api('GET', '/api/superadmin/state', undefined, saAuth);
     assert.equal(stateRes.status, 200);
-    assert.ok(Array.isArray(stateRes.json.data.programs));
-    assert.ok(stateRes.json.data.programs.length > 0);
+    assert.ok(Array.isArray(stateRes.json.data.programs) && stateRes.json.data.programs.length > 0);
+    assert.ok(Array.isArray(stateRes.json.data.contentRecords) && stateRes.json.data.contentRecords.length > 0);
+    assert.ok(Array.isArray(stateRes.json.data.assessmentRecords) && stateRes.json.data.assessmentRecords.length > 0);
   });
 
   it('33. Admin Classes & Scheduling Recurring Rules persist and toggle in MySQL', async () => {

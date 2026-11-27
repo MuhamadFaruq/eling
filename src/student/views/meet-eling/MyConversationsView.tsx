@@ -9,15 +9,20 @@ import {
   BookMarked,
 } from 'lucide-react';
 
+import { ChatMessage } from '../../models/meetElingModel';
+
 interface MyConversationsViewProps {
   selectedId: string;
   onSelectId: (id: string) => void;
+  messages?: ChatMessage[];
 }
 
 export const MyConversationsView: React.FC<MyConversationsViewProps> = ({
   selectedId,
   onSelectId,
+  messages = [],
 }) => {
+  const recentMessages = messages.slice(-6);
   const historyItems = [
     {
       id: 'c1',
@@ -144,31 +149,62 @@ export const MyConversationsView: React.FC<MyConversationsViewProps> = ({
 
           {/* Transcript Dialogue */}
           <div className="space-y-3 text-xs leading-relaxed">
-            {/* User prompt */}
-            <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-100/80 text-blue-950 ml-auto max-w-[85%]">
-              Can you explain the difference between present perfect and past simple with examples?
-            </div>
+            {recentMessages.length > 0 ? (
+              recentMessages.map((msg) =>
+                msg.sender === 'user' ? (
+                  <div
+                    key={msg.id}
+                    className="p-3 rounded-xl bg-blue-50/70 border border-blue-100/80 text-blue-950 ml-auto max-w-[85%]"
+                  >
+                    {msg.text}
+                  </div>
+                ) : (
+                  <div
+                    key={msg.id}
+                    className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-slate-700 space-y-1.5 max-w-[90%]"
+                  >
+                    <div className="flex items-center gap-2">
+                      <img
+                        src="/image/logo-icon-ai.jpeg"
+                        alt="Eling AI"
+                        className="w-5 h-5 rounded-md object-cover"
+                      />
+                      <span className="font-bold text-slate-800">Eling AI</span>
+                      <span className="text-[10px] text-slate-400">{msg.time}</span>
+                    </div>
+                    <p>{msg.text}</p>
+                  </div>
+                )
+              )
+            ) : (
+              <>
+                {/* User prompt */}
+                <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-100/80 text-blue-950 ml-auto max-w-[85%]">
+                  Can you explain the difference between present perfect and past simple with examples?
+                </div>
 
-            {/* Eling explanation */}
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-slate-700 space-y-2 max-w-[90%]">
-              <div className="flex items-center gap-2">
-                <img
-                  src="/image/logo-icon-ai.jpeg"
-                  alt="Eling AI"
-                  className="w-5 h-5 rounded-md object-cover"
-                />
-                <span className="font-bold text-slate-800">Eling AI</span>
-              </div>
-              <p>Sure! Here&apos;s a simple explanation:</p>
-              <ul className="list-disc list-inside space-y-1 pl-1 text-[11.5px]">
-                <li>
-                  <strong className="text-slate-800">Present Perfect</strong> → used for experiences or actions with a connection to the present. Example: <em>I have visited Cirebon.</em>
-                </li>
-                <li>
-                  <strong className="text-slate-800">Past Simple</strong> → used for completed actions in the past. Example: <em>I visited Cirebon last year.</em>
-                </li>
-              </ul>
-            </div>
+                {/* Eling explanation */}
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-slate-700 space-y-2 max-w-[90%]">
+                  <div className="flex items-center gap-2">
+                    <img
+                      src="/image/logo-icon-ai.jpeg"
+                      alt="Eling AI"
+                      className="w-5 h-5 rounded-md object-cover"
+                    />
+                    <span className="font-bold text-slate-800">Eling AI</span>
+                  </div>
+                  <p>Sure! Here&apos;s a simple explanation:</p>
+                  <ul className="list-disc list-inside space-y-1 pl-1 text-[11.5px]">
+                    <li>
+                      <strong className="text-slate-800">Present Perfect</strong> → used for experiences or actions with a connection to the present. Example: <em>I have visited Cirebon.</em>
+                    </li>
+                    <li>
+                      <strong className="text-slate-800">Past Simple</strong> → used for completed actions in the past. Example: <em>I visited Cirebon last year.</em>
+                    </li>
+                  </ul>
+                </div>
+              </>
+            )}
           </div>
 
           {/* Action pills row */}

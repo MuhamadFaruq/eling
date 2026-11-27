@@ -178,6 +178,60 @@ export const superadminController = {
       collections.programs = [...existingPrograms, ...mappedDbProgs];
     }
 
+    // Merge relational courses into collections.contentRecords
+    const [dbCourses]: any = await pool.query(
+      'SELECT * FROM courses ORDER BY id ASC LIMIT 200'
+    );
+    if (Array.isArray(dbCourses) && dbCourses.length > 0) {
+      const existingContent: any[] = Array.isArray(collections.contentRecords)
+        ? collections.contentRecords
+        : [];
+      const seenCourseTitles = new Set(
+        existingContent.map((c: any) => String(c?.title || '').toLowerCase())
+      );
+      const mappedDbCourses = dbCourses
+        .filter((c: any) => !seenCourseTitles.has(String(c.title || '').toLowerCase()))
+        .map((c: any) => ({
+          id: `db-crs-${c.id}`,
+          title: c.title,
+          description: c.description || `${c.category || 'Course'} (${c.program || 'Core'})`,
+          program: c.program || 'General English Program',
+          type: 'Interactive',
+          tabGroup: 'Learning Materials',
+          updatedDate: 'Live DB',
+          status: c.status === 'Draft' ? 'Draft' : c.status === 'Archived' ? 'Archived' : 'Published',
+        }));
+      collections.contentRecords = [...existingContent, ...mappedDbCourses];
+    }
+
+    // Merge relational assessments into collections.assessmentRecords
+    const [dbAssessments]: any = await pool.query(
+      'SELECT * FROM assessments ORDER BY id ASC LIMIT 200'
+    );
+    if (Array.isArray(dbAssessments) && dbAssessments.length > 0) {
+      const existingAssessments: any[] = Array.isArray(collections.assessmentRecords)
+        ? collections.assessmentRecords
+        : [];
+      const seenAssTitles = new Set(
+        existingAssessments.map((a: any) => String(a?.title || '').toLowerCase())
+      );
+      const mappedDbAss = dbAssessments
+        .filter((a: any) => !seenAssTitles.has(String(a.title || '').toLowerCase()))
+        .map((a: any) => ({
+          id: `db-ass-${a.id}`,
+          title: a.title,
+          description: `${a.type || 'Quiz'} • ${a.class_name || 'Class'} (Due: ${a.due_date || 'TBD'})`,
+          type: a.type === 'Quiz' ? 'Quiz' : 'Test Package',
+          program: a.program || 'General English Program',
+          skills: [{ label: 'Grammar', tone: 'blue' }],
+          questions: Number(a.total_submissions || 20),
+          difficulty: 'Intermediate',
+          difficultyTone: 'blue',
+          status: a.status === 'Draft' ? 'Draft' : 'Published',
+        }));
+      collections.assessmentRecords = [...existingAssessments, ...mappedDbAss];
+    }
+
     res.json(ApiResponse.ok(collections, 'Superadmin state retrieved successfully', { versions }));
   }),
 

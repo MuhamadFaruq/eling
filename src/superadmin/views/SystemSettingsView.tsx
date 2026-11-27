@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Activity,
   Award,
@@ -89,6 +89,13 @@ export const SystemSettingsView: React.FC = () => {
       return next;
     });
   };
+
+  useEffect(() => {
+    const savedPolicies = (form as any)?.policies;
+    if (savedPolicies && typeof savedPolicies === 'object') {
+      setSectionPolicies((prev) => ({ ...prev, ...savedPolicies }));
+    }
+  }, [form]);
 
   const updateField = <K extends keyof GeneralSettingsForm>(
     key: K,
