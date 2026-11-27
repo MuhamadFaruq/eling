@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../services/adminApi';
+import { uploadBinaryFile } from '../../lib/apiClient';
 import {
   AdminCourseItem,
   ContentCategoryItem,
@@ -33,6 +34,7 @@ export interface NewUploadInput {
   fileName: string;
   size: string;
   fileType: 'video' | 'pdf' | 'excel';
+  rawFile?: File | null;
 }
 
 export function useCourseContent() {
@@ -189,6 +191,9 @@ export function useCourseContent() {
     };
     setRecentUploads((prev) => [newUpload, ...prev]);
     setIsUploadModalOpen(false);
+    if (input.rawFile) {
+      uploadBinaryFile(input.rawFile, 'materials').catch(() => {});
+    }
   };
 
   return {

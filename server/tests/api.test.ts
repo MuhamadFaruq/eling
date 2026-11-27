@@ -1081,4 +1081,55 @@ describe('Elingways Enterprise API & Security Suite', () => {
 
     await pool.query('DELETE FROM student_ai_chats WHERE id = ?', [chatId]);
   });
+
+  it('28. Superadmin security-logs endpoint streams live MySQL audit_logs with categorized tab groups', async () => {
+    const saAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+    const logsRes = await api('GET', '/api/superadmin/security-logs', undefined, saAuth);
+    assert.equal(logsRes.status, 200);
+    assert.ok(Array.isArray(logsRes.json.data));
+    assert.ok(logsRes.json.data.length > 0);
+    assert.ok(logsRes.json.data[0].id.startsWith('db-log-'));
+  });
+
+  it('29. Superadmin state merges relational support_tickets and syncs Resolved status back to Student/Admin MySQL tickets', async () => {
+    const saAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+    const studentAuth = { Authorization: `Bearer ${studentToken}`, 'X-Enforce-RBAC': 'true' };
+
+    const createTkt = await api(
+      'POST',
+      '/api/student/support-tickets',
+      {
+        subject: 'Superadmin Sync Test Ticket',
+        category: 'Technical Support',
+        description: 'Testing two-way ticket sync between Student and Superadmin',
+      },
+      studentAuth
+    );
+    assert.equal(createTkt.status, 201);
+    const tktId = createTkt.json.data.id;
+    const tktCode = createTkt.json.data.ticketId;
+
+    // 1. Superadmin GET /api/superadmin/state includes the newly created relational ticket
+    const stateRes = await api('GET', '/api/superadmin/state', undefined, saAuth);
+    assert.equal(stateRes.status, 200);
+    const mergedTicket = (stateRes.json.data.tickets || []).find((t: any) => t.ticketCode === tktCode);
+    assert.ok(mergedTicket);
+
+    // 2. Superadmin marks the ticket Resolved -> updates MySQL support_tickets.status
+    const saveRes = await api(
+      'PUT',
+      '/api/superadmin/collections/tickets',
+      {
+        data: [{ ...mergedTicket, status: 'Resolved', statusTone: 'green' }],
+      },
+      saAuth
+    );
+    assert.equal(saveRes.status, 200);
+
+    const [checkRows]: any = await pool.query('SELECT status FROM support_tickets WHERE id = ? LIMIT 1', [tktId]);
+    assert.equal(checkRows[0]?.status, 'Resolved');
+
+    await pool.query('DELETE FROM support_tickets WHERE id = ?', [tktId]);
+    await pool.query('DELETE FROM superadmin_collections WHERE collection_key = ?', ['tickets']);
+  });
 });

@@ -32,4 +32,10 @@ export const superadminApi = {
     if (!res.ok) throw new Error('Failed to fetch system health metrics');
     return await res.json();
   },
+
+  async getSecurityLogs() {
+    const res = await apiFetch(`${API_SUPERADMIN}/security-logs`);
+    if (!res.ok) throw new Error('Failed to fetch security logs');
+    return await res.json();
+  },
 };

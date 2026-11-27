@@ -691,6 +691,44 @@ export const studentController = {
         'For clear academic speaking, stress the syllable right before "-tion" and "-ity" suffixes (e.g., com-mu-ni-CA-tion, u-ni-VER-si-ty) and pause briefly at clause boundaries.';
     }
 
+    // Optional external LLM integration (Gemini API) with automatic fallback to deterministic coach
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (geminiKey) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4500);
+        const llmRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `You are Eling AI, an academic English tutor at Elingway University. Keep your reply concise (2-3 sentences), encouraging, and pedagogical. Context: ${unitTitle || contextModule || 'General English'}. Student message: ${message}`,
+                    },
+                  ],
+                },
+              ],
+            }),
+          }
+        );
+        clearTimeout(timer);
+        if (llmRes.ok) {
+          const llmJson: any = await llmRes.json();
+          const candidate = llmJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (typeof candidate === 'string' && candidate.trim().length > 10) {
+            aiReply = candidate.trim();
+          }
+        }
+      } catch {
+        // Fallback smoothly to deterministic academic reply
+      }
+    }
+
     const [result]: any = await pool.query(
       `INSERT INTO student_ai_chats (student_email, institution_id, context_module, user_message, ai_reply)
        VALUES (?, ?, ?, ?, ?)`,

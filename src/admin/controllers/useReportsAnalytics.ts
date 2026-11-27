@@ -129,16 +129,36 @@ export function useReportsAnalytics() {
   };
 
   const generateReport = (title: string, format: 'PDF' | 'CSV' | 'XLSX') => {
+    const cleanTitle = title.trim() || 'Custom Analytics Report';
     const newRep: RecentReportFile = {
       id: `rep-${Date.now()}`,
-      title: title.trim() || 'Custom Analytics Report',
+      title: cleanTitle,
       date: 'Just now',
       format,
       iconColor: format === 'PDF' ? 'rose' : format === 'CSV' ? 'emerald' : 'blue',
     };
     setRecentReports((prev) => [newRep, ...prev]);
     setIsGenerateModalOpen(false);
-    showToast(`Generated "${newRep.title}" (${format}).`);
+
+    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+      const headers = ['Rank', 'Class Name', 'Program', 'Learners', 'Completion Rate (%)', 'Avg Score', 'Engagement'];
+      const rows = topClasses.map((c) =>
+        [c.rank, `"${c.className}"`, `"${c.program}"`, c.learners, c.completionRate, c.avgScore, c.engagementLevel].join(',')
+      );
+      const csvContent = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const ext = format.toLowerCase();
+      a.download = `${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${ext === 'xlsx' ? 'csv' : ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    }
+
+    showToast(`Generated and downloaded "${newRep.title}" (${format}).`);
   };
 
   return {

@@ -214,14 +214,16 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = ({
   const [fileName, setFileName] = useState('');
   const [size, setSize] = useState('4.2 MB');
   const [fileType, setFileType] = useState<'video' | 'pdf' | 'excel'>('pdf');
+  const [rawFile, setRawFile] = useState<File | null>(null);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!fileName.trim()) return;
-    onUpload({ fileName: fileName.trim(), size, fileType });
+    onUpload({ fileName: fileName.trim(), size, fileType, rawFile });
     setFileName('');
+    setRawFile(null);
   };
 
   return (
@@ -246,6 +248,26 @@ export const UploadMaterialModal: React.FC<UploadMaterialModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              Select File from Device (Optional)
+            </label>
+            <input
+              type="file"
+              accept=".pdf,.doc,.docx,.ppt,.pptx,.zip,.mp3,.wav,.m4a,.png,.jpg,.jpeg,.webp,.txt"
+              onChange={(e) => {
+                const f = e.target.files?.[0] || null;
+                setRawFile(f);
+                if (f) {
+                  if (!fileName.trim()) setFileName(f.name);
+                  const mb = (f.size / (1024 * 1024)).toFixed(1);
+                  setSize(Number(mb) >= 0.1 ? `${mb} MB` : `${Math.max(1, Math.round(f.size / 1024))} KB`);
+                }
+              }}
+              className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+            />
+          </div>
+
           <div>
             <label className="block text-[11px] font-bold text-slate-700 mb-1">
               Material File Name

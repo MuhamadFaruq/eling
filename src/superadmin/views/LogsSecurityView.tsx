@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { superadminApi } from '../services/superadminApi';
 import {
   AlertTriangle,
   ClipboardList,
@@ -48,12 +49,30 @@ type LogTab =
 
 export const LogsSecurityView: React.FC = () => {
   const notify = useToast();
-  const [logs] = useState<SecurityLogRecord[]>(initialSecurityLogs);
+  const [logs, setLogs] = useState<SecurityLogRecord[]>(initialSecurityLogs);
   const [activeTab, setActiveTab] = useState<LogTab>('all');
   const [dateRange, setDateRange] = useState('Last 30 Days');
   const [roleFilter, setRoleFilter] = useState('All');
   const [actionFilter, setActionFilter] = useState('All');
   const [loginChartRange, setLoginChartRange] = useState('Last 7 Days');
+
+  useEffect(() => {
+    let active = true;
+    superadminApi
+      .getSecurityLogs()
+      .then((res) => {
+        if (!active || !res?.success || !Array.isArray(res.data) || res.data.length === 0) return;
+        setLogs((prev) => {
+          const existingIds = new Set(prev.map((l) => l.id));
+          const liveRows = res.data.filter((r: SecurityLogRecord) => !existingIds.has(r.id));
+          return [...liveRows, ...prev];
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const table = useTableControls({
     rows: logs,

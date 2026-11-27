@@ -74,6 +74,20 @@ async function syncUsersCollectionToMySql(usersList: any[]) {
   });
 }
 
+async function syncTicketsCollectionToMySql(ticketsList: any[]) {
+  if (!Array.isArray(ticketsList) || ticketsList.length === 0) return;
+  const allowedStatuses = new Set(['Open', 'In Progress', 'Resolved', 'Closed']);
+  for (const t of ticketsList) {
+    const code = String(t?.ticketCode || '').trim();
+    const status = String(t?.status || '').trim();
+    if (!code || !allowedStatuses.has(status)) continue;
+    await pool.query(
+      'UPDATE support_tickets SET status = ? WHERE ticket_id = ?',
+      [status, code]
+    );
+  }
+}
+
 export const superadminController = {
   getState: asyncHandler(async (req: Request, res: Response) => {
     const [rows]: any = await pool.query(
@@ -89,6 +103,55 @@ export const superadminController = {
       } catch {
         // Ignore corrupted JSON payload safely
       }
+    }
+
+    // Merge relational support_tickets into collections.tickets so Student/Admin tickets appear in Superadmin Helpdesk
+    const [dbTickets]: any = await pool.query(
+      'SELECT * FROM support_tickets ORDER BY id DESC LIMIT 100'
+    );
+    if (Array.isArray(dbTickets) && dbTickets.length > 0) {
+      const existingTickets: any[] = Array.isArray(collections.tickets) ? collections.tickets : [];
+      const byCode = new Map<string, any>();
+      for (const et of existingTickets) {
+        if (et?.ticketCode) byCode.set(String(et.ticketCode), et);
+      }
+      const relationalMapped = dbTickets.map((t: any) => {
+        const code = String(t.ticket_id || `#ELW-${t.id}`);
+        const prev = byCode.get(code);
+        const status = t.status || prev?.status || 'Open';
+        const statusTone =
+          status === 'Resolved'
+            ? 'green'
+            : status === 'In Progress'
+            ? 'amber'
+            : status === 'Closed'
+            ? 'slate'
+            : 'red';
+        const priority = t.priority || prev?.priority || 'Medium';
+        const priorityTone = priority === 'High' ? 'red' : priority === 'Low' ? 'blue' : 'amber';
+        return {
+          id: prev?.id || `db-tkt-${t.id}`,
+          ticketCode: code,
+          subject: t.subject,
+          description: t.description || prev?.description || t.subject,
+          userName: t.created_by_email ? String(t.created_by_email).split('@')[0] : prev?.userName || 'Campus User',
+          userRole: prev?.userRole || 'Learner',
+          userInstitution: Number(t.institution_id || 1) === 1 ? 'USH' : `Inst #${t.institution_id}`,
+          category: t.category || prev?.category || 'Technical Issue',
+          categoryTone: prev?.categoryTone || 'blue',
+          priority,
+          priorityTone,
+          status,
+          statusTone,
+          createdDate: t.last_updated || prev?.createdDate || 'Today',
+          createdTime: prev?.createdTime || 'Live',
+        };
+      });
+      const seenCodes = new Set(relationalMapped.map((r: any) => r.ticketCode));
+      collections.tickets = [
+        ...relationalMapped,
+        ...existingTickets.filter((et) => !seenCodes.has(String(et?.ticketCode))),
+      ];
     }
 
     res.json(ApiResponse.ok(collections, 'Superadmin state retrieved successfully', { versions }));
@@ -131,6 +194,8 @@ export const superadminController = {
 
     if (key === 'users' && Array.isArray(data)) {
       await syncUsersCollectionToMySql(data);
+    } else if (key === 'tickets' && Array.isArray(data)) {
+      await syncTicketsCollectionToMySql(data);
     }
 
     await auditService.record({
@@ -154,6 +219,54 @@ export const superadminController = {
         `Collection '${key}' persisted to MySQL`
       )
     );
+  }),
+
+  getSecurityLogs: asyncHandler(async (req: Request, res: Response) => {
+    const [rows]: any = await pool.query(
+      'SELECT * FROM audit_logs ORDER BY id DESC LIMIT 200'
+    );
+    const mapped = rows.map((r: any) => {
+      const dt = r.created_at ? new Date(r.created_at) : new Date();
+      const actionUpper = String(r.action || 'INFO').toUpperCase();
+      const detailsStr = String(r.details || '');
+      const isFailed = detailsStr.toLowerCase().includes('failed');
+
+      let iconType = 'edit';
+      let iconTone = 'purple';
+      let tabGroup = 'Audit Trail';
+
+      if (actionUpper === 'LOGIN') {
+        iconType = isFailed ? 'shield-alert' : 'login';
+        iconTone = isFailed ? 'red' : 'green';
+        tabGroup = isFailed ? 'Security Events' : 'Login History';
+      } else if (String(r.resource).includes('USER')) {
+        iconType = 'user-plus';
+        iconTone = 'blue';
+        tabGroup = 'Access Control';
+      } else if (String(r.resource).includes('FILE')) {
+        iconType = 'file';
+        iconTone = 'green';
+        tabGroup = 'Activity Logs';
+      }
+
+      return {
+        id: `db-log-${r.id}`,
+        date: dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+        time: dt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        user: r.user_name || 'System',
+        role: r.user_role || 'Admin',
+        action: isFailed ? 'Failed Login' : `${r.action} (${r.resource})`,
+        actionDanger: isFailed,
+        details: detailsStr,
+        ipAddress: r.ip_address || '127.0.0.1',
+        status: isFailed ? 'Failed' : 'Success',
+        iconType,
+        iconTone,
+        tabGroup,
+      };
+    });
+
+    res.json(ApiResponse.ok(mapped, 'Superadmin security logs retrieved from MySQL'));
   }),
 
   getHealthMetrics: asyncHandler(async (req: Request, res: Response) => {
