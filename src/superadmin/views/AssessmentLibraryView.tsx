@@ -19,11 +19,13 @@ import {
   Trophy,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { useTableControls } from '../controllers/useTableControls';
 import {
   AssessmentRecord,
+  DifficultyLevel,
   assessmentSkillFilters,
   sampleAssessmentPreview,
 } from '../models/superadminModel';
@@ -160,6 +162,8 @@ export const AssessmentLibraryView: React.FC = () => {
   const [isBuilderModalOpen, setIsBuilderModalOpen] = useState(false);
   const [selectedCategoryCard, setSelectedCategoryCard] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [previewRecord, setPreviewRecord] = useState<AssessmentRecord | null>(null);
+  const [editingRecord, setEditingRecord] = useState<AssessmentRecord | null>(null);
   const [activeTab, setActiveTab] = useState<AssessmentTab>('all');
   const [programFilter, setProgramFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
@@ -321,10 +325,13 @@ export const AssessmentLibraryView: React.FC = () => {
             action={{
               label: 'View Full',
               withArrow: false,
-              onClick: () =>
-                notify(
-                  `Opening full question preview for "${selectedRecord?.title ?? 'Sample'}"...`,
-                ),
+              onClick: () => {
+                if (selectedRecord) {
+                  setPreviewRecord(selectedRecord);
+                } else {
+                  notify('Pilih salah satu assessment terlebih dahulu.');
+                }
+              },
             }}
           >
             {selectedRecord && (
@@ -814,8 +821,21 @@ export const AssessmentLibraryView: React.FC = () => {
                 },
               ]}
               rowActions={(r) => [
-                { label: 'Preview Items', onClick: () => setSelectedId(r.id) },
-                { label: 'Edit Assessment', onClick: () => notify(`Editing ${r.title}...`) },
+                {
+                  label: 'Preview Items',
+                  onClick: () => {
+                    setSelectedId(r.id);
+                    setPreviewRecord(r);
+                  },
+                },
+                {
+                  label: 'Edit Assessment',
+                  onClick: () => setEditingRecord({ ...r }),
+                },
+                {
+                  label: 'Soal & Pengaturan Quiz',
+                  onClick: () => setIsBuilderModalOpen(true),
+                },
                 {
                   label: r.status === 'Published' ? 'Archive Assessment' : 'Publish Assessment',
                   danger: r.status === 'Published',
@@ -845,6 +865,366 @@ export const AssessmentLibraryView: React.FC = () => {
           </>
         )}
       </Panel>
+
+      {/* Full Preview Modal */}
+      {previewRecord && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewRecord(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-100 sticky top-0 bg-white z-10">
+              <div className="flex items-center gap-3 min-w-0">
+                {rowIcon(previewRecord)}
+                <div className="min-w-0">
+                  <h3 className="text-sm font-extrabold text-[#111C4E] leading-tight">
+                    {previewRecord.title}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{previewRecord.program}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewRecord(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={previewRecord.typeTone}>{previewRecord.type}</Badge>
+                {previewRecord.difficulty && previewRecord.difficultyTone && (
+                  <Badge tone={previewRecord.difficultyTone}>{previewRecord.difficulty}</Badge>
+                )}
+                <Badge
+                  tone={
+                    previewRecord.status === 'Published'
+                      ? 'green'
+                      : previewRecord.status === 'Draft'
+                        ? 'amber'
+                        : 'red'
+                  }
+                >
+                  {previewRecord.status}
+                </Badge>
+                {(previewRecord.skills || []).map((s) => (
+                  <Badge key={s.label} tone={s.tone}>
+                    {s.label}
+                  </Badge>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-3 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <p className="text-[10.5px] font-bold text-slate-400 uppercase">Total Soal</p>
+                  <p className="text-sm font-extrabold text-slate-800 mt-0.5">
+                    {previewRecord.itemsCount ?? '-'} Items
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <p className="text-[10.5px] font-bold text-slate-400 uppercase">Terakhir Update</p>
+                  <p className="text-sm font-extrabold text-slate-800 mt-0.5">
+                    {previewRecord.lastUpdatedDate}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <p className="text-[10.5px] font-bold text-slate-400 uppercase">Author</p>
+                  <p className="text-sm font-extrabold text-slate-800 mt-0.5 truncate">
+                    {previewRecord.lastUpdatedAuthor}
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/70 space-y-2">
+                <p className="text-[11px] font-bold text-slate-500 uppercase">Deskripsi</p>
+                <p className="text-xs text-slate-700 leading-relaxed">
+                  {previewRecord.description || 'Tidak ada deskripsi tambahan.'}
+                </p>
+              </div>
+
+              <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-100 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold text-[#111C4E]">
+                    Pratinjau Contoh Soal
+                  </span>
+                  <span className="text-[10.5px] font-semibold text-indigo-600">
+                    Interactive Preview
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  {sampleAssessmentPreview.passage}
+                </p>
+                <p className="text-xs font-bold text-slate-800">
+                  {sampleAssessmentPreview.question}
+                </p>
+                <div className="space-y-1.5">
+                  {sampleAssessmentPreview.options.map((opt) => {
+                    const active = selectedOption === opt.id;
+                    return (
+                      <label
+                        key={opt.id}
+                        className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-indigo-50 border-indigo-400 text-indigo-900 font-semibold'
+                            : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="modal-preview-option"
+                          checked={active}
+                          onChange={() => setSelectedOption(opt.id)}
+                          className="w-3.5 h-3.5 accent-indigo-600 cursor-pointer"
+                        />
+                        <span>{opt.text}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = previewRecord;
+                  setPreviewRecord(null);
+                  setEditingRecord({ ...target });
+                }}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Edit Metadata
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewRecord(null);
+                    setIsBuilderModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  <Settings2 className="w-3.5 h-3.5" />
+                  <span>Kelola Soal & Pengaturan Quiz</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewRecord(null)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Assessment Modal */}
+      {editingRecord && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setEditingRecord(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#111C4E]">Edit Assessment</h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Perubahan langsung tersimpan ke database MySQL.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingRecord(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close edit modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              className="p-5 space-y-3.5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!editingRecord.title.trim()) return;
+                const diffTone =
+                  editingRecord.difficulty === 'Beginner'
+                    ? 'green'
+                    : editingRecord.difficulty === 'Advanced'
+                      ? 'red'
+                      : 'blue';
+                setRecords((prev) =>
+                  prev.map((a) =>
+                    a.id === editingRecord.id
+                      ? {
+                          ...editingRecord,
+                          title: editingRecord.title.trim(),
+                          description: editingRecord.description.trim(),
+                          difficultyTone: editingRecord.difficulty ? diffTone : undefined,
+                          lastUpdatedDate: 'Just now',
+                        }
+                      : a,
+                  ),
+                );
+                notify(`Assessment "${editingRecord.title.trim()}" berhasil diperbarui.`, 'success');
+                setEditingRecord(null);
+              }}
+            >
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Judul Assessment
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editingRecord.title}
+                  onChange={(e) =>
+                    setEditingRecord((prev) => (prev ? { ...prev, title: e.target.value } : null))
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Deskripsi
+                </label>
+                <textarea
+                  rows={2}
+                  value={editingRecord.description}
+                  onChange={(e) =>
+                    setEditingRecord((prev) =>
+                      prev ? { ...prev, description: e.target.value } : null,
+                    )
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Program
+                  </label>
+                  <input
+                    type="text"
+                    value={editingRecord.program}
+                    onChange={(e) =>
+                      setEditingRecord((prev) =>
+                        prev ? { ...prev, program: e.target.value } : null,
+                      )
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Jumlah Soal (Items)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editingRecord.itemsCount ?? 0}
+                    onChange={(e) =>
+                      setEditingRecord((prev) =>
+                        prev ? { ...prev, itemsCount: Number(e.target.value) || 0 } : null,
+                      )
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Difficulty Level
+                  </label>
+                  <select
+                    value={editingRecord.difficulty ?? 'Intermediate'}
+                    onChange={(e) =>
+                      setEditingRecord((prev) =>
+                        prev
+                          ? { ...prev, difficulty: e.target.value as DifficultyLevel }
+                          : null,
+                      )
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="Beginner">Beginner</option>
+                    <option value="Intermediate">Intermediate</option>
+                    <option value="Advanced">Advanced</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={editingRecord.status}
+                    onChange={(e) =>
+                      setEditingRecord((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              status: e.target.value as AssessmentRecord['status'],
+                            }
+                          : null,
+                      )
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="Published">Published</option>
+                    <option value="Draft">Draft</option>
+                    <option value="Archived">Archived</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingRecord(null);
+                    setIsBuilderModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer"
+                >
+                  <Settings2 className="w-3.5 h-3.5" />
+                  <span>Edit Soal & Pengaturan Quiz</span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingRecord(null)}
+                    className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Simpan Perubahan
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <CategoryManagerModal
         isOpen={isCategoryModalOpen}
