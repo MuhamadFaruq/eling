@@ -229,6 +229,75 @@ export const adminController = {
     res.json(ApiResponse.ok(result, 'Class deleted successfully'));
   }),
 
+  getRecurringRules: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM recurring_class_rules WHERE institution_id = ? ORDER BY id DESC LIMIT 100',
+      [institutionId]
+    );
+    const mapped = rows.map((r: any) => ({
+      id: String(r.id),
+      className: r.class_name,
+      program: r.program,
+      tutor: r.tutor,
+      pattern: r.pattern,
+      timeRange: r.time_range,
+      active: Boolean(r.active),
+    }));
+    res.json(ApiResponse.ok(mapped, 'Recurring class rules retrieved'));
+  }),
+
+  createRecurringRule: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { className, program, tutor, pattern, timeRange } = req.body;
+    const author = req.user?.name || 'Admin';
+    const [result]: any = await pool.query(
+      `INSERT INTO recurring_class_rules (institution_id, class_name, program, tutor, pattern, time_range, active)
+       VALUES (?, ?, ?, ?, ?, ?, 1)`,
+      [institutionId, className, program, tutor, pattern, timeRange]
+    );
+    await auditService.record({
+      action: 'CREATE',
+      resource: 'RECURRING_RULES',
+      details: `Created recurring rule for '${className}' (${pattern})`,
+      userName: author,
+      institutionId,
+    });
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          className,
+          program,
+          tutor,
+          pattern,
+          timeRange,
+          active: true,
+        },
+        'Recurring class rule created'
+      )
+    );
+  }),
+
+  toggleRecurringRule: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { id } = req.params;
+    await pool.query(
+      'UPDATE recurring_class_rules SET active = NOT active WHERE id = ? AND institution_id = ?',
+      [id, institutionId]
+    );
+    const [rows]: any = await pool.query(
+      'SELECT id, active FROM recurring_class_rules WHERE id = ? AND institution_id = ? LIMIT 1',
+      [id, institutionId]
+    );
+    res.json(
+      ApiResponse.ok(
+        { id: String(id), active: rows.length > 0 ? Boolean(rows[0].active) : false },
+        'Recurring rule toggled'
+      )
+    );
+  }),
+
   // --- 6. ASSESSMENTS ---
   getAssessments: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
@@ -452,6 +521,7 @@ export const adminController = {
     const [dimensions]: any = await pool.query('SELECT * FROM smf_dimensions WHERE institution_id = ? LIMIT 100', [institutionId]);
     const [phases]: any = await pool.query('SELECT * FROM smf_phases WHERE institution_id = ? LIMIT 100', [institutionId]);
     const [metrics]: any = await pool.query('SELECT * FROM smf_metrics WHERE institution_id = ? LIMIT 100', [institutionId]);
+    const [interventions]: any = await pool.query('SELECT * FROM smf_interventions WHERE institution_id = ? ORDER BY id DESC LIMIT 100', [institutionId]);
 
     res.json(ApiResponse.ok({
       metrics,
@@ -473,7 +543,44 @@ export const adminController = {
         completionRate: p.completion_rate,
         avgScore: p.avg_score,
       })),
+      interventions: interventions.map((i: any) => ({
+        id: String(i.id),
+        title: i.title,
+        targetGroup: i.target_group,
+        phase: i.phase,
+        status: i.status || 'Active',
+      })),
     }, 'SMF monitoring framework metrics loaded'));
+  }),
+
+  createSmfIntervention: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { title, targetGroup, phase } = req.body;
+    const author = req.user?.name || 'Admin';
+    const [result]: any = await pool.query(
+      `INSERT INTO smf_interventions (institution_id, title, target_group, phase, status)
+       VALUES (?, ?, ?, ?, 'Active')`,
+      [institutionId, title, targetGroup, phase]
+    );
+    await auditService.record({
+      action: 'CREATE',
+      resource: 'SMF_INTERVENTIONS',
+      details: `Created SMF intervention '${title}' for ${targetGroup} (${phase})`,
+      userName: author,
+      institutionId,
+    });
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          title,
+          targetGroup,
+          phase,
+          status: 'Active',
+        },
+        'SMF intervention created'
+      )
+    );
   }),
 
   // --- 9. REPORTS & ANALYTICS ---

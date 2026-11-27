@@ -411,6 +411,10 @@ export const useMyProgress = (initialTab: MyProgressTab = 'overview') => {
     setLearningPlanTasks((prev) =>
       prev.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t))
     );
+    const numericStep = Number(id.replace(/\D+/g, '')) || 1;
+    studentApi
+      .updateStepProgress(numericStep, { status: 'Completed', progress: 100 })
+      .catch(() => {});
   };
 
   const addNewGoal = (title: string, subtitle: string, targetDate: string) => {

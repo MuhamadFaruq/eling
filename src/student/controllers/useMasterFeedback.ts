@@ -108,12 +108,35 @@ export function useMasterFeedback(initialTab: MasterFeedbackTab = 'overview') {
     setTutorMessages((prev) => [
       ...prev,
       { sender: 'user', text, time: 'Just now' },
-      {
-        sender: 'tutor',
-        text: 'Thank you for following up! Review the notes in your assignment and let me know if you would like to schedule a 1-on-1 session.',
-        time: 'Just now',
-      },
     ]);
+    studentApi
+      .sendAiChat({
+        message: text,
+        contextModule: 'support',
+        unitTitle: 'Tutor Feedback Follow-Up',
+      })
+      .then((res) => {
+        setTutorMessages((prev) => [
+          ...prev,
+          {
+            sender: 'tutor',
+            text:
+              res?.data?.aiReply ||
+              'Thank you for following up! Review the notes in your assignment and let me know if you would like to schedule a 1-on-1 session.',
+            time: 'Just now',
+          },
+        ]);
+      })
+      .catch(() => {
+        setTutorMessages((prev) => [
+          ...prev,
+          {
+            sender: 'tutor',
+            text: 'Thank you for following up! Review the notes in your assignment and let me know if you would like to schedule a 1-on-1 session.',
+            time: 'Just now',
+          },
+        ]);
+      });
   };
 
   return {

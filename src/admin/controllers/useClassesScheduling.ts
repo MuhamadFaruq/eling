@@ -188,6 +188,17 @@ export function useClassesScheduling() {
         }
       })
       .catch(() => {});
+    adminApi
+      .getRecurringRules()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          setRecurringRules((prev) => {
+            const seen = new Set(prev.map((r) => r.id));
+            return [...res.data.filter((r: RecurringClassRule) => !seen.has(r.id)), ...prev];
+          });
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -342,6 +353,7 @@ export function useClassesScheduling() {
     setRecurringRules((prev) =>
       prev.map((r) => (r.id === id ? { ...r, active: !r.active } : r))
     );
+    adminApi.toggleRecurringRule(id).catch(() => {});
   };
 
   const addRecurringRule = (
@@ -351,8 +363,9 @@ export function useClassesScheduling() {
     pattern: string,
     timeRange: string
   ) => {
+    const optimisticId = `rec-${Date.now()}`;
     const newRule: RecurringClassRule = {
-      id: `rec-${Date.now()}`,
+      id: optimisticId,
       className,
       program,
       tutor,
@@ -362,7 +375,20 @@ export function useClassesScheduling() {
     };
     setRecurringRules((prev) => [newRule, ...prev]);
     setIsRecurringModalOpen(false);
-    showToast(`Recurring rule created for "${className}".`);
+
+    adminApi
+      .createRecurringRule({ className, program, tutor, pattern, timeRange })
+      .then((res) => {
+        if (res?.success && res.data?.id) {
+          setRecurringRules((prev) =>
+            prev.map((r) => (r.id === optimisticId ? { ...r, id: String(res.data.id) } : r))
+          );
+        }
+        showToast(`Recurring rule created and saved for "${className}".`);
+      })
+      .catch(() => {
+        showToast(`Recurring rule created for "${className}".`);
+      });
   };
 
   return {

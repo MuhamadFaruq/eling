@@ -19,6 +19,8 @@ interface WritingAssistantViewProps {
   setText: (val: string) => void;
   isAnalyzing: boolean;
   setIsAnalyzing: (val: boolean) => void;
+  feedbackText?: string;
+  onAnalyze?: () => void;
 }
 
 export const WritingAssistantView: React.FC<WritingAssistantViewProps> = ({
@@ -28,10 +30,16 @@ export const WritingAssistantView: React.FC<WritingAssistantViewProps> = ({
   setText,
   isAnalyzing,
   setIsAnalyzing,
+  feedbackText,
+  onAnalyze,
 }) => {
   const wordCount = text.trim() ? text.trim().split(/\s+/).length : 0;
 
   const handleAnalyze = () => {
+    if (onAnalyze) {
+      onAnalyze();
+      return;
+    }
     setIsAnalyzing(true);
     setTimeout(() => setIsAnalyzing(false), 800);
   };
@@ -157,7 +165,8 @@ export const WritingAssistantView: React.FC<WritingAssistantViewProps> = ({
 
               <div className="flex-1 space-y-2 text-center sm:text-left">
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Your writing shows clear ideas and good organization. You can improve the use of linking words and vary your vocabulary for a more academic tone.
+                  {feedbackText ||
+                    'Your writing shows clear ideas and good organization. You can improve the use of linking words and vary your vocabulary for a more academic tone.'}
                 </p>
                 <button className="px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition-all shadow-xs inline-flex items-center gap-1 cursor-pointer">
                   <span>Apply Suggestions</span>

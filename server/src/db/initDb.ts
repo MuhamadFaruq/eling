@@ -684,6 +684,36 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'password_reset_tokens', 'expires_at', 'DATETIME NULL');
     await ensureColumn(conn, 'password_reset_tokens', 'used_at', 'DATETIME NULL');
 
+    // 13. recurring_class_rules (Classes & Scheduling Recurring Tab persistence)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS recurring_class_rules (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        institution_id INT NOT NULL DEFAULT 1,
+        class_name VARCHAR(255) NOT NULL,
+        program VARCHAR(255) NOT NULL,
+        tutor VARCHAR(255) NOT NULL,
+        pattern VARCHAR(150) NOT NULL,
+        time_range VARCHAR(100) NOT NULL,
+        active TINYINT(1) DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_rcr_inst (institution_id)
+      ) ENGINE=InnoDB;
+    `);
+
+    // 14. smf_interventions (SMF Monitoring Intervention & Follow-up persistence)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS smf_interventions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        institution_id INT NOT NULL DEFAULT 1,
+        title VARCHAR(255) NOT NULL,
+        target_group VARCHAR(255) NOT NULL,
+        phase VARCHAR(150) NOT NULL,
+        status VARCHAR(50) DEFAULT 'Active',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_smfint_inst (institution_id)
+      ) ENGINE=InnoDB;
+    `);
+
     // Security & session revocation columns
     await ensureColumn(conn, 'users', 'token_version', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'uploaded_files', 'uploaded_by_user_id', 'INT NULL');

@@ -83,7 +83,11 @@ export const SystemSettingsView: React.FC = () => {
   });
 
   const togglePolicy = (key: keyof typeof sectionPolicies, value: boolean | string) => {
-    setSectionPolicies((prev) => ({ ...prev, [key]: value }));
+    setSectionPolicies((prev) => {
+      const next = { ...prev, [key]: value };
+      setForm((prevForm) => ({ ...prevForm, policies: next } as GeneralSettingsForm));
+      return next;
+    });
   };
 
   const updateField = <K extends keyof GeneralSettingsForm>(

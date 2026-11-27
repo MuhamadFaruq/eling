@@ -303,6 +303,33 @@ export const adminApi = {
     return await res.json();
   },
 
+  async getRecurringRules() {
+    const res = await apiFetch(`${API_ADMIN}/classes/recurring`);
+    if (!res.ok) throw new Error('Failed to fetch recurring rules');
+    return await res.json();
+  },
+
+  async createRecurringRule(data: {
+    className: string;
+    program: string;
+    tutor: string;
+    pattern: string;
+    timeRange: string;
+  }) {
+    const res = await apiFetch(`${API_ADMIN}/classes/recurring`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    return await res.json();
+  },
+
+  async toggleRecurringRule(id: string) {
+    const res = await apiFetch(`${API_ADMIN}/classes/recurring/${id}/toggle`, {
+      method: 'PATCH',
+    });
+    return await res.json();
+  },
+
   // --- 6. ASSESSMENTS ---
   async getAssessments() {
     const res = await apiFetch(`${API_ADMIN}/assessments`);
@@ -367,6 +394,14 @@ export const adminApi = {
   async getSmf() {
     const res = await apiFetch(`${API_ADMIN}/smf`);
     if (!res.ok) throw new Error('Failed to fetch SMF monitoring');
+    return await res.json();
+  },
+
+  async createSmfIntervention(data: { title: string; targetGroup: string; phase: string }) {
+    const res = await apiFetch(`${API_ADMIN}/smf/interventions`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
     return await res.json();
   },
 

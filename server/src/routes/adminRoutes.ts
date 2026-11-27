@@ -19,6 +19,8 @@ import {
   createAdminTicketSchema,
   updateStatusSchema,
   inviteAdminUserSchema,
+  createRecurringRuleSchema,
+  createSmfInterventionSchema,
 } from '../validators/adminValidators.ts';
 
 const router = Router();
@@ -58,6 +60,9 @@ router.get('/classes', adminGuard, adminController.getClasses);
 router.post('/classes', adminGuard, validate({ body: createClassSchema }), adminController.createClass);
 router.patch('/classes/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateClassStatus);
 router.delete('/classes/:id', adminGuard, adminController.deleteClass);
+router.get('/classes/recurring', adminGuard, adminController.getRecurringRules);
+router.post('/classes/recurring', adminGuard, validate({ body: createRecurringRuleSchema }), adminController.createRecurringRule);
+router.patch('/classes/recurring/:id/toggle', adminGuard, adminController.toggleRecurringRule);
 
 // 6. Assessments
 router.get('/assessments', adminGuard, adminController.getAssessments);
@@ -73,6 +78,7 @@ router.delete('/feedbacks/:id', adminGuard, adminController.deleteFeedback);
 
 // 8. SMF Monitoring
 router.get('/smf', adminGuard, adminController.getSmfMonitoring);
+router.post('/smf/interventions', adminGuard, validate({ body: createSmfInterventionSchema }), adminController.createSmfIntervention);
 
 // 9. Reports & Analytics
 router.get('/reports', adminGuard, adminController.getReports);

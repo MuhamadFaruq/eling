@@ -1197,4 +1197,60 @@ describe('Elingways Enterprise API & Security Suite', () => {
     assert.ok(Array.isArray(stateRes.json.data.programs));
     assert.ok(stateRes.json.data.programs.length > 0);
   });
+
+  it('33. Admin Classes & Scheduling Recurring Rules persist and toggle in MySQL', async () => {
+    const adminAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+
+    const createRule = await api(
+      'POST',
+      '/api/admin/classes/recurring',
+      {
+        className: 'Weekly TOEFL Drill',
+        program: 'TOEFL ITP Preparation',
+        tutor: 'Dr. Maya Lin, M.Hum.',
+        pattern: 'Every Mon & Wed',
+        timeRange: '10:00 - 11:30',
+      },
+      adminAuth
+    );
+    assert.equal(createRule.status, 201);
+    const ruleId = createRule.json.data.id;
+
+    const toggleRes = await api('PATCH', `/api/admin/classes/recurring/${ruleId}/toggle`, undefined, adminAuth);
+    assert.equal(toggleRes.status, 200);
+    assert.equal(toggleRes.json.data.active, false);
+
+    const listRes = await api('GET', '/api/admin/classes/recurring', undefined, adminAuth);
+    assert.equal(listRes.status, 200);
+    assert.ok(listRes.json.data.some((r: any) => String(r.id) === String(ruleId) && r.active === false));
+
+    await pool.query('DELETE FROM recurring_class_rules WHERE id = ?', [ruleId]);
+  });
+
+  it('34. Admin SMF Monitoring Interventions persist in MySQL and load in GET /api/admin/smf', async () => {
+    const adminAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+
+    const createInt = await api(
+      'POST',
+      '/api/admin/smf/interventions',
+      {
+        title: 'Targeted Speaking Clinic',
+        targetGroup: 'At-Risk Learners (GE-03)',
+        phase: 'Mid-Semester',
+      },
+      adminAuth
+    );
+    assert.equal(createInt.status, 201);
+    const intId = createInt.json.data.id;
+
+    const smfRes = await api('GET', '/api/admin/smf', undefined, adminAuth);
+    assert.equal(smfRes.status, 200);
+    assert.ok(
+      (smfRes.json.data.interventions || []).some(
+        (i: any) => String(i.id) === String(intId) && i.title === 'Targeted Speaking Clinic'
+      )
+    );
+
+    await pool.query('DELETE FROM smf_interventions WHERE id = ?', [intId]);
+  });
 });

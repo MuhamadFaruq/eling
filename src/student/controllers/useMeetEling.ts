@@ -30,6 +30,9 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
     'Write an essay about the importance of learning English in the digital era...'
   );
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
+  const [writingFeedback, setWritingFeedback] = useState<string>(
+    'Your writing shows clear ideas and good organization. You can improve the use of linking words and vary your vocabulary for a more academic tone.'
+  );
 
   // Learning Support state
   const [supportQuestion, setSupportQuestion] = useState<string>('');
@@ -163,6 +166,26 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
     }
   };
 
+  const handleAnalyzeWriting = () => {
+    if (!writingText.trim()) return;
+    setIsAnalyzing(true);
+    studentApi
+      .sendAiChat({
+        message: `Please analyze my ${writingTab}: "${writingText.trim()}"`,
+        contextModule: 'meet-eling',
+        unitTitle: `Writing Assistant (${writingTab})`,
+      })
+      .then((res) => {
+        if (res?.data?.aiReply) {
+          setWritingFeedback(res.data.aiReply);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        setIsAnalyzing(false);
+      });
+  };
+
   const handleAskSupport = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!supportQuestion.trim()) return;
@@ -211,6 +234,8 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
     setWritingText,
     isAnalyzing,
     setIsAnalyzing,
+    writingFeedback,
+    handleAnalyzeWriting,
     supportQuestion,
     setSupportQuestion,
     supportAnswer,

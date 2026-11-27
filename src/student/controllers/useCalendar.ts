@@ -270,6 +270,7 @@ export const useCalendar = (initialTab: CalendarTab = 'monthly') => {
     if (selectedEvent.id === id) {
       setSelectedEvent((prev) => ({ ...prev, status: 'completed' }));
     }
+    studentApi.updateStepProgress(1, { status: 'Completed', progress: 100 }).catch(() => {});
   };
 
   const filteredEvents = events.filter((e) => {

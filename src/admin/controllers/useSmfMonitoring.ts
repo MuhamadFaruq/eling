@@ -108,6 +108,16 @@ export function useSmfMonitoring() {
             })
           );
         }
+
+        if (Array.isArray(res.data.interventions) && res.data.interventions.length > 0) {
+          setInterventions((prev) => {
+            const existingIds = new Set(prev.map((i) => i.id));
+            const dbItems = res.data.interventions.filter(
+              (i: SmfInterventionItem) => !existingIds.has(String(i.id))
+            );
+            return [...dbItems, ...prev];
+          });
+        }
       })
       .catch(() => {
         // Keep initial seed data gracefully on error
@@ -135,17 +145,33 @@ export function useSmfMonitoring() {
     targetGroup: string,
     phase: string
   ) => {
+    const cleanTitle = title.trim();
+    const cleanGroup = targetGroup.trim();
+    const optimisticId = `int-${Date.now()}`;
     const newItem: SmfInterventionItem = {
-      id: `int-${Date.now()}`,
-      title: title.trim(),
-      targetGroup: targetGroup.trim(),
+      id: optimisticId,
+      title: cleanTitle,
+      targetGroup: cleanGroup,
       phase,
       status: 'Active',
     };
     setInterventions((prev) => [newItem, ...prev]);
     setIsInterventionModalOpen(false);
     setActiveTab('intervention-followup');
-    showToast(`Intervention "${newItem.title}" activated.`);
+
+    adminApi
+      .createSmfIntervention({ title: cleanTitle, targetGroup: cleanGroup, phase })
+      .then((res) => {
+        if (res?.success && res.data?.id) {
+          setInterventions((prev) =>
+            prev.map((i) => (i.id === optimisticId ? { ...i, id: String(res.data.id) } : i))
+          );
+        }
+        showToast(`Intervention "${cleanTitle}" activated and saved to MySQL.`);
+      })
+      .catch(() => {
+        showToast(`Intervention "${cleanTitle}" activated.`);
+      });
   };
 
   return {

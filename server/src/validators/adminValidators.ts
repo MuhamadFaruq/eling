@@ -123,6 +123,20 @@ export const inviteAdminUserSchema = z.object({
   role: z.string().min(2).default('Program Manager'),
 });
 
+export const createRecurringRuleSchema = z.object({
+  className: z.string().min(2, 'Class name is required'),
+  program: z.string().min(2, 'Program is required'),
+  tutor: z.string().min(2, 'Tutor is required'),
+  pattern: z.string().min(2, 'Pattern is required'),
+  timeRange: z.string().min(2, 'Time range is required'),
+});
+
+export const createSmfInterventionSchema = z.object({
+  title: z.string().min(2, 'Intervention title is required'),
+  targetGroup: z.string().min(2, 'Target group is required'),
+  phase: z.string().min(2, 'Phase is required'),
+});
+
 export const createFeedbackSchema = z.object({
   learnerName: z.string().min(2, 'Learner name is required'),
   learnerId: z.string().optional(),

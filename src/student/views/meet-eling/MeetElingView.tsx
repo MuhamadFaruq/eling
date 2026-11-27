@@ -43,6 +43,8 @@ export const MeetElingView: React.FC<MeetElingViewProps> = ({
     setWritingText,
     isAnalyzing,
     setIsAnalyzing,
+    writingFeedback,
+    handleAnalyzeWriting,
     supportQuestion,
     setSupportQuestion,
     supportAnswer,
@@ -126,6 +128,8 @@ export const MeetElingView: React.FC<MeetElingViewProps> = ({
           setText={setWritingText}
           isAnalyzing={isAnalyzing}
           setIsAnalyzing={setIsAnalyzing}
+          feedbackText={writingFeedback}
+          onAnalyze={handleAnalyzeWriting}
         />
       )}
 
