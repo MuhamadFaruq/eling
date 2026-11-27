@@ -89,19 +89,21 @@ export function useCourseContent() {
         }
       })
       .catch(() => {});
-    adminApi
-      .getCatalogCategories()
-      .then((res) => {
-        if (
-          active &&
-          res?.success &&
-          Array.isArray(res.data?.courseCategories) &&
-          res.data.courseCategories.length > 0
-        ) {
-          setCourseCategoryOptions(res.data.courseCategories.map((c: any) => c.label).filter(Boolean));
-        }
-      })
-      .catch(() => {});
+    if (typeof adminApi.getCatalogCategories === 'function') {
+      adminApi
+        .getCatalogCategories()
+        .then((res) => {
+          if (
+            active &&
+            res?.success &&
+            Array.isArray(res.data?.courseCategories) &&
+            res.data.courseCategories.length > 0
+          ) {
+            setCourseCategoryOptions(res.data.courseCategories.map((c: any) => c.label).filter(Boolean));
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       active = false;
     };

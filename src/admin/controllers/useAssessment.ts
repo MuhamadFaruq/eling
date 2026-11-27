@@ -135,19 +135,21 @@ export function useAssessment() {
         }
       })
       .catch(() => {});
-    adminApi
-      .getCatalogCategories()
-      .then((res) => {
-        if (
-          active &&
-          res?.success &&
-          Array.isArray(res.data?.assessmentCategories) &&
-          res.data.assessmentCategories.length > 0
-        ) {
-          setAssessmentCategories(res.data.assessmentCategories);
-        }
-      })
-      .catch(() => {});
+    if (typeof adminApi.getCatalogCategories === 'function') {
+      adminApi
+        .getCatalogCategories()
+        .then((res) => {
+          if (
+            active &&
+            res?.success &&
+            Array.isArray(res.data?.assessmentCategories) &&
+            res.data.assessmentCategories.length > 0
+          ) {
+            setAssessmentCategories(res.data.assessmentCategories);
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       active = false;
     };
