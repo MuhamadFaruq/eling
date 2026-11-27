@@ -4,6 +4,7 @@ import { Request, Response } from 'express';
 import { pool } from '../config/db.ts';
 import { asyncHandler } from '../utils/asyncHandler.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
+import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from '../services/auditService.ts';
 import { overviewService } from '../services/overviewService.ts';
 import { learnerService } from '../services/learnerService.ts';
@@ -62,13 +63,28 @@ export const adminController = {
   createCourse: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
-    const course = await courseService.createCourse(req.body, author, institutionId);
-    res.status(201).json(ApiResponse.created(course, 'Course created successfully'));
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const safeStatus =
+      !isSuperadmin && req.body.status === 'Published'
+        ? 'Pending Approval'
+        : req.body.status || 'Pending Approval';
+    const course = await courseService.createCourse(
+      { ...req.body, status: safeStatus },
+      author,
+      institutionId
+    );
+    res.status(201).json(ApiResponse.created(course, 'Course created and submitted for Superadmin approval'));
   }),
 
   updateCourseStatus: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
+    const isSuperadmin = req.user?.role === 'superadmin';
+    if (!isSuperadmin && req.body.status === 'Published') {
+      throw ApiError.forbidden(
+        'Only Superadmin can approve and publish courses. Please submit with status "Pending Approval".'
+      );
+    }
     const updated = await courseService.updateCourseStatus(req.params.id, req.body.status, author, institutionId);
     res.json(ApiResponse.ok(updated, 'Course status updated successfully'));
   }),

@@ -88,6 +88,19 @@ async function syncTicketsCollectionToMySql(ticketsList: any[]) {
   }
 }
 
+async function syncContentRecordsToMySql(contentList: any[]) {
+  if (!Array.isArray(contentList) || contentList.length === 0) return;
+  const allowedStatuses = new Set(['Published', 'Pending Approval', 'Draft', 'Archived']);
+  for (const item of contentList) {
+    const rawId = String(item?.id || '').trim();
+    const status = String(item?.status || '').trim();
+    if (!rawId.startsWith('db-crs-') || !allowedStatuses.has(status)) continue;
+    const courseId = Number(rawId.replace('db-crs-', ''));
+    if (!Number.isFinite(courseId) || courseId <= 0) continue;
+    await pool.query('UPDATE courses SET status = ? WHERE id = ?', [status, courseId]);
+  }
+}
+
 export const superadminController = {
   getState: asyncHandler(async (req: Request, res: Response) => {
     const [rows]: any = await pool.query(
@@ -186,15 +199,47 @@ export const superadminController = {
     const [dbCourses]: any = await pool.query(
       'SELECT * FROM courses ORDER BY id ASC LIMIT 200'
     );
-    if (Array.isArray(dbCourses) && dbCourses.length > 0) {
+    if (Array.isArray(dbCourses)) {
+      const dbCourseById = new Map<string, any>();
+      for (const c of dbCourses) {
+        dbCourseById.set(`db-crs-${c.id}`, c);
+      }
+
+      const mapDbStatus = (raw: string) =>
+        raw === 'Draft'
+          ? 'Draft'
+          : raw === 'Archived'
+          ? 'Archived'
+          : raw === 'Pending Approval'
+          ? 'Pending Approval'
+          : 'Published';
+
       const existingContent: any[] = Array.isArray(collections.contentRecords)
         ? collections.contentRecords
+            .filter((item: any) => !String(item?.id || '').startsWith('db-crs-') || dbCourseById.has(String(item.id)))
+            .map((item: any) => {
+              const dbMatch = dbCourseById.get(String(item?.id || ''));
+              if (!dbMatch) return item;
+              return {
+                ...item,
+                title: dbMatch.title,
+                description: dbMatch.description || item.description,
+                program: dbMatch.program || item.program,
+                status: mapDbStatus(dbMatch.status),
+              };
+            })
         : [];
+
+      const seenIds = new Set(existingContent.map((c: any) => String(c?.id || '')));
       const seenCourseTitles = new Set(
         existingContent.map((c: any) => String(c?.title || '').toLowerCase())
       );
       const mappedDbCourses = dbCourses
-        .filter((c: any) => !seenCourseTitles.has(String(c.title || '').toLowerCase()))
+        .filter(
+          (c: any) =>
+            !seenIds.has(`db-crs-${c.id}`) &&
+            !seenCourseTitles.has(String(c.title || '').toLowerCase())
+        )
         .map((c: any) => ({
           id: `db-crs-${c.id}`,
           title: c.title,
@@ -204,14 +249,16 @@ export const superadminController = {
           typeTone: 'blue' as const,
           tabGroup: 'Learning Materials' as const,
           lastUpdatedDate: 'Live DB',
-          lastUpdatedAuthor: 'DB Sync',
-          status: c.status === 'Draft' ? 'Draft' : c.status === 'Archived' ? 'Archived' : 'Published',
+          lastUpdatedAuthor: 'Admin Submission',
+          status: mapDbStatus(c.status),
           views: 0,
           level: 'All Levels',
           duration: '-',
           fileSize: '-',
         }));
-      collections.contentRecords = [...existingContent, ...mappedDbCourses];
+      if (existingContent.length > 0 || mappedDbCourses.length > 0) {
+        collections.contentRecords = [...existingContent, ...mappedDbCourses];
+      }
     }
 
     // Merge relational assessments into collections.assessmentRecords
@@ -357,6 +404,8 @@ export const superadminController = {
       await syncUsersCollectionToMySql(data);
     } else if (key === 'tickets' && Array.isArray(data)) {
       await syncTicketsCollectionToMySql(data);
+    } else if (key === 'contentRecords' && Array.isArray(data)) {
+      await syncContentRecordsToMySql(data);
     }
 
     await auditService.record({

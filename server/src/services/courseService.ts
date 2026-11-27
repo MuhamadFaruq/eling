@@ -37,7 +37,7 @@ export const courseService = {
         data.description,
         data.unitsCount || 0,
         data.materialsCount || 0,
-        data.status || 'Draft',
+        data.status || 'Pending Approval',
         data.thumbnail || '/image/hero_laptop.webp',
         institutionId,
       ]

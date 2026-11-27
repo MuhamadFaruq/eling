@@ -26,20 +26,25 @@ export const CourseCard: React.FC<CourseCardProps> = ({
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const isPending = course.status === 'Pending Approval';
   const isDraft = course.status === 'Draft';
   const isArchived = course.status === 'Archived';
 
-  const progressColor = isDraft
-    ? 'bg-amber-400'
-    : isArchived
-      ? 'bg-slate-400'
-      : 'bg-[#10B981]';
+  const progressColor = isPending
+    ? 'bg-blue-500'
+    : isDraft
+      ? 'bg-amber-400'
+      : isArchived
+        ? 'bg-slate-400'
+        : 'bg-[#10B981]';
 
-  const statusBadgeClass = isDraft
-    ? 'bg-amber-50 text-amber-700 border border-amber-200/60'
-    : isArchived
-      ? 'bg-slate-100 text-slate-600 border border-slate-200'
-      : 'bg-emerald-50 text-emerald-700 border border-emerald-200/60';
+  const statusBadgeClass = isPending
+    ? 'bg-blue-50 text-blue-700 border border-blue-200/60'
+    : isDraft
+      ? 'bg-amber-50 text-amber-700 border border-amber-200/60'
+      : isArchived
+        ? 'bg-slate-100 text-slate-600 border border-slate-200'
+        : 'bg-emerald-50 text-emerald-700 border border-emerald-200/60';
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 p-3.5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between relative">
@@ -82,13 +87,13 @@ export const CourseCard: React.FC<CourseCardProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      onStatusChange(course.id, 'Published');
+                      onStatusChange(course.id, 'Pending Approval');
                       setMenuOpen(false);
                     }}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
+                    className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Publish</span>
+                    <span>Submit for Approval</span>
                   </button>
                   <button
                     type="button"

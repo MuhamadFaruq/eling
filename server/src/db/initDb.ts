@@ -210,7 +210,7 @@ export async function initializeDatabase() {
         units_count INT DEFAULT 0,
         materials_count INT DEFAULT 0,
         progress INT DEFAULT 0,
-        status ENUM('Published', 'Draft', 'Archived') DEFAULT 'Published',
+        status ENUM('Published', 'Pending Approval', 'Draft', 'Archived') DEFAULT 'Pending Approval',
         thumbnail VARCHAR(500),
         updated_order INT DEFAULT 1,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -735,6 +735,9 @@ export async function initializeDatabase() {
     // Ensure multi-tenant institution_id columns on Admin & remaining LMS tables
     await ensureColumn(conn, 'programs', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'courses', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await conn.query(
+      "ALTER TABLE courses MODIFY COLUMN status ENUM('Published', 'Pending Approval', 'Draft', 'Archived') DEFAULT 'Pending Approval'"
+    );
     await ensureColumn(conn, 'learners', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'tutors', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'classes', 'institution_id', 'INT NOT NULL DEFAULT 1');

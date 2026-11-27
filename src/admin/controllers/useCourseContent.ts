@@ -27,7 +27,7 @@ export interface NewCourseInput {
   category: string;
   description: string;
   unitsCount: number;
-  status: 'Published' | 'Draft';
+  status: 'Pending Approval' | 'Draft';
 }
 
 export interface NewUploadInput {
@@ -89,11 +89,13 @@ export function useCourseContent() {
 
   const statusCounts = useMemo(() => {
     const published = courses.filter((c) => c.status === 'Published').length;
+    const pendingApproval = courses.filter((c) => c.status === 'Pending Approval').length;
     const draft = courses.filter((c) => c.status === 'Draft').length;
     const archived = courses.filter((c) => c.status === 'Archived').length;
     return {
       All: courses.length,
       Published: published,
+      'Pending Approval': pendingApproval,
       Draft: draft,
       Archived: archived,
     };

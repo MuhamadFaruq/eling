@@ -1285,4 +1285,97 @@ describe('Elingways Enterprise API & Security Suite', () => {
     assert.equal(getRes.json.data.institutionName, 'Universitas Sugeng Hartono (USH)');
     assert.equal(getRes.json.data.contactPhone, '+62 271 888999');
   });
+
+  it('36. Course approval flow: Admin creates course -> Pending Approval (hidden from Student) -> Superadmin approves -> appears in Student LearnSpace', async () => {
+    const adminLogin = await api('POST', '/api/auth/login', {
+      email: 'karin@ush.ac.id',
+      password: 'password123',
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminAuth = {
+      Authorization: `Bearer ${adminLogin.json.data.token}`,
+      'X-Enforce-RBAC': 'true',
+    };
+    const superAuth = {
+      Authorization: `Bearer ${superadminToken}`,
+      'X-Enforce-RBAC': 'true',
+    };
+    const studentAuth = {
+      Authorization: `Bearer ${studentToken}`,
+      'X-Enforce-RBAC': 'true',
+    };
+
+    const uniqueTitle = `Approval Flow Course ${Date.now()}`;
+
+    // 1. Admin creates course (even if status='Published' is sent, backend forces 'Pending Approval')
+    const createRes = await api(
+      'POST',
+      '/api/admin/courses',
+      {
+        title: uniqueTitle,
+        category: 'Speaking',
+        program: 'General English (USH)',
+        description: 'End-to-end approval flow verification course',
+        unitsCount: 6,
+        status: 'Published',
+      },
+      adminAuth
+    );
+    assert.equal(createRes.status, 201);
+    const courseId = createRes.json.data.id;
+    assert.equal(createRes.json.data.status, 'Pending Approval');
+
+    // 2. Admin cannot directly self-publish via PATCH /status
+    const selfPublishRes = await api(
+      'PATCH',
+      `/api/admin/courses/${courseId}/status`,
+      { status: 'Published' },
+      adminAuth
+    );
+    assert.equal(selfPublishRes.status, 403);
+
+    // 3. Student LearnSpace must NOT show the course before Superadmin approval
+    const studentBefore = await api('GET', '/api/student/learnspace', undefined, studentAuth);
+    assert.equal(studentBefore.status, 200);
+    assert.ok(
+      !(studentBefore.json.data.videos || []).some((v: any) => v.title === uniqueTitle),
+      'Unapproved course must not appear in Student LearnSpace'
+    );
+
+    // 4. Superadmin sees course as Pending Approval and approves it
+    const stateBefore = await api('GET', '/api/superadmin/state', undefined, superAuth);
+    assert.equal(stateBefore.status, 200);
+    const contentRecords: any[] = stateBefore.json.data.contentRecords || [];
+    const targetItem = contentRecords.find((c: any) => c.id === `db-crs-${courseId}`);
+    assert.ok(targetItem, 'Superadmin state must include the newly created course');
+    assert.equal(targetItem.status, 'Pending Approval');
+
+    const updatedRecords = contentRecords.map((c: any) =>
+      c.id === `db-crs-${courseId}` ? { ...c, status: 'Published' } : c
+    );
+    const saveRes = await api(
+      'PUT',
+      '/api/superadmin/collections/contentRecords',
+      { data: updatedRecords },
+      superAuth
+    );
+    assert.equal(saveRes.status, 200);
+
+    // 5. Student LearnSpace NOW shows the approved course
+    const studentAfter = await api('GET', '/api/student/learnspace', undefined, studentAuth);
+    assert.equal(studentAfter.status, 200);
+    assert.ok(
+      (studentAfter.json.data.videos || []).some((v: any) => v.title === uniqueTitle),
+      'Superadmin-approved course must appear in Student LearnSpace'
+    );
+
+    // Cleanup
+    await api('DELETE', `/api/admin/courses/${courseId}`, undefined, adminAuth);
+    await api(
+      'PUT',
+      '/api/superadmin/collections/contentRecords',
+      { data: contentRecords.filter((c: any) => c.id !== `db-crs-${courseId}`) },
+      superAuth
+    );
+  });
 });

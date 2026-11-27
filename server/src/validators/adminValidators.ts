@@ -47,7 +47,7 @@ export const createCourseSchema = z.object({
   description: z.string().min(3, 'Description must be at least 3 characters'),
   unitsCount: z.number().int().min(0).default(0),
   materialsCount: z.number().int().min(0).default(0),
-  status: z.enum(['Published', 'Draft', 'Archived']).default('Draft'),
+  status: z.enum(['Published', 'Pending Approval', 'Draft', 'Archived']).default('Pending Approval'),
   thumbnail: z.string().optional(),
 });
 

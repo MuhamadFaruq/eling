@@ -54,6 +54,7 @@ export const CourseContentView: React.FC = () => {
 
   const statusTabs: { key: CourseStatusFilter; label: string }[] = [
     { key: 'All', label: `All (${statusCounts.All})` },
+    { key: 'Pending Approval', label: `Pending Approval (${statusCounts['Pending Approval']})` },
     { key: 'Published', label: `Published (${statusCounts.Published})` },
     { key: 'Draft', label: `Draft (${statusCounts.Draft})` },
     { key: 'Archived', label: `Archived (${statusCounts.Archived})` },

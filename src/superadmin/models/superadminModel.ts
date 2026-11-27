@@ -769,7 +769,7 @@ export interface ContentRecord {
   program: string;
   lastUpdatedDate: string;
   lastUpdatedAuthor: string;
-  status: 'Published' | 'Draft' | 'Archived';
+  status: 'Published' | 'Pending Approval' | 'Draft' | 'Archived';
   views: number;
   level: string;
   duration: string;
@@ -940,7 +940,7 @@ export interface AssessmentRecord {
   itemsCount: number | null;
   difficulty: DifficultyLevel | null;
   difficultyTone?: Tone;
-  status: 'Published' | 'Draft' | 'Archived';
+  status: 'Published' | 'Pending Approval' | 'Draft' | 'Archived';
   lastUpdatedDate: string;
   lastUpdatedAuthor: string;
 }

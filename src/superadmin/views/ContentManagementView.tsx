@@ -370,6 +370,7 @@ export const ContentManagementView: React.FC = () => {
               value: statusFilter,
               options: [
                 { value: 'All', label: 'All Status' },
+                { value: 'Pending Approval', label: 'Pending Approval' },
                 { value: 'Published', label: 'Published' },
                 { value: 'Draft', label: 'Draft' },
                 { value: 'Archived', label: 'Archived' },
@@ -407,7 +408,7 @@ export const ContentManagementView: React.FC = () => {
           }}
           bulkActions={[
             {
-              label: 'Publish Selected',
+              label: 'Approve & Publish Selected',
               icon: <CircleCheck className="w-3.5 h-3.5" />,
               onClick: (ids) => {
                 const idSet = new Set(ids);
@@ -415,7 +416,7 @@ export const ContentManagementView: React.FC = () => {
                   prev.map((c) => (idSet.has(c.id) ? { ...c, status: 'Published' } : c)),
                 );
                 table.selection.onClear?.();
-                notify(`Published ${ids.length} content item(s).`, 'success');
+                notify(`Approved & published ${ids.length} content item(s) to Student portal.`, 'success');
               },
             },
             {
@@ -501,7 +502,13 @@ export const ContentManagementView: React.FC = () => {
               render: (r) => (
                 <Badge
                   tone={
-                    r.status === 'Published' ? 'green' : r.status === 'Draft' ? 'amber' : 'slate'
+                    r.status === 'Published'
+                      ? 'green'
+                      : r.status === 'Pending Approval'
+                        ? 'blue'
+                        : r.status === 'Draft'
+                          ? 'amber'
+                          : 'slate'
                   }
                 >
                   {r.status}
@@ -522,17 +529,41 @@ export const ContentManagementView: React.FC = () => {
           rowActions={(r) => [
             { label: 'Preview Content', onClick: () => setSelectedId(r.id) },
             { label: 'Edit Metadata', onClick: () => notify(`Editing ${r.title}...`) },
-            {
-              label: r.status === 'Published' ? 'Archive Item' : 'Publish Item',
-              danger: r.status === 'Published',
-              onClick: () => {
-                const nextStatus = r.status === 'Published' ? 'Archived' : 'Published';
-                setRecords((prev) =>
-                  prev.map((c) => (c.id === r.id ? { ...c, status: nextStatus } : c)),
-                );
-                notify(`${r.title} marked as ${nextStatus}.`, 'success');
-              },
-            },
+            ...(r.status === 'Pending Approval'
+              ? [
+                  {
+                    label: 'Approve & Publish',
+                    onClick: () => {
+                      setRecords((prev) =>
+                        prev.map((c) => (c.id === r.id ? { ...c, status: 'Published' } : c)),
+                      );
+                      notify(`${r.title} approved & published to Student portal.`, 'success');
+                    },
+                  },
+                  {
+                    label: 'Reject to Draft',
+                    danger: true,
+                    onClick: () => {
+                      setRecords((prev) =>
+                        prev.map((c) => (c.id === r.id ? { ...c, status: 'Draft' } : c)),
+                      );
+                      notify(`${r.title} returned to Admin as Draft.`, 'info');
+                    },
+                  },
+                ]
+              : [
+                  {
+                    label: r.status === 'Published' ? 'Archive Item' : 'Approve & Publish',
+                    danger: r.status === 'Published',
+                    onClick: () => {
+                      const nextStatus = r.status === 'Published' ? 'Archived' : 'Published';
+                      setRecords((prev) =>
+                        prev.map((c) => (c.id === r.id ? { ...c, status: nextStatus } : c)),
+                      );
+                      notify(`${r.title} marked as ${nextStatus}.`, 'success');
+                    },
+                  },
+                ]),
           ]}
         />
 

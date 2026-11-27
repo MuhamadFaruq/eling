@@ -5,7 +5,7 @@ export type CourseContentTab =
   | 'question-bank'
   | 'content-templates';
 
-export type CourseStatusFilter = 'All' | 'Published' | 'Draft' | 'Archived';
+export type CourseStatusFilter = 'All' | 'Published' | 'Pending Approval' | 'Draft' | 'Archived';
 
 export type CourseBadgeColor =
   | 'blue'
@@ -38,7 +38,7 @@ export interface AdminCourseItem {
   unitsCount: number;
   materialsCount: number;
   progress: number;
-  status: 'Published' | 'Draft' | 'Archived';
+  status: 'Published' | 'Pending Approval' | 'Draft' | 'Archived';
   thumbnail: string;
   updatedOrder: number;
 }
