@@ -1,5 +1,19 @@
-import React, { useEffect, useState } from 'react';
-import { Layers, Plus, Trash2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  FileText,
+  Layers,
+  ListChecks,
+  Plus,
+  Search,
+  Settings2,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { superadminApi } from '../services/superadminApi';
 
 interface ExamQuestion {
@@ -30,6 +44,8 @@ interface ExamSection {
   questions: ExamQuestion[];
 }
 
+type WorkspaceTab = 'questions' | 'add-question' | 'settings';
+
 const SIX_SKILLS = ['Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar'];
 const FIVE_TYPES = [
   'Multiple Choice',
@@ -38,6 +54,8 @@ const FIVE_TYPES = [
   'Group Assignment',
   'Assessment Test / Task',
 ];
+const PROGRAMS = ['SHINE', 'GLORY', 'TRIUMPH', 'EXCLUSIVE'];
+const QUESTIONS_PER_PAGE = 8;
 
 export const QuestionSectionBuilderModal: React.FC<{
   isOpen: boolean;
@@ -46,8 +64,22 @@ export const QuestionSectionBuilderModal: React.FC<{
 }> = ({ isOpen, onClose, onNotify }) => {
   const [sections, setSections] = useState<ExamSection[]>([]);
   const [selectedSectionId, setSelectedSectionId] = useState<string>('');
+  const [isCreatingSection, setIsCreatingSection] = useState(false);
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('questions');
+  const [loading, setLoading] = useState(false);
 
-  // Section form
+  // Left pane section filters
+  const [sectionSearch, setSectionSearch] = useState('');
+  const [sectionProgramFilter, setSectionProgramFilter] = useState('All');
+
+  // Right pane question filters & pagination
+  const [qSearch, setQSearch] = useState('');
+  const [qSkillFilter, setQSkillFilter] = useState('All');
+  const [qTypeFilter, setQTypeFilter] = useState('All');
+  const [qPage, setQPage] = useState(1);
+  const [expandedQuestionId, setExpandedQuestionId] = useState<string | null>(null);
+
+  // Create Section form
   const [secTitle, setSecTitle] = useState('');
   const [secProgram, setSecProgram] = useState('SHINE');
   const [secOrder, setSecOrder] = useState(1);
@@ -60,33 +92,117 @@ export const QuestionSectionBuilderModal: React.FC<{
   const [secReviewPolicy, setSecReviewPolicy] = useState<'full_review' | 'score_only' | 'after_deadline'>('full_review');
   const [secStatus, setSecStatus] = useState<'Published' | 'Draft' | 'Archived'>('Published');
 
-  // Question form
+  // Edit Active Section Settings state
+  const [editMode, setEditMode] = useState<'sequential' | 'flexible'>('flexible');
+  const [editTimeLimit, setEditTimeLimit] = useState(15);
+  const [editMaxAttempts, setEditMaxAttempts] = useState(3);
+  const [editPassingScore, setEditPassingScore] = useState(70);
+  const [editShuffleQ, setEditShuffleQ] = useState(false);
+  const [editShuffleO, setEditShuffleO] = useState(false);
+  const [editReviewPolicy, setEditReviewPolicy] = useState<'full_review' | 'score_only' | 'after_deadline'>('full_review');
+  const [editStatus, setEditStatus] = useState<'Published' | 'Draft' | 'Archived'>('Published');
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [confirmDeleteSection, setConfirmDeleteSection] = useState(false);
+
+  // Add Question form
   const [qType, setQType] = useState(FIVE_TYPES[0]!);
   const [qSkill, setQSkill] = useState('Grammar');
   const [qDifficulty, setQDifficulty] = useState('Intermediate');
-  const [qWeight, setQWeight] = useState(20);
+  const [qWeight, setQWeight] = useState(10);
   const [qOrder, setQOrder] = useState(1);
   const [qPrompt, setQPrompt] = useState('');
   const [qOptionsRaw, setQOptionsRaw] = useState('Option A, Option B, Option C, Option D');
   const [qAnswer, setQAnswer] = useState('');
+  const [savingQuestion, setSavingQuestion] = useState(false);
 
-  const load = () => {
+  const load = (preferredId?: string) => {
+    setLoading(true);
     superadminApi
       .getExamSections()
       .then((res) => {
         if (res?.success && Array.isArray(res.data)) {
           setSections(res.data);
-          if (!selectedSectionId && res.data.length > 0) {
+          if (preferredId) {
+            setSelectedSectionId(preferredId);
+          } else if (res.data.length > 0 && !res.data.some((s: ExamSection) => s.id === selectedSectionId)) {
             setSelectedSectionId(res.data[0].id);
           }
+          setSecOrder(res.data.length + 1);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoading(false));
   };
 
   useEffect(() => {
-    if (isOpen) load();
+    if (isOpen) {
+      load();
+      setIsCreatingSection(false);
+      setWorkspaceTab('questions');
+    }
   }, [isOpen]);
+
+  const activeSection = useMemo(
+    () => sections.find((s) => s.id === selectedSectionId) || sections[0] || null,
+    [sections, selectedSectionId],
+  );
+
+  // Sync edit settings & next question order when activeSection changes
+  useEffect(() => {
+    if (!activeSection) return;
+    setEditMode(activeSection.navigationMode || 'flexible');
+    setEditTimeLimit(activeSection.timeLimitMinutes ?? 15);
+    setEditMaxAttempts(activeSection.maxAttempts ?? 3);
+    setEditPassingScore(activeSection.passingScore ?? 70);
+    setEditShuffleQ(Boolean(activeSection.shuffleQuestions));
+    setEditShuffleO(Boolean(activeSection.shuffleOptions));
+    setEditReviewPolicy(activeSection.reviewPolicy || 'full_review');
+    setEditStatus(activeSection.status || 'Published');
+    setConfirmDeleteSection(false);
+    setQOrder((activeSection.questions?.length || 0) + 1);
+    setQPage(1);
+  }, [activeSection?.id, activeSection?.questions?.length]);
+
+  const filteredSections = useMemo(() => {
+    const q = sectionSearch.trim().toLowerCase();
+    return sections.filter((s) => {
+      if (sectionProgramFilter !== 'All' && s.programCode !== sectionProgramFilter) return false;
+      if (!q) return true;
+      return (
+        s.title.toLowerCase().includes(q) ||
+        s.programCode.toLowerCase().includes(q) ||
+        s.navigationMode.toLowerCase().includes(q)
+      );
+    });
+  }, [sections, sectionSearch, sectionProgramFilter]);
+
+  const filteredQuestions = useMemo(() => {
+    if (!activeSection) return [];
+    const q = qSearch.trim().toLowerCase();
+    return activeSection.questions.filter((item) => {
+      if (qSkillFilter !== 'All' && item.skillCategory !== qSkillFilter) return false;
+      if (qTypeFilter !== 'All' && item.questionType !== qTypeFilter) return false;
+      if (!q) return true;
+      return (
+        item.prompt.toLowerCase().includes(q) ||
+        item.skillCategory.toLowerCase().includes(q) ||
+        item.questionType.toLowerCase().includes(q) ||
+        (item.correctAnswer || '').toLowerCase().includes(q)
+      );
+    });
+  }, [activeSection, qSearch, qSkillFilter, qTypeFilter]);
+
+  const totalQuestionPages = Math.max(1, Math.ceil(filteredQuestions.length / QUESTIONS_PER_PAGE));
+  const safeQPage = Math.min(qPage, totalQuestionPages);
+  const paginatedQuestions = useMemo(() => {
+    const start = (safeQPage - 1) * QUESTIONS_PER_PAGE;
+    return filteredQuestions.slice(start, start + QUESTIONS_PER_PAGE);
+  }, [filteredQuestions, safeQPage]);
+
+  const totalWeight = useMemo(
+    () => (activeSection?.questions || []).reduce((sum, q) => sum + (Number(q.weight) || 0), 0),
+    [activeSection],
+  );
 
   if (!isOpen) return null;
 
@@ -108,19 +224,60 @@ export const QuestionSectionBuilderModal: React.FC<{
         status: secStatus,
       });
       if (res?.success) {
-        onNotify(`Test Section "${secTitle.trim()}" dibuat.`, 'success');
+        onNotify(`Test Section "${secTitle.trim()}" berhasil dibuat.`, 'success');
         setSecTitle('');
-        setSelectedSectionId(res.data.id);
-        load();
+        setIsCreatingSection(false);
+        setWorkspaceTab('questions');
+        load(String(res.data.id));
       }
     } catch {
       onNotify('Gagal membuat Test Section.', 'info');
     }
   };
 
-  const handleCreateQuestion = async (e: React.FormEvent) => {
+  const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSectionId || !qPrompt.trim()) return;
+    if (!activeSection) return;
+    setSavingSettings(true);
+    try {
+      const res = await superadminApi.updateExamSectionSettings(activeSection.id, {
+        navigationMode: editMode,
+        timeLimitMinutes: editTimeLimit,
+        maxAttempts: editMaxAttempts,
+        passingScore: editPassingScore,
+        shuffleQuestions: editShuffleQ,
+        shuffleOptions: editShuffleO,
+        reviewPolicy: editReviewPolicy,
+        status: editStatus,
+      });
+      if (res?.success) {
+        onNotify(`Pengaturan "${activeSection.title}" berhasil disimpan.`, 'success');
+        load(activeSection.id);
+      }
+    } catch {
+      onNotify('Gagal menyimpan pengaturan section.', 'info');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleDeleteSection = async () => {
+    if (!activeSection) return;
+    try {
+      await superadminApi.deleteExamSection(activeSection.id);
+      onNotify(`Section "${activeSection.title}" dihapus.`, 'success');
+      setConfirmDeleteSection(false);
+      setSelectedSectionId('');
+      setWorkspaceTab('questions');
+      load();
+    } catch {
+      onNotify('Gagal menghapus section.', 'info');
+    }
+  };
+
+  const handleCreateQuestion = async (stayOnForm: boolean) => {
+    if (!activeSection || !qPrompt.trim()) return;
+    setSavingQuestion(true);
     try {
       const options =
         qType === 'Multiple Choice'
@@ -130,7 +287,7 @@ export const QuestionSectionBuilderModal: React.FC<{
               .filter(Boolean)
           : [];
       const res = await superadminApi.createExamQuestion({
-        sectionId: Number(selectedSectionId),
+        sectionId: Number(activeSection.id),
         questionOrder: qOrder,
         questionType: qType,
         skillCategory: qSkill,
@@ -141,277 +298,928 @@ export const QuestionSectionBuilderModal: React.FC<{
         correctAnswer: qAnswer.trim(),
       });
       if (res?.success) {
-        onNotify(`Soal (${qType} · ${qSkill}) ditambahkan ke section.`, 'success');
+        onNotify(`Soal #${qOrder} (${qType} · ${qSkill}) ditambahkan.`, 'success');
         setQPrompt('');
         setQAnswer('');
         setQOrder((o) => o + 1);
-        load();
+        load(activeSection.id);
+        if (!stayOnForm) {
+          setWorkspaceTab('questions');
+        }
       }
     } catch {
       onNotify('Gagal menambahkan soal.', 'info');
+    } finally {
+      setSavingQuestion(false);
     }
   };
 
-  const activeSection = sections.find((s) => s.id === selectedSectionId) || sections[0];
-
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top Modal Header */}
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 shrink-0 bg-white">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
               <Layers className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-800">
+            <div className="min-w-0">
+              <h3 className="text-sm font-extrabold text-[#111C4E] truncate">
                 Test Sections & 5-Type / 6-Skill Question Builder
               </h3>
-              <p className="text-[11px] text-slate-500">
-                Atur urutan section (Sequential / Flexible), 6 kategori skill wajib, bobot, & kunci jawaban.
+              <p className="text-[11px] text-slate-500 truncate">
+                Kelola banyak section & puluhan soal dengan rapi — filter per skill/tipe, paginasi, & pengaturan quiz terpisah.
               </p>
             </div>
           </div>
-          <button type="button" onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer">
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer shrink-0"
+            aria-label="Close builder"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-4">
-          {/* 1. Create Section */}
-          <form onSubmit={handleCreateSection} className="bg-slate-50 p-3.5 rounded-xl border border-slate-100 space-y-2.5">
-            <p className="text-[11px] font-extrabold text-slate-700">1. Buat Test Section Baru</p>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-              <input
-                type="text"
-                required
-                value={secTitle}
-                onChange={(e) => setSecTitle(e.target.value)}
-                placeholder="Nama Section (mis. Section 1: Grammar)"
-                className="sm:col-span-2 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
-              />
-              <select
-                value={secProgram}
-                onChange={(e) => setSecProgram(e.target.value)}
-                className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
-              >
-                <option value="SHINE">SHINE</option>
-                <option value="GLORY">GLORY</option>
-                <option value="TRIUMPH">TRIUMPH</option>
-                <option value="EXCLUSIVE">EXCLUSIVE</option>
-              </select>
-              <select
-                value={secMode}
-                onChange={(e) => setSecMode(e.target.value as any)}
-                className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
-              >
-                <option value="flexible">Mode: Flexible (Bebas Pilih)</option>
-                <option value="sequential">Mode: Sequential (Berurutan)</option>
-              </select>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Time Limit (mnt)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={300}
-                  value={secTimeLimit}
-                  onChange={(e) => setSecTimeLimit(Number(e.target.value) || 0)}
-                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Max Attempts</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={50}
-                  value={secMaxAttempts}
-                  onChange={(e) => setSecMaxAttempts(Number(e.target.value) || 0)}
-                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">KKM (Passing)</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={secPassingScore}
-                  onChange={(e) => setSecPassingScore(Number(e.target.value) || 0)}
-                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Review Policy</label>
-                <select
-                  value={secReviewPolicy}
-                  onChange={(e) => setSecReviewPolicy(e.target.value as any)}
-                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
-                >
-                  <option value="full_review">Skor + Kunci</option>
-                  <option value="score_only">Hanya Skor</option>
-                  <option value="after_deadline">Setelah Deadline</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-0.5">Status</label>
-                <select
-                  value={secStatus}
-                  onChange={(e) => setSecStatus(e.target.value as any)}
-                  className="w-full px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
-                >
-                  <option value="Published">Published</option>
-                  <option value="Draft">Draft</option>
-                  <option value="Archived">Archived</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-slate-500 font-semibold">Urutan:</span>
-                  <input
-                    type="number"
-                    min={1}
-                    value={secOrder}
-                    onChange={(e) => setSecOrder(Number(e.target.value) || 1)}
-                    className="w-14 px-2 py-1 text-xs rounded-lg border border-slate-200 bg-white"
-                  />
-                </div>
-                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
-                  <input type="checkbox" checked={secShuffleQ} onChange={(e) => setSecShuffleQ(e.target.checked)} />
-                  <span>Acak Soal</span>
-                </label>
-                <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600 cursor-pointer">
-                  <input type="checkbox" checked={secShuffleO} onChange={(e) => setSecShuffleO(e.target.checked)} />
-                  <span>Acak Opsi</span>
-                </label>
-              </div>
+        {/* 2-Pane Split Body */}
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+          {/* LEFT PANE: Section List */}
+          <aside className="w-full md:w-72 lg:w-80 shrink-0 border-b md:border-b-0 md:border-r border-slate-100 bg-slate-50/60 flex flex-col max-h-56 md:max-h-none">
+            <div className="p-3 border-b border-slate-100 space-y-2 shrink-0">
               <button
-                type="submit"
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer"
+                type="button"
+                onClick={() => setIsCreatingSection(true)}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Tambah Section</span>
+                <span>Buat Test Section Baru</span>
               </button>
-            </div>
-          </form>
 
-          {/* Section Picker */}
-          {sections.length > 0 && (
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              {sections.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setSelectedSectionId(s.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border shrink-0 cursor-pointer ${
-                    activeSection?.id === s.id
-                      ? 'bg-purple-50 text-purple-700 border-purple-300'
-                      : 'bg-white text-slate-600 border-slate-200'
-                  }`}
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={sectionSearch}
+                    onChange={(e) => setSectionSearch(e.target.value)}
+                    placeholder="Cari section..."
+                    className="w-full pl-8 pr-2.5 py-1.5 text-[11px] rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-purple-400"
+                  />
+                </div>
+                <select
+                  value={sectionProgramFilter}
+                  onChange={(e) => setSectionProgramFilter(e.target.value)}
+                  className="px-2 py-1.5 text-[11px] rounded-lg border border-slate-200 bg-white font-semibold text-slate-600"
                 >
-                  #{s.sectionOrder} {s.title} ({s.questions.length} soal · {s.navigationMode})
-                </button>
-              ))}
+                  <option value="All">All</option>
+                  {PROGRAMS.map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+              </div>
             </div>
-          )}
 
-          {/* 2. Add Question to Selected Section */}
-          {activeSection && (
-            <form onSubmit={handleCreateQuestion} className="bg-slate-50 p-3.5 rounded-xl border border-slate-100 space-y-2.5">
-              <p className="text-[11px] font-extrabold text-slate-700">
-                2. Tambah Soal ke: <span className="text-purple-700">{activeSection.title}</span>
+            <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+              <p className="px-1.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                Test Sections ({filteredSections.length})
               </p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <select value={qType} onChange={(e) => setQType(e.target.value)} className="px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-white">
-                  {FIVE_TYPES.map((t) => (
-                    <option key={t} value={t}>{t}</option>
-                  ))}
-                </select>
-                <select value={qSkill} onChange={(e) => setQSkill(e.target.value)} className="px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-white">
-                  {SIX_SKILLS.map((sk) => (
-                    <option key={sk} value={sk}>Skill: {sk}</option>
-                  ))}
-                </select>
-                <select value={qDifficulty} onChange={(e) => setQDifficulty(e.target.value)} className="px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-white">
-                  <option value="Beginner">Beginner</option>
-                  <option value="Intermediate">Intermediate</option>
-                  <option value="Advanced">Advanced</option>
-                </select>
-                <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={qWeight}
-                  onChange={(e) => setQWeight(Number(e.target.value) || 10)}
-                  placeholder="Bobot"
-                  className="px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
-                />
-              </div>
-              <textarea
-                rows={2}
-                required
-                value={qPrompt}
-                onChange={(e) => setQPrompt(e.target.value)}
-                placeholder="Tulis pertanyaan / instruksi soal..."
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
-              />
-              {qType === 'Multiple Choice' && (
-                <input
-                  type="text"
-                  value={qOptionsRaw}
-                  onChange={(e) => setQOptionsRaw(e.target.value)}
-                  placeholder="Opsi jawaban dipisah koma (mis. goes, went, going, gone)"
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
-                />
+              {loading && sections.length === 0 ? (
+                <p className="text-xs text-slate-400 px-2 py-4 text-center">Memuat sections...</p>
+              ) : filteredSections.length === 0 ? (
+                <div className="p-4 text-center bg-white rounded-xl border border-dashed border-slate-200">
+                  <p className="text-xs font-semibold text-slate-600">Belum ada section</p>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Klik &ldquo;Buat Test Section Baru&rdquo; untuk memulai.
+                  </p>
+                </div>
+              ) : (
+                filteredSections.map((s) => {
+                  const isActive = !isCreatingSection && activeSection?.id === s.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setIsCreatingSection(false);
+                        setSelectedSectionId(s.id);
+                      }}
+                      className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-white border-purple-400 shadow-xs ring-1 ring-purple-100'
+                          : 'bg-white/70 border-slate-200/70 hover:bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <p className={`text-xs font-extrabold leading-snug line-clamp-2 ${isActive ? 'text-purple-800' : 'text-slate-800'}`}>
+                          #{s.sectionOrder} {s.title}
+                        </p>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md text-[9.5px] font-bold shrink-0 ${
+                            s.status === 'Published'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : s.status === 'Draft'
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {s.status}
+                        </span>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-500">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                          {s.programCode}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">
+                          {s.questions.length} soal
+                        </span>
+                        <span className="inline-flex items-center gap-0.5">
+                          <Clock className="w-2.5 h-2.5" />
+                          {s.timeLimitMinutes}m
+                        </span>
+                        <span className="capitalize">{s.navigationMode}</span>
+                      </div>
+                    </button>
+                  );
+                })
               )}
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={qAnswer}
-                  onChange={(e) => setQAnswer(e.target.value)}
-                  placeholder="Kunci jawaban (wajib untuk Multiple Choice / Fill in the Blank)"
-                  className="flex-1 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
-                />
-                <button
-                  type="submit"
-                  className="px-3.5 py-1.5 rounded-lg bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
-                >
-                  Simpan Soal
-                </button>
-              </div>
-            </form>
-          )}
+            </div>
+          </aside>
 
-          {/* Question List */}
-          {activeSection && activeSection.questions.length > 0 && (
-            <ul className="divide-y divide-slate-100 border border-slate-100 rounded-xl">
-              {activeSection.questions.map((q) => (
-                <li key={q.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
-                    <p className="font-bold text-slate-800 truncate">
-                      #{q.questionOrder}. {q.prompt}
-                    </p>
-                    <p className="text-[10.5px] text-slate-500">
-                      {q.questionType} · Skill: <strong>{q.skillCategory}</strong> · {q.difficulty} · Bobot: {q.weight}
-                    </p>
+          {/* RIGHT PANE: Create Section OR Active Section Workspace */}
+          <main className="flex-1 min-w-0 flex flex-col overflow-hidden bg-white">
+            {isCreatingSection || !activeSection ? (
+              <div className="flex-1 overflow-y-auto p-5">
+                <form onSubmit={handleCreateSection} className="max-w-2xl mx-auto space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="text-sm font-extrabold text-[#111C4E]">
+                        Buat Test Section Baru
+                      </h4>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Atur program, urutan, timer, jumlah attempt, KKM, & kebijakan review sebelum menambahkan soal.
+                      </p>
+                    </div>
+                    {activeSection && (
+                      <button
+                        type="button"
+                        onClick={() => setIsCreatingSection(false)}
+                        className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                      >
+                        Kembali
+                      </button>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await superadminApi.deleteExamQuestion(q.id);
-                      load();
-                    }}
-                    className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Nama Section
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={secTitle}
+                        onChange={(e) => setSecTitle(e.target.value)}
+                        placeholder="mis. Unit 3 Quiz: Vocabulary & Reading"
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-purple-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Program</label>
+                      <select
+                        value={secProgram}
+                        onChange={(e) => setSecProgram(e.target.value)}
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                      >
+                        {PROGRAMS.map((p) => (
+                          <option key={p} value={p}>{p}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Mode Navigasi</label>
+                      <select
+                        value={secMode}
+                        onChange={(e) => setSecMode(e.target.value as 'sequential' | 'flexible')}
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                      >
+                        <option value="flexible">Flexible (Bebas Pilih Nomor Soal)</option>
+                        <option value="sequential">Sequential (Berurutan per Section)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Urutan (#)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={secOrder}
+                        onChange={(e) => setSecOrder(Number(e.target.value) || 1)}
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Time Limit (mnt)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={300}
+                        value={secTimeLimit}
+                        onChange={(e) => setSecTimeLimit(Number(e.target.value) || 0)}
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Max Attempts</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={50}
+                        value={secMaxAttempts}
+                        onChange={(e) => setSecMaxAttempts(Number(e.target.value) || 0)}
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">KKM (Passing)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={secPassingScore}
+                        onChange={(e) => setSecPassingScore(Number(e.target.value) || 0)}
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Review Policy</label>
+                      <select
+                        value={secReviewPolicy}
+                        onChange={(e) => setSecReviewPolicy(e.target.value as ExamSection['reviewPolicy'])}
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                      >
+                        <option value="full_review">Tampilkan Skor + Kunci Jawaban</option>
+                        <option value="score_only">Hanya Skor (Kunci Disembunyikan)</option>
+                        <option value="after_deadline">Review Setelah Deadline</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Status Publikasi</label>
+                      <select
+                        value={secStatus}
+                        onChange={(e) => setSecStatus(e.target.value as ExamSection['status'])}
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                      >
+                        <option value="Published">Published (Tampil di Student)</option>
+                        <option value="Draft">Draft (Disembunyikan)</option>
+                        <option value="Archived">Archived</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-5 pt-1">
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={secShuffleQ}
+                        onChange={(e) => setSecShuffleQ(e.target.checked)}
+                        className="w-4 h-4 accent-purple-600"
+                      />
+                      <span>Acak Urutan Soal (Shuffle Questions)</span>
+                    </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={secShuffleO}
+                        onChange={(e) => setSecShuffleO(e.target.checked)}
+                        className="w-4 h-4 accent-purple-600"
+                      />
+                      <span>Acak Opsi Jawaban (Shuffle Options)</span>
+                    </label>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                    {activeSection && (
+                      <button
+                        type="button"
+                        onClick={() => setIsCreatingSection(false)}
+                        className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
+                      >
+                        Batal
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Simpan Test Section</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            ) : (
+              <>
+                {/* Active Section Header + Tabs */}
+                <div className="px-5 pt-4 pb-0 border-b border-slate-100 shrink-0 bg-white">
+                  <div className="flex flex-wrap items-start justify-between gap-2 pb-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-sm font-extrabold text-[#111C4E]">
+                          #{activeSection.sectionOrder} {activeSection.title}
+                        </h4>
+                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">
+                          {activeSection.programCode}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            activeSection.status === 'Published'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : activeSection.status === 'Draft'
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {activeSection.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        {activeSection.questions.length} Soal · Total Bobot: <strong>{totalWeight}</strong> · Time Limit: {activeSection.timeLimitMinutes} mnt · Max Attempts: {activeSection.maxAttempts === 0 ? 'Unlimited' : activeSection.maxAttempts} · KKM: {activeSection.passingScore}%
+                      </p>
+                    </div>
+                    {workspaceTab !== 'add-question' && (
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceTab('add-question')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Tambah Soal</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* 3 Focused Tabs */}
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setWorkspaceTab('questions')}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
+                        workspaceTab === 'questions'
+                          ? 'border-purple-600 text-purple-700'
+                          : 'border-transparent text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      <ListChecks className="w-3.5 h-3.5" />
+                      <span>Daftar Soal ({activeSection.questions.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWorkspaceTab('add-question')}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
+                        workspaceTab === 'add-question'
+                          ? 'border-emerald-600 text-emerald-700'
+                          : 'border-transparent text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Tambah Soal</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWorkspaceTab('settings')}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
+                        workspaceTab === 'settings'
+                          ? 'border-indigo-600 text-indigo-700'
+                          : 'border-transparent text-slate-500 hover:text-slate-800'
+                      }`}
+                    >
+                      <Settings2 className="w-3.5 h-3.5" />
+                      <span>Pengaturan Quiz & Section</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* TAB 1: SCALABLE QUESTION LIST */}
+                {workspaceTab === 'questions' && (
+                  <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+                    {/* Search & Filter Toolbar */}
+                    <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 flex flex-wrap items-center gap-2 shrink-0">
+                      <div className="relative flex-1 min-w-[180px]">
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={qSearch}
+                          onChange={(e) => {
+                            setQSearch(e.target.value);
+                            setQPage(1);
+                          }}
+                          placeholder="Cari pertanyaan, skill, atau kunci jawaban..."
+                          className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-purple-400"
+                        />
+                      </div>
+                      <select
+                        value={qSkillFilter}
+                        onChange={(e) => {
+                          setQSkillFilter(e.target.value);
+                          setQPage(1);
+                        }}
+                        className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-semibold text-slate-600"
+                      >
+                        <option value="All">Semua Skill (6)</option>
+                        {SIX_SKILLS.map((sk) => (
+                          <option key={sk} value={sk}>{sk}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={qTypeFilter}
+                        onChange={(e) => {
+                          setQTypeFilter(e.target.value);
+                          setQPage(1);
+                        }}
+                        className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-semibold text-slate-600"
+                      >
+                        <option value="All">Semua Tipe (5)</option>
+                        {FIVE_TYPES.map((t) => (
+                          <option key={t} value={t}>{t}</option>
+                        ))}
+                      </select>
+                      {(qSearch || qSkillFilter !== 'All' || qTypeFilter !== 'All') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQSearch('');
+                            setQSkillFilter('All');
+                            setQTypeFilter('All');
+                            setQPage(1);
+                          }}
+                          className="text-[11px] font-bold text-purple-600 hover:underline cursor-pointer px-1"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Scrollable Paginated List */}
+                    <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+                      {paginatedQuestions.length === 0 ? (
+                        <div className="py-12 text-center bg-slate-50/70 rounded-2xl border border-dashed border-slate-200">
+                          <FileText className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                          <p className="text-xs font-bold text-slate-700">
+                            {activeSection.questions.length === 0
+                              ? 'Section ini belum memiliki soal.'
+                              : 'Tidak ada soal yang cocok dengan filter.'}
+                          </p>
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            {activeSection.questions.length === 0
+                              ? 'Klik tombol "Tambah Soal" untuk mulai mengisi bank soal.'
+                              : 'Coba ubah kata kunci pencarian atau reset filter.'}
+                          </p>
+                          {activeSection.questions.length === 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setWorkspaceTab('add-question')}
+                              className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Tambah Soal Pertama</span>
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        paginatedQuestions.map((q) => {
+                          const isExpanded = expandedQuestionId === q.id;
+                          return (
+                            <div
+                              key={q.id}
+                              className="rounded-xl border border-slate-200/80 bg-white hover:border-purple-200 transition-colors overflow-hidden"
+                            >
+                              <div
+                                className="px-3.5 py-2.5 flex items-start justify-between gap-3 cursor-pointer"
+                                onClick={() => setExpandedQuestionId(isExpanded ? null : q.id)}
+                              >
+                                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                                  <span className="w-6 h-6 rounded-lg bg-purple-50 text-purple-700 text-[11px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                                    {q.questionOrder}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <p className={`text-xs font-bold text-slate-800 ${isExpanded ? '' : 'line-clamp-2'}`}>
+                                      {q.prompt}
+                                    </p>
+                                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+                                      <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-bold">
+                                        {q.questionType}
+                                      </span>
+                                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold">
+                                        Skill: {q.skillCategory}
+                                      </span>
+                                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-semibold">
+                                        {q.difficulty}
+                                      </span>
+                                      <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-bold">
+                                        Bobot: {q.weight}
+                                      </span>
+                                      {q.correctAnswer && (
+                                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50/80 text-emerald-700 font-semibold">
+                                          <CheckCircle2 className="w-3 h-3" />
+                                          Kunci: {q.correctAnswer}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={async (e) => {
+                                    e.stopPropagation();
+                                    await superadminApi.deleteExamQuestion(q.id);
+                                    onNotify(`Soal #${q.questionOrder} dihapus.`, 'info');
+                                    load(activeSection.id);
+                                  }}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer shrink-0"
+                                  title="Hapus soal"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+
+                              {isExpanded && q.options && q.options.length > 0 && (
+                                <div className="px-4 pb-3 pt-2 border-t border-slate-100 bg-slate-50/50 space-y-1">
+                                  <p className="text-[10px] font-bold uppercase text-slate-400">
+                                    Opsi Jawaban
+                                  </p>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                    {q.options.map((opt, idx) => {
+                                      const isCorrect =
+                                        q.correctAnswer &&
+                                        opt.trim().toLowerCase() === q.correctAnswer.trim().toLowerCase();
+                                      return (
+                                        <div
+                                          key={`${q.id}-opt-${idx}`}
+                                          className={`px-2.5 py-1.5 rounded-lg text-[11px] border flex items-center justify-between ${
+                                            isCorrect
+                                              ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-bold'
+                                              : 'bg-white border-slate-200 text-slate-600'
+                                          }`}
+                                        >
+                                          <span>
+                                            {String.fromCharCode(65 + idx)}. {opt}
+                                          </span>
+                                          {isCorrect && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {/* Pagination Footer */}
+                    {filteredQuestions.length > 0 && (
+                      <div className="px-5 py-2.5 border-t border-slate-100 bg-white flex items-center justify-between text-[11px] text-slate-500 shrink-0">
+                        <span>
+                          Menampilkan {(safeQPage - 1) * QUESTIONS_PER_PAGE + 1}–
+                          {Math.min(safeQPage * QUESTIONS_PER_PAGE, filteredQuestions.length)} dari{' '}
+                          <strong>{filteredQuestions.length}</strong> soal
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={safeQPage <= 1}
+                            onClick={() => setQPage((p) => Math.max(1, p - 1))}
+                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            <ChevronLeft className="w-3.5 h-3.5" />
+                          </button>
+                          <span className="px-2 font-bold text-slate-700">
+                            Hal {safeQPage} / {totalQuestionPages}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={safeQPage >= totalQuestionPages}
+                            onClick={() => setQPage((p) => Math.min(totalQuestionPages, p + 1))}
+                            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* TAB 2: ADD QUESTION FORM */}
+                {workspaceTab === 'add-question' && (
+                  <div className="flex-1 overflow-y-auto p-5">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleCreateQuestion(false);
+                      }}
+                      className="max-w-2xl mx-auto space-y-4"
+                    >
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                        <div className="col-span-2">
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Tipe Soal (5 Tipe)</label>
+                          <select
+                            value={qType}
+                            onChange={(e) => setQType(e.target.value)}
+                            className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                          >
+                            {FIVE_TYPES.map((t) => (
+                              <option key={t} value={t}>{t}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Skill (6 Wajib)</label>
+                          <select
+                            value={qSkill}
+                            onChange={(e) => setQSkill(e.target.value)}
+                            className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                          >
+                            {SIX_SKILLS.map((sk) => (
+                              <option key={sk} value={sk}>{sk}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Level</label>
+                          <select
+                            value={qDifficulty}
+                            onChange={(e) => setQDifficulty(e.target.value)}
+                            className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                          >
+                            <option value="Beginner">Beginner</option>
+                            <option value="Intermediate">Intermediate</option>
+                            <option value="Advanced">Advanced</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Bobot / No</label>
+                          <div className="flex gap-1">
+                            <input
+                              type="number"
+                              min={1}
+                              max={100}
+                              value={qWeight}
+                              onChange={(e) => setQWeight(Number(e.target.value) || 10)}
+                              title="Bobot"
+                              className="w-1/2 px-2 py-2 text-xs rounded-xl border border-slate-200"
+                            />
+                            <input
+                              type="number"
+                              min={1}
+                              value={qOrder}
+                              onChange={(e) => setQOrder(Number(e.target.value) || 1)}
+                              title="Nomor Urut"
+                              className="w-1/2 px-2 py-2 text-xs rounded-xl border border-slate-200"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Pertanyaan / Instruksi Soal
+                        </label>
+                        <textarea
+                          rows={3}
+                          required
+                          value={qPrompt}
+                          onChange={(e) => setQPrompt(e.target.value)}
+                          placeholder="Tulis pertanyaan, bacaan singkat, atau instruksi soal..."
+                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+
+                      {qType === 'Multiple Choice' && (
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Opsi Pilihan Ganda (pisahkan dengan koma)
+                          </label>
+                          <input
+                            type="text"
+                            value={qOptionsRaw}
+                            onChange={(e) => setQOptionsRaw(e.target.value)}
+                            placeholder="Option A, Option B, Option C, Option D"
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500"
+                          />
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Kunci Jawaban (untuk Auto-Graded Multiple Choice / Fill in the Blank)
+                        </label>
+                        <input
+                          type="text"
+                          value={qAnswer}
+                          onChange={(e) => setQAnswer(e.target.value)}
+                          placeholder="Tulis teks kunci jawaban yang tepat..."
+                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+
+                      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          disabled={savingQuestion || !qPrompt.trim()}
+                          onClick={() => handleCreateQuestion(true)}
+                          className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          Simpan &amp; Tambah Soal Lagi
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={savingQuestion || !qPrompt.trim()}
+                          className="px-4 py-2 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          {savingQuestion ? 'Menyimpan...' : 'Simpan & Lihat Daftar'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+
+                {/* TAB 3: SECTION & QUIZ SETTINGS */}
+                {workspaceTab === 'settings' && (
+                  <div className="flex-1 overflow-y-auto p-5">
+                    <form onSubmit={handleSaveSettings} className="max-w-2xl mx-auto space-y-4">
+                      <div className="flex items-center gap-2 text-xs font-extrabold text-[#111C4E]">
+                        <SlidersHorizontal className="w-4 h-4 text-indigo-600" />
+                        <span>Pengaturan Aturan Pengerjaan &amp; Quiz ({activeSection.title})</span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Time Limit (menit)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={300}
+                            value={editTimeLimit}
+                            onChange={(e) => setEditTimeLimit(Number(e.target.value) || 0)}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                          />
+                          <p className="text-[10px] text-slate-400 mt-0.5">0 = tanpa batas waktu</p>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Max Attempts
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={50}
+                            value={editMaxAttempts}
+                            onChange={(e) => setEditMaxAttempts(Number(e.target.value) || 0)}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                          />
+                          <p className="text-[10px] text-slate-400 mt-0.5">0 = unlimited attempts</p>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            KKM / Passing Score (%)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={editPassingScore}
+                            onChange={(e) => setEditPassingScore(Number(e.target.value) || 0)}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Mode Navigasi
+                          </label>
+                          <select
+                            value={editMode}
+                            onChange={(e) => setEditMode(e.target.value as 'sequential' | 'flexible')}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                          >
+                            <option value="flexible">Flexible (Bebas Pilih)</option>
+                            <option value="sequential">Sequential (Berurutan)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Review Policy
+                          </label>
+                          <select
+                            value={editReviewPolicy}
+                            onChange={(e) => setEditReviewPolicy(e.target.value as ExamSection['reviewPolicy'])}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                          >
+                            <option value="full_review">Skor + Kunci Jawaban</option>
+                            <option value="score_only">Hanya Skor</option>
+                            <option value="after_deadline">Setelah Deadline</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Status
+                          </label>
+                          <select
+                            value={editStatus}
+                            onChange={(e) => setEditStatus(e.target.value as ExamSection['status'])}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                          >
+                            <option value="Published">Published</option>
+                            <option value="Draft">Draft</option>
+                            <option value="Archived">Archived</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-5 pt-1">
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editShuffleQ}
+                            onChange={(e) => setEditShuffleQ(e.target.checked)}
+                            className="w-4 h-4 accent-indigo-600"
+                          />
+                          <span>Acak Urutan Soal</span>
+                        </label>
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editShuffleO}
+                            onChange={(e) => setEditShuffleO(e.target.checked)}
+                            className="w-4 h-4 accent-indigo-600"
+                          />
+                          <span>Acak Opsi Jawaban</span>
+                        </label>
+                      </div>
+
+                      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        {!confirmDeleteSection ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteSection(true)}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-bold cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Hapus Section Ini</span>
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-rose-600">Yakin hapus section &amp; semua soalnya?</span>
+                            <button
+                              type="button"
+                              onClick={handleDeleteSection}
+                              className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                            >
+                              Ya, Hapus
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteSection(false)}
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        )}
+
+                        <button
+                          type="submit"
+                          disabled={savingSettings}
+                          className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          {savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+              </>
+            )}
+          </main>
         </div>
       </div>
     </div>
