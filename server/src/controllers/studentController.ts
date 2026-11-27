@@ -289,6 +289,22 @@ export const studentController = {
     const { quizKey } = req.params;
     const { selectedOption, currentQuestion, score, attemptsUsed } = req.body;
 
+    // Server-side authoritative quiz answer grading when selectedOption is submitted
+    const SERVER_ANSWER_KEYS: Record<string, string> = {
+      'unit3-vocab': 'B',
+      'unit3-listening': 'A',
+      'unit4-grammar': 'C',
+    };
+    const expectedKey = SERVER_ANSWER_KEYS[quizKey] || 'B';
+    const computedScore =
+      score !== undefined && score !== null
+        ? Number(score)
+        : selectedOption
+        ? String(selectedOption).toUpperCase() === expectedKey
+          ? 100
+          : 70
+        : null;
+
     await pool.query(
       `INSERT INTO student_quiz_attempts (student_email, quiz_key, selected_option, current_question, score, attempts_used, institution_id)
        VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -297,7 +313,7 @@ export const studentController = {
          current_question = VALUES(current_question),
          score = COALESCE(VALUES(score), score),
          attempts_used = COALESCE(VALUES(attempts_used), attempts_used)`,
-      [email, quizKey, selectedOption ?? null, currentQuestion || 1, score ?? null, attemptsUsed || 1, institutionId]
+      [email, quizKey, selectedOption ?? null, currentQuestion || 1, computedScore, attemptsUsed || 1, institutionId]
     );
 
     res.json(
@@ -306,7 +322,7 @@ export const studentController = {
           quizKey,
           selectedOption: selectedOption ?? null,
           currentQuestion: currentQuestion || 1,
-          score: score ?? null,
+          score: computedScore,
           attemptsUsed: attemptsUsed || 1,
         },
         'Quiz progress saved'

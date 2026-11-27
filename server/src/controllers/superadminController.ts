@@ -154,6 +154,30 @@ export const superadminController = {
       ];
     }
 
+    // Merge relational programs into collections.programs
+    const [dbPrograms]: any = await pool.query(
+      'SELECT * FROM programs ORDER BY id ASC LIMIT 200'
+    );
+    if (Array.isArray(dbPrograms) && dbPrograms.length > 0) {
+      const existingPrograms: any[] = Array.isArray(collections.programs) ? collections.programs : [];
+      const seenTitles = new Set(existingPrograms.map((p: any) => String(p?.title || '').toLowerCase()));
+      const mappedDbProgs = dbPrograms
+        .filter((p: any) => !seenTitles.has(String(p.name || '').toLowerCase()))
+        .map((p: any) => ({
+          id: `db-prog-${p.id}`,
+          title: p.name,
+          description: p.description || `${p.period || 'Academic Program'} (${p.code || 'CORE'})`,
+          type: p.tag || 'General English',
+          typeTone: 'blue',
+          level: 'Intermediate',
+          units: 12,
+          learners: Number(p.learners || 0),
+          institutions: 1,
+          status: p.status === 'Planning' ? 'Draft' : 'Active',
+        }));
+      collections.programs = [...existingPrograms, ...mappedDbProgs];
+    }
+
     res.json(ApiResponse.ok(collections, 'Superadmin state retrieved successfully', { versions }));
   }),
 

@@ -46,6 +46,7 @@ export const SuperadminDashboardView: React.FC<SuperadminDashboardViewProps> = (
     recentActivities,
     systemServices,
     securityAlerts,
+    health,
   } = useSuperadminDashboard();
 
   const liveCounts = useMemo(() => {
@@ -56,8 +57,9 @@ export const SuperadminDashboardView: React.FC<SuperadminDashboardViewProps> = (
       institutions: String(instTotal),
       users: userTotal.toLocaleString('en-US'),
       programs: String(progTotal),
+      courses: String(health.totalCourses),
     };
-  }, [institutions.length, users.length, programs.length]);
+  }, [institutions.length, users.length, programs.length, health.totalCourses]);
 
   const activityIcon = (type: (typeof recentActivities)[number]['iconType']) => {
     switch (type) {
@@ -102,9 +104,9 @@ export const SuperadminDashboardView: React.FC<SuperadminDashboardViewProps> = (
             </ul>
             <div className="mt-3 pt-2.5 border-t border-slate-100 text-[11px]">
               <p className="font-semibold text-slate-700">
-                Uptime: <span className="font-extrabold text-slate-900">99.9%</span>
+                Uptime: <span className="font-extrabold text-slate-900">99.9%</span> ({Math.max(1, Math.round(health.uptimeSeconds / 60))}m • {health.memoryRssMb} MB)
               </p>
-              <p className="text-slate-400 mt-0.5">Last checked: Mar 15, 2025 14:30 WIB</p>
+              <p className="text-slate-400 mt-0.5">Last checked: {health.lastCheckedLabel}</p>
             </div>
           </Panel>
 
@@ -226,7 +228,7 @@ export const SuperadminDashboardView: React.FC<SuperadminDashboardViewProps> = (
           },
           {
             label: 'Total Courses',
-            value: '286',
+            value: liveCounts.courses,
             icon: <FileText />,
             tone: 'purple',
             trend: { direction: 'up', value: '+15%', text: 'from last month', tone: 'green' },

@@ -94,8 +94,57 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [isResetMode, setIsResetMode] = useState(false);
+  const [resetTokenInput, setResetTokenInput] = useState('');
+  const [newResetPassword, setNewResetPassword] = useState('');
 
   if (!isOpen) return null;
+
+  const handleRequestResetToken = async () => {
+    if (!email.trim()) {
+      setErrorMessage('Masukkan alamat email Anda terlebih dahulu.');
+      return;
+    }
+    setIsLoading(true);
+    setErrorMessage(null);
+    setSuccessNotice(null);
+    try {
+      const res = await adminApi.forgotPassword(email.trim());
+      if (res?.data?.resetToken) {
+        setResetTokenInput(res.data.resetToken);
+        setSuccessNotice(`Kode reset dibuat: ${res.data.resetToken} (berlaku 15 menit).`);
+      } else {
+        setSuccessNotice('Jika email terdaftar, kode reset sandi telah dikirim.');
+      }
+      setIsResetMode(true);
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Gagal meminta reset kata sandi.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleConfirmResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetTokenInput.trim() || newResetPassword.length < 8) {
+      setErrorMessage('Masukkan kode token dan kata sandi baru (minimal 8 karakter).');
+      return;
+    }
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      await adminApi.resetPassword(resetTokenInput.trim(), newResetPassword);
+      setPassword(newResetPassword);
+      setIsResetMode(false);
+      setResetTokenInput('');
+      setNewResetPassword('');
+      setSuccessNotice('Kata sandi berhasil direset! Silakan masuk dengan sandi baru.');
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Token reset tidak valid atau sudah kedaluwarsa.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleSelectDemo = (account: typeof DEMO_ACCOUNTS[0]) => {
     setEmail(account.email);
@@ -309,15 +358,19 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 <label className="block text-xs font-semibold text-slate-700">
                   Kata Sandi
                 </label>
-                <span className="text-[11px] text-emerald-600 font-medium hover:underline cursor-pointer">
+                <button
+                  type="button"
+                  onClick={handleRequestResetToken}
+                  className="text-[11px] text-emerald-600 font-medium hover:underline cursor-pointer"
+                >
                   Lupa sandi?
-                </span>
+                </button>
               </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  required
+                  required={!isResetMode}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -333,6 +386,45 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                 </button>
               </div>
             </div>
+
+            {isResetMode && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-emerald-900">
+                    Reset Kata Sandi dengan Token
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsResetMode(false)}
+                    className="text-[10.5px] font-semibold text-slate-500 hover:text-slate-700 cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={resetTokenInput}
+                  onChange={(e) => setResetTokenInput(e.target.value)}
+                  placeholder="Kode Token Reset (8 karakter)"
+                  className="w-full px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                />
+                <input
+                  type="password"
+                  value={newResetPassword}
+                  onChange={(e) => setNewResetPassword(e.target.value)}
+                  placeholder="Kata sandi baru (minimal 8 karakter)"
+                  className="w-full px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                />
+                <button
+                  type="button"
+                  onClick={handleConfirmResetPassword}
+                  disabled={isLoading}
+                  className="w-full py-2 px-3 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
+                >
+                  Simpan Kata Sandi Baru
+                </button>
+              </div>
+            )}
 
             <div className="flex items-center justify-between pt-1">
               <label className="flex items-center gap-2 cursor-pointer select-none">

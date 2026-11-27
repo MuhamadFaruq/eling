@@ -136,19 +136,55 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
   };
 
   const toggleRecording = () => {
-    setIsRecording((prev) => !prev);
-    if (!isRecording) {
+    const nextState = !isRecording;
+    setIsRecording(nextState);
+    if (nextState) {
       setRecordingSeconds(0);
+    } else {
+      studentApi
+        .sendAiChat({
+          message: `Completed a speaking practice recording session (${recordingSeconds || 15}s). Please give pronunciation and fluency tips.`,
+          contextModule: 'meet-eling',
+        })
+        .then((res) => {
+          if (res?.data?.aiReply) {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: String(res.data.id || Date.now()),
+                sender: 'eling',
+                text: res.data.aiReply,
+                time: 'Just now',
+              },
+            ]);
+          }
+        })
+        .catch(() => {});
     }
   };
 
   const handleAskSupport = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!supportQuestion.trim()) return;
-    setSupportAnswer(
-      `Great inquiry about "${supportQuestion}"! In English grammar, passive voice focuses on the action receiver rather than the actor: "The library was designed by famous architects."`
-    );
+    const q = supportQuestion.trim();
     setSupportQuestion('');
+
+    studentApi
+      .sendAiChat({
+        message: q,
+        contextModule: 'support',
+      })
+      .then((res) => {
+        setSupportAnswer(
+          res?.data?.aiReply ||
+            `Great inquiry about "${q}"! In English grammar, passive voice focuses on the action receiver rather than the actor: "The library was designed by famous architects."`
+        );
+      })
+      .catch(() => {
+        setSupportAnswer(
+          `Great inquiry about "${q}"! In English grammar, passive voice focuses on the action receiver rather than the actor: "The library was designed by famous architects."`
+        );
+      });
   };
 
   return {

@@ -289,4 +289,93 @@ export const authService = {
 
     return rows[0];
   },
+
+  async forgotPassword(email: string, ipAddress = '127.0.0.1') {
+    const cleanEmail = email.trim().toLowerCase();
+    const [rows]: any = await pool.query(
+      'SELECT id, name, email, role, institution_id, is_active FROM users WHERE email = ? LIMIT 1',
+      [cleanEmail]
+    );
+
+    if (rows.length === 0 || !rows[0].is_active) {
+      return {
+        resetRequested: true,
+        message: 'If that email is registered, a password reset token has been generated.',
+      };
+    }
+
+    const user = rows[0];
+    const rawToken = crypto.randomBytes(4).toString('hex').toUpperCase();
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+    await pool.query(
+      `INSERT INTO password_reset_tokens (token_hash, user_id, email, expires_at)
+       VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))`,
+      [tokenHash, user.id, user.email]
+    );
+
+    await auditService.record({
+      userId: user.id,
+      userName: user.name,
+      userRole: user.role,
+      action: 'UPDATE',
+      resource: 'AUTH_PASSWORD_RESET',
+      details: `Requested password reset token from ${ipAddress}`,
+      ipAddress,
+      institutionId: Number(user.institution_id || 1),
+    });
+
+    return {
+      resetRequested: true,
+      ...(env.isProduction ? {} : { resetToken: rawToken }),
+    };
+  },
+
+  async resetPassword(rawToken: string, newPassword: string, ipAddress = '127.0.0.1') {
+    const cleanToken = rawToken.trim().toUpperCase();
+    const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
+
+    const [rows]: any = await pool.query(
+      `SELECT token_hash, user_id, email, expires_at, used_at
+       FROM password_reset_tokens
+       WHERE token_hash = ? LIMIT 1`,
+      [tokenHash]
+    );
+
+    if (
+      rows.length === 0 ||
+      rows[0].used_at !== null ||
+      new Date(rows[0].expires_at).getTime() <= Date.now()
+    ) {
+      throw ApiError.badRequest('Invalid or expired password reset token.');
+    }
+
+    const prt = rows[0];
+    const newHash = await bcrypt.hash(newPassword, 12);
+
+    await pool.query('UPDATE password_reset_tokens SET used_at = NOW() WHERE token_hash = ?', [
+      tokenHash,
+    ]);
+    await pool.query(
+      'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?',
+      [newHash, prt.user_id]
+    );
+    await pool.query(
+      'UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL',
+      [prt.user_id]
+    );
+    invalidateTokenVersionCache(Number(prt.user_id));
+
+    await auditService.record({
+      userId: prt.user_id,
+      userName: prt.email,
+      userRole: 'student',
+      action: 'UPDATE',
+      resource: 'AUTH_PASSWORD_RESET',
+      details: `Completed password reset via token from ${ipAddress}`,
+      ipAddress,
+    });
+
+    return { passwordReset: true };
+  },
 };

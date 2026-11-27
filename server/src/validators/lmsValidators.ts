@@ -81,6 +81,15 @@ export const changePasswordSchema = z.object({
   newPassword: z.string().min(8, 'New password must be at least 8 characters'),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z.string().email('Please enter a valid email address'),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(6, 'Reset token is required'),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters'),
+});
+
 export const createStudentTicketSchema = z.object({
   subject: z.string().min(3, 'Subject must be at least 3 characters'),
   category: z.string().min(2).default('General'),

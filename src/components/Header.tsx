@@ -122,6 +122,9 @@ export const Header: React.FC<HeaderProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [liveNotifications, setLiveNotifications] = useState<
+    Array<{ id: string; title: string; subtitle: string; time: string; target: NavItemKey }>
+  >([]);
 
   const roleMenuRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
@@ -132,6 +135,38 @@ export const Header: React.FC<HeaderProps> = ({
     setSearchQuery('');
     setSearchOpen(false);
     setNotificationsOpen(false);
+  }, [currentRole]);
+
+  useEffect(() => {
+    const token =
+      typeof localStorage !== 'undefined' ? localStorage.getItem('elingway_auth_token') : null;
+    if (!token || token.startsWith('offline_token_')) return;
+    let active = true;
+    fetch('/api/admin/announcements', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!active || !json?.success || !Array.isArray(json.data)) return;
+        const targetNav: NavItemKey =
+          currentRole === 'superadmin'
+            ? 'logs-security'
+            : currentRole === 'student'
+            ? 'home'
+            : 'announcements';
+        const mapped = json.data.slice(0, 2).map((a: any) => ({
+          id: `ann-${a.id}`,
+          title: a.title,
+          subtitle: a.content,
+          time: a.publishDate || 'Terbaru',
+          target: targetNav,
+        }));
+        setLiveNotifications(mapped);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [currentRole]);
 
   useEffect(() => {
@@ -217,7 +252,10 @@ export const Header: React.FC<HeaderProps> = ({
     );
   }, [currentRole, searchQuery]);
 
-  const roleNotifications = NOTIFICATIONS_BY_ROLE[currentRole] || [];
+  const roleNotifications = [
+    ...liveNotifications,
+    ...(NOTIFICATIONS_BY_ROLE[currentRole] || []),
+  ].slice(0, 4);
   const unreadCount = notificationsRead ? 0 : isSuperadmin ? 5 : 3;
 
   const handleSelectNav = (navKey: NavItemKey) => {

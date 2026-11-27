@@ -2,7 +2,12 @@ import { Router } from 'express';
 import { authController } from '../controllers/authController.ts';
 import { validate } from '../middlewares/validate.ts';
 import { loginSchema } from '../validators/adminValidators.ts';
-import { refreshTokenSchema, changePasswordSchema } from '../validators/lmsValidators.ts';
+import {
+  refreshTokenSchema,
+  changePasswordSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+} from '../validators/lmsValidators.ts';
 import { authLimiter } from '../middlewares/rateLimiter.ts';
 import { requireAuth, optionalAuth } from '../middlewares/auth.ts';
 
@@ -13,6 +18,10 @@ router.post('/login', authLimiter, validate({ body: loginSchema }), authControll
 
 // POST /api/auth/refresh - Refresh JWT access token
 router.post('/refresh', authLimiter, validate({ body: refreshTokenSchema }), authController.refresh);
+
+// POST /api/auth/forgot-password & /api/auth/reset-password
+router.post('/forgot-password', authLimiter, validate({ body: forgotPasswordSchema }), authController.forgotPassword);
+router.post('/reset-password', authLimiter, validate({ body: resetPasswordSchema }), authController.resetPassword);
 
 // POST /api/auth/change-password - Change password for authenticated user
 router.post(

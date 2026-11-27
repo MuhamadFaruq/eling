@@ -1132,4 +1132,69 @@ describe('Elingways Enterprise API & Security Suite', () => {
     await pool.query('DELETE FROM support_tickets WHERE id = ?', [tktId]);
     await pool.query('DELETE FROM superadmin_collections WHERE collection_key = ?', ['tickets']);
   });
+
+  it('30. Forgot Password & Reset Password token flow resets password and invalidates old sessions', async () => {
+    const resetUserEmail = `reset-flow-${Date.now()}@student.ush.ac.id`;
+    const initialHash = await bcrypt.hash('OldPass123!', 10);
+    const [ins]: any = await pool.query(
+      `INSERT INTO users (name, email, password_hash, role, institution_id, is_active)
+       VALUES (?, ?, ?, 'student', 1, 1)`,
+      ['Reset Flow Student', resetUserEmail, initialHash]
+    );
+    const userId = Number(ins.insertId);
+    tempUserIds.push(userId);
+
+    // 1. Request password reset token
+    const forgotRes = await api('POST', '/api/auth/forgot-password', { email: resetUserEmail });
+    assert.equal(forgotRes.status, 200);
+    assert.equal(forgotRes.json.data.resetRequested, true);
+    const resetToken = forgotRes.json.data.resetToken;
+    assert.ok(typeof resetToken === 'string' && resetToken.length >= 6);
+
+    // 2. Complete password reset with token
+    const resetRes = await api('POST', '/api/auth/reset-password', {
+      token: resetToken,
+      newPassword: 'NewResetPassword456!',
+    });
+    assert.equal(resetRes.status, 200);
+    assert.equal(resetRes.json.data.passwordReset, true);
+
+    // 3. Reusing the same token must fail with 400
+    const reuseRes = await api('POST', '/api/auth/reset-password', {
+      token: resetToken,
+      newPassword: 'AnotherPassword789!',
+    });
+    assert.equal(reuseRes.status, 400);
+
+    // 4. Login with new password succeeds
+    const loginRes = await api('POST', '/api/auth/login', {
+      email: resetUserEmail,
+      password: 'NewResetPassword456!',
+    });
+    assert.equal(loginRes.status, 200);
+    assert.ok(loginRes.json.data.token);
+
+    await pool.query('DELETE FROM password_reset_tokens WHERE user_id = ?', [userId]);
+  });
+
+  it('31. Server-side quiz grading computes authoritative score from answer key when score is omitted', async () => {
+    const studentAuth = { Authorization: `Bearer ${studentToken}`, 'X-Enforce-RBAC': 'true' };
+
+    const correctAttempt = await api(
+      'PUT',
+      '/api/student/quiz/unit3-vocab',
+      { selectedOption: 'B', currentQuestion: 1, attemptsUsed: 1 },
+      studentAuth
+    );
+    assert.equal(correctAttempt.status, 200);
+    assert.equal(correctAttempt.json.data.score, 100);
+  });
+
+  it('32. Superadmin state merges relational programs from MySQL programs table', async () => {
+    const saAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+    const stateRes = await api('GET', '/api/superadmin/state', undefined, saAuth);
+    assert.equal(stateRes.status, 200);
+    assert.ok(Array.isArray(stateRes.json.data.programs));
+    assert.ok(stateRes.json.data.programs.length > 0);
+  });
 });

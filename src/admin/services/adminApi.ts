@@ -90,6 +90,32 @@ export const adminApi = {
     return json;
   },
 
+  async forgotPassword(email: string) {
+    const res = await fetch(`${API_ROOT}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.message || 'Failed to request password reset');
+    }
+    return json;
+  },
+
+  async resetPassword(token: string, newPassword: string) {
+    const res = await fetch(`${API_ROOT}/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, newPassword }),
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(json.message || 'Failed to reset password');
+    }
+    return json;
+  },
+
   async logout() {
     const headers = getAuthHeaders();
     const refreshToken = this.getRefreshToken();

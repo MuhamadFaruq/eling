@@ -33,4 +33,17 @@ export const authController = {
     const result = await authService.logout(req.user?.id, refreshToken);
     res.json(ApiResponse.ok(result, 'Logged out successfully'));
   }),
+
+  forgotPassword: asyncHandler(async (req: Request, res: Response) => {
+    const ip = req.ip || req.socket.remoteAddress || '127.0.0.1';
+    const result = await authService.forgotPassword(req.body.email, ip);
+    res.json(ApiResponse.ok(result, 'Password reset instructions generated'));
+  }),
+
+  resetPassword: asyncHandler(async (req: Request, res: Response) => {
+    const ip = req.ip || req.socket.remoteAddress || '127.0.0.1';
+    const { token, newPassword } = req.body;
+    const result = await authService.resetPassword(token, newPassword, ip);
+    res.json(ApiResponse.ok(result, 'Password has been reset successfully'));
+  }),
 };

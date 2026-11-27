@@ -666,6 +666,24 @@ export async function initializeDatabase() {
       ) ENGINE=InnoDB;
     `);
 
+    // 12. password_reset_tokens (Forgot / Reset Password flow)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        token_hash VARCHAR(64) PRIMARY KEY,
+        user_id INT NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        expires_at DATETIME NOT NULL,
+        used_at DATETIME NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_prt_email (email)
+      ) ENGINE=InnoDB;
+    `);
+    await ensureColumn(conn, 'password_reset_tokens', 'token_hash', 'VARCHAR(64) NULL');
+    await ensureColumn(conn, 'password_reset_tokens', 'user_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'password_reset_tokens', 'email', "VARCHAR(255) NOT NULL DEFAULT ''");
+    await ensureColumn(conn, 'password_reset_tokens', 'expires_at', 'DATETIME NULL');
+    await ensureColumn(conn, 'password_reset_tokens', 'used_at', 'DATETIME NULL');
+
     // Security & session revocation columns
     await ensureColumn(conn, 'users', 'token_version', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'uploaded_files', 'uploaded_by_user_id', 'INT NULL');
