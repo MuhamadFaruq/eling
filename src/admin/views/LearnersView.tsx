@@ -64,6 +64,7 @@ export const LearnersView: React.FC = () => {
     updateLearnerStatus,
     assignLearnersToClass,
     deleteLearner,
+    exportLearnersCsv,
   } = useLearners();
 
   return (
@@ -97,6 +98,7 @@ export const LearnersView: React.FC = () => {
               onSearchChange={setSearchQuery}
               onResetFilters={clearAllFilters}
               onOpenAddLearner={() => setIsAddModalOpen(true)}
+              onExportCsv={exportLearnersCsv}
               selectedIds={selectedIds}
               onToggleSelectAll={toggleSelectAll}
               onToggleSelectRow={toggleSelectRow}

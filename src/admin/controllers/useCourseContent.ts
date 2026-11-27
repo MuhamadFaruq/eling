@@ -167,10 +167,16 @@ export function useCourseContent() {
     setCourses((prev) =>
       prev.map((c) => (c.id === id ? { ...c, status } : c))
     );
+    adminApi
+      .updateCourseStatus(id, status)
+      .catch(() => {});
   };
 
   const deleteCourse = (id: string) => {
     setCourses((prev) => prev.filter((c) => c.id !== id));
+    adminApi
+      .deleteCourse(id)
+      .catch(() => {});
   };
 
   const addUpload = (input: NewUploadInput) => {

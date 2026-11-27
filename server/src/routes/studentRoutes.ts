@@ -7,6 +7,7 @@ import {
   submitAssignmentSchema,
   saveQuizAttemptSchema,
   createStudentTicketSchema,
+  createStudentGoalSchema,
 } from '../validators/lmsValidators.ts';
 
 const router = Router();
@@ -15,6 +16,9 @@ router.use(optionalAuth);
 router.use(guardRoles('student', 'admin', 'superadmin'));
 
 router.get('/dashboard', studentController.getDashboard);
+router.get('/calendar', studentController.getCalendar);
+router.get('/progress', studentController.getProgress);
+router.post('/goals', validate({ body: createStudentGoalSchema }), studentController.createGoal);
 
 router.get('/learning-progress', studentController.getLearningProgress);
 router.put('/learning-progress/:stepId', validate({ body: updateStepProgressSchema }), studentController.updateStepProgress);

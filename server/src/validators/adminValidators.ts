@@ -112,6 +112,11 @@ export const createTutorSchema = z.object({
   status: z.enum(['Active', 'On Leave', 'Inactive']).optional().default('Active'),
 });
 
+export const updateStatusSchema = z.object({
+  status: z.string().min(2, 'Status is required'),
+  dueDate: z.string().optional(),
+});
+
 export const createFeedbackSchema = z.object({
   learnerName: z.string().min(2, 'Learner name is required'),
   learnerId: z.string().optional(),

@@ -26,7 +26,7 @@ export function useAdminSettings() {
   );
   const [adminUsers, setAdminUsers] =
     useState<AdminUserAccount[]>(initialAdminUsers);
-  const [auditLogs] = useState<AuditLogEntry[]>(initialAuditLogs);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(initialAuditLogs);
 
   const [isEditingHeader, setIsEditingHeader] = useState(false);
   const [isDeactivateModalOpen, setIsDeactivateModalOpen] = useState(false);
@@ -38,6 +38,26 @@ export function useAdminSettings() {
         if (res?.success && res.data) {
           setSavedProfile(res.data);
           setFormProfile(res.data);
+        }
+      })
+      .catch(() => {
+        // Offline fallback
+      });
+
+    adminApi.getAuditLogs()
+      .then((res) => {
+        if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          setAuditLogs(
+            res.data.map((row: any) => ({
+              id: String(row.id),
+              actor: row.user_name ? `${row.user_name} (${row.user_role || 'Admin'})` : 'Admin',
+              action: row.details || `${row.action} on ${row.resource}`,
+              module: row.resource || 'SYSTEM',
+              timestamp: row.created_at
+                ? new Date(row.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+                : 'Just now',
+            }))
+          );
         }
       })
       .catch(() => {

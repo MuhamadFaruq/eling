@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   MyProgressTab,
   LearningComponentProgress,
@@ -13,14 +13,15 @@ import {
   TimeSpentWeek,
   LearningPlanTask,
 } from '../models/myProgressModel';
+import { studentApi } from '../services/studentApi';
 
 export const useMyProgress = (initialTab: MyProgressTab = 'overview') => {
   const [activeTab, setActiveTab] = useState<MyProgressTab>(initialTab);
 
   // Overall Stats
-  const overallPercentage = 78;
-  const completedActivities = 28;
-  const totalActivities = 36;
+  const [overallPercentage, setOverallPercentage] = useState(78);
+  const [completedActivities, setCompletedActivities] = useState(28);
+  const [totalActivities, setTotalActivities] = useState(36);
   const streakDays = 12;
 
   // Components progress
@@ -220,7 +221,7 @@ export const useMyProgress = (initialTab: MyProgressTab = 'overview') => {
   ]);
 
   // Assessment Records Table
-  const [assessmentRecords] = useState<AssessmentRecord[]>([
+  const [assessmentRecords, setAssessmentRecords] = useState<AssessmentRecord[]>([
     {
       id: 'ar-1',
       title: 'Grammar in Context Quiz',
@@ -303,6 +304,60 @@ export const useMyProgress = (initialTab: MyProgressTab = 'overview') => {
     },
   ]);
 
+  useEffect(() => {
+    studentApi
+      .getProgress()
+      .then((res) => {
+        if (res?.success && res.data) {
+          if (typeof res.data.overallPercentage === 'number') {
+            setOverallPercentage(res.data.overallPercentage);
+          }
+          if (typeof res.data.completedActivities === 'number') {
+            setCompletedActivities(res.data.completedActivities);
+          }
+          if (typeof res.data.totalActivities === 'number') {
+            setTotalActivities(res.data.totalActivities);
+          }
+          if (Array.isArray(res.data.assessmentRecords) && res.data.assessmentRecords.length > 0) {
+            const dbRecords: AssessmentRecord[] = res.data.assessmentRecords.map((r: any) => ({
+              id: String(r.id),
+              title: r.name,
+              unit: 'Live Module',
+              type: r.type || 'Assignment',
+              score: r.score || 'Pending',
+              feedback: r.status === 'Passed' ? 'Good' : 'In Review',
+              feedbackColor:
+                r.status === 'Passed'
+                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                  : 'text-amber-700 bg-amber-50 border-amber-200',
+              date: r.date || 'Just now',
+            }));
+            setAssessmentRecords((prev) => {
+              const existingIds = new Set(prev.map((p) => p.id));
+              return [...dbRecords.filter((r) => !existingIds.has(r.id)), ...prev];
+            });
+          }
+          if (Array.isArray(res.data.goals) && res.data.goals.length > 0) {
+            const dbGoals: GoalItem[] = res.data.goals.map((g: any) => ({
+              id: String(g.id),
+              title: g.title,
+              subtitle: g.subtitle || 'Custom Goal',
+              progress: Number(g.progress || 0),
+              targetDate: g.targetDate || 'End of Semester',
+              status: (g.status as GoalItem['status']) || 'In Progress',
+            }));
+            setGoals((prev) => {
+              const existingIds = new Set(prev.map((p) => p.id));
+              return [...dbGoals.filter((g) => !existingIds.has(g.id)), ...prev];
+            });
+          }
+        }
+      })
+      .catch(() => {
+        // Offline fallback
+      });
+  }, []);
+
   // Analytics Time Spent
   const [timeSpentData] = useState<TimeSpentWeek[]>([
     { week: 'W1', learnSpace: 1.8, assessment: 1.0, meetEling: 0.8, others: 0.4 },
@@ -359,15 +414,29 @@ export const useMyProgress = (initialTab: MyProgressTab = 'overview') => {
   };
 
   const addNewGoal = (title: string, subtitle: string, targetDate: string) => {
+    const optimisticId = `goal-${Date.now()}`;
     const newG: GoalItem = {
-      id: `goal-${Date.now()}`,
+      id: optimisticId,
       title,
       subtitle,
       progress: 0,
       targetDate,
       status: 'In Progress',
     };
-    setGoals((prev) => [...prev, newG]);
+    setGoals((prev) => [newG, ...prev]);
+
+    studentApi
+      .createGoal({ title, subtitle, targetDate })
+      .then((res) => {
+        if (res?.success && res.data?.id) {
+          setGoals((prev) =>
+            prev.map((g) => (g.id === optimisticId ? { ...g, id: String(res.data.id) } : g))
+          );
+        }
+      })
+      .catch(() => {
+        // Keep optimistic item
+      });
   };
 
   return {

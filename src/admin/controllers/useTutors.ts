@@ -267,10 +267,18 @@ export function useTutors() {
     setTutors((prev) =>
       prev.map((t) => (t.id === id ? { ...t, status } : t))
     );
+    adminApi
+      .updateTutorStatus(id, status)
+      .then(() => showToast(`Tutor status updated to ${status}.`))
+      .catch(() => showToast('Gagal menyimpan status tutor ke server.'));
   };
 
   const deleteTutor = (id: string) => {
     setTutors((prev) => prev.filter((t) => t.id !== id));
+    adminApi
+      .deleteTutor(id)
+      .then(() => showToast('Tutor deleted from MySQL.'))
+      .catch(() => showToast('Gagal menghapus tutor dari server.'));
   };
 
   return {

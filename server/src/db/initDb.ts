@@ -563,6 +563,27 @@ export async function initializeDatabase() {
       ) ENGINE=InnoDB;
     `);
 
+    // 8b. student_goals
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_goals (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        title VARCHAR(255) NOT NULL,
+        subtitle VARCHAR(500) DEFAULT 'Custom Goal • Target Date: End of Semester',
+        progress INT DEFAULT 0,
+        target_date VARCHAR(100) DEFAULT 'End of Semester',
+        status VARCHAR(50) DEFAULT 'In Progress',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_sgoals_student (student_email, institution_id)
+      ) ENGINE=InnoDB;
+    `);
+    await ensureColumn(conn, 'student_goals', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'student_goals', 'subtitle', "VARCHAR(500) DEFAULT 'Custom Goal'");
+    await ensureColumn(conn, 'student_goals', 'progress', 'INT DEFAULT 0');
+    await ensureColumn(conn, 'student_goals', 'target_date', "VARCHAR(100) DEFAULT 'End of Semester'");
+    await ensureColumn(conn, 'student_goals', 'status', "VARCHAR(50) DEFAULT 'In Progress'");
+
     // 9. superadmin_collections (persistent JSON collections for Superadmin Portal)
     await conn.query(`
       CREATE TABLE IF NOT EXISTS superadmin_collections (

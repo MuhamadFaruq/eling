@@ -91,4 +91,25 @@ export const studentApi = {
     if (!res.ok) throw new Error('Failed to submit support ticket');
     return await res.json();
   },
+
+  async getCalendar() {
+    const res = await apiFetch(`${API_STUDENT}/calendar`);
+    if (!res.ok) throw new Error('Failed to fetch student calendar');
+    return await res.json();
+  },
+
+  async getProgress() {
+    const res = await apiFetch(`${API_STUDENT}/progress`);
+    if (!res.ok) throw new Error('Failed to fetch student progress');
+    return await res.json();
+  },
+
+  async createGoal(payload: { title: string; subtitle?: string; targetDate?: string }) {
+    const res = await apiFetch(`${API_STUDENT}/goals`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to create student goal');
+    return await res.json();
+  },
 };

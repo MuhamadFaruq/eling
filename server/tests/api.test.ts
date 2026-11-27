@@ -762,4 +762,132 @@ describe('Elingways Enterprise API & Security Suite', () => {
     assert.ok(String(auditRows[0].details).includes('Failed login attempt'));
     await pool.query('DELETE FROM audit_logs WHERE user_name = ?', [failEmail]);
   });
+
+  it('22. Admin PATCH/DELETE endpoints persist status updates and deletions for tutors, courses, assessments, and announcements', async () => {
+    const authHeader = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+
+    // 1. Tutor create -> status PATCH -> DELETE
+    const createTut = await api(
+      'POST',
+      '/api/admin/tutors',
+      {
+        name: 'Temp Test Tutor',
+        email: `tut-test-${Date.now()}@tutor.ush.ac.id`,
+        specialization: 'Academic Writing',
+        status: 'Active',
+      },
+      authHeader
+    );
+    assert.equal(createTut.status, 201);
+    const tutId = createTut.json.data.id;
+
+    const patchTut = await api('PATCH', `/api/admin/tutors/${tutId}/status`, { status: 'On Leave' }, authHeader);
+    assert.equal(patchTut.status, 200);
+
+    const delTut = await api('DELETE', `/api/admin/tutors/${tutId}`, undefined, authHeader);
+    assert.equal(delTut.status, 200);
+
+    // 2. Course create -> status PATCH -> DELETE
+    const createCrs = await api(
+      'POST',
+      '/api/admin/courses',
+      {
+        title: 'Temp Automated Course',
+        category: 'General',
+        program: 'General English (USH)',
+        description: 'Temporary course for PATCH/DELETE test',
+        status: 'Draft',
+      },
+      authHeader
+    );
+    assert.equal(createCrs.status, 201);
+    const crsId = createCrs.json.data.id;
+
+    const patchCrs = await api('PATCH', `/api/admin/courses/${crsId}/status`, { status: 'Published' }, authHeader);
+    assert.equal(patchCrs.status, 200);
+
+    const delCrs = await api('DELETE', `/api/admin/courses/${crsId}`, undefined, authHeader);
+    assert.equal(delCrs.status, 200);
+
+    // 3. Assessment create -> status PATCH -> DELETE
+    const createAss = await api(
+      'POST',
+      '/api/admin/assessments',
+      {
+        title: 'Temp Automated Assessment',
+        type: 'Quiz',
+        program: 'General English (USH)',
+        className: 'GE-03',
+        dueDate: '2026-05-01',
+        status: 'Draft',
+      },
+      authHeader
+    );
+    assert.equal(createAss.status, 201);
+    const assId = createAss.json.data.id;
+
+    const patchAss = await api(
+      'PATCH',
+      `/api/admin/assessments/${assId}/status`,
+      { status: 'Scheduled', dueDate: '2026-06-15' },
+      authHeader
+    );
+    assert.equal(patchAss.status, 200);
+
+    const delAss = await api('DELETE', `/api/admin/assessments/${assId}`, undefined, authHeader);
+    assert.equal(delAss.status, 200);
+
+    // 4. Announcement create -> status PATCH -> DELETE
+    const createAnn = await api(
+      'POST',
+      '/api/admin/announcements',
+      {
+        title: 'Temp Automated Announcement',
+        content: 'Testing status update and deletion persistence',
+        status: 'Draft',
+      },
+      authHeader
+    );
+    assert.equal(createAnn.status, 201);
+    const annId = createAnn.json.data.id;
+
+    const patchAnn = await api('PATCH', `/api/admin/announcements/${annId}/status`, { status: 'Published' }, authHeader);
+    assert.equal(patchAnn.status, 200);
+
+    const delAnn = await api('DELETE', `/api/admin/announcements/${annId}`, undefined, authHeader);
+    assert.equal(delAnn.status, 200);
+  });
+
+  it('23. Student Calendar & My Progress endpoints return live MySQL schedule/assessments and persist student goals', async () => {
+    const authHeader = { Authorization: `Bearer ${studentToken}`, 'X-Enforce-RBAC': 'true' };
+
+    const calRes = await api('GET', '/api/student/calendar', undefined, authHeader);
+    assert.equal(calRes.status, 200);
+    assert.ok(Array.isArray(calRes.json.data.events));
+    assert.ok(calRes.json.data.events.length > 0);
+
+    const goalTitle = `Master Academic Writing ${Date.now()}`;
+    const createGoalRes = await api(
+      'POST',
+      '/api/student/goals',
+      {
+        title: goalTitle,
+        subtitle: 'Write 5 TOEFL essays',
+        targetDate: '30 Aug 2026',
+      },
+      authHeader
+    );
+    assert.equal(createGoalRes.status, 201);
+    const createdGoalId = createGoalRes.json.data.id;
+
+    const progRes = await api('GET', '/api/student/progress', undefined, authHeader);
+    assert.equal(progRes.status, 200);
+    assert.equal(typeof progRes.json.data.overallPercentage, 'number');
+    assert.ok(Array.isArray(progRes.json.data.assessmentRecords));
+    assert.ok(
+      progRes.json.data.goals.some((g: any) => String(g.id) === String(createdGoalId) && g.title === goalTitle)
+    );
+
+    await pool.query('DELETE FROM student_goals WHERE id = ?', [createdGoalId]);
+  });
 });

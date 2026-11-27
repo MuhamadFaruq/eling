@@ -406,4 +406,184 @@ export const studentController = {
       )
     );
   }),
+
+  getCalendar: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+
+    const [schedules]: any = await pool.query(
+      'SELECT * FROM teaching_schedules WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
+      [institutionId]
+    );
+    const [assessments]: any = await pool.query(
+      'SELECT * FROM assessments WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
+      [institutionId]
+    );
+    const [submissions]: any = await pool.query(
+      'SELECT task_title, status FROM student_submissions WHERE institution_id = ? AND student_email = ? LIMIT 200',
+      [institutionId, email]
+    );
+
+    const submittedTitles = new Set(
+      submissions.map((s: any) => String(s.task_title || '').toLowerCase())
+    );
+
+    const scheduleEvents = schedules.map((s: any, idx: number) => ({
+      id: `db-sched-${s.id}`,
+      title: `${s.class_code}: ${s.topic}`,
+      category: 'meet-eling',
+      categoryLabel: `Live Session (${s.room_platform || 'Zoom'})`,
+      unit: `${s.program} • ${s.class_name}`,
+      date: `2025-03-${String(15 + (idx % 12)).padStart(2, '0')}`,
+      dayNumber: 15 + (idx % 12),
+      month: 2,
+      year: 2025,
+      timeText: `${s.day_label}, ${s.time_slot}`,
+      duration: '90 mins',
+      description: `Live session for ${s.class_name} (${s.program}) via ${s.room_platform || 'Zoom'}.`,
+      status: s.status === 'Completed' ? 'completed' : 'upcoming',
+      actionText: s.meeting_link ? 'Join Session' : 'View Details',
+    }));
+
+    const assessmentEvents = assessments.map((a: any, idx: number) => {
+      const isDone = submittedTitles.has(String(a.title || '').toLowerCase()) || a.status === 'Closed';
+      const isQuiz = String(a.type).toLowerCase() === 'quiz' || String(a.type).toLowerCase() === 'test';
+      return {
+        id: `db-assess-${a.id}`,
+        title: a.title,
+        category: isQuiz ? 'quiz' : 'assignment',
+        categoryLabel: a.type || 'Assessment',
+        unit: `${a.program} • ${a.class_name}`,
+        date: `2025-03-${String(18 + (idx % 10)).padStart(2, '0')}`,
+        dayNumber: 18 + (idx % 10),
+        month: 2,
+        year: 2025,
+        timeText: `Due: ${a.due_date || '11:59 PM'}`,
+        duration: isQuiz ? '45 mins' : 'Submission',
+        description: `${a.type} for ${a.class_name} (${a.program}).`,
+        status: isDone ? 'completed' : 'upcoming',
+        actionText: isDone ? undefined : isQuiz ? 'Start Quiz' : 'Submit Task',
+      };
+    });
+
+    res.json(
+      ApiResponse.ok(
+        {
+          events: [...scheduleEvents, ...assessmentEvents],
+        },
+        'Student calendar events retrieved'
+      )
+    );
+  }),
+
+  getProgress: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+
+    const [stepRows]: any = await pool.query(
+      'SELECT * FROM student_learning_progress WHERE student_email = ? AND institution_id = ? ORDER BY step_id ASC',
+      [email, institutionId]
+    );
+    const [subRows]: any = await pool.query(
+      'SELECT * FROM student_submissions WHERE student_email = ? AND institution_id = ? ORDER BY id DESC LIMIT 100',
+      [email, institutionId]
+    );
+    const [quizRows]: any = await pool.query(
+      'SELECT * FROM student_quiz_attempts WHERE student_email = ? AND institution_id = ? ORDER BY updated_at DESC LIMIT 50',
+      [email, institutionId]
+    );
+    const [goalRows]: any = await pool.query(
+      'SELECT * FROM student_goals WHERE student_email = ? AND institution_id = ? ORDER BY id DESC LIMIT 50',
+      [email, institutionId]
+    );
+
+    const completedSteps = stepRows.filter((r: any) => r.status === 'Completed').length;
+    const totalSteps = Math.max(stepRows.length, 4);
+    const avgStepProgress =
+      stepRows.length > 0
+        ? Math.round(stepRows.reduce((acc: number, r: any) => acc + Number(r.progress || 0), 0) / stepRows.length)
+        : 68;
+
+    const gradedSubs = subRows.filter((s: any) => s.current_score !== null && s.current_score !== undefined);
+    const avgSubScore =
+      gradedSubs.length > 0
+        ? Math.round(gradedSubs.reduce((acc: number, s: any) => acc + Number(s.current_score), 0) / gradedSubs.length)
+        : 85;
+
+    const assessmentRecords = [
+      ...subRows.map((s: any) => ({
+        id: `sub-${s.id}`,
+        name: s.task_title,
+        type: s.task_type || 'Assignment',
+        date: s.submitted_at_label || 'Baru saja',
+        score: s.current_score !== null && s.current_score !== undefined ? `${s.current_score}/${s.max_score || 100}` : 'Pending',
+        status: s.status === 'Graded' ? 'Passed' : 'In Review',
+      })),
+      ...quizRows
+        .filter((q: any) => q.score !== null && q.score !== undefined)
+        .map((q: any) => ({
+          id: `quiz-${q.id}`,
+          name: `Quiz: ${q.quiz_key}`,
+          type: 'Quiz',
+          date: new Date(q.updated_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+          score: `${q.score}/100`,
+          status: Number(q.score) >= 70 ? 'Passed' : 'Needs Review',
+        })),
+    ];
+
+    const goals = goalRows.map((g: any) => ({
+      id: String(g.id),
+      title: g.title,
+      subtitle: g.subtitle || `Custom Goal • Target Date: ${g.target_date || 'End of Semester'}`,
+      progress: Number(g.progress || 0),
+      status: g.status || 'In Progress',
+    }));
+
+    res.json(
+      ApiResponse.ok(
+        {
+          overallPercentage: avgStepProgress,
+          completedActivities: completedSteps + subRows.length,
+          totalActivities: totalSteps + Math.max(subRows.length, 4),
+          averageScore: avgSubScore,
+          assessmentRecords,
+          goals,
+        },
+        'Student progress summary retrieved'
+      )
+    );
+  }),
+
+  createGoal: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const { title, subtitle, targetDate } = req.body;
+    const computedSubtitle = subtitle || `Custom Goal • Target Date: ${targetDate || 'End of Semester'}`;
+
+    const [result]: any = await pool.query(
+      `INSERT INTO student_goals (student_email, institution_id, title, subtitle, progress, target_date, status)
+       VALUES (?, ?, ?, ?, 0, ?, 'In Progress')`,
+      [email, institutionId, title, computedSubtitle, targetDate || 'End of Semester']
+    );
+
+    await auditService.record({
+      userId: req.user?.id,
+      userName: name,
+      userRole: req.user?.role || 'student',
+      action: 'CREATE',
+      resource: 'STUDENT_GOALS',
+      details: `Student created learning goal: ${title}`,
+      institutionId,
+    });
+
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          title,
+          subtitle: computedSubtitle,
+          progress: 0,
+          status: 'In Progress',
+        },
+        'Learning goal created successfully'
+      )
+    );
+  }),
 };

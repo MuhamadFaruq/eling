@@ -65,6 +65,20 @@ export const adminController = {
     res.status(201).json(ApiResponse.created(course, 'Course created successfully'));
   }),
 
+  updateCourseStatus: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    const updated = await courseService.updateCourseStatus(req.params.id, req.body.status, author, institutionId);
+    res.json(ApiResponse.ok(updated, 'Course status updated successfully'));
+  }),
+
+  deleteCourse: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    const deleted = await courseService.deleteCourse(req.params.id, author, institutionId);
+    res.json(ApiResponse.ok(deleted, 'Course deleted successfully'));
+  }),
+
   // --- 3. LEARNERS ---
   getLearners: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
@@ -154,6 +168,38 @@ export const adminController = {
     res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Tutor created successfully'));
   }),
 
+  updateTutorStatus: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    const { status } = req.body;
+    await pool.query(
+      'UPDATE tutors SET status = ? WHERE id = ? AND institution_id = ?',
+      [status, req.params.id, institutionId]
+    );
+    await auditService.record({
+      action: 'UPDATE',
+      resource: 'TUTORS',
+      details: `Updated tutor ID ${req.params.id} status to ${status}`,
+      userName: author,
+      institutionId,
+    });
+    res.json(ApiResponse.ok({ id: req.params.id, status }, 'Tutor status updated successfully'));
+  }),
+
+  deleteTutor: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    await pool.query('DELETE FROM tutors WHERE id = ? AND institution_id = ?', [req.params.id, institutionId]);
+    await auditService.record({
+      action: 'DELETE',
+      resource: 'TUTORS',
+      details: `Deleted tutor ID ${req.params.id}`,
+      userName: author,
+      institutionId,
+    });
+    res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Tutor removed successfully'));
+  }),
+
   // --- 5. CLASSES & SCHEDULING ---
   getClasses: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
@@ -216,6 +262,45 @@ export const adminController = {
     });
 
     res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Assessment created successfully'));
+  }),
+
+  updateAssessmentStatus: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    const { status, dueDate } = req.body;
+    if (dueDate) {
+      await pool.query(
+        'UPDATE assessments SET status = ?, due_date = ? WHERE id = ? AND institution_id = ?',
+        [status, dueDate, req.params.id, institutionId]
+      );
+    } else {
+      await pool.query(
+        'UPDATE assessments SET status = ? WHERE id = ? AND institution_id = ?',
+        [status, req.params.id, institutionId]
+      );
+    }
+    await auditService.record({
+      action: 'UPDATE',
+      resource: 'ASSESSMENTS',
+      details: `Updated assessment ID ${req.params.id} status to ${status}`,
+      userName: author,
+      institutionId,
+    });
+    res.json(ApiResponse.ok({ id: req.params.id, status, dueDate }, 'Assessment status updated successfully'));
+  }),
+
+  deleteAssessment: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    await pool.query('DELETE FROM assessments WHERE id = ? AND institution_id = ?', [req.params.id, institutionId]);
+    await auditService.record({
+      action: 'DELETE',
+      resource: 'ASSESSMENTS',
+      details: `Deleted assessment ID ${req.params.id}`,
+      userName: author,
+      institutionId,
+    });
+    res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Assessment deleted successfully'));
   }),
 
   // --- 7. MASTERFEEDBACK ---
@@ -400,6 +485,24 @@ export const adminController = {
     });
 
     res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Announcement published successfully'));
+  }),
+
+  updateAnnouncementStatus: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    const { status } = req.body;
+    await pool.query(
+      'UPDATE announcements SET status = ? WHERE id = ? AND institution_id = ?',
+      [status, req.params.id, institutionId]
+    );
+    await auditService.record({
+      action: 'UPDATE',
+      resource: 'ANNOUNCEMENTS',
+      details: `Updated announcement ID ${req.params.id} status to ${status}`,
+      userName: author,
+      institutionId,
+    });
+    res.json(ApiResponse.ok({ id: req.params.id, status }, 'Announcement status updated successfully'));
   }),
 
   deleteAnnouncement: asyncHandler(async (req: Request, res: Response) => {

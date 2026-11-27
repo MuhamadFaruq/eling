@@ -207,6 +207,10 @@ export function useAnnouncements() {
     setAnnouncements((prev) =>
       prev.map((a) => (a.id === id ? { ...a, status } : a))
     );
+    adminApi
+      .updateAnnouncementStatus(id, status)
+      .then(() => showToast(`Announcement status updated to ${status}.`))
+      .catch(() => showToast('Gagal menyimpan status pengumuman ke server.'));
   };
 
   const deleteAnnouncement = async (id: string) => {

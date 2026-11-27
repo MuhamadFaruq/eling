@@ -3,6 +3,7 @@ import {
   Search,
   SlidersHorizontal,
   Plus,
+  Download,
   MoreVertical,
   ChevronLeft,
   ChevronRight,
@@ -11,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { LearnerItem, LearnerStatus } from '../../../models/learnersModel';
+import { adminApi } from '../../../services/adminApi';
 
 interface LearnersTableProps {
   learners: LearnerItem[];
@@ -19,6 +21,7 @@ interface LearnersTableProps {
   onSearchChange: (q: string) => void;
   onResetFilters: () => void;
   onOpenAddLearner: () => void;
+  onExportCsv?: () => void;
   selectedIds: string[];
   onToggleSelectAll: () => void;
   onToggleSelectRow: (id: string) => void;
@@ -37,6 +40,7 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
   onSearchChange,
   onResetFilters,
   onOpenAddLearner,
+  onExportCsv,
   selectedIds,
   onToggleSelectAll,
   onToggleSelectRow,
@@ -103,6 +107,22 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
             <span>Filter</span>
+          </button>
+
+          {/* Export CSV Button */}
+          <button
+            type="button"
+            onClick={() => {
+              if (onExportCsv) {
+                onExportCsv();
+              } else {
+                adminApi.downloadLearnersCsv().catch(() => {});
+              }
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer transition-colors"
+          >
+            <Download className="w-3.5 h-3.5 text-slate-500" />
+            <span>Export CSV</span>
           </button>
 
           {/* Add Learner CTA */}

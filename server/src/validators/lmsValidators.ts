@@ -86,3 +86,9 @@ export const createStudentTicketSchema = z.object({
   category: z.string().min(2).default('General'),
   description: z.string().min(5, 'Description must be at least 5 characters').optional(),
 });
+
+export const createStudentGoalSchema = z.object({
+  title: z.string().min(2, 'Goal title must be at least 2 characters'),
+  subtitle: z.string().optional(),
+  targetDate: z.string().optional(),
+});

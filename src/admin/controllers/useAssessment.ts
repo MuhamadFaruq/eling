@@ -221,11 +221,19 @@ export function useAssessment() {
     setAssessments((prev) =>
       prev.map((a) => (a.id === id ? { ...a, status } : a))
     );
+    adminApi
+      .updateAssessmentStatus(id, status)
+      .then(() => showToast(`Assessment status updated to ${status}.`))
+      .catch(() => showToast('Gagal menyimpan status assessment ke server.'));
   };
 
   const deleteAssessment = (id: string) => {
     setAssessments((prev) => prev.filter((a) => a.id !== id));
     setSelectedIds((prev) => prev.filter((item) => item !== id));
+    adminApi
+      .deleteAssessment(id)
+      .then(() => showToast('Assessment deleted from MySQL.'))
+      .catch(() => showToast('Gagal menghapus assessment dari server.'));
   };
 
   const applyBulkSchedule = (targetDate: string) => {
@@ -245,7 +253,11 @@ export function useAssessment() {
     );
     setIsBulkScheduleModalOpen(false);
     setSelectedIds([]);
-    showToast(`Scheduled ${targetIds.length} assessment(s) for ${targetDate}.`);
+    Promise.all(
+      targetIds.map((id) => adminApi.updateAssessmentStatus(id, 'Scheduled', targetDate))
+    )
+      .then(() => showToast(`Scheduled ${targetIds.length} assessment(s) for ${targetDate}.`))
+      .catch(() => showToast('Sebagian jadwal assessment gagal disimpan ke server.'));
   };
 
   return {

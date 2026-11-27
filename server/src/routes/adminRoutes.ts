@@ -17,6 +17,7 @@ import {
   updateFeedbackSchema,
   updateSettingsSchema,
   createAdminTicketSchema,
+  updateStatusSchema,
 } from '../validators/adminValidators.ts';
 
 const router = Router();
@@ -34,6 +35,8 @@ router.post('/programs', adminGuard, validate({ body: createProgramSchema }), ad
 // 2. Courses
 router.get('/courses', adminGuard, adminController.getCourses);
 router.post('/courses', adminGuard, validate({ body: createCourseSchema }), adminController.createCourse);
+router.patch('/courses/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateCourseStatus);
+router.delete('/courses/:id', adminGuard, adminController.deleteCourse);
 
 // 3. Learners (CRUD + Pagination + Filters + CSV Export)
 router.get('/learners', adminGuard, validate({ query: learnerQuerySchema }), adminController.getLearners);
@@ -46,6 +49,8 @@ router.post('/learners/bulk-assign', adminGuard, validate({ body: bulkAssignLear
 // 4. Tutors
 router.get('/tutors', adminGuard, adminController.getTutors);
 router.post('/tutors', adminGuard, validate({ body: createTutorSchema }), adminController.createTutor);
+router.patch('/tutors/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateTutorStatus);
+router.delete('/tutors/:id', adminGuard, adminController.deleteTutor);
 
 // 5. Classes & Scheduling
 router.get('/classes', adminGuard, adminController.getClasses);
@@ -55,6 +60,8 @@ router.delete('/classes/:id', adminGuard, adminController.deleteClass);
 // 6. Assessments
 router.get('/assessments', adminGuard, adminController.getAssessments);
 router.post('/assessments', adminGuard, validate({ body: createAssessmentSchema }), adminController.createAssessment);
+router.patch('/assessments/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateAssessmentStatus);
+router.delete('/assessments/:id', adminGuard, adminController.deleteAssessment);
 
 // 7. MasterFeedback
 router.get('/feedbacks', adminGuard, adminController.getFeedbacks);
@@ -70,6 +77,7 @@ router.get('/reports', adminGuard, adminController.getReports);
 // 10. Announcements (Shared read access for tutors/educators; write restricted to admin roles)
 router.get('/announcements', staffGuard, adminController.getAnnouncements);
 router.post('/announcements', adminGuard, validate({ body: createAnnouncementSchema }), adminController.createAnnouncement);
+router.patch('/announcements/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateAnnouncementStatus);
 router.delete('/announcements/:id', adminGuard, adminController.deleteAnnouncement);
 
 // 11. Settings

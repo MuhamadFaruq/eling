@@ -53,4 +53,31 @@ export const courseService = {
 
     return { id: result.insertId, ...data };
   },
+
+  async updateCourseStatus(id: string, status: string, author = 'Admin', institutionId = 1) {
+    await pool.query(
+      'UPDATE courses SET status = ? WHERE id = ? AND institution_id = ?',
+      [status, id, institutionId]
+    );
+    await auditService.record({
+      action: 'UPDATE',
+      resource: 'COURSES',
+      details: `Updated course ID ${id} status to ${status}`,
+      userName: author,
+      institutionId,
+    });
+    return { id, status };
+  },
+
+  async deleteCourse(id: string, author = 'Admin', institutionId = 1) {
+    await pool.query('DELETE FROM courses WHERE id = ? AND institution_id = ?', [id, institutionId]);
+    await auditService.record({
+      action: 'DELETE',
+      resource: 'COURSES',
+      details: `Deleted course ID ${id}`,
+      userName: author,
+      institutionId,
+    });
+    return { id, deleted: true };
+  },
 };

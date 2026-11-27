@@ -316,6 +316,10 @@ export function useLearners() {
     setLearners((prev) =>
       prev.map((l) => (l.id === id ? { ...l, status } : l))
     );
+    adminApi
+      .updateLearner(id, { status })
+      .then(() => showToast(`Learner status updated to ${status}.`))
+      .catch(() => showToast('Gagal menyimpan status learner ke server.'));
   };
 
   const assignLearnersToClass = (targetClass: string) => {
@@ -328,12 +332,26 @@ export function useLearners() {
     );
     setIsAssignClassModalOpen(false);
     setSelectedIds([]);
-    showToast(`Assigned ${targetIds.length} learner(s) to ${targetClass}.`);
+    adminApi
+      .bulkAssignLearners(targetIds, targetClass)
+      .then(() => showToast(`Assigned ${targetIds.length} learner(s) to ${targetClass}.`))
+      .catch(() => showToast('Gagal menyimpan penugasan kelas ke server.'));
   };
 
   const deleteLearner = (id: string) => {
     setLearners((prev) => prev.filter((l) => l.id !== id));
     setSelectedIds((prev) => prev.filter((item) => item !== id));
+    adminApi
+      .deleteLearner(id)
+      .then(() => showToast('Learner deleted from MySQL.'))
+      .catch(() => showToast('Gagal menghapus learner di server.'));
+  };
+
+  const exportLearnersCsv = () => {
+    adminApi
+      .downloadLearnersCsv()
+      .then(() => showToast('Learners CSV exported successfully.'))
+      .catch(() => showToast('Gagal mengunduh CSV learners dari server.'));
   };
 
   return {
@@ -381,6 +399,7 @@ export function useLearners() {
     updateLearnerStatus,
     assignLearnersToClass,
     deleteLearner,
+    exportLearnersCsv,
   };
 }
 

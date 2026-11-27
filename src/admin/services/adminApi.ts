@@ -141,6 +141,21 @@ export const adminApi = {
     return await res.json();
   },
 
+  async updateCourseStatus(id: string, status: string) {
+    const res = await apiFetch(`${API_ADMIN}/courses/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    return await res.json();
+  },
+
+  async deleteCourse(id: string) {
+    const res = await apiFetch(`${API_ADMIN}/courses/${id}`, {
+      method: 'DELETE',
+    });
+    return await res.json();
+  },
+
   // --- 3. LEARNERS ---
   async getLearners(params?: { page?: number; limit?: number; search?: string; program?: string; status?: string; sortBy?: string; sortOrder?: string }) {
     const cleanParams: Record<string, string> = {};
@@ -217,6 +232,21 @@ export const adminApi = {
     return await res.json();
   },
 
+  async updateTutorStatus(id: string, status: string) {
+    const res = await apiFetch(`${API_ADMIN}/tutors/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    return await res.json();
+  },
+
+  async deleteTutor(id: string) {
+    const res = await apiFetch(`${API_ADMIN}/tutors/${id}`, {
+      method: 'DELETE',
+    });
+    return await res.json();
+  },
+
   // --- 5. CLASSES & SCHEDULING ---
   async getClasses() {
     const res = await apiFetch(`${API_ADMIN}/classes`);
@@ -250,6 +280,21 @@ export const adminApi = {
     const res = await apiFetch(`${API_ADMIN}/assessments`, {
       method: 'POST',
       body: JSON.stringify(data),
+    });
+    return await res.json();
+  },
+
+  async updateAssessmentStatus(id: string, status: string, dueDate?: string) {
+    const res = await apiFetch(`${API_ADMIN}/assessments/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, ...(dueDate ? { dueDate } : {}) }),
+    });
+    return await res.json();
+  },
+
+  async deleteAssessment(id: string) {
+    const res = await apiFetch(`${API_ADMIN}/assessments/${id}`, {
+      method: 'DELETE',
     });
     return await res.json();
   },
@@ -302,6 +347,14 @@ export const adminApi = {
     const res = await apiFetch(`${API_ADMIN}/announcements`, {
       method: 'POST',
       body: JSON.stringify(data),
+    });
+    return await res.json();
+  },
+
+  async updateAnnouncementStatus(id: string, status: string) {
+    const res = await apiFetch(`${API_ADMIN}/announcements/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
     });
     return await res.json();
   },

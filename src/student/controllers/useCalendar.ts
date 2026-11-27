@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { CalendarTab, EventCategory, CalendarEvent } from '../models/calendarModel';
+import { studentApi } from '../services/studentApi';
 
 export const useCalendar = (initialTab: CalendarTab = 'monthly') => {
   const [activeTab, setActiveTab] = useState<CalendarTab>(initialTab);
@@ -234,6 +235,25 @@ export const useCalendar = (initialTab: CalendarTab = 'monthly') => {
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent>(
     events.find((e) => e.id === 'ev-7') || events[0]
   );
+
+  useEffect(() => {
+    studentApi
+      .getCalendar()
+      .then((res) => {
+        if (res?.success && Array.isArray(res.data?.events) && res.data.events.length > 0) {
+          setEvents((prev) => {
+            const existingIds = new Set(prev.map((e) => e.id));
+            const dbEvents: CalendarEvent[] = res.data.events.filter(
+              (ev: CalendarEvent) => !existingIds.has(ev.id)
+            );
+            return [...dbEvents, ...prev];
+          });
+        }
+      })
+      .catch(() => {
+        // Offline fallback
+      });
+  }, []);
 
   const selectEventById = (id: string) => {
     const found = events.find((e) => e.id === id);
