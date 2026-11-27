@@ -33,6 +33,7 @@ import {
   useToast,
 } from './ui';
 import { CategoryManagerModal } from './CategoryManagerModal';
+import { QuestionSectionBuilderModal } from './QuestionSectionBuilderModal';
 
 type AssessmentTab = 'all' | 'Question Bank' | 'Test Package' | 'Rubric' | 'analysis';
 
@@ -45,6 +46,7 @@ export const AssessmentLibraryView: React.FC = () => {
     setCatalogCategories,
   } = useSuperadminStore();
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [isBuilderModalOpen, setIsBuilderModalOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AssessmentTab>('all');
   const [programFilter, setProgramFilter] = useState('All');
@@ -140,13 +142,13 @@ export const AssessmentLibraryView: React.FC = () => {
                   label: 'Add New Question',
                   icon: <Plus />,
                   tone: 'blue',
-                  onClick: () => notify('Opening Question Builder...'),
+                  onClick: () => setIsBuilderModalOpen(true),
                 },
                 {
                   label: 'Create Test Package',
                   icon: <Layers />,
                   tone: 'purple',
-                  onClick: () => notify('Opening Test Package Creator...'),
+                  onClick: () => setIsBuilderModalOpen(true),
                 },
                 {
                   label: 'Manage Categories',
@@ -587,6 +589,12 @@ export const AssessmentLibraryView: React.FC = () => {
           }));
           notify('Assessment categories saved to MySQL.', 'success');
         }}
+      />
+
+      <QuestionSectionBuilderModal
+        isOpen={isBuilderModalOpen}
+        onClose={() => setIsBuilderModalOpen(false)}
+        onNotify={notify}
       />
     </SuperadminPage>
   );

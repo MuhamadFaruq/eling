@@ -824,6 +824,52 @@ export async function initializeDatabase() {
         UNIQUE KEY uniq_student_content (institution_id, student_email, content_id)
       ) ENGINE=InnoDB;
     `);
+
+    // Fase 3 PRD Tables: assessment_sections, assessment_questions (6 skills + 5 types), student_exam_drafts
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS assessment_sections (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        assessment_id INT NOT NULL DEFAULT 0,
+        title VARCHAR(255) NOT NULL,
+        section_order INT NOT NULL DEFAULT 1,
+        navigation_mode ENUM('sequential', 'flexible') DEFAULT 'flexible',
+        program_code VARCHAR(50) DEFAULT 'SHINE',
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+    `);
+
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS assessment_questions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        section_id INT NOT NULL,
+        question_order INT NOT NULL DEFAULT 1,
+        question_type VARCHAR(60) NOT NULL DEFAULT 'Multiple Choice',
+        skill_category ENUM('Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar') NOT NULL,
+        difficulty ENUM('Beginner', 'Intermediate', 'Advanced') DEFAULT 'Intermediate',
+        weight INT NOT NULL DEFAULT 10,
+        prompt TEXT NOT NULL,
+        options_json TEXT,
+        correct_answer TEXT,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+    `);
+
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_exam_drafts (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        section_id INT NOT NULL,
+        answers_json LONGTEXT,
+        status ENUM('draft', 'submitted') DEFAULT 'draft',
+        total_score INT DEFAULT NULL,
+        skill_breakdown_json TEXT,
+        institution_id INT NOT NULL DEFAULT 1,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_student_section_draft (institution_id, student_email, section_id)
+      ) ENGINE=InnoDB;
+    `);
     await ensureColumn(conn, 'learners', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'tutors', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'classes', 'institution_id', 'INT NOT NULL DEFAULT 1');

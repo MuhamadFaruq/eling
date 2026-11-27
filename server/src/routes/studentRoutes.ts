@@ -10,6 +10,7 @@ import {
   createStudentGoalSchema,
   sendAiChatSchema,
   updateUnitContentProgressSchema,
+  saveExamAnswersSchema,
 } from '../validators/lmsValidators.ts';
 
 const router = Router();
@@ -34,6 +35,12 @@ router.post('/submissions', validate({ body: submitAssignmentSchema }), studentC
 
 router.get('/quiz/:quizKey', studentController.getQuizProgress);
 router.put('/quiz/:quizKey', validate({ body: saveQuizAttemptSchema }), studentController.saveQuizProgress);
+
+// Fase 3 PRD: Interactive Exam Runner (Auto-Save Draft, Submit, & 6-Skill Progress)
+router.get('/exams', studentController.getExams);
+router.put('/exams/:sectionId/draft', validate({ body: saveExamAnswersSchema }), studentController.saveExamDraft);
+router.post('/exams/:sectionId/submit', validate({ body: saveExamAnswersSchema }), studentController.submitExam);
+router.get('/skill-progress', studentController.getSkillProgress);
 
 router.get('/feedbacks', studentController.getFeedbacks);
 router.get('/support-tickets', studentController.getSupportTickets);

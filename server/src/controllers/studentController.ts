@@ -842,4 +842,195 @@ export const studentController = {
       )
     );
   }),
+
+  // --- Fase 3 PRD: Interactive Exam Runner (Auto-Save Draft, Submit, & 6-Skill Progress) ---
+  getExams: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const [sections]: any = await pool.query(
+      'SELECT * FROM assessment_sections WHERE institution_id = ? ORDER BY section_order ASC, id ASC LIMIT 100',
+      [institutionId]
+    );
+    const [questions]: any = await pool.query(
+      'SELECT * FROM assessment_questions WHERE institution_id = ? ORDER BY section_id ASC, question_order ASC, id ASC LIMIT 500',
+      [institutionId]
+    );
+    const [drafts]: any = await pool.query(
+      'SELECT * FROM student_exam_drafts WHERE institution_id = ? AND student_email = ?',
+      [institutionId, email]
+    );
+
+    const draftBySection = new Map<number, any>();
+    for (const d of drafts) {
+      let answers: Record<string, string> = {};
+      let skillBreakdown: Record<string, { earned: number; possible: number }> = {};
+      try {
+        if (d.answers_json) answers = JSON.parse(d.answers_json);
+      } catch {}
+      try {
+        if (d.skill_breakdown_json) skillBreakdown = JSON.parse(d.skill_breakdown_json);
+      } catch {}
+      draftBySection.set(Number(d.section_id), {
+        status: d.status || 'draft',
+        answers,
+        totalScore: d.total_score !== null ? Number(d.total_score) : null,
+        skillBreakdown,
+        updatedAt: d.updated_at,
+      });
+    }
+
+    const bySection = new Map<number, any[]>();
+    for (const q of questions) {
+      let options: string[] = [];
+      try {
+        if (q.options_json) options = JSON.parse(q.options_json);
+      } catch {}
+      const list = bySection.get(Number(q.section_id)) || [];
+      list.push({
+        id: String(q.id),
+        questionOrder: Number(q.question_order),
+        questionType: q.question_type,
+        skillCategory: q.skill_category,
+        difficulty: q.difficulty,
+        weight: Number(q.weight || 10),
+        prompt: q.prompt,
+        options,
+      });
+      bySection.set(Number(q.section_id), list);
+    }
+
+    res.json(
+      ApiResponse.ok(
+        sections.map((s: any) => {
+          const d = draftBySection.get(Number(s.id));
+          return {
+            id: String(s.id),
+            title: s.title,
+            sectionOrder: Number(s.section_order || 1),
+            navigationMode: s.navigation_mode || 'flexible',
+            programCode: s.program_code || 'SHINE',
+            questions: bySection.get(Number(s.id)) || [],
+            draftStatus: d?.status || 'draft',
+            savedAnswers: d?.answers || {},
+            totalScore: d?.totalScore ?? null,
+            skillBreakdown: d?.skillBreakdown || {},
+          };
+        }),
+        'Student exams retrieved'
+      )
+    );
+  }),
+
+  saveExamDraft: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const sectionId = Number(req.params.sectionId);
+    if (!Number.isFinite(sectionId) || sectionId <= 0) {
+      throw ApiError.badRequest('Invalid sectionId');
+    }
+    const { answers } = req.body;
+    await pool.query(
+      `INSERT INTO student_exam_drafts (student_email, section_id, answers_json, status, institution_id)
+       VALUES (?, ?, ?, 'draft', ?)
+       ON DUPLICATE KEY UPDATE answers_json = VALUES(answers_json)`,
+      [email, sectionId, JSON.stringify(answers || {}), institutionId]
+    );
+    res.json(ApiResponse.ok({ sectionId: String(sectionId), status: 'draft' }, 'Exam draft auto-saved'));
+  }),
+
+  submitExam: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const sectionId = Number(req.params.sectionId);
+    if (!Number.isFinite(sectionId) || sectionId <= 0) {
+      throw ApiError.badRequest('Invalid sectionId');
+    }
+    const { answers } = req.body;
+    const answerMap: Record<string, string> = answers || {};
+
+    const [questions]: any = await pool.query(
+      'SELECT * FROM assessment_questions WHERE section_id = ? ORDER BY question_order ASC',
+      [sectionId]
+    );
+
+    let totalEarned = 0;
+    let totalPossible = 0;
+    const skillBreakdown: Record<string, { earned: number; possible: number }> = {};
+
+    for (const q of questions) {
+      const weight = Number(q.weight || 10);
+      const skill = String(q.skill_category || 'Grammar');
+      if (!skillBreakdown[skill]) skillBreakdown[skill] = { earned: 0, possible: 0 };
+      totalPossible += weight;
+      skillBreakdown[skill].possible += weight;
+
+      const userAns = String(answerMap[String(q.id)] || '').trim();
+      const expected = String(q.correct_answer || '').trim();
+
+      if (q.question_type === 'Multiple Choice' || q.question_type === 'Fill in the Blank') {
+        if (expected && userAns.toLowerCase() === expected.toLowerCase()) {
+          totalEarned += weight;
+          skillBreakdown[skill].earned += weight;
+        }
+      } else if (userAns.length > 0) {
+        // Open-ended / Assignment direct answer: provisional credit pending teacher review
+        totalEarned += weight;
+        skillBreakdown[skill].earned += weight;
+      }
+    }
+
+    const totalScore = totalPossible > 0 ? Math.round((totalEarned / totalPossible) * 100) : 100;
+
+    await pool.query(
+      `INSERT INTO student_exam_drafts (student_email, section_id, answers_json, status, total_score, skill_breakdown_json, institution_id)
+       VALUES (?, ?, ?, 'submitted', ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         answers_json = VALUES(answers_json),
+         status = 'submitted',
+         total_score = VALUES(total_score),
+         skill_breakdown_json = VALUES(skill_breakdown_json)`,
+      [email, sectionId, JSON.stringify(answerMap), totalScore, JSON.stringify(skillBreakdown), institutionId]
+    );
+
+    res.json(
+      ApiResponse.ok(
+        {
+          sectionId: String(sectionId),
+          status: 'submitted',
+          totalScore,
+          skillBreakdown,
+        },
+        'Exam submitted and scored successfully'
+      )
+    );
+  }),
+
+  getSkillProgress: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const [rows]: any = await pool.query(
+      "SELECT skill_breakdown_json FROM student_exam_drafts WHERE institution_id = ? AND student_email = ? AND status = 'submitted'",
+      [institutionId, email]
+    );
+
+    const skills = ['Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar'];
+    const totals: Record<string, { earned: number; possible: number }> = {};
+    for (const s of skills) totals[s] = { earned: 0, possible: 0 };
+
+    for (const r of rows) {
+      if (!r.skill_breakdown_json) continue;
+      try {
+        const parsed = JSON.parse(r.skill_breakdown_json);
+        for (const [k, v] of Object.entries<any>(parsed)) {
+          if (!totals[k]) totals[k] = { earned: 0, possible: 0 };
+          totals[k].earned += Number(v?.earned || 0);
+          totals[k].possible += Number(v?.possible || 0);
+        }
+      } catch {}
+    }
+
+    const result = skills.map((skill) => {
+      const t = totals[skill]!;
+      const percentage = t.possible > 0 ? Math.round((t.earned / t.possible) * 100) : 0;
+      return { skill, earned: t.earned, possible: t.possible, percentage };
+    });
+
+    res.json(ApiResponse.ok(result, '6-Skill progress retrieved'));
+  }),
 };

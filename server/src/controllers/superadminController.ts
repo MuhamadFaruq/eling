@@ -870,4 +870,140 @@ export const superadminController = {
     await pool.query('DELETE FROM student_unit_content_progress WHERE content_id = ?', [req.params.id]);
     res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Learning content deleted'));
   }),
+
+  // --- Fase 3 PRD: Test Sections & 5-Type / 6-Skill Question Engine ---
+  getExamSections: asyncHandler(async (_req: Request, res: Response) => {
+    const [sections]: any = await pool.query(
+      'SELECT * FROM assessment_sections ORDER BY section_order ASC, id ASC LIMIT 100'
+    );
+    const [questions]: any = await pool.query(
+      'SELECT * FROM assessment_questions ORDER BY section_id ASC, question_order ASC, id ASC LIMIT 500'
+    );
+
+    const bySection = new Map<number, any[]>();
+    for (const q of questions) {
+      let options: string[] = [];
+      if (q.options_json) {
+        try {
+          options = JSON.parse(q.options_json);
+        } catch {
+          options = [];
+        }
+      }
+      const list = bySection.get(Number(q.section_id)) || [];
+      list.push({
+        id: String(q.id),
+        sectionId: Number(q.section_id),
+        questionOrder: Number(q.question_order),
+        questionType: q.question_type,
+        skillCategory: q.skill_category,
+        difficulty: q.difficulty,
+        weight: Number(q.weight || 10),
+        prompt: q.prompt,
+        options,
+        correctAnswer: q.correct_answer || '',
+      });
+      bySection.set(Number(q.section_id), list);
+    }
+
+    res.json(
+      ApiResponse.ok(
+        sections.map((s: any) => ({
+          id: String(s.id),
+          assessmentId: Number(s.assessment_id || 0),
+          title: s.title,
+          sectionOrder: Number(s.section_order || 1),
+          navigationMode: s.navigation_mode || 'flexible',
+          programCode: s.program_code || 'SHINE',
+          questions: bySection.get(Number(s.id)) || [],
+        })),
+        'Exam sections retrieved'
+      )
+    );
+  }),
+
+  createExamSection: asyncHandler(async (req: Request, res: Response) => {
+    const { assessmentId, title, sectionOrder, navigationMode, programCode } = req.body;
+    const institutionId = req.user?.institutionId || 1;
+    const [result]: any = await pool.query(
+      `INSERT INTO assessment_sections (assessment_id, title, section_order, navigation_mode, program_code, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [assessmentId || 0, title, sectionOrder || 1, navigationMode || 'flexible', programCode || 'SHINE', institutionId]
+    );
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          assessmentId: Number(assessmentId || 0),
+          title,
+          sectionOrder: Number(sectionOrder || 1),
+          navigationMode: navigationMode || 'flexible',
+          programCode: programCode || 'SHINE',
+          questions: [],
+        },
+        'Exam section created'
+      )
+    );
+  }),
+
+  deleteExamSection: asyncHandler(async (req: Request, res: Response) => {
+    await pool.query('DELETE FROM assessment_questions WHERE section_id = ?', [req.params.id]);
+    await pool.query('DELETE FROM student_exam_drafts WHERE section_id = ?', [req.params.id]);
+    await pool.query('DELETE FROM assessment_sections WHERE id = ?', [req.params.id]);
+    res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Exam section deleted'));
+  }),
+
+  createExamQuestion: asyncHandler(async (req: Request, res: Response) => {
+    const {
+      sectionId,
+      questionOrder,
+      questionType,
+      skillCategory,
+      difficulty,
+      weight,
+      prompt,
+      options,
+      correctAnswer,
+    } = req.body;
+    const institutionId = req.user?.institutionId || 1;
+    const [result]: any = await pool.query(
+      `INSERT INTO assessment_questions
+       (section_id, question_order, question_type, skill_category, difficulty, weight, prompt, options_json, correct_answer, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        sectionId,
+        questionOrder || 1,
+        questionType,
+        skillCategory,
+        difficulty || 'Intermediate',
+        weight || 10,
+        prompt,
+        JSON.stringify(Array.isArray(options) ? options : []),
+        correctAnswer || '',
+        institutionId,
+      ]
+    );
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          sectionId: Number(sectionId),
+          questionOrder: Number(questionOrder || 1),
+          questionType,
+          skillCategory,
+          difficulty: difficulty || 'Intermediate',
+          weight: Number(weight || 10),
+          prompt,
+          options: Array.isArray(options) ? options : [],
+          correctAnswer: correctAnswer || '',
+        },
+        'Exam question created'
+      )
+    );
+  }),
+
+  deleteExamQuestion: asyncHandler(async (req: Request, res: Response) => {
+    await pool.query('DELETE FROM assessment_questions WHERE id = ?', [req.params.id]);
+    res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Exam question deleted'));
+  }),
 };

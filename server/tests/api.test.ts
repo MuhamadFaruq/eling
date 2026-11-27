@@ -1683,4 +1683,95 @@ describe('Elingways Enterprise API & Security Suite', () => {
       await api('DELETE', `/api/superadmin/learning-contents/${id}`, undefined, superAuth);
     }
   });
+
+  it('41. Fase 3 PRD: Test Sections (Sequential/Flexible), 5-Type/6-Skill Questions, Auto-Save Draft, Submit Grading, & 6-Skill Progress', async () => {
+    const superAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+    const studentAuth = { Authorization: `Bearer ${studentToken}`, 'X-Enforce-RBAC': 'true' };
+
+    const secRes = await api(
+      'POST',
+      '/api/superadmin/exam-sections',
+      {
+        title: `Section 1: Core Competency ${Date.now()}`,
+        sectionOrder: 1,
+        navigationMode: 'sequential',
+        programCode: 'SHINE',
+      },
+      superAuth
+    );
+    assert.equal(secRes.status, 201);
+    const secId = secRes.json.data.id;
+
+    const q1Res = await api(
+      'POST',
+      '/api/superadmin/exam-questions',
+      {
+        sectionId: Number(secId),
+        questionOrder: 1,
+        questionType: 'Multiple Choice',
+        skillCategory: 'Grammar',
+        difficulty: 'Intermediate',
+        weight: 50,
+        prompt: 'She ___ to campus every morning.',
+        options: ['go', 'goes', 'going'],
+        correctAnswer: 'goes',
+      },
+      superAuth
+    );
+    assert.equal(q1Res.status, 201);
+    const q1Id = q1Res.json.data.id;
+
+    const q2Res = await api(
+      'POST',
+      '/api/superadmin/exam-questions',
+      {
+        sectionId: Number(secId),
+        questionOrder: 2,
+        questionType: 'Fill in the Blank',
+        skillCategory: 'Vocabulary',
+        difficulty: 'Beginner',
+        weight: 50,
+        prompt: 'The opposite of "difficult" is ___.',
+        correctAnswer: 'easy',
+      },
+      superAuth
+    );
+    assert.equal(q2Res.status, 201);
+    const q2Id = q2Res.json.data.id;
+
+    const examsRes = await api('GET', '/api/student/exams', undefined, studentAuth);
+    assert.equal(examsRes.status, 200);
+    const targetSec = (examsRes.json.data || []).find((s: any) => String(s.id) === String(secId));
+    assert.ok(targetSec);
+    assert.equal(targetSec.questions.length, 2);
+    assert.equal(targetSec.questions[0].correctAnswer, undefined);
+
+    const draftRes = await api(
+      'PUT',
+      `/api/student/exams/${secId}/draft`,
+      { answers: { [q1Id]: 'goes' } },
+      studentAuth
+    );
+    assert.equal(draftRes.status, 200);
+
+    const submitRes = await api(
+      'POST',
+      `/api/student/exams/${secId}/submit`,
+      { answers: { [q1Id]: 'goes', [q2Id]: 'Easy' } },
+      studentAuth
+    );
+    assert.equal(submitRes.status, 200);
+    assert.equal(submitRes.json.data.totalScore, 100);
+    assert.equal(submitRes.json.data.skillBreakdown.Grammar.earned, 50);
+    assert.equal(submitRes.json.data.skillBreakdown.Vocabulary.earned, 50);
+
+    const skillRes = await api('GET', '/api/student/skill-progress', undefined, studentAuth);
+    assert.equal(skillRes.status, 200);
+    assert.equal(skillRes.json.data.length, 6);
+    const grammarRow = skillRes.json.data.find((s: any) => s.skill === 'Grammar');
+    assert.ok(grammarRow && grammarRow.percentage === 100);
+
+    // Cleanup
+    await api('DELETE', `/api/superadmin/exam-sections/${secId}`, undefined, superAuth);
+  });
 });

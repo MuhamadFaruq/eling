@@ -149,4 +149,55 @@ export const superadminApi = {
     if (!res.ok) throw new Error('Failed to delete learning content');
     return await res.json();
   },
+
+  async getExamSections() {
+    const res = await apiFetch(`${API_SUPERADMIN}/exam-sections`);
+    if (!res.ok) throw new Error('Failed to fetch exam sections');
+    return await res.json();
+  },
+
+  async createExamSection(payload: {
+    title: string;
+    sectionOrder?: number;
+    navigationMode?: 'sequential' | 'flexible';
+    programCode?: string;
+  }) {
+    const res = await apiFetch(`${API_SUPERADMIN}/exam-sections`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to create exam section');
+    return await res.json();
+  },
+
+  async deleteExamSection(id: string) {
+    const res = await apiFetch(`${API_SUPERADMIN}/exam-sections/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete exam section');
+    return await res.json();
+  },
+
+  async createExamQuestion(payload: {
+    sectionId: number;
+    questionOrder?: number;
+    questionType: string;
+    skillCategory: string;
+    difficulty?: string;
+    weight?: number;
+    prompt: string;
+    options?: string[];
+    correctAnswer?: string;
+  }) {
+    const res = await apiFetch(`${API_SUPERADMIN}/exam-questions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to create exam question');
+    return await res.json();
+  },
+
+  async deleteExamQuestion(id: string) {
+    const res = await apiFetch(`${API_SUPERADMIN}/exam-questions/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete exam question');
+    return await res.json();
+  },
 };

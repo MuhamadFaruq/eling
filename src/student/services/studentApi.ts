@@ -149,4 +149,34 @@ export const studentApi = {
     if (!res.ok) throw new Error('Failed to send AI chat message');
     return await res.json();
   },
+
+  async getExams() {
+    const res = await apiFetch(`${API_STUDENT}/exams`);
+    if (!res.ok) throw new Error('Failed to fetch student exams');
+    return await res.json();
+  },
+
+  async saveExamDraft(sectionId: string, answers: Record<string, string>) {
+    const res = await apiFetch(`${API_STUDENT}/exams/${sectionId}/draft`, {
+      method: 'PUT',
+      body: JSON.stringify({ answers }),
+    });
+    if (!res.ok) throw new Error('Failed to auto-save exam draft');
+    return await res.json();
+  },
+
+  async submitExam(sectionId: string, answers: Record<string, string>) {
+    const res = await apiFetch(`${API_STUDENT}/exams/${sectionId}/submit`, {
+      method: 'POST',
+      body: JSON.stringify({ answers }),
+    });
+    if (!res.ok) throw new Error('Failed to submit exam');
+    return await res.json();
+  },
+
+  async getSkillProgress() {
+    const res = await apiFetch(`${API_STUDENT}/skill-progress`);
+    if (!res.ok) throw new Error('Failed to fetch 6-skill progress');
+    return await res.json();
+  },
 };

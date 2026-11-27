@@ -9,6 +9,7 @@ import { IndividualAssignmentView } from './IndividualAssignmentView';
 import { GroupAssignmentView } from './GroupAssignmentView';
 import { AchievementTestView } from './AchievementTestView';
 import { AssessmentRightSidebar } from './AssessmentRightSidebar';
+import { InteractiveExamRunner } from './InteractiveExamRunner';
 import { AssessmentTab } from '../../models/assessmentTaskModel';
 
 interface AssessmentTaskViewProps {
@@ -67,6 +68,9 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
 
       {/* Assessment Tabs Switcher Bar */}
       <AssessmentTabs activeTab={activeTab} onSelect={handleTabChange} />
+
+      {/* Fase 3 PRD: Interactive Exam Runner (Test Sections, 5 Types, 6 Skills, Auto-Save Draft) */}
+      <InteractiveExamRunner />
 
       {/* 1. Form-focused Task Tab */}
       {activeTab === 'form-focused' && (

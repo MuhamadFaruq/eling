@@ -142,6 +142,43 @@ export const updateUnitContentProgressSchema = z.object({
   quizScore: z.number().int().min(0).max(100).nullable().optional(),
 });
 
+export const createExamSectionSchema = z.object({
+  assessmentId: z.coerce.number().int().min(0).optional().default(0),
+  title: z.string().trim().min(2, 'Section title is required').max(255),
+  sectionOrder: z.coerce.number().int().min(1).optional().default(1),
+  navigationMode: z.enum(['sequential', 'flexible']).optional().default('flexible'),
+  programCode: z.string().trim().min(2).max(50).optional().default('SHINE'),
+});
+
+export const createExamQuestionSchema = z.object({
+  sectionId: z.coerce.number().int().min(1, 'Section ID is required'),
+  questionOrder: z.coerce.number().int().min(1).optional().default(1),
+  questionType: z.enum([
+    'Multiple Choice',
+    'Fill in the Blank',
+    'Individual Assignment',
+    'Group Assignment',
+    'Assessment Test / Task',
+  ]),
+  skillCategory: z.enum([
+    'Listening',
+    'Reading',
+    'Speaking',
+    'Writing',
+    'Vocabulary',
+    'Grammar',
+  ]),
+  difficulty: z.enum(['Beginner', 'Intermediate', 'Advanced']).optional().default('Intermediate'),
+  weight: z.coerce.number().int().min(1).max(100).optional().default(10),
+  prompt: z.string().trim().min(3, 'Question prompt is required'),
+  options: z.array(z.string().min(1)).optional().default([]),
+  correctAnswer: z.string().trim().optional().default(''),
+});
+
+export const saveExamAnswersSchema = z.object({
+  answers: z.record(z.string(), z.string()),
+});
+
 export const forgotPasswordSchema = z.object({
   email: z.string().email('Please enter a valid email address'),
 });
