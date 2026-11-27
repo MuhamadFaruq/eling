@@ -232,6 +232,76 @@ export const superadminController = {
       collections.assessmentRecords = [...existingAssessments, ...mappedDbAss];
     }
 
+    // Merge relational users into collections.users & ensure complete ManagedUserRecord shape
+    const [dbUsers]: any = await pool.query(
+      'SELECT id, name, email, role, avatar_url, institution_id, is_active, created_at FROM users ORDER BY id ASC LIMIT 250'
+    );
+    const existingUsers: any[] = Array.isArray(collections.users) ? collections.users : [];
+    const mapRoleLabel = (r: string) => {
+      const lower = String(r || '').toLowerCase();
+      if (lower.includes('superadmin') || lower.includes('system'))
+        return { role: 'System Admin', roleTone: 'red' };
+      if (lower.includes('program'))
+        return { role: 'Program Manager', roleTone: 'green' };
+      if (lower.includes('admin'))
+        return { role: 'Institution Admin', roleTone: 'amber' };
+      if (lower.includes('tutor') || lower.includes('teacher'))
+        return { role: 'Tutor', roleTone: 'purple' };
+      return { role: 'Learner', roleTone: 'blue' };
+    };
+    const normalizeUserRecord = (u: any, idx: number) => {
+      const roleInfo = mapRoleLabel(u?.role);
+      const isInst1 = Number(u?.institutionId ?? u?.institution_id ?? 1) === 1;
+      return {
+        id: String(u?.id || `u-db-${idx + 1}`),
+        code: String(u?.code || `USH-USR-${String(idx + 1).padStart(3, '0')}`),
+        name: String(u?.name || String(u?.email || 'User').split('@')[0]),
+        avatar: u?.avatar || u?.avatar_url || undefined,
+        largeAvatar: u?.largeAvatar || u?.avatar || u?.avatar_url || undefined,
+        email: String(u?.email || 'user@elingway.id'),
+        phone: String(u?.phone || '+62 271 123 4567'),
+        dob: String(u?.dob || 'May 12, 2000'),
+        gender: String(u?.gender || 'Not Specified'),
+        institutionName: String(
+          u?.institutionName || (isInst1 ? 'Universitas Sugeng' : `Institution #${u?.institution_id || 2}`)
+        ),
+        institutionSubName: u?.institutionSubName ?? (isInst1 ? 'Hartono (USH)' : ''),
+        institutionTypeLabel: String(
+          u?.institutionTypeLabel || 'Higher Education Institution'
+        ),
+        institutionLogo: String(
+          u?.institutionLogo || '/image/superadmin/inst-ush.png'
+        ),
+        role: roleInfo.role,
+        roleTone: u?.roleTone || roleInfo.roleTone,
+        programEnrollment: String(
+          u?.programEnrollment || 'General English & Academic Readiness'
+        ),
+        batchInfo: String(u?.batchInfo || 'Batch 2025/2026'),
+        status:
+          u?.status === 'Inactive' || u?.is_active === 0 ? 'Inactive' : 'Active',
+        lastActiveDate: String(u?.lastActiveDate || 'Today'),
+        lastActiveTime: String(u?.lastActiveTime || 'Live'),
+        accountCreated: String(u?.accountCreated || '2025'),
+        twoFactorEnabled: Boolean(u?.twoFactorEnabled),
+      };
+    };
+
+    const normalizedExistingUsers = existingUsers
+      .filter((u: any) => u && typeof u === 'object' && u.email !== 'synced-tutor@elingway.id')
+      .map((u: any, idx: number) => normalizeUserRecord(u, idx));
+    const seenEmails = new Set(
+      normalizedExistingUsers.map((u: any) => String(u.email).toLowerCase())
+    );
+    const mappedDbUsers = (Array.isArray(dbUsers) ? dbUsers : [])
+      .filter((u: any) => u.email && !seenEmails.has(String(u.email).toLowerCase()))
+      .map((u: any, idx: number) =>
+        normalizeUserRecord(u, normalizedExistingUsers.length + idx)
+      );
+    if (normalizedExistingUsers.length > 0 || mappedDbUsers.length > 0) {
+      collections.users = [...normalizedExistingUsers, ...mappedDbUsers];
+    }
+
     res.json(ApiResponse.ok(collections, 'Superadmin state retrieved successfully', { versions }));
   }),
 

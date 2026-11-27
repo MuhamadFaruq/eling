@@ -2,7 +2,7 @@ import React from 'react';
 import { cn } from '../../../lib/cn';
 
 interface AvatarProps {
-  name: string;
+  name?: string;
   src?: string;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   className?: string;
@@ -15,8 +15,9 @@ const sizeClasses = {
   lg: 'w-14 h-14 text-sm',
 };
 
-function initials(name: string) {
-  return name
+function initials(name?: string) {
+  const safeName = String(name || 'User').trim() || 'User';
+  return safeName
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)

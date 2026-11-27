@@ -264,18 +264,23 @@ describe('Elingways Enterprise API & Security Suite', () => {
   });
 
   it('7. Superadmin state & health-metrics persist and read accurately from MySQL', async () => {
+    const [existingSaRows]: any = await pool.query(
+      "SELECT collection_key, payload FROM superadmin_collections WHERE collection_key IN ('generalSettings', 'users')"
+    );
+    for (const r of existingSaRows) {
+      if (r.collection_key === 'generalSettings') {
+        hadGeneralSettingsRow = true;
+        previousGeneralSettings = JSON.parse(r.payload);
+      } else if (r.collection_key === 'users') {
+        hadUsersRow = true;
+        previousUsersPayload = JSON.parse(r.payload);
+      }
+    }
+
     const initialState = await api('GET', '/api/superadmin/state', undefined, {
       Authorization: `Bearer ${superadminToken}`,
     });
     assert.equal(initialState.status, 200);
-    if (initialState.json.data?.generalSettings) {
-      hadGeneralSettingsRow = true;
-      previousGeneralSettings = initialState.json.data.generalSettings;
-    }
-    if (initialState.json.data?.users) {
-      hadUsersRow = true;
-      previousUsersPayload = initialState.json.data.users;
-    }
 
     const testPayload = {
       platformName: 'ELINGWAY Test Verify',

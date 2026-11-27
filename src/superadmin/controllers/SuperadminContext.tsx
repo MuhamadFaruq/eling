@@ -150,9 +150,40 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           institutionsRef.current = data.institutions;
           rawSetInstitutions(data.institutions);
         }
-        if (Array.isArray(data.users)) {
-          usersRef.current = data.users;
-          rawSetUsers(data.users);
+        if (Array.isArray(data.users) && data.users.length > 0) {
+          const fallbackUser = initialManagedUsers[0]!;
+          const normalizedUsers: ManagedUserRecord[] = data.users.map((u: any, idx: number) => ({
+            ...fallbackUser,
+            ...u,
+            id: String(u?.id || `u-db-${idx + 1}`),
+            code: String(u?.code || `USH-USR-${String(idx + 1).padStart(3, '0')}`),
+            name: String(u?.name || u?.email?.split?.('@')?.[0] || 'Platform User'),
+            email: String(u?.email || 'user@elingway.id'),
+            phone: String(u?.phone || '+62 812 0000 0000'),
+            dob: String(u?.dob || 'January 1, 2000'),
+            gender: String(u?.gender || 'Not Specified'),
+            institutionName: String(u?.institutionName || 'Universitas Sugeng'),
+            institutionSubName: u?.institutionSubName ?? 'Hartono (USH)',
+            institutionTypeLabel: String(
+              u?.institutionTypeLabel || 'Higher Education Institution'
+            ),
+            institutionLogo: String(
+              u?.institutionLogo || '/image/superadmin/inst-ush.png'
+            ),
+            role: u?.role || 'Learner',
+            roleTone: u?.roleTone || 'blue',
+            programEnrollment: String(
+              u?.programEnrollment || 'General English Program'
+            ),
+            batchInfo: String(u?.batchInfo || 'Active Cohort'),
+            status: u?.status === 'Inactive' ? 'Inactive' : 'Active',
+            lastActiveDate: String(u?.lastActiveDate || 'Today'),
+            lastActiveTime: String(u?.lastActiveTime || 'Live'),
+            accountCreated: String(u?.accountCreated || '2025'),
+            twoFactorEnabled: Boolean(u?.twoFactorEnabled),
+          }));
+          usersRef.current = normalizedUsers;
+          rawSetUsers(normalizedUsers);
         }
         if (Array.isArray(data.programs)) {
           programsRef.current = data.programs;

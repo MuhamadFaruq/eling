@@ -107,17 +107,20 @@ export const UserManagementView: React.FC = () => {
     initialPageSize: 8,
     matches: (row, q) => {
       if (roleTab !== 'all' && row.role !== roleTab) return false;
-      if (institutionFilter !== 'All' && !row.institutionName.includes(institutionFilter))
+      if (
+        institutionFilter !== 'All' &&
+        !String(row.institutionName || '').includes(institutionFilter)
+      )
         return false;
       if (roleFilter !== 'All' && row.role !== roleFilter) return false;
       if (statusFilter !== 'All' && row.status !== statusFilter) return false;
       if (!q) return true;
       return (
-        row.name.toLowerCase().includes(q) ||
-        row.code.toLowerCase().includes(q) ||
-        row.email.toLowerCase().includes(q) ||
-        row.institutionName.toLowerCase().includes(q) ||
-        row.role.toLowerCase().includes(q)
+        String(row.name || '').toLowerCase().includes(q) ||
+        String(row.code || '').toLowerCase().includes(q) ||
+        String(row.email || '').toLowerCase().includes(q) ||
+        String(row.institutionName || '').toLowerCase().includes(q) ||
+        String(row.role || '').toLowerCase().includes(q)
       );
     },
   });
