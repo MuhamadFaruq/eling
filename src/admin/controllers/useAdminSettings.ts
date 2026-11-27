@@ -36,8 +36,30 @@ export function useAdminSettings() {
     adminApi.getSettings()
       .then((res) => {
         if (res?.success && res.data) {
-          setSavedProfile(res.data);
-          setFormProfile(res.data);
+          const s = res.data;
+          const mapped: InstitutionProfileData = {
+            name: s.institutionName || s.name || initialInstitutionProfile.name,
+            type: s.institutionType || s.type || initialInstitutionProfile.type,
+            address: s.address ?? initialInstitutionProfile.address,
+            website: s.website ?? initialInstitutionProfile.website,
+            contactEmail: s.contactEmail || initialInstitutionProfile.contactEmail,
+            phone: s.contactPhone || s.phone || initialInstitutionProfile.phone,
+            description: s.description ?? initialInstitutionProfile.description,
+            platformName: s.platformName || initialInstitutionProfile.platformName,
+            primaryColor: s.primaryColor || initialInstitutionProfile.primaryColor,
+            secondaryColor: s.secondaryColor || initialInstitutionProfile.secondaryColor,
+            accentColor: s.accentColor || initialInstitutionProfile.accentColor,
+            contactPersonName: s.contactPersonName ?? initialInstitutionProfile.contactPersonName,
+            contactPersonEmail: s.contactPersonEmail ?? initialInstitutionProfile.contactPersonEmail,
+            contactPersonPosition: s.contactPersonPosition ?? initialInstitutionProfile.contactPersonPosition,
+            contactPersonPhone: s.contactPersonPhone ?? initialInstitutionProfile.contactPersonPhone,
+            language: s.language || initialInstitutionProfile.language,
+            timezone: s.timezone || initialInstitutionProfile.timezone,
+            dateFormat: s.dateFormat || initialInstitutionProfile.dateFormat,
+            timeFormat: s.timeFormat || initialInstitutionProfile.timeFormat,
+          };
+          setSavedProfile(mapped);
+          setFormProfile(mapped);
         }
       })
       .catch(() => {

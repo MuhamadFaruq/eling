@@ -1254,4 +1254,30 @@ describe('Elingways Enterprise API & Security Suite', () => {
 
     await pool.query('DELETE FROM smf_interventions WHERE id = ?', [intId]);
   });
+
+  it('35. Admin Settings PUT /api/admin/settings accepts SettingsView form shape (name, type, phone) and persists in MySQL', async () => {
+    const adminAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+
+    const updateRes = await api(
+      'PUT',
+      '/api/admin/settings',
+      {
+        name: 'Universitas Sugeng Hartono (USH)',
+        type: 'Higher Education Institution',
+        address: 'Jl. Pendidikan No. 1, Solo, Jawa Tengah, Indonesia',
+        website: 'https://ush.ac.id',
+        contactEmail: 'info@ush.ac.id',
+        phone: '+62 271 888999',
+        description: 'Official English LMS of USH',
+        platformName: 'ELINGWAY USH',
+      },
+      adminAuth
+    );
+    assert.equal(updateRes.status, 200);
+
+    const getRes = await api('GET', '/api/admin/settings', undefined, adminAuth);
+    assert.equal(getRes.status, 200);
+    assert.equal(getRes.json.data.institutionName, 'Universitas Sugeng Hartono (USH)');
+    assert.equal(getRes.json.data.contactPhone, '+62 271 888999');
+  });
 });

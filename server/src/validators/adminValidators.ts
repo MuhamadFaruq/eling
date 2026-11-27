@@ -158,12 +158,15 @@ export const updateFeedbackSchema = z.object({
 });
 
 export const updateSettingsSchema = z.object({
-  institutionName: z.string().min(2, 'Institution name is required'),
+  institutionName: z.string().min(2).optional(),
+  name: z.string().min(2).optional(),
   institutionType: z.string().optional().default('University'),
+  type: z.string().optional(),
   address: z.string().optional().default(''),
   website: z.string().optional().default(''),
   contactEmail: z.string().email('Valid contact email is required'),
   contactPhone: z.string().optional().default(''),
+  phone: z.string().optional(),
   description: z.string().optional().default(''),
   platformName: z.string().min(2, 'Platform name is required'),
   primaryColor: z.string().optional().default('#10b981'),

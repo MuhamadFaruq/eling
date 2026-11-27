@@ -736,6 +736,9 @@ export const adminController = {
     const institutionId = resolveInstitutionId(req);
     const b = req.body;
     const author = req.user?.name || 'Admin';
+    const instName = b.institutionName || b.name || 'Universitas Sugeng Hartono (USH)';
+    const instType = b.institutionType || b.type || 'Higher Education Institution';
+    const instPhone = b.contactPhone || b.phone || '';
 
     const [updateRes]: any = await pool.query(
       `UPDATE institution_profile SET
@@ -746,8 +749,8 @@ export const adminController = {
         language = ?, timezone = ?, date_format = ?, time_format = ?
        WHERE institution_id = ?`,
       [
-        b.institutionName, b.institutionType, b.address, b.website,
-        b.contactEmail, b.contactPhone, b.description,
+        instName, instType, b.address, b.website,
+        b.contactEmail, instPhone, b.description,
         b.platformName, b.primaryColor, b.secondaryColor, b.accentColor,
         b.contactPersonName, b.contactPersonEmail, b.contactPersonPosition, b.contactPersonPhone,
         b.language, b.timezone, b.dateFormat, b.timeFormat,
@@ -766,8 +769,8 @@ export const adminController = {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           institutionId,
-          b.institutionName, b.institutionType, b.address, b.website,
-          b.contactEmail, b.contactPhone, b.description,
+          instName, instType, b.address, b.website,
+          b.contactEmail, instPhone, b.description,
           b.platformName, b.primaryColor, b.secondaryColor, b.accentColor,
           b.contactPersonName, b.contactPersonEmail, b.contactPersonPosition, b.contactPersonPhone,
           b.language, b.timezone, b.dateFormat, b.timeFormat,
