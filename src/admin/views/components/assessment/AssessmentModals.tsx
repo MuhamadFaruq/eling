@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, PlusCircle, UploadCloud, CalendarClock } from 'lucide-react';
 import { AssessmentStatus, AssessmentType } from '../../../models/assessmentModel';
 import { NewAssessmentInput } from '../../../controllers/useAssessment';
@@ -11,6 +11,7 @@ interface CreateAssessmentModalProps {
   onCreate: (input: NewAssessmentInput) => void;
   programOptions: string[];
   categoryOptions?: CatalogCategoryItem[];
+  defaultType?: AssessmentType;
 }
 
 export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
@@ -19,10 +20,17 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
   onCreate,
   programOptions,
   categoryOptions = DEFAULT_CATALOG_CATEGORIES.assessmentCategories,
+  defaultType,
 }) => {
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
-  const [type, setType] = useState<AssessmentType>('Quiz');
+  const [type, setType] = useState<AssessmentType>(defaultType || 'Quiz');
+
+  useEffect(() => {
+    if (isOpen && defaultType) {
+      setType(defaultType);
+    }
+  }, [isOpen, defaultType]);
   const [program, setProgram] = useState(
     programOptions.find((p) => p !== 'All Programs') ?? 'General English'
   );

@@ -1,16 +1,24 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   BookOpen,
   ChartColumn,
   ClipboardCheck,
   ClipboardList,
   FileQuestionMark,
   FileText,
+  Gamepad2,
   Headphones,
   Layers,
+  LayoutGrid,
+  ListFilter,
   Plus,
+  Settings2,
   Tag,
+  Trophy,
   Upload,
+  Users,
 } from 'lucide-react';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { useTableControls } from '../controllers/useTableControls';
@@ -37,6 +45,109 @@ import { QuestionSectionBuilderModal } from './QuestionSectionBuilderModal';
 
 type AssessmentTab = 'all' | 'Question Bank' | 'Test Package' | 'Rubric' | 'analysis';
 
+interface LibraryCategoryMeta {
+  subtitle: string;
+  accentBg: string;
+  accentText: string;
+  borderHover: string;
+  icon: React.ReactNode;
+}
+
+const getLibraryCategoryMeta = (label: string): LibraryCategoryMeta => {
+  const lower = label.toLowerCase();
+  if (lower.includes('form-focused') || lower.includes('grammar')) {
+    return {
+      subtitle: 'Bank latihan grammar, kosakata, & struktur kalimat per unit.',
+      accentBg: 'bg-emerald-50',
+      accentText: 'text-emerald-700',
+      borderHover: 'hover:border-emerald-300',
+      icon: <ListFilter className="w-5 h-5" />,
+    };
+  }
+  if (lower.includes('quiz')) {
+    return {
+      subtitle: 'Kuis interaktif berbatas waktu, pengaturan timer, attempt, & review policy.',
+      accentBg: 'bg-indigo-50',
+      accentText: 'text-indigo-700',
+      borderHover: 'hover:border-indigo-300',
+      icon: <Gamepad2 className="w-5 h-5" />,
+    };
+  }
+  if (lower.includes('individual')) {
+    return {
+      subtitle: 'Tugas individu, rubrik penilaian writing/speaking, & panduan Direct Answer.',
+      accentBg: 'bg-purple-50',
+      accentText: 'text-purple-700',
+      borderHover: 'hover:border-purple-300',
+      icon: <FileText className="w-5 h-5" />,
+    };
+  }
+  if (lower.includes('group')) {
+    return {
+      subtitle: 'Proyek kolaborasi kelompok & rubrik evaluasi tim lintas unit.',
+      accentBg: 'bg-rose-50',
+      accentText: 'text-rose-700',
+      borderHover: 'hover:border-rose-300',
+      icon: <Users className="w-5 h-5" />,
+    };
+  }
+  if (lower.includes('achievement') || lower.includes('test')) {
+    return {
+      subtitle: 'Paket ujian Mid-Term / Final (6 Skill, Sequential/Flexible Test Sections).',
+      accentBg: 'bg-amber-50',
+      accentText: 'text-amber-700',
+      borderHover: 'hover:border-amber-300',
+      icon: <Trophy className="w-5 h-5" />,
+    };
+  }
+  return {
+    subtitle: 'Kategori assessment kustom yang dikelola Superadmin.',
+    accentBg: 'bg-slate-100',
+    accentText: 'text-slate-700',
+    borderHover: 'hover:border-slate-300',
+    icon: <Tag className="w-5 h-5" />,
+  };
+};
+
+const matchesCategoryCard = (row: AssessmentRecord, categoryLabel: string): boolean => {
+  const lowerCat = categoryLabel.toLowerCase();
+  const rowType = String(row.type || '').toLowerCase();
+  const rowTitle = String(row.title || '').toLowerCase();
+
+  if (rowType === lowerCat) return true;
+  if (lowerCat.includes('quiz')) {
+    return rowType === 'quiz' || rowTitle.includes('quiz');
+  }
+  if (lowerCat.includes('form-focused')) {
+    return (
+      rowType === 'question bank' ||
+      rowTitle.includes('grammar') ||
+      rowTitle.includes('vocabulary') ||
+      rowTitle.includes('form')
+    );
+  }
+  if (lowerCat.includes('individual')) {
+    return (
+      rowType === 'rubric' ||
+      rowTitle.includes('writing') ||
+      rowTitle.includes('speaking') ||
+      rowTitle.includes('essay')
+    );
+  }
+  if (lowerCat.includes('group')) {
+    return rowTitle.includes('group') || rowTitle.includes('project') || rowType === 'rubric';
+  }
+  if (lowerCat.includes('achievement')) {
+    return (
+      rowType === 'test package' ||
+      rowTitle.includes('toefl') ||
+      rowTitle.includes('test') ||
+      rowTitle.includes('exam')
+    );
+  }
+  return rowType.includes(lowerCat) || rowTitle.includes(lowerCat);
+};
+
 export const AssessmentLibraryView: React.FC = () => {
   const notify = useToast();
   const {
@@ -47,6 +158,7 @@ export const AssessmentLibraryView: React.FC = () => {
   } = useSuperadminStore();
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isBuilderModalOpen, setIsBuilderModalOpen] = useState(false);
+  const [selectedCategoryCard, setSelectedCategoryCard] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AssessmentTab>('all');
   const [programFilter, setProgramFilter] = useState('All');
@@ -73,6 +185,13 @@ export const AssessmentLibraryView: React.FC = () => {
     virtualTotal: 12846,
     initialPageSize: 8,
     matches: (row, q) => {
+      if (
+        selectedCategoryCard &&
+        selectedCategoryCard !== '__ALL__' &&
+        !matchesCategoryCard(row, selectedCategoryCard)
+      ) {
+        return false;
+      }
       if (activeTab !== 'all' && activeTab !== 'analysis' && row.type !== activeTab) return false;
       if (programFilter !== 'All' && row.program !== programFilter) return false;
       if (typeFilter !== 'All' && row.type !== typeFilter) return false;
@@ -297,283 +416,434 @@ export const AssessmentLibraryView: React.FC = () => {
         ]}
       />
 
-      {/* Main Table Panel */}
+      {/* Main Panel: Category Cards Hub (default) -> Drill-down Table */}
       <Panel className="space-y-4">
-        <TabBar
-          ariaLabel="Filter assessments by type"
-          tabs={[
-            { key: 'all', label: 'All Assessments', icon: <ClipboardList /> },
-            { key: 'Question Bank', label: 'Question Banks', icon: <Layers /> },
-            { key: 'Test Package', label: 'Test Packages', icon: <ClipboardCheck /> },
-            { key: 'Rubric', label: 'Rubrics', icon: <FileText /> },
-            { key: 'analysis', label: 'Item Analysis', icon: <ChartColumn /> },
-          ]}
-          active={activeTab}
-          onChange={(k) => {
-            setActiveTab(k);
-            table.resetPage();
-          }}
-        />
-
-        <FilterBar
-          search={{
-            value: table.search,
-            onChange: table.setSearch,
-            placeholder: 'Search assessment by title, keyword, skill, or tag...',
-          }}
-          filters={[
-            {
-              id: 'program',
-              label: 'Program',
-              value: programFilter,
-              options: [
-                { value: 'All', label: 'All Programs' },
-                { value: 'TOEFL ITP Preparation', label: 'TOEFL ITP Preparation' },
-                { value: 'TOEFL iBT Preparation', label: 'TOEFL iBT Preparation' },
-                { value: 'General English Program', label: 'General English Program' },
-                { value: 'SNBT English Literacy', label: 'SNBT English Literacy' },
-              ],
-              onChange: (v) => {
-                setProgramFilter(v);
-                table.resetPage();
-              },
-            },
-            {
-              id: 'type',
-              label: 'Assessment Type',
-              value: typeFilter,
-              options: [
-                { value: 'All', label: 'All Types' },
-                { value: 'Test Package', label: 'Test Package' },
-                { value: 'Question Bank', label: 'Question Bank' },
-                { value: 'Quiz', label: 'Quiz' },
-                { value: 'Rubric', label: 'Rubric' },
-              ],
-              onChange: (v) => {
-                setTypeFilter(v);
-                table.resetPage();
-              },
-            },
-            {
-              id: 'difficulty',
-              label: 'Difficulty Level',
-              value: difficultyFilter,
-              options: [
-                { value: 'All', label: 'All Levels' },
-                { value: 'Beginner', label: 'Beginner' },
-                { value: 'Intermediate', label: 'Intermediate' },
-                { value: 'Advanced', label: 'Advanced' },
-              ],
-              onChange: (v) => {
-                setDifficultyFilter(v);
-                table.resetPage();
-              },
-            },
-            {
-              id: 'status',
-              label: 'Status',
-              value: statusFilter,
-              options: [
-                { value: 'All', label: 'All Status' },
-                { value: 'Published', label: 'Published' },
-                { value: 'Draft', label: 'Draft' },
-                { value: 'Archived', label: 'Archived' },
-              ],
-              onChange: (v) => {
-                setStatusFilter(v);
-                table.resetPage();
-              },
-            },
-          ]}
-          activeFilterCount={activeFilterCount}
-          onClear={() => {
-            setProgramFilter('All');
-            setTypeFilter('All');
-            setDifficultyFilter('All');
-            setStatusFilter('All');
-            setSelectedSkills(new Set());
-            table.resetPage();
-          }}
-        />
-
-        {activeTab === 'analysis' && (
-          <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/70 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="p-2.5 rounded-lg bg-white border border-blue-100">
-              <p className="text-[10.5px] font-bold text-slate-500 uppercase">
-                Avg Item Discrimination (r_pb)
-              </p>
-              <p className="text-base font-extrabold text-[#111C4E] mt-0.5">0.41 (Strong)</p>
-              <p className="text-[10.5px] text-emerald-600 font-semibold">
-                94.2% items above 0.25 threshold
-              </p>
+        {selectedCategoryCard === null ? (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-extrabold text-[#111C4E]">
+                  Pilih Kategori Assessment
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Struktur kategori diselaraskan dengan portal Student. Klik salah satu kartu untuk mengelola bank soal, paket tes, rubrik, & pengaturan quiz-nya.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsCategoryModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <Tag className="w-3.5 h-3.5" />
+                  <span>Atur Kategori</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsBuilderModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <Settings2 className="w-3.5 h-3.5" />
+                  <span>Soal & Pengaturan Quiz</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategoryCard('__ALL__');
+                    table.resetPage();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#111C4E] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>Lihat Semua ({records.length})</span>
+                </button>
+              </div>
             </div>
-            <div className="p-2.5 rounded-lg bg-white border border-blue-100">
-              <p className="text-[10.5px] font-bold text-slate-500 uppercase">
-                Avg Difficulty Index (p-value)
-              </p>
-              <p className="text-base font-extrabold text-[#111C4E] mt-0.5">0.64 (Balanced)</p>
-              <p className="text-[10.5px] text-blue-600 font-semibold">
-                Calibrated across CEFR A1-C1
-              </p>
-            </div>
-            <div className="p-2.5 rounded-lg bg-white border border-blue-100">
-              <p className="text-[10.5px] font-bold text-slate-500 uppercase">
-                Test Reliability (Cronbach alpha)
-              </p>
-              <p className="text-base font-extrabold text-[#111C4E] mt-0.5">0.89 (High)</p>
-              <p className="text-[10.5px] text-slate-500">
-                3 flagged items queued for psychometric review
-              </p>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {catalogCategories.assessmentCategories.map((cat) => {
+                const meta = getLibraryCategoryMeta(cat.label);
+                const matchingItems = records.filter((r) => matchesCategoryCard(r, cat.label));
+                const publishedCount = matchingItems.filter((r) => r.status === 'Published').length;
+                const totalQuestions = matchingItems.reduce(
+                  (sum, r) => sum + (typeof r.itemsCount === 'number' ? r.itemsCount : 0),
+                  0,
+                );
+
+                return (
+                  <button
+                    key={cat.label}
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategoryCard(cat.label);
+                      setActiveTab('all');
+                      table.resetPage();
+                    }}
+                    className={`group text-left bg-white rounded-2xl border border-slate-200/80 ${meta.borderHover} p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-4 cursor-pointer`}
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div
+                          className={`w-11 h-11 rounded-2xl ${meta.accentBg} ${meta.accentText} flex items-center justify-center`}
+                        >
+                          {meta.icon}
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${meta.accentBg} ${meta.accentText}`}
+                        >
+                          {matchingItems.length} {matchingItems.length === 1 ? 'Paket' : 'Paket'}
+                        </span>
+                      </div>
+
+                      <div>
+                        <h3 className="text-sm font-extrabold text-slate-800 group-hover:text-slate-950">
+                          {cat.label}
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                          {meta.subtitle}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-500">
+                        {publishedCount} Published{totalQuestions > 0 ? ` • ${totalQuestions} Soal` : ''}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 font-bold ${meta.accentText} group-hover:translate-x-0.5 transition-transform`}
+                      >
+                        <span>Kelola Item</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
-        )}
-
-        <DataTable
-          caption="Assessment library items"
-          rows={table.visibleRows}
-          getRowId={(r) => r.id}
-          getRowLabel={(r) => r.title}
-          selection={table.selection}
-          activeRowId={selectedId ?? undefined}
-          onRowClick={(r) => setSelectedId(r.id)}
-          onResetFilters={() => {
-            table.setSearch('');
-            setActiveTab('all');
-            setProgramFilter('All');
-            setTypeFilter('All');
-            setDifficultyFilter('All');
-            setStatusFilter('All');
-            setSelectedSkills(new Set());
-            table.resetPage();
-          }}
-          bulkActions={[
-            {
-              label: 'Publish Selected',
-              icon: <ClipboardCheck className="w-3.5 h-3.5" />,
-              onClick: (ids) => {
-                const idSet = new Set(ids);
-                setRecords((prev) =>
-                  prev.map((a) => (idSet.has(a.id) ? { ...a, status: 'Published' } : a)),
-                );
-                table.selection.onClear?.();
-                notify(`Published ${ids.length} assessment item(s).`, 'success');
-              },
-            },
-          ]}
-          columns={[
-            {
-              key: 'title',
-              header: 'Title',
-              render: (r) => (
-                <div className="flex items-center gap-3 min-w-[210px]">
-                  {rowIcon(r)}
-                  <div className="min-w-0">
-                    <p className="font-bold text-slate-800 leading-tight">{r.title}</p>
-                    <p className="text-[10.5px] text-slate-500 mt-0.5 line-clamp-2 max-w-[200px]">
-                      {r.description}
-                    </p>
-                  </div>
-                </div>
-              ),
-            },
-            {
-              key: 'type',
-              header: 'Type',
-              render: (r) => <Badge tone={r.typeTone}>{r.type}</Badge>,
-            },
-            {
-              key: 'skill',
-              header: 'Skill Focus',
-              render: (r) => (
-                <div className="flex flex-col items-start gap-1">
-                  {(r.skills || []).map((s) => (
-                    <Badge key={s.label} tone={s.tone}>
-                      {s.label}
-                    </Badge>
-                  ))}
-                </div>
-              ),
-            },
-            {
-              key: 'program',
-              header: 'Program',
-              render: (r) => <span className="text-slate-700 font-medium">{r.program}</span>,
-            },
-            {
-              key: 'items',
-              header: 'Items',
-              align: 'center',
-              render: (r) => (
-                <span className="font-semibold text-slate-700">
-                  {r.itemsCount !== null ? r.itemsCount : '-'}
-                </span>
-              ),
-            },
-            {
-              key: 'difficulty',
-              header: 'Difficulty',
-              align: 'center',
-              render: (r) =>
-                r.difficulty && r.difficultyTone ? (
-                  <Badge tone={r.difficultyTone}>{r.difficulty}</Badge>
-                ) : (
-                  <span className="text-slate-400">-</span>
-                ),
-            },
-            {
-              key: 'status',
-              header: 'Status',
-              align: 'center',
-              render: (r) => (
-                <Badge
-                  tone={
-                    r.status === 'Published' ? 'green' : r.status === 'Draft' ? 'amber' : 'red'
-                  }
+        ) : (
+          <>
+            {/* Breadcrumb & Back to Category Cards */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategoryCard(null);
+                    setActiveTab('all');
+                    table.setSearch('');
+                    setProgramFilter('All');
+                    setTypeFilter('All');
+                    setDifficultyFilter('All');
+                    setStatusFilter('All');
+                    setSelectedSkills(new Set());
+                    table.resetPage();
+                  }}
+                  className="inline-flex items-center gap-1.5 font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
                 >
-                  {r.status}
-                </Badge>
-              ),
-            },
-            {
-              key: 'updated',
-              header: 'Last Updated',
-              render: (r) => (
-                <div className="leading-tight text-slate-600">
-                  <p>{r.lastUpdatedDate}</p>
-                  <p className="text-[10.5px] text-slate-400">{r.lastUpdatedAuthor}</p>
-                </div>
-              ),
-            },
-          ]}
-          rowActions={(r) => [
-            { label: 'Preview Items', onClick: () => setSelectedId(r.id) },
-            { label: 'Edit Assessment', onClick: () => notify(`Editing ${r.title}...`) },
-            {
-              label: r.status === 'Published' ? 'Archive Assessment' : 'Publish Assessment',
-              danger: r.status === 'Published',
-              onClick: () => {
-                const nextStatus = r.status === 'Published' ? 'Archived' : 'Published';
-                setRecords((prev) =>
-                  prev.map((a) => (a.id === r.id ? { ...a, status: nextStatus } : a)),
-                );
-                notify(`${r.title} marked as ${nextStatus}.`, 'success');
-              },
-            },
-          ]}
-        />
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Semua Kategori</span>
+                </button>
+                <span className="text-slate-300">/</span>
+                <span
+                  className={`font-extrabold ${
+                    selectedCategoryCard !== '__ALL__'
+                      ? getLibraryCategoryMeta(selectedCategoryCard).accentText
+                      : 'text-[#111C4E]'
+                  }`}
+                >
+                  {selectedCategoryCard === '__ALL__'
+                    ? 'Semua Assessment Library'
+                    : selectedCategoryCard}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsBuilderModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer transition-colors"
+              >
+                <Settings2 className="w-3.5 h-3.5" />
+                <span>Kelola Soal & Pengaturan</span>
+              </button>
+            </div>
 
-        <Pagination
-          from={table.from}
-          to={table.to}
-          total={table.total}
-          noun="assessment items"
-          page={table.page}
-          pageCount={table.pageCount}
-          onPageChange={table.setPage}
-          pageSize={table.pageSize}
-          pageSizeOptions={[8, 10, 20]}
-          onPageSizeChange={table.setPageSize}
-        />
+            <TabBar
+              ariaLabel="Filter assessments by type"
+              tabs={[
+                { key: 'all', label: 'All Assessments', icon: <ClipboardList /> },
+                { key: 'Question Bank', label: 'Question Banks', icon: <Layers /> },
+                { key: 'Test Package', label: 'Test Packages', icon: <ClipboardCheck /> },
+                { key: 'Rubric', label: 'Rubrics', icon: <FileText /> },
+                { key: 'analysis', label: 'Item Analysis', icon: <ChartColumn /> },
+              ]}
+              active={activeTab}
+              onChange={(k) => {
+                setActiveTab(k);
+                table.resetPage();
+              }}
+            />
+
+            <FilterBar
+              search={{
+                value: table.search,
+                onChange: table.setSearch,
+                placeholder: 'Search assessment by title, keyword, skill, or tag...',
+              }}
+              filters={[
+                {
+                  id: 'program',
+                  label: 'Program',
+                  value: programFilter,
+                  options: [
+                    { value: 'All', label: 'All Programs' },
+                    { value: 'TOEFL ITP Preparation', label: 'TOEFL ITP Preparation' },
+                    { value: 'TOEFL iBT Preparation', label: 'TOEFL iBT Preparation' },
+                    { value: 'General English Program', label: 'General English Program' },
+                    { value: 'SNBT English Literacy', label: 'SNBT English Literacy' },
+                  ],
+                  onChange: (v) => {
+                    setProgramFilter(v);
+                    table.resetPage();
+                  },
+                },
+                {
+                  id: 'type',
+                  label: 'Assessment Type',
+                  value: typeFilter,
+                  options: [
+                    { value: 'All', label: 'All Types' },
+                    { value: 'Test Package', label: 'Test Package' },
+                    { value: 'Question Bank', label: 'Question Bank' },
+                    { value: 'Quiz', label: 'Quiz' },
+                    { value: 'Rubric', label: 'Rubric' },
+                  ],
+                  onChange: (v) => {
+                    setTypeFilter(v);
+                    table.resetPage();
+                  },
+                },
+                {
+                  id: 'difficulty',
+                  label: 'Difficulty Level',
+                  value: difficultyFilter,
+                  options: [
+                    { value: 'All', label: 'All Levels' },
+                    { value: 'Beginner', label: 'Beginner' },
+                    { value: 'Intermediate', label: 'Intermediate' },
+                    { value: 'Advanced', label: 'Advanced' },
+                  ],
+                  onChange: (v) => {
+                    setDifficultyFilter(v);
+                    table.resetPage();
+                  },
+                },
+                {
+                  id: 'status',
+                  label: 'Status',
+                  value: statusFilter,
+                  options: [
+                    { value: 'All', label: 'All Status' },
+                    { value: 'Published', label: 'Published' },
+                    { value: 'Draft', label: 'Draft' },
+                    { value: 'Archived', label: 'Archived' },
+                  ],
+                  onChange: (v) => {
+                    setStatusFilter(v);
+                    table.resetPage();
+                  },
+                },
+              ]}
+              activeFilterCount={activeFilterCount}
+              onClear={() => {
+                setProgramFilter('All');
+                setTypeFilter('All');
+                setDifficultyFilter('All');
+                setStatusFilter('All');
+                setSelectedSkills(new Set());
+                table.resetPage();
+              }}
+            />
+
+            {activeTab === 'analysis' && (
+              <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/70 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+                  <p className="text-[10.5px] font-bold text-slate-500 uppercase">
+                    Avg Item Discrimination (r_pb)
+                  </p>
+                  <p className="text-base font-extrabold text-[#111C4E] mt-0.5">0.41 (Strong)</p>
+                  <p className="text-[10.5px] text-emerald-600 font-semibold">
+                    94.2% items above 0.25 threshold
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+                  <p className="text-[10.5px] font-bold text-slate-500 uppercase">
+                    Avg Difficulty Index (p-value)
+                  </p>
+                  <p className="text-base font-extrabold text-[#111C4E] mt-0.5">0.64 (Balanced)</p>
+                  <p className="text-[10.5px] text-blue-600 font-semibold">
+                    Calibrated across CEFR A1-C1
+                  </p>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+                  <p className="text-[10.5px] font-bold text-slate-500 uppercase">
+                    Test Reliability (Cronbach alpha)
+                  </p>
+                  <p className="text-base font-extrabold text-[#111C4E] mt-0.5">0.89 (High)</p>
+                  <p className="text-[10.5px] text-slate-500">
+                    3 flagged items queued for psychometric review
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <DataTable
+              caption="Assessment library items"
+              rows={table.visibleRows}
+              getRowId={(r) => r.id}
+              getRowLabel={(r) => r.title}
+              selection={table.selection}
+              activeRowId={selectedId ?? undefined}
+              onRowClick={(r) => setSelectedId(r.id)}
+              onResetFilters={() => {
+                table.setSearch('');
+                setActiveTab('all');
+                setProgramFilter('All');
+                setTypeFilter('All');
+                setDifficultyFilter('All');
+                setStatusFilter('All');
+                setSelectedSkills(new Set());
+                table.resetPage();
+              }}
+              bulkActions={[
+                {
+                  label: 'Publish Selected',
+                  icon: <ClipboardCheck className="w-3.5 h-3.5" />,
+                  onClick: (ids) => {
+                    const idSet = new Set(ids);
+                    setRecords((prev) =>
+                      prev.map((a) => (idSet.has(a.id) ? { ...a, status: 'Published' } : a)),
+                    );
+                    table.selection.onClear?.();
+                    notify(`Published ${ids.length} assessment item(s).`, 'success');
+                  },
+                },
+              ]}
+              columns={[
+                {
+                  key: 'title',
+                  header: 'Title',
+                  render: (r) => (
+                    <div className="flex items-center gap-3 min-w-[210px]">
+                      {rowIcon(r)}
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-800 leading-tight">{r.title}</p>
+                        <p className="text-[10.5px] text-slate-500 mt-0.5 line-clamp-2 max-w-[200px]">
+                          {r.description}
+                        </p>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'type',
+                  header: 'Type',
+                  render: (r) => <Badge tone={r.typeTone}>{r.type}</Badge>,
+                },
+                {
+                  key: 'skill',
+                  header: 'Skill Focus',
+                  render: (r) => (
+                    <div className="flex flex-col items-start gap-1">
+                      {(r.skills || []).map((s) => (
+                        <Badge key={s.label} tone={s.tone}>
+                          {s.label}
+                        </Badge>
+                      ))}
+                    </div>
+                  ),
+                },
+                {
+                  key: 'program',
+                  header: 'Program',
+                  render: (r) => <span className="text-slate-700 font-medium">{r.program}</span>,
+                },
+                {
+                  key: 'items',
+                  header: 'Items',
+                  align: 'center',
+                  render: (r) => (
+                    <span className="font-semibold text-slate-700">
+                      {r.itemsCount !== null ? r.itemsCount : '-'}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'difficulty',
+                  header: 'Difficulty',
+                  align: 'center',
+                  render: (r) =>
+                    r.difficulty && r.difficultyTone ? (
+                      <Badge tone={r.difficultyTone}>{r.difficulty}</Badge>
+                    ) : (
+                      <span className="text-slate-400">-</span>
+                    ),
+                },
+                {
+                  key: 'status',
+                  header: 'Status',
+                  align: 'center',
+                  render: (r) => (
+                    <Badge
+                      tone={
+                        r.status === 'Published' ? 'green' : r.status === 'Draft' ? 'amber' : 'red'
+                      }
+                    >
+                      {r.status}
+                    </Badge>
+                  ),
+                },
+                {
+                  key: 'updated',
+                  header: 'Last Updated',
+                  render: (r) => (
+                    <div className="leading-tight text-slate-600">
+                      <p>{r.lastUpdatedDate}</p>
+                      <p className="text-[10.5px] text-slate-400">{r.lastUpdatedAuthor}</p>
+                    </div>
+                  ),
+                },
+              ]}
+              rowActions={(r) => [
+                { label: 'Preview Items', onClick: () => setSelectedId(r.id) },
+                { label: 'Edit Assessment', onClick: () => notify(`Editing ${r.title}...`) },
+                {
+                  label: r.status === 'Published' ? 'Archive Assessment' : 'Publish Assessment',
+                  danger: r.status === 'Published',
+                  onClick: () => {
+                    const nextStatus = r.status === 'Published' ? 'Archived' : 'Published';
+                    setRecords((prev) =>
+                      prev.map((a) => (a.id === r.id ? { ...a, status: nextStatus } : a)),
+                    );
+                    notify(`${r.title} marked as ${nextStatus}.`, 'success');
+                  },
+                },
+              ]}
+            />
+
+            <Pagination
+              from={table.from}
+              to={table.to}
+              total={table.total}
+              noun="assessment items"
+              page={table.page}
+              pageCount={table.pageCount}
+              onPageChange={table.setPage}
+              pageSize={table.pageSize}
+              pageSizeOptions={[8, 10, 20]}
+              onPageSizeChange={table.setPageSize}
+            />
+          </>
+        )}
       </Panel>
 
       <CategoryManagerModal
