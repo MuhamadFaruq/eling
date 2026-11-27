@@ -2,11 +2,14 @@ import React, { useState } from 'react';
 import { X, PlusCircle, UploadCloud } from 'lucide-react';
 import { NewCourseInput, NewUploadInput } from '../../../controllers/useCourseContent';
 
+import { DEFAULT_CATALOG_CATEGORIES } from '../../../../config/catalogDefaults';
+
 interface CreateCourseModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreate: (input: NewCourseInput) => Promise<{ ok: boolean; error?: string }> | void;
   programOptions: string[];
+  categoryOptions?: string[];
 }
 
 export const CreateCourseModal: React.FC<CreateCourseModalProps> = ({
@@ -14,6 +17,7 @@ export const CreateCourseModal: React.FC<CreateCourseModalProps> = ({
   onClose,
   onCreate,
   programOptions,
+  categoryOptions = DEFAULT_CATALOG_CATEGORIES.courseCategories.map((c) => c.label),
 }) => {
   const [title, setTitle] = useState('');
   const [program, setProgram] = useState(
@@ -124,12 +128,11 @@ export const CreateCourseModal: React.FC<CreateCourseModalProps> = ({
                 onChange={(e) => setCategory(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
               >
-                <option value="General English">General English</option>
-                <option value="Speaking">Speaking</option>
-                <option value="Listening">Listening</option>
-                <option value="Reading">Reading</option>
-                <option value="Writing">Writing</option>
-                <option value="Test Preparation">Test Preparation</option>
+                {categoryOptions.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

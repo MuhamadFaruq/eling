@@ -32,12 +32,19 @@ import {
   TabBar,
   useToast,
 } from './ui';
+import { CategoryManagerModal } from './CategoryManagerModal';
 
 type AssessmentTab = 'all' | 'Question Bank' | 'Test Package' | 'Rubric' | 'analysis';
 
 export const AssessmentLibraryView: React.FC = () => {
   const notify = useToast();
-  const { assessmentRecords: records, setAssessmentRecords: setRecords } = useSuperadminStore();
+  const {
+    assessmentRecords: records,
+    setAssessmentRecords: setRecords,
+    catalogCategories,
+    setCatalogCategories,
+  } = useSuperadminStore();
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<AssessmentTab>('all');
   const [programFilter, setProgramFilter] = useState('All');
@@ -142,10 +149,10 @@ export const AssessmentLibraryView: React.FC = () => {
                   onClick: () => notify('Opening Test Package Creator...'),
                 },
                 {
-                  label: 'Manage Rubrics',
+                  label: 'Manage Categories',
                   icon: <Tag />,
                   tone: 'green',
-                  onClick: () => notify('Opening Rubric Library...'),
+                  onClick: () => setIsCategoryModalOpen(true),
                 },
                 {
                   label: 'Import Items',
@@ -566,6 +573,21 @@ export const AssessmentLibraryView: React.FC = () => {
           onPageSizeChange={table.setPageSize}
         />
       </Panel>
+
+      <CategoryManagerModal
+        isOpen={isCategoryModalOpen}
+        onClose={() => setIsCategoryModalOpen(false)}
+        title="Manage Assessment Categories"
+        subtitle="Changes sync dynamically to Admin Assessment & Student Calendar."
+        items={catalogCategories.assessmentCategories}
+        onSave={(nextAssCats) => {
+          setCatalogCategories((prev) => ({
+            ...prev,
+            assessmentCategories: nextAssCats,
+          }));
+          notify('Assessment categories saved to MySQL.', 'success');
+        }}
+      />
     </SuperadminPage>
   );
 };

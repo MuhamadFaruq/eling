@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../services/adminApi';
 import { uploadBinaryFile } from '../../lib/apiClient';
+import { DEFAULT_CATALOG_CATEGORIES } from '../../config/catalogDefaults';
 import {
   AdminCourseItem,
   ContentCategoryItem,
@@ -47,6 +48,9 @@ export function useCourseContent() {
     'Academic English Readiness',
     'Digital English Village (DEV)',
   ]);
+  const [courseCategoryOptions, setCourseCategoryOptions] = useState<string[]>(
+    DEFAULT_CATALOG_CATEGORIES.courseCategories.map((c) => c.label)
+  );
   const [categories] = useState<ContentCategoryItem[]>(initialContentCategories);
   const [recentUploads, setRecentUploads] = useState<RecentUploadItem[]>(initialRecentUploads);
   const [learningUnits] = useState<LearningUnitItem[]>(initialLearningUnits);
@@ -82,6 +86,19 @@ export function useCourseContent() {
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
           setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+        }
+      })
+      .catch(() => {});
+    adminApi
+      .getCatalogCategories()
+      .then((res) => {
+        if (
+          active &&
+          res?.success &&
+          Array.isArray(res.data?.courseCategories) &&
+          res.data.courseCategories.length > 0
+        ) {
+          setCourseCategoryOptions(res.data.courseCategories.map((c: any) => c.label).filter(Boolean));
         }
       })
       .catch(() => {});
@@ -223,6 +240,7 @@ export function useCourseContent() {
     programFilter,
     setProgramFilter,
     programOptions,
+    courseCategoryOptions,
     sortBy,
     setSortBy,
     searchQuery,

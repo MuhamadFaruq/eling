@@ -18,6 +18,10 @@ import {
   SupportTicketRecord,
 } from '../models/superadminModel';
 import { superadminApi } from '../services/superadminApi';
+import {
+  CatalogCategoriesConfig,
+  DEFAULT_CATALOG_CATEGORIES,
+} from '../../config/catalogDefaults';
 
 interface SuperadminContextValue {
   institutions: InstitutionRecord[];
@@ -46,6 +50,9 @@ interface SuperadminContextValue {
   setGeneralSettings: React.Dispatch<React.SetStateAction<GeneralSettingsForm>>;
   featureSettings: FeatureSettingItem[];
   setFeatureSettings: React.Dispatch<React.SetStateAction<FeatureSettingItem[]>>;
+
+  catalogCategories: CatalogCategoriesConfig;
+  setCatalogCategories: React.Dispatch<React.SetStateAction<CatalogCategoriesConfig>>;
 
   commandPaletteOpen: boolean;
   setCommandPaletteOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -127,6 +134,10 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [featureSettings, rawSetFeatureSettings] =
     useState<FeatureSettingItem[]>(initialFeatureSettings);
   const featureSettingsRef = useRef(featureSettings);
+
+  const [catalogCategories, rawSetCatalogCategories] =
+    useState<CatalogCategoriesConfig>(DEFAULT_CATALOG_CATEGORIES);
+  const catalogCategoriesRef = useRef(catalogCategories);
 
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
 
@@ -265,6 +276,22 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           featureSettingsRef.current = data.featureSettings;
           rawSetFeatureSettings(data.featureSettings);
         }
+        if (data.catalogCategories && typeof data.catalogCategories === 'object') {
+          const nextCat: CatalogCategoriesConfig = {
+            assessmentCategories:
+              Array.isArray(data.catalogCategories.assessmentCategories) &&
+              data.catalogCategories.assessmentCategories.length > 0
+                ? data.catalogCategories.assessmentCategories
+                : DEFAULT_CATALOG_CATEGORIES.assessmentCategories,
+            courseCategories:
+              Array.isArray(data.catalogCategories.courseCategories) &&
+              data.catalogCategories.courseCategories.length > 0
+                ? data.catalogCategories.courseCategories
+                : DEFAULT_CATALOG_CATEGORIES.courseCategories,
+          };
+          catalogCategoriesRef.current = nextCat;
+          rawSetCatalogCategories(nextCat);
+        }
       })
       .catch(() => {
         hydratedRef.current = false;
@@ -279,6 +306,7 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const setTickets = usePersistedSetter('tickets', ticketsRef, rawSetTickets, versionsRef);
   const setGeneralSettings = usePersistedSetter('generalSettings', generalSettingsRef, rawSetGeneralSettings, versionsRef);
   const setFeatureSettings = usePersistedSetter('featureSettings', featureSettingsRef, rawSetFeatureSettings, versionsRef);
+  const setCatalogCategories = usePersistedSetter('catalogCategories', catalogCategoriesRef, rawSetCatalogCategories, versionsRef);
 
   return (
     <SuperadminContext.Provider
@@ -303,6 +331,8 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         setGeneralSettings,
         featureSettings,
         setFeatureSettings,
+        catalogCategories,
+        setCatalogCategories,
         commandPaletteOpen,
         setCommandPaletteOpen,
         hydrateSuperadminState,

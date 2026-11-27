@@ -72,6 +72,11 @@ export const adminApi = {
     return await res.json();
   },
 
+  async getCatalogCategories() {
+    const res = await apiFetch(`${API_ROOT}/catalog/categories`);
+    return await res.json();
+  },
+
   async changePassword(currentPassword: string, newPassword: string) {
     const res = await apiFetch(`${API_ROOT}/auth/change-password`, {
       method: 'POST',

@@ -26,6 +26,7 @@ export const AssessmentView: React.FC = () => {
     stats,
     assessments,
     allAssessments,
+    assessmentCategories,
     overviewSegments,
     recentSubmissions,
     rubrics,
@@ -92,6 +93,7 @@ export const AssessmentView: React.FC = () => {
           {activeTab === 'assessment-list' && (
             <AssessmentTable
               assessments={assessments}
+              categories={assessmentCategories}
               typeFilter={typeFilter}
               onTypeFilterChange={setTypeFilter}
               typeCounts={typeCounts}
@@ -164,6 +166,7 @@ export const AssessmentView: React.FC = () => {
         onClose={() => setIsCreateModalOpen(false)}
         onCreate={addAssessment}
         programOptions={programOptions}
+        categoryOptions={assessmentCategories}
       />
 
       <ImportQuestionBankModal

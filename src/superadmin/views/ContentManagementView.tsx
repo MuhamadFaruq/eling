@@ -37,6 +37,7 @@ import {
   TabBar,
   useToast,
 } from './ui';
+import { CategoryManagerModal } from './CategoryManagerModal';
 
 type ContentTab =
   | 'all'
@@ -77,8 +78,14 @@ function typeIcon(type: ContentItemType) {
 
 export const ContentManagementView: React.FC = () => {
   const notify = useToast();
-  const { contentRecords: records, setContentRecords: setRecords } = useSuperadminStore();
+  const {
+    contentRecords: records,
+    setContentRecords: setRecords,
+    catalogCategories,
+    setCatalogCategories,
+  } = useSuperadminStore();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<ContentTab>('all');
   const [programFilter, setProgramFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
@@ -150,7 +157,7 @@ export const ContentManagementView: React.FC = () => {
                   label: 'Manage Categories',
                   icon: <Tag />,
                   tone: 'green',
-                  onClick: () => notify('Opening Content Categories...'),
+                  onClick: () => setIsCategoryModalOpen(true),
                 },
                 {
                   label: 'Manage Tags',
@@ -180,7 +187,7 @@ export const ContentManagementView: React.FC = () => {
             action={{
               label: 'Manage',
               withArrow: false,
-              onClick: () => notify('Opening Content Category Manager...'),
+              onClick: () => setIsCategoryModalOpen(true),
             }}
           >
             <CategoryList
@@ -580,6 +587,21 @@ export const ContentManagementView: React.FC = () => {
           onPageSizeChange={table.setPageSize}
         />
       </Panel>
+
+      <CategoryManagerModal
+        isOpen={isCategoryModalOpen}
+        onClose={() => setIsCategoryModalOpen(false)}
+        title="Manage Course Categories"
+        subtitle="Changes sync dynamically to Admin Course & Content."
+        items={catalogCategories.courseCategories}
+        onSave={(nextCourseCats) => {
+          setCatalogCategories((prev) => ({
+            ...prev,
+            courseCategories: nextCourseCats,
+          }));
+          notify('Course categories saved to MySQL.', 'success');
+        }}
+      />
     </SuperadminPage>
   );
 };

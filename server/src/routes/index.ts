@@ -6,6 +6,7 @@ import studentRoutes from './studentRoutes.ts';
 import superadminRoutes from './superadminRoutes.ts';
 import fileRoutes from './fileRoutes.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
+import { superadminController } from '../controllers/superadminController.ts';
 
 const router = Router();
 
@@ -16,6 +17,7 @@ router.use('/teacher', teacherRoutes);
 router.use('/student', studentRoutes);
 router.use('/superadmin', superadminRoutes);
 router.use('/files', fileRoutes);
+router.get('/catalog/categories', superadminController.getCatalogCategories);
 
 // Interactive API Documentation endpoint
 router.get('/docs', (req, res) => {

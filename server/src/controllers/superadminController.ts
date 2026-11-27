@@ -8,6 +8,7 @@ import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from '../services/auditService.ts';
 import { superadminCollectionKeySchema } from '../validators/lmsValidators.ts';
 import { invalidateTokenVersionCache } from '../middlewares/auth.ts';
+import { DEFAULT_CATALOG_CATEGORIES } from '../config/catalogDefaults.ts';
 
 function normalizeDbRole(role: string): 'admin' | 'program_manager' | 'tutor' | 'superadmin' | 'student' {
   const lower = String(role || '').toLowerCase();
@@ -362,7 +363,36 @@ export const superadminController = {
       collections.users = [...normalizedExistingUsers, ...mappedDbUsers];
     }
 
+    if (!collections.catalogCategories || typeof collections.catalogCategories !== 'object') {
+      collections.catalogCategories = DEFAULT_CATALOG_CATEGORIES;
+    }
+
     res.json(ApiResponse.ok(collections, 'Superadmin state retrieved successfully', { versions }));
+  }),
+
+  getCatalogCategories: asyncHandler(async (_req: Request, res: Response) => {
+    const [rows]: any = await pool.query(
+      "SELECT payload FROM superadmin_collections WHERE collection_key = 'catalogCategories' LIMIT 1"
+    );
+    let parsed: any = null;
+    if (rows.length > 0 && rows[0].payload) {
+      try {
+        parsed = JSON.parse(rows[0].payload);
+      } catch {
+        parsed = null;
+      }
+    }
+    const data = {
+      assessmentCategories:
+        Array.isArray(parsed?.assessmentCategories) && parsed.assessmentCategories.length > 0
+          ? parsed.assessmentCategories
+          : DEFAULT_CATALOG_CATEGORIES.assessmentCategories,
+      courseCategories:
+        Array.isArray(parsed?.courseCategories) && parsed.courseCategories.length > 0
+          ? parsed.courseCategories
+          : DEFAULT_CATALOG_CATEGORIES.courseCategories,
+    };
+    res.json(ApiResponse.ok(data, 'Catalog categories retrieved successfully'));
   }),
 
   saveCollection: asyncHandler(async (req: Request, res: Response) => {

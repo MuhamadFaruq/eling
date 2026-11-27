@@ -1430,4 +1430,72 @@ describe('Elingways Enterprise API & Security Suite', () => {
       await api('DELETE', `/api/admin/assessments/${id}`, undefined, adminAuth);
     }
   });
+
+  it('38. Dynamic catalogCategories: Superadmin adds custom category -> GET /api/catalog/categories -> Admin creates Assessment with it', async () => {
+    const superAuth = {
+      Authorization: `Bearer ${superadminToken}`,
+      'X-Enforce-RBAC': 'true',
+    };
+    const adminLogin = await api('POST', '/api/auth/login', {
+      email: 'karin@ush.ac.id',
+      password: 'password123',
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminAuth = {
+      Authorization: `Bearer ${adminLogin.json.data.token}`,
+      'X-Enforce-RBAC': 'true',
+    };
+
+    const initialCatRes = await api('GET', '/api/catalog/categories');
+    assert.equal(initialCatRes.status, 200);
+    const origData = initialCatRes.json.data;
+    assert.ok(Array.isArray(origData.assessmentCategories) && origData.assessmentCategories.length >= 5);
+
+    const customCat = `Peer Review ${Date.now()}`;
+    const updatedCats = {
+      ...origData,
+      assessmentCategories: [
+        ...origData.assessmentCategories,
+        { label: customCat, tone: 'teal' },
+      ],
+    };
+    const saveRes = await api(
+      'PUT',
+      '/api/superadmin/collections/catalogCategories',
+      { data: updatedCats },
+      superAuth
+    );
+    assert.equal(saveRes.status, 200);
+
+    const afterCatRes = await api('GET', '/api/catalog/categories');
+    assert.equal(afterCatRes.status, 200);
+    assert.ok(
+      afterCatRes.json.data.assessmentCategories.some((c: any) => c.label === customCat)
+    );
+
+    const createAssRes = await api(
+      'POST',
+      '/api/admin/assessments',
+      {
+        title: `Dynamic ${customCat}`,
+        type: customCat,
+        program: 'General English (USH)',
+        className: 'GE-01',
+        dueDate: '2026-06-20',
+        totalSubmissions: 20,
+        status: 'Active',
+      },
+      adminAuth
+    );
+    assert.equal(createAssRes.status, 201);
+
+    // Cleanup
+    await api('DELETE', `/api/admin/assessments/${createAssRes.json.data.id}`, undefined, adminAuth);
+    await api(
+      'PUT',
+      '/api/superadmin/collections/catalogCategories',
+      { data: origData },
+      superAuth
+    );
+  });
 });

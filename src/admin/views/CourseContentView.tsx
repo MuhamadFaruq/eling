@@ -36,6 +36,7 @@ export const CourseContentView: React.FC = () => {
     programFilter,
     setProgramFilter,
     programOptions,
+    courseCategoryOptions,
     sortBy,
     setSortBy,
     searchQuery,
@@ -267,6 +268,7 @@ export const CourseContentView: React.FC = () => {
         onClose={() => setIsCreateModalOpen(false)}
         onCreate={addCourse}
         programOptions={programOptions}
+        categoryOptions={courseCategoryOptions}
       />
 
       <UploadMaterialModal

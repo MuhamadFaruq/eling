@@ -3,11 +3,14 @@ import { X, PlusCircle, UploadCloud, CalendarClock } from 'lucide-react';
 import { AssessmentStatus, AssessmentType } from '../../../models/assessmentModel';
 import { NewAssessmentInput } from '../../../controllers/useAssessment';
 
+import { CatalogCategoryItem, DEFAULT_CATALOG_CATEGORIES } from '../../../../config/catalogDefaults';
+
 interface CreateAssessmentModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreate: (input: NewAssessmentInput) => void;
   programOptions: string[];
+  categoryOptions?: CatalogCategoryItem[];
 }
 
 export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
@@ -15,6 +18,7 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
   onClose,
   onCreate,
   programOptions,
+  categoryOptions = DEFAULT_CATALOG_CATEGORIES.assessmentCategories,
 }) => {
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
@@ -103,11 +107,11 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
                 onChange={(e) => setType(e.target.value as AssessmentType)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
               >
-                <option value="Form-focused Task">Form-focused Task</option>
-                <option value="Quiz">Quiz</option>
-                <option value="Individual Assignment">Individual Assignment</option>
-                <option value="Group Assignment">Group Assignment</option>
-                <option value="Achievement Test">Achievement Test</option>
+                {categoryOptions.map((cat) => (
+                  <option key={cat.label} value={cat.label}>
+                    {cat.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div>

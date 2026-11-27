@@ -16,12 +16,17 @@ import {
 import {
   AdminAssessmentItem,
   AssessmentStatus,
-  AssessmentType,
 } from '../../../models/assessmentModel';
 import { AssessmentTypeFilter } from '../../../controllers/useAssessment';
+import {
+  CatalogCategoryItem,
+  DEFAULT_CATALOG_CATEGORIES,
+  getCategoryBadgeClass,
+} from '../../../../config/catalogDefaults';
 
 interface AssessmentTableProps {
   assessments: AdminAssessmentItem[];
+  categories?: CatalogCategoryItem[];
   typeFilter: AssessmentTypeFilter;
   onTypeFilterChange: (type: AssessmentTypeFilter) => void;
   typeCounts: Record<AssessmentTypeFilter, number>;
@@ -45,16 +50,9 @@ interface AssessmentTableProps {
   onPerPageChange: (perPage: number) => void;
 }
 
-const typeColorMap: Record<AssessmentType, string> = {
-  'Form-focused Task': 'bg-emerald-50 text-emerald-700',
-  Quiz: 'bg-indigo-50 text-indigo-700',
-  'Individual Assignment': 'bg-purple-50 text-purple-700',
-  'Group Assignment': 'bg-rose-50 text-rose-700',
-  'Achievement Test': 'bg-amber-50 text-amber-700',
-};
-
 export const AssessmentTable: React.FC<AssessmentTableProps> = ({
   assessments,
+  categories = DEFAULT_CATALOG_CATEGORIES.assessmentCategories,
   typeFilter,
   onTypeFilterChange,
   typeCounts,
@@ -80,12 +78,11 @@ export const AssessmentTable: React.FC<AssessmentTableProps> = ({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
 
   const pills: { key: AssessmentTypeFilter; label: string }[] = [
-    { key: 'All', label: `All (${typeCounts.All})` },
-    { key: 'Form-focused Task', label: `Form-focused Task (${typeCounts['Form-focused Task']})` },
-    { key: 'Quiz', label: `Quiz (${typeCounts.Quiz})` },
-    { key: 'Individual Assignment', label: `Individual Assignment (${typeCounts['Individual Assignment']})` },
-    { key: 'Group Assignment', label: `Group Assignment (${typeCounts['Group Assignment']})` },
-    { key: 'Achievement Test', label: `Achievement Test (${typeCounts['Achievement Test']})` },
+    { key: 'All', label: `All (${typeCounts.All ?? 0})` },
+    ...categories.map((cat) => ({
+      key: cat.label,
+      label: `${cat.label} (${typeCounts[cat.label] ?? 0})`,
+    })),
   ];
 
   const getStatusBadgeClass = (status: AssessmentStatus) => {
@@ -276,7 +273,7 @@ export const AssessmentTable: React.FC<AssessmentTableProps> = ({
                     <td className="py-2.5 px-2 whitespace-nowrap">
                       <span
                         className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold ${
-                          typeColorMap[item.type]
+                          getCategoryBadgeClass(item.type, categories)
                         }`}
                       >
                         {item.type}

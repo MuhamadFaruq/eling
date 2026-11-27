@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../services/adminApi';
 import {
+  CatalogCategoryItem,
+  DEFAULT_CATALOG_CATEGORIES,
+  getCategoryIconBg,
+} from '../../config/catalogDefaults';
+import {
   AdminAssessmentItem,
   AdminAssessmentTab,
   AssessmentOverviewSegment,
@@ -34,6 +39,9 @@ export function useAssessment() {
     useState<AdminAssessmentTab>('assessment-list');
   const [stats] = useState<AssessmentStatItem[]>(initialAssessmentStats);
   const [assessments, setAssessments] = useState<AdminAssessmentItem[]>([]);
+  const [assessmentCategories, setAssessmentCategories] = useState<CatalogCategoryItem[]>(
+    DEFAULT_CATALOG_CATEGORIES.assessmentCategories
+  );
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
     'General English (USH)',
     'TOEFL ITP Preparation',
@@ -71,39 +79,29 @@ export function useAssessment() {
 
   const normalizeAssessmentType = (raw: string): AssessmentType => {
     switch (raw) {
-      case 'Form-focused Task':
-      case 'Quiz':
-      case 'Individual Assignment':
-      case 'Group Assignment':
-      case 'Achievement Test':
-        return raw;
       case 'Assignment':
         return 'Individual Assignment';
       case 'Speaking':
         return 'Form-focused Task';
       case 'Test':
         return 'Achievement Test';
-      default:
+      case 'Other':
         return 'Form-focused Task';
+      default:
+        return raw || 'Quiz';
     }
   };
 
-  const mapApiAssessments = (rows: any[]): AdminAssessmentItem[] =>
+  const mapApiAssessments = (
+    rows: any[],
+    categories: CatalogCategoryItem[] = assessmentCategories
+  ): AdminAssessmentItem[] =>
     rows.map((a: any, idx: number) => {
       const normalizedType = normalizeAssessmentType(String(a.type || 'Quiz'));
       return {
         id: String(a.id),
         title: a.title,
-        iconBg:
-          normalizedType === 'Quiz'
-            ? 'bg-indigo-500'
-            : normalizedType === 'Form-focused Task'
-              ? 'bg-emerald-500'
-              : normalizedType === 'Individual Assignment'
-                ? 'bg-purple-500'
-                : normalizedType === 'Group Assignment'
-                  ? 'bg-rose-500'
-                  : 'bg-amber-500',
+        iconBg: getCategoryIconBg(normalizedType, categories),
         type: normalizedType,
         program: a.program || 'General English (USH)',
         classCode: a.className || '-',
@@ -137,6 +135,19 @@ export function useAssessment() {
         }
       })
       .catch(() => {});
+    adminApi
+      .getCatalogCategories()
+      .then((res) => {
+        if (
+          active &&
+          res?.success &&
+          Array.isArray(res.data?.assessmentCategories) &&
+          res.data.assessmentCategories.length > 0
+        ) {
+          setAssessmentCategories(res.data.assessmentCategories);
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -155,15 +166,17 @@ export function useAssessment() {
   }, [assessments, availablePrograms]);
 
   const typeCounts = useMemo(() => {
-    return {
-      All: assessments.length,
-      'Form-focused Task': assessments.filter((a) => a.type === 'Form-focused Task').length,
-      Quiz: assessments.filter((a) => a.type === 'Quiz').length,
-      'Individual Assignment': assessments.filter((a) => a.type === 'Individual Assignment').length,
-      'Group Assignment': assessments.filter((a) => a.type === 'Group Assignment').length,
-      'Achievement Test': assessments.filter((a) => a.type === 'Achievement Test').length,
-    };
-  }, [assessments]);
+    const counts: Record<string, number> = { All: assessments.length };
+    for (const cat of assessmentCategories) {
+      counts[cat.label] = assessments.filter((a) => a.type === cat.label).length;
+    }
+    for (const a of assessments) {
+      if (counts[a.type] === undefined) {
+        counts[a.type] = assessments.filter((x) => x.type === a.type).length;
+      }
+    }
+    return counts;
+  }, [assessments, assessmentCategories]);
 
   const filteredAssessments = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -290,6 +303,7 @@ export function useAssessment() {
     stats,
     assessments: filteredAssessments,
     allAssessments: assessments,
+    assessmentCategories,
     overviewSegments,
     recentSubmissions,
     rubrics,

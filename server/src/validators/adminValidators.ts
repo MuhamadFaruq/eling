@@ -67,19 +67,7 @@ export const createClassSchema = z.object({
 // Assessment Validators
 export const createAssessmentSchema = z.object({
   title: z.string().min(3, 'Title is required'),
-  type: z
-    .enum([
-      'Form-focused Task',
-      'Quiz',
-      'Individual Assignment',
-      'Group Assignment',
-      'Achievement Test',
-      'Speaking',
-      'Assignment',
-      'Test',
-      'Other',
-    ])
-    .default('Quiz'),
+  type: z.string().trim().min(2, 'Assessment category is required').max(60).default('Quiz'),
   program: z.string().min(2, 'Program is required'),
   className: z.string().min(2, 'Class is required'),
   dueDate: z.string().min(3, 'Due date is required'),

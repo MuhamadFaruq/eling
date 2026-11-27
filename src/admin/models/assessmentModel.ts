@@ -6,12 +6,7 @@ export type AdminAssessmentTab =
   | 'results-analytics'
   | 'settings';
 
-export type AssessmentType =
-  | 'Form-focused Task'
-  | 'Quiz'
-  | 'Individual Assignment'
-  | 'Group Assignment'
-  | 'Achievement Test';
+export type AssessmentType = string;
 
 export type AssessmentStatus = 'Active' | 'Closed' | 'Scheduled' | 'Draft';
 

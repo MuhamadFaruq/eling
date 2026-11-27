@@ -63,6 +63,7 @@ export const SUPERADMIN_COLLECTION_KEYS = [
   'tickets',
   'generalSettings',
   'featureSettings',
+  'catalogCategories',
 ] as const;
 
 export const superadminCollectionKeySchema = z.enum(SUPERADMIN_COLLECTION_KEYS);
