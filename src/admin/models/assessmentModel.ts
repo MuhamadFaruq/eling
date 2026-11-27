@@ -7,11 +7,11 @@ export type AdminAssessmentTab =
   | 'settings';
 
 export type AssessmentType =
+  | 'Form-focused Task'
   | 'Quiz'
-  | 'Assignment'
-  | 'Speaking'
-  | 'Test'
-  | 'Other';
+  | 'Individual Assignment'
+  | 'Group Assignment'
+  | 'Achievement Test';
 
 export type AssessmentStatus = 'Active' | 'Closed' | 'Scheduled' | 'Draft';
 
@@ -126,7 +126,7 @@ export const initialAssessmentsList: AdminAssessmentItem[] = [
     title: 'Speaking Practice 1:',
     subtitle: 'Self Introduction',
     iconBg: 'bg-emerald-500',
-    type: 'Speaking',
+    type: 'Form-focused Task',
     program: 'General English',
     classCode: 'GE-B1',
     dueDate: 'Mar 20, 2025',
@@ -142,7 +142,7 @@ export const initialAssessmentsList: AdminAssessmentItem[] = [
     title: 'Writing Assignment:',
     subtitle: 'My Learning Journey',
     iconBg: 'bg-blue-500',
-    type: 'Assignment',
+    type: 'Individual Assignment',
     program: 'Academic English',
     classCode: 'AE-A2',
     dueDate: 'Mar 22, 2025',
@@ -157,7 +157,7 @@ export const initialAssessmentsList: AdminAssessmentItem[] = [
     id: 'a4',
     title: 'Grammar Test 1',
     iconBg: 'bg-amber-500',
-    type: 'Test',
+    type: 'Achievement Test',
     program: 'General English',
     classCode: 'GE-A1',
     dueDate: 'Mar 25, 2025',
@@ -172,7 +172,7 @@ export const initialAssessmentsList: AdminAssessmentItem[] = [
     id: 'a5',
     title: 'TOEFL ITP Practice Test',
     iconBg: 'bg-indigo-600',
-    type: 'Test',
+    type: 'Achievement Test',
     program: 'TOEFL ITP Prep',
     classCode: 'TOEFL-B1',
     dueDate: 'Mar 27, 2025',
@@ -203,7 +203,7 @@ export const initialAssessmentsList: AdminAssessmentItem[] = [
     id: 'a7',
     title: 'Midterm Exam',
     iconBg: 'bg-sky-500',
-    type: 'Test',
+    type: 'Achievement Test',
     program: 'Business English',
     classCode: 'BE-01',
     dueDate: 'Apr 10, 2025',
@@ -219,7 +219,7 @@ export const initialAssessmentsList: AdminAssessmentItem[] = [
     title: 'Final Project:',
     subtitle: 'Digital Storytelling',
     iconBg: 'bg-emerald-500',
-    type: 'Assignment',
+    type: 'Individual Assignment',
     program: 'Digital English Village',
     classCode: 'DEV-01',
     dueDate: 'Apr 18, 2025',
@@ -234,7 +234,7 @@ export const initialAssessmentsList: AdminAssessmentItem[] = [
     id: 'a9',
     title: 'Presentation Assessment',
     iconBg: 'bg-pink-500',
-    type: 'Other',
+    type: 'Group Assignment',
     program: 'English for Teachers',
     classCode: 'EFT-01',
     dueDate: 'Apr 25, 2025',
@@ -272,32 +272,32 @@ export const initialOverviewSegments: AssessmentOverviewSegment[] = [
     dotClass: 'bg-purple-500',
   },
   {
-    label: 'Assignment',
+    label: 'Individual Assignment',
     count: 12,
     percentage: 21,
     colorHex: '#3B82F6',
     dotClass: 'bg-blue-500',
   },
   {
-    label: 'Speaking',
+    label: 'Form-focused Task',
     count: 8,
     percentage: 14,
-    colorHex: '#EC4899',
-    dotClass: 'bg-pink-500',
+    colorHex: '#10B981',
+    dotClass: 'bg-emerald-500',
   },
   {
-    label: 'Test',
+    label: 'Achievement Test',
     count: 10,
     percentage: 18,
     colorHex: '#F59E0B',
     dotClass: 'bg-amber-500',
   },
   {
-    label: 'Other',
+    label: 'Group Assignment',
     count: 4,
     percentage: 7,
-    colorHex: '#CBD5E1',
-    dotClass: 'bg-slate-300',
+    colorHex: '#F43F5E',
+    dotClass: 'bg-rose-500',
   },
 ];
 

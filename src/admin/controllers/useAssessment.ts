@@ -69,29 +69,53 @@ export function useAssessment() {
   const [isBulkScheduleModalOpen, setIsBulkScheduleModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const normalizeAssessmentType = (raw: string): AssessmentType => {
+    switch (raw) {
+      case 'Form-focused Task':
+      case 'Quiz':
+      case 'Individual Assignment':
+      case 'Group Assignment':
+      case 'Achievement Test':
+        return raw;
+      case 'Assignment':
+        return 'Individual Assignment';
+      case 'Speaking':
+        return 'Form-focused Task';
+      case 'Test':
+        return 'Achievement Test';
+      default:
+        return 'Form-focused Task';
+    }
+  };
+
   const mapApiAssessments = (rows: any[]): AdminAssessmentItem[] =>
-    rows.map((a: any, idx: number) => ({
-      id: String(a.id),
-      title: a.title,
-      iconBg:
-        a.type === 'Quiz'
-          ? 'bg-purple-500'
-          : a.type === 'Speaking'
-            ? 'bg-pink-500'
-            : a.type === 'Assignment'
-              ? 'bg-blue-500'
-              : 'bg-amber-500',
-      type: (a.type as AssessmentType) || 'Quiz',
-      program: a.program || 'General English (USH)',
-      classCode: a.className || '-',
-      dueDate: a.dueDate || '-',
-      dueTime: '23:59',
-      submissions: `${a.submissions || 0}/${a.totalSubmissions || 20}`,
-      avgScore: a.avgScore != null ? `${a.avgScore}%` : '-',
-      avgScoreNum: Number(a.avgScore || 0),
-      status: (a.status as AssessmentStatus) || 'Scheduled',
-      order: idx,
-    }));
+    rows.map((a: any, idx: number) => {
+      const normalizedType = normalizeAssessmentType(String(a.type || 'Quiz'));
+      return {
+        id: String(a.id),
+        title: a.title,
+        iconBg:
+          normalizedType === 'Quiz'
+            ? 'bg-indigo-500'
+            : normalizedType === 'Form-focused Task'
+              ? 'bg-emerald-500'
+              : normalizedType === 'Individual Assignment'
+                ? 'bg-purple-500'
+                : normalizedType === 'Group Assignment'
+                  ? 'bg-rose-500'
+                  : 'bg-amber-500',
+        type: normalizedType,
+        program: a.program || 'General English (USH)',
+        classCode: a.className || '-',
+        dueDate: a.dueDate || '-',
+        dueTime: '23:59',
+        submissions: `${a.submissions || 0}/${a.totalSubmissions || 20}`,
+        avgScore: a.avgScore != null ? `${a.avgScore}%` : '-',
+        avgScoreNum: Number(a.avgScore || 0),
+        status: (a.status as AssessmentStatus) || 'Scheduled',
+        order: idx,
+      };
+    });
 
   useEffect(() => {
     let active = true;
@@ -133,11 +157,11 @@ export function useAssessment() {
   const typeCounts = useMemo(() => {
     return {
       All: assessments.length,
+      'Form-focused Task': assessments.filter((a) => a.type === 'Form-focused Task').length,
       Quiz: assessments.filter((a) => a.type === 'Quiz').length,
-      Assignment: assessments.filter((a) => a.type === 'Assignment').length,
-      Speaking: assessments.filter((a) => a.type === 'Speaking').length,
-      Test: assessments.filter((a) => a.type === 'Test').length,
-      Other: assessments.filter((a) => a.type === 'Other').length,
+      'Individual Assignment': assessments.filter((a) => a.type === 'Individual Assignment').length,
+      'Group Assignment': assessments.filter((a) => a.type === 'Group Assignment').length,
+      'Achievement Test': assessments.filter((a) => a.type === 'Achievement Test').length,
     };
   }, [assessments]);
 

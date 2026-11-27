@@ -41,6 +41,12 @@ export function useCourseContent() {
   const [activeTab, setActiveTab] = useState<CourseContentTab>('courses');
   const [stats] = useState<CourseStatItem[]>(initialCourseStats);
   const [courses, setCourses] = useState<AdminCourseItem[]>([]);
+  const [availablePrograms, setAvailablePrograms] = useState<string[]>([
+    'General English (USH)',
+    'TOEFL ITP Preparation',
+    'Academic English Readiness',
+    'Digital English Village (DEV)',
+  ]);
   const [categories] = useState<ContentCategoryItem[]>(initialContentCategories);
   const [recentUploads, setRecentUploads] = useState<RecentUploadItem[]>(initialRecentUploads);
   const [learningUnits] = useState<LearningUnitItem[]>(initialLearningUnits);
@@ -71,21 +77,23 @@ export function useCourseContent() {
       .catch((err) => {
         console.error('Failed to load courses:', err);
       });
+    adminApi
+      .getPrograms()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
 
   const programOptions = useMemo(() => {
-    const defaults = [
-      'General English (USH)',
-      'TOEFL ITP Prep',
-      'Academic English Readiness',
-      'Digital English Village (DEV)',
-    ];
-    const unique = Array.from(new Set([...defaults, ...courses.map((c) => c.program)]));
+    const unique = Array.from(new Set([...availablePrograms, ...courses.map((c) => c.program)]));
     return ['All Programs', ...unique];
-  }, [courses]);
+  }, [availablePrograms, courses]);
 
   const statusCounts = useMemo(() => {
     const published = courses.filter((c) => c.status === 'Published').length;

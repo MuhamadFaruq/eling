@@ -103,11 +103,11 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
                 onChange={(e) => setType(e.target.value as AssessmentType)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
               >
+                <option value="Form-focused Task">Form-focused Task</option>
                 <option value="Quiz">Quiz</option>
-                <option value="Assignment">Assignment</option>
-                <option value="Speaking">Speaking</option>
-                <option value="Test">Test</option>
-                <option value="Other">Other</option>
+                <option value="Individual Assignment">Individual Assignment</option>
+                <option value="Group Assignment">Group Assignment</option>
+                <option value="Achievement Test">Achievement Test</option>
               </select>
             </div>
             <div>

@@ -481,7 +481,12 @@ export const studentController = {
 
     const assessmentEvents = assessments.map((a: any, idx: number) => {
       const isDone = submittedTitles.has(String(a.title || '').toLowerCase()) || a.status === 'Closed';
-      const isQuiz = String(a.type).toLowerCase() === 'quiz' || String(a.type).toLowerCase() === 'test';
+      const typeLower = String(a.type || '').toLowerCase();
+      const isQuiz =
+        typeLower === 'quiz' ||
+        typeLower === 'test' ||
+        typeLower === 'achievement test' ||
+        typeLower === 'form-focused task';
       return {
         id: `db-assess-${a.id}`,
         title: a.title,

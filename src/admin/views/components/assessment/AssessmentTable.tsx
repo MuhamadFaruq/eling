@@ -46,11 +46,11 @@ interface AssessmentTableProps {
 }
 
 const typeColorMap: Record<AssessmentType, string> = {
-  Quiz: 'bg-purple-50 text-purple-700',
-  Speaking: 'bg-pink-50 text-pink-700',
-  Assignment: 'bg-sky-50 text-sky-700',
-  Test: 'bg-amber-50 text-amber-700',
-  Other: 'bg-slate-100 text-slate-600',
+  'Form-focused Task': 'bg-emerald-50 text-emerald-700',
+  Quiz: 'bg-indigo-50 text-indigo-700',
+  'Individual Assignment': 'bg-purple-50 text-purple-700',
+  'Group Assignment': 'bg-rose-50 text-rose-700',
+  'Achievement Test': 'bg-amber-50 text-amber-700',
 };
 
 export const AssessmentTable: React.FC<AssessmentTableProps> = ({
@@ -81,11 +81,11 @@ export const AssessmentTable: React.FC<AssessmentTableProps> = ({
 
   const pills: { key: AssessmentTypeFilter; label: string }[] = [
     { key: 'All', label: `All (${typeCounts.All})` },
+    { key: 'Form-focused Task', label: `Form-focused Task (${typeCounts['Form-focused Task']})` },
     { key: 'Quiz', label: `Quiz (${typeCounts.Quiz})` },
-    { key: 'Assignment', label: `Assignment (${typeCounts.Assignment})` },
-    { key: 'Speaking', label: `Speaking (${typeCounts.Speaking})` },
-    { key: 'Test', label: `Test (${typeCounts.Test})` },
-    { key: 'Other', label: `Other (${typeCounts.Other})` },
+    { key: 'Individual Assignment', label: `Individual Assignment (${typeCounts['Individual Assignment']})` },
+    { key: 'Group Assignment', label: `Group Assignment (${typeCounts['Group Assignment']})` },
+    { key: 'Achievement Test', label: `Achievement Test (${typeCounts['Achievement Test']})` },
   ];
 
   const getStatusBadgeClass = (status: AssessmentStatus) => {

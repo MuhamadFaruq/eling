@@ -1378,4 +1378,56 @@ describe('Elingways Enterprise API & Security Suite', () => {
       superAuth
     );
   });
+
+  it('37. Unified 5 Assessment categories persist in MySQL and sync to Student Calendar', async () => {
+    const adminLogin = await api('POST', '/api/auth/login', {
+      email: 'karin@ush.ac.id',
+      password: 'password123',
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminAuth = {
+      Authorization: `Bearer ${adminLogin.json.data.token}`,
+      'X-Enforce-RBAC': 'true',
+    };
+    const studentAuth = {
+      Authorization: `Bearer ${studentToken}`,
+      'X-Enforce-RBAC': 'true',
+    };
+
+    const categories = ['Form-focused Task', 'Individual Assignment', 'Group Assignment', 'Achievement Test'];
+    const createdIds: number[] = [];
+
+    for (const cat of categories) {
+      const title = `Unified ${cat} ${Date.now()}`;
+      const res = await api(
+        'POST',
+        '/api/admin/assessments',
+        {
+          title,
+          type: cat,
+          program: 'General English (USH)',
+          className: 'GE-01',
+          dueDate: '2026-06-15',
+          totalSubmissions: 25,
+          status: 'Active',
+        },
+        adminAuth
+      );
+      assert.equal(res.status, 201, `Failed creating ${cat}`);
+      createdIds.push(Number(res.json.data.id));
+    }
+
+    const calRes = await api('GET', '/api/student/calendar', undefined, studentAuth);
+    assert.equal(calRes.status, 200);
+    const events: any[] = calRes.json.data.events || [];
+    for (let i = 0; i < categories.length; i++) {
+      const match = events.find((e: any) => e.id === `db-assess-${createdIds[i]}`);
+      assert.ok(match, `Student calendar must contain ${categories[i]}`);
+      assert.equal(match.categoryLabel, categories[i]);
+    }
+
+    for (const id of createdIds) {
+      await api('DELETE', `/api/admin/assessments/${id}`, undefined, adminAuth);
+    }
+  });
 });

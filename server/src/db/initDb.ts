@@ -281,7 +281,7 @@ export async function initializeDatabase() {
       CREATE TABLE IF NOT EXISTS assessments (
         id INT AUTO_INCREMENT PRIMARY KEY,
         title VARCHAR(255) NOT NULL,
-        type ENUM('Quiz', 'Speaking', 'Assignment', 'Test', 'Other') DEFAULT 'Quiz',
+        type VARCHAR(60) DEFAULT 'Quiz',
         program VARCHAR(255) NOT NULL,
         class_name VARCHAR(100) NOT NULL,
         due_date VARCHAR(100),
@@ -737,6 +737,9 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'courses', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await conn.query(
       "ALTER TABLE courses MODIFY COLUMN status ENUM('Published', 'Pending Approval', 'Draft', 'Archived') DEFAULT 'Pending Approval'"
+    );
+    await conn.query(
+      "ALTER TABLE assessments MODIFY COLUMN type VARCHAR(60) DEFAULT 'Quiz'"
     );
     await ensureColumn(conn, 'learners', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'tutors', 'institution_id', 'INT NOT NULL DEFAULT 1');
