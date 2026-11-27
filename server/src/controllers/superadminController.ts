@@ -167,13 +167,17 @@ export const superadminController = {
           id: `db-prog-${p.id}`,
           title: p.name,
           description: p.description || `${p.period || 'Academic Program'} (${p.code || 'CORE'})`,
+          thumbnail: '/image/superadmin/prog-general-english.png',
           type: p.tag || 'General English',
-          typeTone: 'blue',
+          typeTone: 'blue' as const,
           level: 'Intermediate',
+          levelTone: 'blue' as const,
           units: 12,
-          learners: Number(p.learners || 0),
+          enrolled: Number(p.learners || 0),
           institutions: 1,
           status: p.status === 'Planning' ? 'Draft' : 'Active',
+          lastUpdatedDate: 'Live DB',
+          lastUpdatedTime: 'Synced',
         }));
       collections.programs = [...existingPrograms, ...mappedDbProgs];
     }
@@ -196,10 +200,16 @@ export const superadminController = {
           title: c.title,
           description: c.description || `${c.category || 'Course'} (${c.program || 'Core'})`,
           program: c.program || 'General English Program',
-          type: 'Interactive',
-          tabGroup: 'Learning Materials',
-          updatedDate: 'Live DB',
+          type: 'Interactive' as const,
+          typeTone: 'blue' as const,
+          tabGroup: 'Learning Materials' as const,
+          lastUpdatedDate: 'Live DB',
+          lastUpdatedAuthor: 'DB Sync',
           status: c.status === 'Draft' ? 'Draft' : c.status === 'Archived' ? 'Archived' : 'Published',
+          views: 0,
+          level: 'All Levels',
+          duration: '-',
+          fileSize: '-',
         }));
       collections.contentRecords = [...existingContent, ...mappedDbCourses];
     }
@@ -222,12 +232,15 @@ export const superadminController = {
           title: a.title,
           description: `${a.type || 'Quiz'} • ${a.class_name || 'Class'} (Due: ${a.due_date || 'TBD'})`,
           type: a.type === 'Quiz' ? 'Quiz' : 'Test Package',
+          typeTone: 'purple' as const,
           program: a.program || 'General English Program',
-          skills: [{ label: 'Grammar', tone: 'blue' }],
-          questions: Number(a.total_submissions || 20),
-          difficulty: 'Intermediate',
-          difficultyTone: 'blue',
+          skills: [{ label: 'Grammar', tone: 'blue' as const }],
+          itemsCount: Number(a.total_submissions || 20),
+          difficulty: 'Intermediate' as const,
+          difficultyTone: 'blue' as const,
           status: a.status === 'Draft' ? 'Draft' : 'Published',
+          lastUpdatedDate: 'Live DB',
+          lastUpdatedAuthor: 'DB Sync',
         }));
       collections.assessmentRecords = [...existingAssessments, ...mappedDbAss];
     }

@@ -86,9 +86,9 @@ export const ProgramCatalogueView: React.FC = () => {
       if (statusFilter !== 'All' && row.status !== statusFilter) return false;
       if (!q) return true;
       return (
-        row.title.toLowerCase().includes(q) ||
-        row.description.toLowerCase().includes(q) ||
-        row.type.toLowerCase().includes(q)
+        String(row.title || '').toLowerCase().includes(q) ||
+        String(row.description || '').toLowerCase().includes(q) ||
+        String(row.type || '').toLowerCase().includes(q)
       );
     },
   });
@@ -409,7 +409,7 @@ export const ProgramCatalogueView: React.FC = () => {
               align: 'center',
               render: (r) => (
                 <span className="font-semibold text-slate-700">
-                  {r.enrolled.toLocaleString('en-US')}
+                  {Number(r.enrolled || 0).toLocaleString('en-US')}
                 </span>
               ),
             },

@@ -71,16 +71,16 @@ export const AssessmentLibraryView: React.FC = () => {
       if (statusFilter !== 'All' && row.status !== statusFilter) return false;
       if (
         selectedSkills.size > 0 &&
-        !row.skills.some((s) => selectedSkills.has(s.label))
+        !(row.skills || []).some((s) => selectedSkills.has(s.label))
       ) {
         return false;
       }
       if (!q) return true;
       return (
-        row.title.toLowerCase().includes(q) ||
-        row.description.toLowerCase().includes(q) ||
-        row.program.toLowerCase().includes(q) ||
-        row.skills.some((s) => s.label.toLowerCase().includes(q))
+        String(row.title || '').toLowerCase().includes(q) ||
+        String(row.description || '').toLowerCase().includes(q) ||
+        String(row.program || '').toLowerCase().includes(q) ||
+        (row.skills || []).some((s) => s.label.toLowerCase().includes(q))
       );
     },
   });
@@ -477,7 +477,7 @@ export const AssessmentLibraryView: React.FC = () => {
               header: 'Skill Focus',
               render: (r) => (
                 <div className="flex flex-col items-start gap-1">
-                  {r.skills.map((s) => (
+                  {(r.skills || []).map((s) => (
                     <Badge key={s.label} tone={s.tone}>
                       {s.label}
                     </Badge>

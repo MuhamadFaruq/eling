@@ -185,17 +185,73 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           usersRef.current = normalizedUsers;
           rawSetUsers(normalizedUsers);
         }
-        if (Array.isArray(data.programs)) {
-          programsRef.current = data.programs;
-          rawSetPrograms(data.programs);
+        if (Array.isArray(data.programs) && data.programs.length > 0) {
+          const fallbackProg = initialCataloguePrograms[0]!;
+          const normalizedProgs: CatalogueProgram[] = data.programs.map((p: any) => ({
+            ...fallbackProg,
+            ...p,
+            id: String(p?.id || fallbackProg.id),
+            title: String(p?.title || 'Untitled Program'),
+            description: String(p?.description || ''),
+            thumbnail: String(p?.thumbnail || '/image/superadmin/prog-general-english.png'),
+            type: String(p?.type || 'General English'),
+            typeTone: p?.typeTone || 'blue',
+            level: String(p?.level || 'Intermediate'),
+            levelTone: p?.levelTone || 'blue',
+            units: Number(p?.units || 12),
+            enrolled: Number(p?.enrolled ?? p?.learners ?? 0),
+            institutions: Number(p?.institutions || 1),
+            status: p?.status || 'Active',
+            lastUpdatedDate: String(p?.lastUpdatedDate || 'Live DB'),
+            lastUpdatedTime: String(p?.lastUpdatedTime || 'Synced'),
+          }));
+          programsRef.current = normalizedProgs;
+          rawSetPrograms(normalizedProgs);
         }
-        if (Array.isArray(data.contentRecords)) {
-          contentRef.current = data.contentRecords;
-          rawSetContentRecords(data.contentRecords);
+        if (Array.isArray(data.contentRecords) && data.contentRecords.length > 0) {
+          const fallbackContent = initialContentRecords[0]!;
+          const normalizedContent: ContentRecord[] = data.contentRecords.map((c: any) => ({
+            ...fallbackContent,
+            ...c,
+            id: String(c?.id || fallbackContent.id),
+            title: String(c?.title || 'Untitled Content'),
+            description: String(c?.description || ''),
+            type: c?.type || 'Interactive',
+            typeTone: c?.typeTone || 'blue',
+            tabGroup: c?.tabGroup || 'Learning Materials',
+            program: String(c?.program || 'General English Program'),
+            lastUpdatedDate: String(c?.lastUpdatedDate || c?.updatedDate || 'Live DB'),
+            lastUpdatedAuthor: String(c?.lastUpdatedAuthor || 'DB Sync'),
+            status: c?.status || 'Published',
+            views: Number(c?.views ?? 0),
+            level: String(c?.level || 'All Levels'),
+            duration: String(c?.duration || '-'),
+            fileSize: String(c?.fileSize || '-'),
+          }));
+          contentRef.current = normalizedContent;
+          rawSetContentRecords(normalizedContent);
         }
-        if (Array.isArray(data.assessmentRecords)) {
-          assessmentRef.current = data.assessmentRecords;
-          rawSetAssessmentRecords(data.assessmentRecords);
+        if (Array.isArray(data.assessmentRecords) && data.assessmentRecords.length > 0) {
+          const fallbackAss = initialAssessmentRecords[0]!;
+          const normalizedAss: AssessmentRecord[] = data.assessmentRecords.map((a: any) => ({
+            ...fallbackAss,
+            ...a,
+            id: String(a?.id || fallbackAss.id),
+            title: String(a?.title || 'Untitled Assessment'),
+            description: String(a?.description || ''),
+            type: a?.type || 'Quiz',
+            typeTone: a?.typeTone || 'purple',
+            skills: Array.isArray(a?.skills) ? a.skills : [{ label: 'Grammar', tone: 'blue' as const }],
+            program: String(a?.program || 'General English Program'),
+            itemsCount: a?.itemsCount ?? a?.questions ?? null,
+            difficulty: a?.difficulty || null,
+            difficultyTone: a?.difficultyTone || 'blue',
+            status: a?.status || 'Published',
+            lastUpdatedDate: String(a?.lastUpdatedDate || 'Live DB'),
+            lastUpdatedAuthor: String(a?.lastUpdatedAuthor || 'DB Sync'),
+          }));
+          assessmentRef.current = normalizedAss;
+          rawSetAssessmentRecords(normalizedAss);
         }
         if (Array.isArray(data.tickets)) {
           ticketsRef.current = data.tickets;

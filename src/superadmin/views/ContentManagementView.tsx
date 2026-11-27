@@ -110,10 +110,10 @@ export const ContentManagementView: React.FC = () => {
       if (statusFilter !== 'All' && row.status !== statusFilter) return false;
       if (!q) return true;
       return (
-        row.title.toLowerCase().includes(q) ||
-        row.description.toLowerCase().includes(q) ||
-        row.program.toLowerCase().includes(q) ||
-        row.type.toLowerCase().includes(q)
+        String(row.title || '').toLowerCase().includes(q) ||
+        String(row.description || '').toLowerCase().includes(q) ||
+        String(row.program || '').toLowerCase().includes(q) ||
+        String(row.type || '').toLowerCase().includes(q)
       );
     },
   });
@@ -514,7 +514,7 @@ export const ContentManagementView: React.FC = () => {
               align: 'right',
               render: (r) => (
                 <span className="font-semibold text-slate-700 tabular-nums">
-                  {r.views.toLocaleString('en-US')}
+                  {Number(r.views || 0).toLocaleString('en-US')}
                 </span>
               ),
             },
