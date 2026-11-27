@@ -242,56 +242,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { key: 'faqs' as const, label: 'FAQs', icon: <HelpCircle className="w-3 h-3" /> },
   ];
 
-  // Navigation items for Admin (Matches the Program Management mockup)
+  // Navigation items for Admin (Operational: Classes & Scheduling, MasterFeedback, Reports, Announcements, Settings)
   const adminNavItems: {
     key: NavItemKey;
     label: string;
     icon: React.ReactNode;
   }[] = [
     {
-      key: 'home',
-      label: 'Home',
-      icon: <Home className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'program-management',
-      label: 'Program Management',
-      icon: <Layers className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'course-content',
-      label: 'Course & Content',
-      icon: <BookOpen className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'learners',
-      label: 'Learners',
-      icon: <Users className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'tutors',
-      label: 'Tutors',
-      icon: <UserCheck className="w-4 h-4 shrink-0" />,
-    },
-    {
       key: 'classes-scheduling',
       label: 'Classes & Scheduling',
       icon: <Calendar className="w-4 h-4 shrink-0" />,
     },
     {
-      key: 'assessment',
-      label: 'Assessment',
-      icon: <CheckSquare className="w-4 h-4 shrink-0" />,
-    },
-    {
       key: 'masterfeedback',
       label: 'MasterFeedback',
       icon: <MessageSquare className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'smf-monitoring',
-      label: 'SMF Monitoring',
-      icon: <Activity className="w-4 h-4 shrink-0" />,
     },
     {
       key: 'reports-analytics',
@@ -310,7 +275,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
   ];
 
-  // Navigation items for Superadmin
+  // Navigation items for Superadmin (Full Academic & Platform Control)
   const superadminNavItems: {
     key: NavItemKey;
     label: string;
@@ -332,9 +297,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <Users className="w-4 h-4 shrink-0" />,
     },
     {
+      key: 'program-management',
+      label: 'Program Management',
+      icon: <Layers className="w-4 h-4 shrink-0" />,
+    },
+    {
       key: 'program-catalogue',
       label: 'Program Catalogue',
       icon: <BookOpenText className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'course-content',
+      label: 'Course & Content',
+      icon: <BookOpen className="w-4 h-4 shrink-0" />,
     },
     {
       key: 'content-management',
@@ -342,9 +317,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <FileText className="w-4 h-4 shrink-0" />,
     },
     {
+      key: 'learners',
+      label: 'Learners',
+      icon: <Users className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'tutors',
+      label: 'Tutors',
+      icon: <UserCheck className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'assessment',
+      label: 'Assessment',
+      icon: <CheckSquare className="w-4 h-4 shrink-0" />,
+    },
+    {
       key: 'assessment-library',
       label: 'Assessment Library',
       icon: <ClipboardList className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'smf-monitoring',
+      label: 'SMF Monitoring',
+      icon: <Activity className="w-4 h-4 shrink-0" />,
     },
     {
       key: 'system-settings',

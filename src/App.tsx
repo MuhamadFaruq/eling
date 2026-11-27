@@ -466,20 +466,8 @@ function AppShell() {
 
     if (currentRole === 'admin') {
       switch (activeNav) {
-        case 'course-content':
-          return <CourseContentView />;
-        case 'learners':
-          return <LearnersView />;
-        case 'tutors':
-          return <TutorsView />;
-        case 'classes-scheduling':
-          return <ClassesSchedulingView />;
-        case 'assessment':
-          return <AssessmentView />;
         case 'masterfeedback':
           return <AdminMasterFeedbackView />;
-        case 'smf-monitoring':
-          return <SmfMonitoringView />;
         case 'reports-analytics':
           return <ReportsAnalyticsView />;
         case 'announcements':
@@ -488,10 +476,10 @@ function AppShell() {
           return <SettingsView />;
         case 'help':
           return <AdminHelpSupportView />;
-        case 'program-management':
+        case 'classes-scheduling':
         case 'home':
         default:
-          return <AdminDashboardView />;
+          return <ClassesSchedulingView />;
       }
     }
 
@@ -503,14 +491,32 @@ function AppShell() {
         case 'user-management':
           return <UserManagementView />;
 
+        case 'program-management':
+          return <AdminDashboardView />;
+
         case 'program-catalogue':
           return <ProgramCatalogueView />;
+
+        case 'course-content':
+          return <CourseContentView />;
 
         case 'content-management':
           return <ContentManagementView />;
 
+        case 'learners':
+          return <LearnersView />;
+
+        case 'tutors':
+          return <TutorsView />;
+
+        case 'assessment':
+          return <AssessmentView />;
+
         case 'assessment-library':
           return <AssessmentLibraryView />;
+
+        case 'smf-monitoring':
+          return <SmfMonitoringView />;
 
         case 'system-settings':
           return <SystemSettingsView />;
