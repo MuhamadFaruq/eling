@@ -12,65 +12,24 @@ import {
 import { CalendarEvent } from '../../models/calendarModel';
 
 interface CalendarRightSidebarProps {
-  selectedEvent: CalendarEvent;
+  events: CalendarEvent[];
+  selectedEvent: CalendarEvent | null;
   onMarkCompleted: (id: string) => void;
   onSelectEvent: (event: CalendarEvent) => void;
   onGoToAction?: () => void;
+  onViewAll?: () => void;
 }
 
 export const CalendarRightSidebar: React.FC<CalendarRightSidebarProps> = ({
+  events,
   selectedEvent,
   onMarkCompleted,
   onSelectEvent,
   onGoToAction,
+  onViewAll,
 }) => {
-  const upcomingList = [
-    {
-      id: 'up-1',
-      month: 'MAR',
-      day: '14',
-      title: 'Listening Quiz',
-      subtitle: 'Unit 3: Daily Life',
-      time: '11:59 PM',
-      color: 'bg-purple-100 text-purple-700',
-    },
-    {
-      id: 'up-2',
-      month: 'MAR',
-      day: '18',
-      title: 'Review Session (Meet Eling)',
-      subtitle: 'Speaking Practice',
-      time: '3:00 – 4:00 PM',
-      color: 'bg-amber-100 text-amber-700',
-    },
-    {
-      id: 'up-3',
-      month: 'MAR',
-      day: '20',
-      title: 'Group Project Submission',
-      subtitle: 'Unit 3: Campus Life',
-      time: '11:59 PM',
-      color: 'bg-indigo-100 text-indigo-700',
-    },
-    {
-      id: 'up-4',
-      month: 'MAR',
-      day: '24',
-      title: 'E-Talks Session',
-      subtitle: 'Topic: Study Abroad',
-      time: '4:00 – 5:00 PM',
-      color: 'bg-rose-100 text-rose-700',
-    },
-    {
-      id: 'up-5',
-      month: 'MAR',
-      day: '26',
-      title: 'Unit 4 Quiz',
-      subtitle: 'Mobility and Transport',
-      time: '11:59 PM',
-      color: 'bg-blue-100 text-blue-700',
-    },
-  ];
+  const today = new Date().toISOString().slice(0, 10);
+  const upcomingList = events.filter((event) => event.date >= today && event.status !== 'completed').slice(0, 5);
 
   return (
     <div className="space-y-6">
@@ -78,48 +37,31 @@ export const CalendarRightSidebar: React.FC<CalendarRightSidebarProps> = ({
       <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-sm font-bold text-gray-900">Upcoming Events</h3>
-          <button className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5 cursor-pointer">
+          <button type="button" onClick={onViewAll} className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5 cursor-pointer">
             <span>View All</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
         <div className="space-y-3">
+          {upcomingList.length === 0 && <p className="text-xs text-gray-500">No upcoming events.</p>}
           {upcomingList.map((item) => (
             <div
               key={item.id}
-              onClick={() =>
-                onSelectEvent({
-                  id: item.id,
-                  title: item.title,
-                  category: 'quiz',
-                  categoryLabel: 'Event',
-                  unit: item.subtitle,
-                  date: '2025-03-14',
-                  dayNumber: parseInt(item.day, 10),
-                  month: 2,
-                  year: 2025,
-                  timeText: item.time,
-                  status: 'upcoming',
-                  duration: '30 minutes',
-                  description: `Scheduled session for ${item.title} covering ${item.subtitle}.`,
-                })
-              }
+              onClick={() => onSelectEvent(item)}
               className="flex items-center justify-between p-2.5 rounded-xl border border-gray-100 hover:bg-gray-50 transition-colors cursor-pointer group"
             >
               <div className="flex items-center gap-3 min-w-0 pr-2">
-                <div
-                  className={`w-10 h-10 rounded-xl flex flex-col items-center justify-center shrink-0 leading-none ${item.color}`}
-                >
-                  <span className="text-[9px] font-bold uppercase">{item.month}</span>
-                  <span className="text-sm font-black mt-0.5">{item.day}</span>
+                <div className="w-10 h-10 rounded-xl flex flex-col items-center justify-center shrink-0 leading-none bg-teal-50 text-teal-700">
+                  <span className="text-[9px] font-bold uppercase">{item.date.slice(5, 7)}</span>
+                  <span className="text-sm font-black mt-0.5">{item.date.slice(8, 10)}</span>
                 </div>
                 <div className="min-w-0">
                   <h4 className="text-xs font-bold text-gray-800 truncate group-hover:text-indigo-600">
                     {item.title}
                   </h4>
-                  <p className="text-[11px] text-gray-500 truncate">{item.subtitle}</p>
-                  <span className="text-[10px] text-gray-400 font-medium">{item.time}</span>
+                  <p className="text-[11px] text-gray-500 truncate">{item.unit || item.categoryLabel}</p>
+                  <span className="text-[10px] text-gray-400 font-medium">{item.timeText}</span>
                 </div>
               </div>
               <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-indigo-500 shrink-0" />
@@ -128,7 +70,7 @@ export const CalendarRightSidebar: React.FC<CalendarRightSidebarProps> = ({
         </div>
       </div>
 
-      {/* 2. Event Details Panel (Slide 13) */}
+      {selectedEvent && (
       <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm space-y-4">
         {/* Header */}
         <div className="flex items-start justify-between gap-2 border-b border-gray-100 pb-3">
@@ -166,7 +108,7 @@ export const CalendarRightSidebar: React.FC<CalendarRightSidebarProps> = ({
             <div>
               <span className="font-semibold text-gray-700">Date &amp; Time:</span>
               <p className="text-gray-600 mt-0.5">
-                Friday, {selectedEvent.dayNumber || 14} March 2025, {selectedEvent.timeText}
+                {selectedEvent.date ? `${selectedEvent.date}, ${selectedEvent.timeText}` : 'Select an event'}
               </p>
             </div>
           </div>
@@ -209,9 +151,13 @@ export const CalendarRightSidebar: React.FC<CalendarRightSidebarProps> = ({
           {selectedEvent.relatedMaterials && (
             <div className="pt-1">
               <span className="font-semibold text-gray-700 block mb-0.5">Related Materials:</span>
-              <span className="text-indigo-600 font-medium hover:underline cursor-pointer">
+              <button
+                type="button"
+                onClick={onGoToAction}
+                className="text-indigo-600 font-medium hover:underline cursor-pointer text-left"
+              >
                 {selectedEvent.relatedMaterials}
-              </span>
+              </button>
             </div>
           )}
         </div>
@@ -225,6 +171,7 @@ export const CalendarRightSidebar: React.FC<CalendarRightSidebarProps> = ({
           <ArrowRight className="w-4 h-4" />
         </button>
       </div>
+      )}
 
       {/* 3. This Month's Summary (Slide 14 Top Left) */}
       <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
@@ -234,7 +181,7 @@ export const CalendarRightSidebar: React.FC<CalendarRightSidebarProps> = ({
             <div className="flex justify-center mb-1 text-purple-600">
               <Calendar className="w-4 h-4" />
             </div>
-            <div className="text-base font-bold text-gray-900">8</div>
+            <div className="text-base font-bold text-gray-900">{events.length}</div>
             <div className="text-[10px] text-gray-500 font-medium">Events</div>
           </div>
 
@@ -242,7 +189,7 @@ export const CalendarRightSidebar: React.FC<CalendarRightSidebarProps> = ({
             <div className="flex justify-center mb-1 text-amber-600">
               <CheckSquare className="w-4 h-4" />
             </div>
-            <div className="text-base font-bold text-gray-900">5</div>
+            <div className="text-base font-bold text-gray-900">{events.filter((event) => event.category === 'assignment' || event.category === 'quiz' || event.status === 'overdue').length}</div>
             <div className="text-[10px] text-gray-500 font-medium">Deadlines</div>
           </div>
 
@@ -250,7 +197,7 @@ export const CalendarRightSidebar: React.FC<CalendarRightSidebarProps> = ({
             <div className="flex justify-center mb-1 text-teal-600">
               <Sparkles className="w-4 h-4" />
             </div>
-            <div className="text-base font-bold text-gray-900">3</div>
+            <div className="text-base font-bold text-gray-900">{events.filter((event) => event.category === 'e-talks').length}</div>
             <div className="text-[10px] text-gray-500 font-medium">Meet Eling</div>
           </div>
         </div>

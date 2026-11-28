@@ -7,34 +7,41 @@ import {
   ReportStatItem,
   ReportsAnalyticsTab,
   TopClassItem,
-  initialAssessmentPerformanceBars,
-  initialEngagementSegments,
-  initialProgramCompletionBars,
-  initialProgressSeries,
   initialRecentReports,
-  initialReportStats,
-  initialTopPerformingClasses,
 } from '../models/reportsAnalyticsModel';
 import { adminApi } from '../services/adminApi';
+import { downloadNamedReport } from '../services/reportFile';
+
+const palette = [
+  { colorHex: '#10B981', dotClass: 'bg-emerald-500', barColor: 'bg-emerald-500' },
+  { colorHex: '#3B82F6', dotClass: 'bg-blue-500', barColor: 'bg-blue-500' },
+  { colorHex: '#8B5CF6', dotClass: 'bg-purple-500', barColor: 'bg-purple-500' },
+  { colorHex: '#F59E0B', dotClass: 'bg-amber-500', barColor: 'bg-amber-500' },
+];
+
+function scaleSpark(values: number[]) {
+  const max = Math.max(...values, 1);
+  return values.map((value) => Math.round((value / max) * 100));
+}
+
+const emptyStats: ReportStatItem[] = [
+  { id: 'rs-1', label: 'Total Learners', value: '0', change: 'Saved grades', type: 'learners', sparkline: [0, 0, 0, 0, 0, 0] },
+  { id: 'rs-2', label: 'Learners with Scores', value: '0%', change: 'Saved grades', type: 'completion', sparkline: [0, 0, 0, 0, 0, 0] },
+  { id: 'rs-3', label: 'Graded Submissions', value: '0', change: 'Saved grades', type: 'time', sparkline: [0, 0, 0, 0, 0, 0] },
+  { id: 'rs-4', label: 'Average Assessment Score', value: '0 / 100', change: 'Saved grades', type: 'score', sparkline: [0, 0, 0, 0, 0, 0] },
+];
 
 export function useReportsAnalytics() {
   const [activeTab, setActiveTab] = useState<ReportsAnalyticsTab>('overview');
-  const [stats] = useState<ReportStatItem[]>(initialReportStats);
-  const [progressSeries] = useState<ProgressSeriesItem[]>(initialProgressSeries);
-  const [completionBars] = useState<ProgramBarItem[]>(
-    initialProgramCompletionBars
-  );
-  const [engagementSegments] = useState<EngagementSegmentItem[]>(
-    initialEngagementSegments
-  );
-  const [assessmentBars] = useState<ProgramBarItem[]>(
-    initialAssessmentPerformanceBars
-  );
-  const [topClasses, setTopClasses] = useState<TopClassItem[]>(
-    initialTopPerformingClasses
-  );
-  const [recentReports, setRecentReports] =
-    useState<RecentReportFile[]>(initialRecentReports);
+  const [stats, setStats] = useState<ReportStatItem[]>(emptyStats);
+  const [progressSeries, setProgressSeries] = useState<ProgressSeriesItem[]>([]);
+  const [monthLabels, setMonthLabels] = useState<string[]>([]);
+  const [completionBars, setCompletionBars] = useState<ProgramBarItem[]>([]);
+  const [engagementSegments, setEngagementSegments] = useState<EngagementSegmentItem[]>([]);
+  const [engagementTotal, setEngagementTotal] = useState(0);
+  const [assessmentBars, setAssessmentBars] = useState<ProgramBarItem[]>([]);
+  const [topClasses, setTopClasses] = useState<TopClassItem[]>([]);
+  const [recentReports, setRecentReports] = useState<RecentReportFile[]>(initialRecentReports);
 
   // Card dropdown controls
   const [progressPeriod, setProgressPeriod] = useState('Last 6 Months');
@@ -61,32 +68,123 @@ export function useReportsAnalytics() {
   useEffect(() => {
     let active = true;
     adminApi
-      .getReports()
+      .getAnalyticsSummary()
       .then((res) => {
-        if (!active || !res.success || !Array.isArray(res.data?.topClasses)) return;
-        if (res.data.topClasses.length === 0) return;
-        const mapped: TopClassItem[] = res.data.topClasses.map((t: any, idx: number) => {
-          const eng: 'High' | 'Medium' | 'Low' =
-            t.engagement === 'High' || t.engagement === 'Medium' || t.engagement === 'Low'
-              ? t.engagement
-              : 'Medium';
-          return {
-            id: `tc-db-${idx + 1}`,
-            rank: Number(t.rank ?? idx + 1),
-            className: t.className,
-            program: t.program,
-            learners: Number(t.learners ?? 0),
-            completionRate: Number(t.completionRate ?? 0),
-            avgScore: String(t.avgScore ?? 0),
-            engagementPercent: eng === 'High' ? 92 : eng === 'Medium' ? 75 : 55,
-            engagementLevel: eng,
-          };
-        });
-        setTopClasses(mapped);
+        if (!active || !res.success || !res.data) return;
+        const data = res.data;
+        const months = Array.isArray(data.months) ? data.months : [];
+        const monthScores = months.map((month: { avgScore?: number }) => Number(month.avgScore || 0));
+        const monthSubs = months.map((month: { submissions?: number }) => Number(month.submissions || 0));
+        setMonthLabels(months.map((month: { label?: string }) => month.label || ''));
+        setStats([
+          {
+            id: 'rs-1',
+            label: 'Total Learners',
+            value: String(data.learners ?? 0),
+            change: 'Saved grades',
+            type: 'learners',
+            sparkline: scaleSpark(monthSubs),
+          },
+          {
+            id: 'rs-2',
+            label: 'Learners with Scores',
+            value: `${data.completionRate ?? 0}%`,
+            change: 'Saved grades',
+            type: 'completion',
+            sparkline: monthScores,
+          },
+          {
+            id: 'rs-3',
+            label: 'Graded Submissions',
+            value: String(data.gradedSubmissions ?? 0),
+            change: 'Saved grades',
+            type: 'time',
+            sparkline: scaleSpark(monthSubs),
+          },
+          {
+            id: 'rs-4',
+            label: 'Average Assessment Score',
+            value: `${data.averageScore ?? 0} / 100`,
+            change: 'Saved grades',
+            type: 'score',
+            sparkline: monthScores,
+          },
+        ]);
+        const programs = Array.isArray(data.programsDetail) ? data.programsDetail : [];
+        setProgressSeries(
+          programs.map((program: any, index: number) => {
+            const look = palette[index % palette.length]!;
+            const points = Array.isArray(program.points) && program.points.length ? program.points : monthScores;
+            return {
+              program: program.name,
+              latestPercent: Number(program.avgScore || 0),
+              colorHex: look.colorHex,
+              dotClass: look.dotClass,
+              points,
+            };
+          })
+        );
+        setCompletionBars(
+          programs.map((program: any, index: number) => ({
+            label: program.name,
+            shortLabel: String(program.name || '').slice(0, 12),
+            value: Number(program.completion || 0),
+            barColor: palette[index % palette.length]!.barColor,
+          }))
+        );
+        const engagementColors = ['#10B981', '#3B82F6', '#94A3B8'];
+        const engagementDots = ['bg-emerald-500', 'bg-blue-500', 'bg-slate-400'];
+        const engagement = data.engagement || [];
+        setEngagementTotal(engagement.reduce((sum: number, item: any) => sum + Number(item.count || 0), 0));
+        setEngagementSegments(
+          engagement.map((item: any, index: number) => ({
+            label: item.label,
+            percentage: Number(item.percentage || 0),
+            colorHex: engagementColors[index] || '#94A3B8',
+            dotClass: engagementDots[index] || 'bg-slate-400',
+          }))
+        );
+        setAssessmentBars([
+          { label: 'Assignments', shortLabel: 'Work', value: Number(data.assignmentAvg || 0), barColor: 'bg-emerald-500' },
+          { label: 'Exams', shortLabel: 'Exams', value: Number(data.examAvg || 0), barColor: 'bg-blue-500' },
+        ]);
+        setTopClasses(
+          (data.topClasses || []).map((item: any, index: number) => {
+            const score = Number(item.avgScore || 0);
+            const level: 'High' | 'Medium' | 'Low' = score >= 80 ? 'High' : score >= 60 ? 'Medium' : 'Low';
+            return {
+              id: `tc-live-${index + 1}`,
+              rank: index + 1,
+              className: item.name,
+              program: item.program || '',
+              learners: Number(item.learners || 0),
+              completionRate: Number(item.completion || 0),
+              avgScore: String(score),
+              engagementPercent: score,
+              engagementLevel: level,
+            };
+          })
+        );
       })
-      .catch(() => {
-        // Keep initial seed data gracefully on error
-      });
+      .catch(() => {});
+
+    adminApi
+      .getReportDownloads()
+      .then((res) => {
+        if (!active || !res.success || !Array.isArray(res.data)) return;
+        const archived = res.data as RecentReportFile[];
+        setRecentReports((current) => {
+          const templates = current.filter((item) => initialRecentReports.some((seed) => seed.title === item.title));
+          const base = templates.length ? templates : initialRecentReports;
+          const stamped = base.map((item) => {
+            const hit = archived.find((row) => row.title === item.title);
+            return hit ? { ...item, date: hit.date, format: hit.format } : item;
+          });
+          const extras = archived.filter((row) => !base.some((item) => item.title === row.title));
+          return [...extras, ...stamped];
+        });
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -140,25 +238,25 @@ export function useReportsAnalytics() {
     setRecentReports((prev) => [newRep, ...prev]);
     setIsGenerateModalOpen(false);
 
-    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-      const headers = ['Rank', 'Class Name', 'Program', 'Learners', 'Completion Rate (%)', 'Avg Score', 'Engagement'];
-      const rows = topClasses.map((c) =>
-        [c.rank, `"${c.className}"`, `"${c.program}"`, c.learners, c.completionRate, c.avgScore, c.engagementLevel].join(',')
-      );
-      const csvContent = [headers.join(','), ...rows].join('\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      const ext = format.toLowerCase();
-      a.download = `${cleanTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${ext === 'xlsx' ? 'csv' : ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(url);
-    }
+    downloadNamedReport(cleanTitle, format)
+      .then(() => {
+        adminApi.logReportDownload({ title: cleanTitle, format }).catch(() => {});
+        showToast(`Downloaded "${newRep.title}".`);
+      })
+      .catch(() => showToast('Could not build that report from live grades.'));
+  };
 
-    showToast(`Generated and downloaded "${newRep.title}" (${format}).`);
+  const downloadReport = (title: string, format: 'PDF' | 'CSV' | 'XLSX' = 'PDF') => {
+    downloadNamedReport(title, format)
+      .then(() => {
+        const stamp = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        setRecentReports((prev) =>
+          prev.map((item) => (item.title === title ? { ...item, date: stamp, format } : item))
+        );
+        adminApi.logReportDownload({ title, format }).catch(() => {});
+        showToast(`Downloaded "${title}".`);
+      })
+      .catch(() => showToast('Could not download that report.'));
   };
 
   return {
@@ -166,8 +264,10 @@ export function useReportsAnalytics() {
     setActiveTab,
     stats,
     progressSeries,
+    monthLabels,
     completionBars,
     engagementSegments,
+    engagementTotal,
     assessmentBars,
     topClasses: filteredTopClasses,
     allTopClasses: topClasses,
@@ -203,5 +303,6 @@ export function useReportsAnalytics() {
     toastMessage,
     showToast,
     generateReport,
+    downloadReport,
   };
 }

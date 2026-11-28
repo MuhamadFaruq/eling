@@ -27,76 +27,6 @@ export interface StudentAnnouncementItem {
   viewsCount?: number;
 }
 
-const FALLBACK_ANNOUNCEMENTS: StudentAnnouncementItem[] = [
-  {
-    id: 'sa-1',
-    title: 'Midterm Exam Schedule',
-    content:
-      'Please find the complete schedule for the midterm exam for all classes. Make sure to check your assigned date, time limit, and room/platform before the session starts.',
-    audience: 'All Learners',
-    category: 'Assessment & Deadlines',
-    publishDate: 'Mar 15, 2025 09:00',
-    important: true,
-  },
-  {
-    id: 'sa-2',
-    title: 'E-Talks Session: Study Strategies',
-    content:
-      'Join our next E-Talks session on effective study strategies for English language learning. Open to all students across SHINE, GLORY, TRIUMPH, and EXCLUSIVE programs.',
-    audience: 'All Learners',
-    category: 'Event',
-    publishDate: 'Mar 12, 2025 14:30',
-    important: true,
-  },
-  {
-    id: 'sa-3',
-    title: 'New Material Available: Unit 4',
-    content:
-      'Unit 4 is now available in your LearnSpace. Start exploring the Watch & Explore video lessons, Gamified Comprehension, and SmartBook practice activities.',
-    audience: 'All Learners',
-    category: 'Learning Resources',
-    publishDate: 'Mar 10, 2025 10:00',
-    important: false,
-  },
-  {
-    id: 'sa-4',
-    title: 'Class Schedule Update (GE-A1)',
-    content:
-      'Please note the updated schedule for GE-A1 on March 20, 2025. The class will be held online via Zoom / Elingway Live Room A.',
-    audience: 'All Learners',
-    category: 'Class Schedule',
-    publishDate: 'Mar 5, 2025 15:00',
-    important: false,
-  },
-  {
-    id: 'sa-5',
-    title: 'Reminder: Assignment 2 Due',
-    content:
-      'Do not forget to submit Assignment 2 before the deadline via Direct Answer or PDF/DOCX upload. Late submissions will require Tutor approval.',
-    audience: 'All Learners',
-    category: 'Assessment & Deadlines',
-    publishDate: 'Mar 3, 2025 08:00',
-    important: false,
-  },
-  {
-    id: 'sa-6',
-    title: 'Learning Tip: Improving Listening Skills',
-    content:
-      'Here are practical tips to help you improve your listening skills for academic purposes: shadow short campus dialogues and review SmartBook audio transcripts.',
-    audience: 'All Learners',
-    category: 'Learning Tips',
-    publishDate: 'Feb 28, 2025 11:00',
-    important: false,
-  },
-];
-
-const UPCOMING_EVENTS = [
-  { date: '12', month: 'Mar', title: 'E-Talks Session: Study Strategies', meta: '14:30 – 16:00 • Online (Zoom)' },
-  { date: '20', month: 'Mar', title: 'GE-A1 Class (Updated Schedule)', meta: '10:00 – 11:30 • Online (Zoom)' },
-  { date: '25', month: 'Mar', title: 'Speaking Practice Session', meta: '14:00 – 15:30 • Classroom B' },
-  { date: '05', month: 'Apr', title: 'Final Project Briefing', meta: '10:00 – 11:00 • Online (Zoom)' },
-];
-
 const getCategoryStyle = (cat: string) => {
   const lower = cat.toLowerCase();
   if (lower.includes('assessment') || lower.includes('deadline') || lower.includes('academic')) {
@@ -118,8 +48,8 @@ const getCategoryStyle = (cat: string) => {
 };
 
 export const StudentAnnouncementsView: React.FC = () => {
-  const [items, setItems] = useState<StudentAnnouncementItem[]>(FALLBACK_ANNOUNCEMENTS);
-  const [readIds, setReadIds] = useState<Set<string>>(() => new Set(['sa-4', 'sa-5', 'sa-6']));
+  const [items, setItems] = useState<StudentAnnouncementItem[]>([]);
+  const [readIds, setReadIds] = useState<Set<string>>(() => new Set());
   const [activeTab, setActiveTab] = useState<'all' | 'important' | 'unread'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -131,7 +61,7 @@ export const StudentAnnouncementsView: React.FC = () => {
     studentApi
       .getAnnouncements()
       .then((res) => {
-        if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+        if (active && res?.success && Array.isArray(res.data)) {
           setItems(res.data);
         }
       })
@@ -166,6 +96,23 @@ export const StudentAnnouncementsView: React.FC = () => {
 
   const importantItems = useMemo(() => items.filter((i) => i.important), [items]);
   const unreadItems = useMemo(() => items.filter((i) => !readIds.has(i.id)), [items, readIds]);
+  const upcomingEvents = useMemo(() => {
+    return items
+      .filter((i) => /event|schedule|session/i.test(i.category) || /event|session|schedule/i.test(i.title))
+      .slice(0, 6)
+      .map((i) => {
+        const parts = String(i.publishDate || '').split(/[\s,]+/);
+        const month = parts.find((p) => /^[A-Za-z]{3}$/.test(p)) || '—';
+        const date = parts.find((p) => /^\d{1,2}$/.test(p)) || '—';
+        return {
+          id: i.id,
+          date,
+          month,
+          title: i.title,
+          meta: `${i.publishDate} • ${i.audience}`,
+        };
+      });
+  }, [items]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -227,7 +174,7 @@ export const StudentAnnouncementsView: React.FC = () => {
               { label: 'New Announcements', value: items.length, sub: 'Active updates', icon: <Bell className="w-4 h-4" />, tone: 'bg-emerald-50 text-emerald-600' },
               { label: 'Important', value: importantItems.length, sub: 'Priority notices', icon: <Star className="w-4 h-4" />, tone: 'bg-rose-50 text-rose-500' },
               { label: 'Unread', value: unreadItems.length, sub: 'Needs attention', icon: <MailOpen className="w-4 h-4" />, tone: 'bg-blue-50 text-blue-600' },
-              { label: 'Upcoming Events', value: UPCOMING_EVENTS.length, sub: 'Scheduled sessions', icon: <Calendar className="w-4 h-4" />, tone: 'bg-amber-50 text-amber-600' },
+              { label: 'Upcoming Events', value: upcomingEvents.length, sub: 'From announcements', icon: <Calendar className="w-4 h-4" />, tone: 'bg-amber-50 text-amber-600' },
             ].map((stat) => (
               <div key={stat.label} className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs flex items-center gap-3">
                 <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${stat.tone}`}>
@@ -382,21 +329,25 @@ export const StudentAnnouncementsView: React.FC = () => {
           <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs space-y-3">
             <h3 className="text-xs font-extrabold text-slate-800">Upcoming Events</h3>
             <div className="space-y-2.5">
-              {UPCOMING_EVENTS.map((ev) => (
-                <div key={ev.title} className="flex items-start gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex flex-col items-center justify-center shrink-0">
-                    <span className="text-xs font-extrabold leading-none">{ev.date}</span>
-                    <span className="text-[9px] font-bold uppercase">{ev.month}</span>
+              {upcomingEvents.length === 0 ? (
+                <p className="text-[11px] text-slate-500">No event announcements yet.</p>
+              ) : (
+                upcomingEvents.map((ev) => (
+                  <div key={ev.id} className="flex items-start gap-2.5">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex flex-col items-center justify-center shrink-0">
+                      <span className="text-xs font-extrabold leading-none">{ev.date}</span>
+                      <span className="text-[9px] font-bold uppercase">{ev.month}</span>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-800 leading-snug">{ev.title}</p>
+                      <p className="text-[10.5px] text-slate-500 flex items-center gap-1 mt-0.5">
+                        <Clock className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{ev.meta}</span>
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-slate-800 leading-snug">{ev.title}</p>
-                    <p className="text-[10.5px] text-slate-500 flex items-center gap-1 mt-0.5">
-                      <Clock className="w-3 h-3 shrink-0" />
-                      <span className="truncate">{ev.meta}</span>
-                    </p>
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
 

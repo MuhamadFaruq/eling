@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Check, Play, Lock, ChevronRight } from 'lucide-react';
 import { VideoItem } from '../../models/learnSpaceModel';
 
@@ -13,16 +13,18 @@ export const MoreVideosGrid: React.FC<MoreVideosGridProps> = ({
   selectedVideoId,
   onSelectVideo,
 }) => {
+  const [note, setNote] = useState<string | null>(null);
   return (
     <div className="space-y-3 pt-2">
       <div className="flex items-center justify-between">
         <h4 className="text-sm font-extrabold text-slate-800">
           More Videos in This Unit
         </h4>
-        <button className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer transition-colors">
+        <button type="button" onClick={() => setNote(`Showing all ${videos.length} stored video(s) in this unit.`)} className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer transition-colors">
           View All <ChevronRight className="w-3.5 h-3.5" />
         </button>
       </div>
+      {note ? <p className="text-[11px] text-slate-500">{note}</p> : null}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {videos.map((vid) => {

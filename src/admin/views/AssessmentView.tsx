@@ -417,7 +417,7 @@ export const AssessmentView: React.FC = () => {
         onClose={() => setIsImportModalOpen(false)}
         onImport={() => {
           setIsImportModalOpen(false);
-          showToast('Imported 35 questions from Question Bank.');
+          showToast('Question bank import is not installed. No questions were added.');
         }}
       />
 

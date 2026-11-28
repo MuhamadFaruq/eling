@@ -35,6 +35,12 @@ export function invalidateTokenVersionCache(userId: number) {
   tokenVersionCache.delete(userId);
 }
 
+export function clearTokenVersionCache() {
+  const cleared = tokenVersionCache.size;
+  tokenVersionCache.clear();
+  return cleared;
+}
+
 async function verifyUserTokenVersion(decoded: AuthUser): Promise<AuthUser> {
   const now = Date.now();
   let entry = tokenVersionCache.get(decoded.id);
@@ -127,7 +133,7 @@ export function requireRoles(...allowedRoles: string[]) {
  */
 export function guardRoles(...allowedRoles: string[]) {
   return (req: Request, res: Response, next: NextFunction) => {
-    const enforce = env.ENFORCE_RBAC || req.headers['x-enforce-rbac'] === 'true';
+    const enforce = env.ENFORCE_RBAC || req.headers['x-enforce-rbac'] === 'true' || Boolean(req.user);
     if (!enforce) {
       return next();
     }

@@ -12,6 +12,26 @@ import {
   initialStorageBreakdown,
 } from '../models/settingsModel';
 
+export type PortalPreferences = {
+  autoEnroll: boolean;
+  elingCompanion: boolean;
+  emailAlerts: boolean;
+  weeklyDigest: boolean;
+  sessionTimeout: string;
+  backupSchedule: string;
+};
+
+function emptyPortalPreferences(): PortalPreferences {
+  return {
+    autoEnroll: false,
+    elingCompanion: false,
+    emailAlerts: false,
+    weeklyDigest: false,
+    sessionTimeout: '60 minutes',
+    backupSchedule: 'Not configured',
+  };
+}
+
 export function useAdminSettings() {
   const [activeTab, setActiveTab] =
     useState<AdminSettingsTab>('institution-profile');
@@ -31,6 +51,8 @@ export function useAdminSettings() {
   const [isEditingHeader, setIsEditingHeader] = useState(false);
   const [isDeactivateModalOpen, setIsDeactivateModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [serverSettings, setServerSettings] = useState<Record<string, unknown> | null>(null);
+  const [portalPreferences, setPortalPreferences] = useState<PortalPreferences>(emptyPortalPreferences);
 
   useEffect(() => {
     adminApi.getSettings()
@@ -60,6 +82,11 @@ export function useAdminSettings() {
           };
           setSavedProfile(mapped);
           setFormProfile(mapped);
+          setServerSettings(s);
+          setPortalPreferences({
+            ...emptyPortalPreferences(),
+            ...(s.portalPreferences && typeof s.portalPreferences === 'object' ? s.portalPreferences : {}),
+          });
         }
       })
       .catch(() => {
@@ -135,7 +162,8 @@ export function useAdminSettings() {
   const inviteAdminUser = (
     name: string,
     email: string,
-    role: AdminUserAccount['role']
+    role: AdminUserAccount['role'],
+    password: string
   ) => {
     const cleanName = name.trim();
     const cleanEmail = email.trim();
@@ -151,18 +179,47 @@ export function useAdminSettings() {
     setAdminUsers((prev) => [newUser, ...prev]);
 
     adminApi
-      .inviteAdminUser({ name: cleanName, email: cleanEmail, role })
+      .inviteAdminUser({ name: cleanName, email: cleanEmail, role, password })
       .then((res) => {
         if (res?.success && res.data?.id) {
           setAdminUsers((prev) =>
             prev.map((u) => (u.id === optimisticId ? { ...u, id: String(res.data.id) } : u))
           );
         }
-        showToast(`Invitation sent and saved for ${cleanEmail}.`);
+        showToast(`Account request saved for ${cleanEmail}. No email was sent.`);
       })
       .catch(() => {
-        showToast(`Invitation sent to ${cleanEmail}.`);
+        setAdminUsers((prev) => prev.filter((u) => u.id !== optimisticId));
+        showToast(`The invitation for ${cleanEmail} was not saved.`);
       });
+  };
+
+  const updatePortalPreference = <K extends keyof PortalPreferences>(
+    key: K,
+    value: PortalPreferences[K]
+  ) => {
+    setPortalPreferences((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const savePortalPreferences = async () => {
+    if (!serverSettings) {
+      showToast('Settings have not loaded yet.');
+      return;
+    }
+    try {
+      const res = await adminApi.updateSettings({
+        ...serverSettings,
+        portalPreferences,
+      });
+      if (res?.success) {
+        setServerSettings((prev) => ({ ...(prev || {}), portalPreferences }));
+        showToast('Those preferences were saved.');
+      } else {
+        showToast(res?.message || 'Those preferences were not saved.');
+      }
+    } catch {
+      showToast('Failed to reach server. Preferences were not saved.');
+    }
   };
 
   return {
@@ -183,6 +240,9 @@ export function useAdminSettings() {
     toastMessage,
     showToast,
     inviteAdminUser,
+    portalPreferences,
+    updatePortalPreference,
+    savePortalPreferences,
   };
 }
 

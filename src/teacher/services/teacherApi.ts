@@ -149,6 +149,12 @@ export const teacherApi = {
     return await res.json();
   },
 
+  async getSkillProgress() {
+    const res = await apiFetch(`${API_TEACHER}/skill-progress`);
+    if (!res.ok) throw new Error('Failed to fetch student skill progress');
+    return await res.json();
+  },
+
   async getGroups() {
     const res = await apiFetch(`${API_TEACHER}/groups`);
     if (!res.ok) throw new Error('Failed to fetch student groups');

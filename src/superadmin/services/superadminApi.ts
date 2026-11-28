@@ -27,6 +27,68 @@ export const superadminApi = {
     return json;
   },
 
+  async createUser(payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: 'Learner' | 'Tutor' | 'Program Manager' | 'Institution Admin' | 'System Admin';
+    phone?: string;
+  }) {
+    const res = await apiFetch(`${API_SUPERADMIN}/users`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detail = Array.isArray(json?.errors) ? json.errors[0]?.message : '';
+      const err: any = new Error(detail || json?.message || 'Failed to create user');
+      err.status = res.status;
+      throw err;
+    }
+    return json;
+  },
+
+  async clearSystemCache() {
+    const res = await apiFetch(`${API_SUPERADMIN}/system/cache/clear`, { method: 'POST' });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to clear the system cache');
+    return json;
+  },
+
+  async rebuildSearchIndex() {
+    const res = await apiFetch(`${API_SUPERADMIN}/system/search/rebuild`, { method: 'POST' });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to rebuild the search index');
+    return json;
+  },
+
+  async searchIndex(query: string) {
+    const res = await apiFetch(`${API_SUPERADMIN}/system/search?q=${encodeURIComponent(query)}`);
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Search failed');
+    return json;
+  },
+
+  async issuePasswordReset(email: string) {
+    const res = await apiFetch(`${API_SUPERADMIN}/users/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Could not create a reset code');
+    return json;
+  },
+
+  async createTicket(payload: { subject: string; category: string; description?: string; userName?: string }) {
+    const res = await apiFetch(`${API_SUPERADMIN}/tickets`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Could not create the ticket');
+    return json;
+  },
+
   async getHealthMetrics() {
     const res = await apiFetch(`${API_SUPERADMIN}/health-metrics`);
     if (!res.ok) throw new Error('Failed to fetch system health metrics');
@@ -128,6 +190,7 @@ export const superadminApi = {
     contentType: 'watch_explore' | 'gamified' | 'smartbook';
     title: string;
     description?: string;
+    learningObjectives?: string;
     bodyText?: string;
     videoUrl?: string;
     audioUrl?: string;

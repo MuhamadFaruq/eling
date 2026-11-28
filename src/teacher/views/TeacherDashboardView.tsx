@@ -11,6 +11,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useTeacherDashboard } from '../controllers/useTeacherDashboard';
+import { sessionsOnDate } from '../controllers/teacherCalendar';
 import { NavItemKey } from '../../types';
 
 interface TeacherDashboardViewProps {
@@ -25,6 +26,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
     toastMessage,
     handleStartSession,
   } = useTeacherDashboard();
+  const todaySessions = sessionsOnDate(schedules, new Date());
 
   const iconMap = {
     calendar: <Calendar className="w-5 h-5 text-teal-600" />,
@@ -148,11 +150,16 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
               </div>
               <h3 className="text-sm font-bold text-slate-800">Today&apos;s Teaching Schedule</h3>
             </div>
-            <span className="text-xs font-medium text-slate-400">{schedules.length} Scheduled Sessions</span>
+            <span className="text-xs font-medium text-slate-400">{todaySessions.length} today</span>
           </div>
 
           <div className="space-y-3">
-            {schedules.map((sc) => (
+            {todaySessions.length === 0 && (
+              <div className="bg-white border border-dashed border-slate-200 rounded-2xl p-5 text-xs text-slate-500">
+                No class on today&apos;s timetable.
+              </div>
+            )}
+            {todaySessions.map((sc) => (
               <div
                 key={sc.id}
                 className="bg-white border border-slate-100 rounded-2xl p-5 shadow-2xs hover:border-slate-200 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -180,17 +187,36 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
                   </p>
                 </div>
 
-                <button
-                  onClick={() => handleStartSession(sc)}
-                  className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 ${
-                    sc.status === 'Live Now'
-                      ? 'bg-red-600 hover:bg-red-700 text-white shadow-xs'
-                      : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs'
-                  }`}
-                >
-                  <Video className="w-3.5 h-3.5" />
-                  <span>{sc.status === 'Live Now' ? 'Join Live Session' : 'Start Session'}</span>
-                </button>
+                {sc.meetingLink ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleStartSession({
+                        id: sc.sourceId,
+                        className: sc.className,
+                        classCode: sc.classCode,
+                        program: sc.program,
+                        topic: sc.topic,
+                        time: sc.time,
+                        day: sc.day,
+                        roomPlatform: sc.roomPlatform,
+                        meetingLink: sc.meetingLink,
+                        enrolledStudents: sc.enrolledStudents,
+                        status: sc.status,
+                      })
+                    }
+                    className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 ${
+                      sc.status === 'Live Now'
+                        ? 'bg-red-600 hover:bg-red-700 text-white shadow-xs'
+                        : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs'
+                    }`}
+                  >
+                    <Video className="w-3.5 h-3.5" />
+                    <span>{sc.status === 'Live Now' ? 'Join Live Session' : 'Start Session'}</span>
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-slate-400 shrink-0">No meeting link</span>
+                )}
               </div>
             ))}
           </div>

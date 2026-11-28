@@ -10,11 +10,13 @@ interface LearnerProgressChartCardProps {
   series: ProgressSeriesItem[];
   period: string;
   onPeriodChange: (val: string) => void;
+  monthLabels?: string[];
 }
 
 export const LearnerProgressChartCard: React.FC<
   LearnerProgressChartCardProps
-> = ({ series, period, onPeriodChange }) => {
+> = ({ series, period, onPeriodChange, monthLabels }) => {
+  const axisLabels = monthLabels && monthLabels.length > 0 ? monthLabels : progressMonths;
   const chartW = 240;
   const chartH = 112;
   const padX = 12;
@@ -111,7 +113,7 @@ export const LearnerProgressChartCard: React.FC<
             </svg>
 
             <div className="flex items-center justify-between px-2 text-[9.5px] font-semibold text-slate-400">
-              {progressMonths.map((m) => (
+              {axisLabels.map((m) => (
                 <span key={m}>{m}</span>
               ))}
             </div>
@@ -242,12 +244,14 @@ interface EngagementOverviewCardProps {
   segments: EngagementSegmentItem[];
   period: string;
   onPeriodChange: (val: string) => void;
+  centerValue?: number;
 }
 
 export const EngagementOverviewCard: React.FC<EngagementOverviewCardProps> = ({
   segments,
   period,
   onPeriodChange,
+  centerValue = 0,
 }) => {
   const radius = 40;
   const circumference = 2 * Math.PI * radius;
@@ -299,7 +303,7 @@ export const EngagementOverviewCard: React.FC<EngagementOverviewCardProps> = ({
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
             <span className="text-lg font-black text-slate-800 leading-none">
-              428
+              {centerValue}
             </span>
             <span className="text-[9px] font-semibold text-slate-400 mt-0.5">
               Total Learners

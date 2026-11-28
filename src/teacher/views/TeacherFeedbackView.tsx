@@ -7,60 +7,60 @@ import {
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 import { teacherApi } from '../services/teacherApi';
 
-const STUDENT_META: Record<string, { email: string; avatar: string; classCode: string }> = {
-  'Rina Wijaya': { email: 'rina@student.ush.ac.id', avatar: '/image/avatar-rina.png', classCode: 'TOEFL-01' },
-  'Alya Rahmawati': { email: 'alya@student.ush.ac.id', avatar: '/image/avatar-alya.png', classCode: 'TOEFL-01' },
-  'Budi Santoso': { email: 'budi@student.ush.ac.id', avatar: '/image/avatar-student-1.png', classCode: 'AER-02' },
-  'Siti Nurhaliza': { email: 'siti@student.ush.ac.id', avatar: '/image/avatar-student-2.png', classCode: 'GE-03' },
+type FeedbackRow = {
+  id: string;
+  student: string;
+  avatar: string;
+  class: string;
+  category: string;
+  text: string;
+  date: string;
+  status: string;
+};
+
+type StudentOption = {
+  label: string;
+  name: string;
+  email: string;
+  avatar: string;
+  classCode: string;
 };
 
 export const TeacherFeedbackView: React.FC = () => {
-  const [selectedStudent, setSelectedStudent] = useState('Rina Wijaya (TOEFL-01)');
+  const [students, setStudents] = useState<StudentOption[]>([]);
+  const [selectedStudent, setSelectedStudent] = useState('');
   const [feedbackCategory, setFeedbackCategory] = useState('Grammar & Structure');
   const [feedbackText, setFeedbackText] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const [feedbackHistory, setFeedbackHistory] = useState([
-    {
-      id: 'f-1',
-      student: 'Rina Wijaya',
-      avatar: '/image/avatar-rina.png',
-      class: 'TOEFL-01',
-      category: 'Grammar & Structure',
-      text: 'Your inversion structure in the second clause is accurate, but watch your subject-verb agreement with plural noun phrases.',
-      date: 'Today, 10:30',
-      status: 'Sent',
-    },
-    {
-      id: 'f-2',
-      student: 'Alya Rahmawati',
-      avatar: '/image/avatar-alya.png',
-      class: 'TOEFL-01',
-      category: 'Pronunciation & Speaking',
-      text: 'Your long vowel pronunciation is clear. Practice syllable stress on academic words ending in -tion and -ity.',
-      date: 'Yesterday, 14:15',
-      status: 'Sent',
-    },
-    {
-      id: 'f-3',
-      student: 'Budi Santoso',
-      avatar: '/image/avatar-student-1.png',
-      class: 'AER-02',
-      category: 'Academic Vocabulary',
-      text: 'Great variety of academic vocabulary. Maintain a consistent formal writing tone and avoid contractions.',
-      date: '2 days ago',
-      status: 'Sent',
-    },
-  ]);
+  const [feedbackHistory, setFeedbackHistory] = useState<FeedbackRow[]>([]);
 
   useEffect(() => {
     let active = true;
     teacherApi
       .getFeedbacks()
       .then((res) => {
-        if (active && res.success && Array.isArray(res.data) && res.data.length > 0) {
+        if (active && res.success && Array.isArray(res.data)) {
           setFeedbackHistory(res.data);
         }
+      })
+      .catch(() => {});
+    teacherApi
+      .getStudents({ limit: 100 })
+      .then((res) => {
+        if (!active || !res.success || !Array.isArray(res.data)) return;
+        const opts: StudentOption[] = res.data.map((s: any) => {
+          const name = String(s.name || s.studentName || 'Learner');
+          const classCode = String(s.classCode || s.className || '—');
+          return {
+            label: `${name} (${classCode})`,
+            name,
+            email: String(s.email || ''),
+            avatar: String(s.avatar || '/image/avatar-student-1.png'),
+            classCode,
+          };
+        });
+        setStudents(opts);
+        if (opts[0]) setSelectedStudent(opts[0].label);
       })
       .catch(() => {});
     return () => {
@@ -76,18 +76,20 @@ export const TeacherFeedbackView: React.FC = () => {
   ];
 
   const handleSendFeedback = async () => {
-    if (!feedbackText.trim()) return;
+    if (!feedbackText.trim() || !selectedStudent) return;
 
-    const studentName = selectedStudent.split(' (')[0];
-    const meta = STUDENT_META[studentName] || {
-      email: 'rina@student.ush.ac.id',
-      avatar: '/image/avatar-rina.png',
-      classCode: selectedStudent.includes('GE-03') ? 'GE-03' : selectedStudent.includes('AER-02') ? 'AER-02' : 'TOEFL-01',
-    };
+    const meta =
+      students.find((s) => s.label === selectedStudent) || {
+        name: selectedStudent.split(' (')[0],
+        email: '',
+        avatar: '/image/avatar-student-1.png',
+        classCode: '—',
+        label: selectedStudent,
+      };
 
     try {
       const res = await teacherApi.createFeedback({
-        studentName,
+        studentName: meta.name,
         studentEmail: meta.email,
         studentAvatar: meta.avatar,
         classCode: meta.classCode,
@@ -99,12 +101,12 @@ export const TeacherFeedbackView: React.FC = () => {
         setFeedbackHistory([created, ...feedbackHistory]);
       }
       setFeedbackText('');
-      setToastMessage(`Feedback sent and saved to the database for ${studentName}.`);
+      setToastMessage(`Feedback sent and saved to the database for ${meta.name}.`);
       setTimeout(() => setToastMessage(null), 3000);
     } catch {
       const newFeedback = {
         id: `f-${Date.now()}`,
-        student: studentName,
+        student: meta.name,
         avatar: meta.avatar,
         class: meta.classCode,
         category: feedbackCategory,
@@ -114,7 +116,7 @@ export const TeacherFeedbackView: React.FC = () => {
       };
       setFeedbackHistory([newFeedback, ...feedbackHistory]);
       setFeedbackText('');
-      setToastMessage(`Feedback sent locally to ${studentName}.`);
+      setToastMessage(`Feedback sent locally to ${meta.name}.`);
       setTimeout(() => setToastMessage(null), 3000);
     }
   };
@@ -128,7 +130,6 @@ export const TeacherFeedbackView: React.FC = () => {
         </div>
       )}
 
-      {/* Hero Banner with Illustration */}
       <TeacherHeroBanner
         icon={<MessageSquare className="w-6 h-6 stroke-[2.2]" />}
         badge="Educator Portal • USH"
@@ -140,7 +141,6 @@ export const TeacherFeedbackView: React.FC = () => {
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Column: Feedback Composer Form */}
         <div className="lg:col-span-5 bg-white border border-slate-100 rounded-2xl p-5 shadow-2xs space-y-4">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center font-bold">
@@ -159,10 +159,15 @@ export const TeacherFeedbackView: React.FC = () => {
                 onChange={(e) => setSelectedStudent(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500"
               >
-                <option value="Rina Wijaya (TOEFL-01)">Rina Wijaya (TOEFL-01 - TOEFL ITP Preparation)</option>
-                <option value="Alya Rahmawati (TOEFL-01)">Alya Rahmawati (TOEFL-01 - TOEFL ITP Preparation)</option>
-                <option value="Budi Santoso (AER-02)">Budi Santoso (AER-02 - Academic English Readiness)</option>
-                <option value="Siti Nurhaliza (GE-03)">Siti Nurhaliza (GE-03 - General English USH)</option>
+                {students.length === 0 ? (
+                  <option value="">No students loaded</option>
+                ) : (
+                  students.map((s) => (
+                    <option key={s.label} value={s.label}>
+                      {s.label}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -175,30 +180,12 @@ export const TeacherFeedbackView: React.FC = () => {
                 onChange={(e) => setFeedbackCategory(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500"
               >
-                <option value="Grammar & Structure">Grammar & Structure</option>
-                <option value="Pronunciation & Speaking">Pronunciation & Speaking</option>
-                <option value="Academic Vocabulary">Academic Vocabulary</option>
-                <option value="Reading & Inferences">Reading & Inferences</option>
+                <option>Grammar & Structure</option>
+                <option>Pronunciation & Speaking</option>
+                <option>Academic Vocabulary</option>
+                <option>Writing Cohesion</option>
+                <option>Listening Comprehension</option>
               </select>
-            </div>
-
-            {/* Quick Templates */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Quick Feedback Templates:
-              </label>
-              <div className="space-y-1.5">
-                {quickTemplates.map((t, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setFeedbackText(t)}
-                    className="w-full text-left p-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-[11px] text-slate-600 transition-colors border border-slate-100 cursor-pointer line-clamp-1"
-                  >
-                    + {t}
-                  </button>
-                ))}
-              </div>
             </div>
 
             <div>
@@ -206,66 +193,74 @@ export const TeacherFeedbackView: React.FC = () => {
                 Feedback Message:
               </label>
               <textarea
-                rows={4}
                 value={feedbackText}
                 onChange={(e) => setFeedbackText(e.target.value)}
-                placeholder="Write detailed feedback notes for this student..."
-                className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500"
+                rows={5}
+                placeholder="Write constructive feedback for your student..."
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500 resize-none"
               />
             </div>
 
+            <div className="flex flex-wrap gap-1.5">
+              {quickTemplates.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setFeedbackText(t)}
+                  className="text-[10px] px-2 py-1 rounded-lg bg-slate-100 hover:bg-teal-50 text-slate-600 hover:text-teal-700 cursor-pointer"
+                >
+                  {t.slice(0, 42)}…
+                </button>
+              ))}
+            </div>
+
             <button
+              type="button"
               onClick={handleSendFeedback}
-              className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
+              disabled={!feedbackText.trim() || !selectedStudent}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white text-xs font-bold cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Send MasterFeedback</span>
+              Send Feedback
             </button>
           </div>
         </div>
 
-        {/* Right Column: Feedback History List */}
-        <div className="lg:col-span-7 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-800">Sent Feedback History</h3>
-            <span className="text-xs text-slate-400">{feedbackHistory.length} Notes</span>
-          </div>
-
-          <div className="space-y-3">
-            {feedbackHistory.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white border border-slate-100 rounded-2xl p-4.5 shadow-2xs space-y-2.5 hover:border-slate-200 transition-all"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
+        <div className="lg:col-span-7 bg-white border border-slate-100 rounded-2xl p-5 shadow-2xs space-y-3">
+          <h3 className="text-sm font-bold text-slate-800">Recent Feedback Sent</h3>
+          {feedbackHistory.length === 0 ? (
+            <p className="text-xs text-slate-500 py-6 text-center">
+              No feedback history yet. Send feedback or wait for live records to load.
+            </p>
+          ) : (
+            <div className="space-y-2.5 max-h-[480px] overflow-y-auto pr-1">
+              {feedbackHistory.map((item) => (
+                <div
+                  key={item.id}
+                  className="p-3 rounded-xl border border-slate-100 hover:bg-slate-50/80 transition-colors"
+                >
+                  <div className="flex items-start gap-3">
                     <img
-                      src={item.avatar}
+                      src={item.avatar || '/image/avatar-student-1.png'}
                       alt={item.student}
-                      className="w-9 h-9 rounded-xl object-cover border border-slate-200 bg-slate-100 shrink-0"
-                      onError={(e) => {
-                        const target = e.target as HTMLImageElement;
-                        target.onerror = null;
-                        target.src = '/image/avatar-rina.png';
-                      }}
+                      className="w-9 h-9 rounded-full object-cover shrink-0"
                     />
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-800">{item.student}</h4>
-                      <p className="text-[11px] text-slate-400">{item.class} • {item.date}</p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-800 truncate">
+                          {item.student}{' '}
+                          <span className="font-semibold text-slate-400">· {item.class}</span>
+                        </p>
+                        <span className="text-[10px] text-slate-400 shrink-0">{item.date}</span>
+                      </div>
+                      <p className="text-[10px] font-bold text-teal-700 mt-0.5">{item.category}</p>
+                      <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">{item.text}</p>
                     </div>
                   </div>
-
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
-                    {item.category}
-                  </span>
                 </div>
-
-                <p className="text-xs text-slate-600 leading-relaxed bg-slate-50/60 p-3 rounded-xl border border-slate-100">
-                  &ldquo;{item.text}&rdquo;
-                </p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

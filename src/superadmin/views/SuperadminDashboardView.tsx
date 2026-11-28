@@ -17,11 +17,6 @@ import { SuperadminNavKey } from '../../types';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { useSuperadminDashboard } from '../controllers/useSuperadminDashboard';
 import {
-  initialCataloguePrograms,
-  initialInstitutionRecords,
-  initialManagedUsers,
-} from '../models/superadminModel';
-import {
   Badge,
   DonutChart,
   KpiGrid,
@@ -50,13 +45,10 @@ export const SuperadminDashboardView: React.FC<SuperadminDashboardViewProps> = (
   } = useSuperadminDashboard();
 
   const liveCounts = useMemo(() => {
-    const instTotal = 12 + (institutions.length - initialInstitutionRecords.length);
-    const userTotal = 1428 + (users.length - initialManagedUsers.length);
-    const progTotal = 48 + (programs.length - initialCataloguePrograms.length);
     return {
-      institutions: String(instTotal),
-      users: userTotal.toLocaleString('en-US'),
-      programs: String(progTotal),
+      institutions: String(institutions.length),
+      users: users.length.toLocaleString('en-US'),
+      programs: String(programs.length),
       courses: String(health.totalCourses),
     };
   }, [institutions.length, users.length, programs.length, health.totalCourses]);
@@ -148,7 +140,7 @@ export const SuperadminDashboardView: React.FC<SuperadminDashboardViewProps> = (
                   label: 'Run Backup Now',
                   icon: <Database />,
                   tone: 'red',
-                  onClick: () => notify('Manual database backup queued successfully.', 'success'),
+                  onClick: () => notify('Database backup is not configured on this server.', 'info'),
                 },
               ]}
             />
@@ -259,14 +251,29 @@ export const SuperadminDashboardView: React.FC<SuperadminDashboardViewProps> = (
             xLabels={platformActivity.xLabels}
             yMax={400}
             ySteps={4}
-            callout={{
-              index: 9,
-              title: 'Mar 15, 2025',
-              lines: [
-                { label: 'DAU', value: '320', tone: 'blue' },
-                { label: 'New', value: '68', tone: 'green' },
-              ],
-            }}
+            callout={(() => {
+              const idx = Math.max(0, (platformActivity.dau?.length || 1) - 1);
+              const label =
+                platformActivity.xLabels?.find((xl) => xl.index === idx)?.label ||
+                platformActivity.xLabels?.[platformActivity.xLabels.length - 1]?.label ||
+                'Latest';
+              return {
+                index: idx,
+                title: label,
+                lines: [
+                  {
+                    label: 'DAU',
+                    value: String(platformActivity.dau?.[idx] ?? 0),
+                    tone: 'blue' as const,
+                  },
+                  {
+                    label: 'New',
+                    value: String(platformActivity.newRegs?.[idx] ?? 0),
+                    tone: 'green' as const,
+                  },
+                ],
+              };
+            })()}
           />
         </Panel>
       </div>

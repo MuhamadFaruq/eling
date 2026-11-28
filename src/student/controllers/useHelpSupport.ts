@@ -219,20 +219,15 @@ export const useHelpSupport = (initialTab: HelpSupportTab = 'help-center') => {
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
-    setChatMessages((prev) => [...prev, userMsg]);
+    const note: ChatMessage = {
+      id: `note-${Date.now()}`,
+      sender: 'support',
+      senderName: 'Elingway',
+      text: 'Live chat is not connected. Use Submit a Request so the message is stored.',
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+    setChatMessages((prev) => [...prev, userMsg, note]);
     setNewMessageText('');
-
-    // Simulate Agent reply
-    setTimeout(() => {
-      const replyMsg: ChatMessage = {
-        id: `reply-${Date.now()}`,
-        sender: 'support',
-        senderName: 'Elingway Support',
-        text: 'Thank you for your message! Our team is reviewing your request right now. Please hold on a moment.',
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setChatMessages((prev) => [...prev, replyMsg]);
-    }, 1200);
   };
 
   const handleSubmitRequest = async (e: React.FormEvent) => {

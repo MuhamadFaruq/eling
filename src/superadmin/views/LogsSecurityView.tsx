@@ -77,7 +77,6 @@ export const LogsSecurityView: React.FC = () => {
   const table = useTableControls({
     rows: logs,
     getRowId: (r) => r.id,
-    virtualTotal: 124682,
     initialPageSize: 8,
     matches: (row, q) => {
       if (activeTab !== 'all' && row.tabGroup !== activeTab) return false;
@@ -162,7 +161,7 @@ export const LogsSecurityView: React.FC = () => {
             action={{
               label: 'View Details',
               withArrow: false,
-              onClick: () => notify('Opening full security posture report...'),
+              onClick: () => notify('The rows below are the stored audit log. A separate posture report is not installed.', 'info'),
             }}
           >
             <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-100 flex items-center gap-3">
@@ -304,31 +303,29 @@ export const LogsSecurityView: React.FC = () => {
         items={[
           {
             label: 'Total Log Entries',
-            value: '124,682',
+            value: logs.length.toLocaleString('en-US'),
             icon: <FileText />,
             tone: 'blue',
-            trend: { direction: 'up', value: '18%', text: 'from last month', tone: 'green' },
           },
           {
             label: 'Unique Users',
-            value: '3,426',
+            value: new Set(logs.map((l) => l.user)).size.toLocaleString('en-US'),
             icon: <Users />,
             tone: 'green',
-            trend: { direction: 'up', value: '12%', text: 'from last month', tone: 'green' },
           },
           {
             label: 'Security Events',
-            value: '256',
+            value: logs.filter((l) => l.tabGroup === 'Security Events').length.toLocaleString('en-US'),
             icon: <ShieldCheck />,
             tone: 'amber',
-            trend: { direction: 'up', value: '35%', text: 'from last month', tone: 'red' },
           },
           {
             label: 'Failed Login Attempts',
-            value: '87',
+            value: logs
+              .filter((l) => /fail|denied|invalid/i.test(`${l.action} ${l.details}`))
+              .length.toLocaleString('en-US'),
             icon: <AlertTriangle />,
             tone: 'red',
-            trend: { direction: 'up', value: '28%', text: 'from last month', tone: 'red' },
           },
         ]}
       />
@@ -491,7 +488,7 @@ export const LogsSecurityView: React.FC = () => {
             {
               label: 'Block IP Address',
               danger: true,
-              onClick: () => notify(`IP ${r.ipAddress} added to firewall blocklist.`),
+              onClick: () => notify(`A firewall blocklist is not installed. ${r.ipAddress} was not blocked.`, 'info'),
             },
           ]}
         />

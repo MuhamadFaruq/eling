@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { useLearners } from '../controllers/useLearners';
+import { adminApi } from '../services/adminApi';
 import { LearnerItem } from '../models/learnersModel';
 import { LearnersHero } from './components/learners/LearnersHero';
 import { LearnersStats } from './components/learners/LearnersStats';
@@ -96,7 +97,6 @@ export const LearnersView: React.FC = () => {
           {(activeTab === 'learner-list' || activeTab === 'at-risk') && (
             <LearnersTable
               learners={learners}
-              totalCountLabel={activeTab === 'at-risk' ? learners.length : 428}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               onResetFilters={clearAllFilters}
@@ -174,9 +174,31 @@ export const LearnersView: React.FC = () => {
         isOpen={isMessageModalOpen}
         onClose={() => setIsMessageModalOpen(false)}
         selectedCount={selectedIds.length}
-        onSend={(subject) => {
-          setIsMessageModalOpen(false);
-          showToast(`Message "${subject}" sent.`);
+        onSend={(subject, body) => {
+          void adminApi
+            .createAnnouncement({
+              title: subject,
+              content: body || subject,
+              audience: 'Learners',
+              type: 'General',
+              status: 'Published',
+              publishDate: new Date().toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              }),
+            })
+            .then((res) => {
+              setIsMessageModalOpen(false);
+              showToast(
+                res?.success
+                  ? `Announcement "${subject}" was saved for learners. Direct inbox messaging is not installed.`
+                  : res?.message || 'The message was not saved.'
+              );
+            })
+            .catch(() => {
+              showToast('The message was not saved.');
+            });
         }}
       />
 

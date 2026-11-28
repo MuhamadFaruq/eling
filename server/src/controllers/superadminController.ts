@@ -7,12 +7,13 @@ import { ApiResponse } from '../utils/ApiResponse.ts';
 import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from '../services/auditService.ts';
 import { superadminCollectionKeySchema } from '../validators/lmsValidators.ts';
-import { invalidateTokenVersionCache } from '../middlewares/auth.ts';
+import { clearTokenVersionCache, invalidateTokenVersionCache } from '../middlewares/auth.ts';
+import { clearRequestCounters } from '../middlewares/rateLimiter.ts';
 import { DEFAULT_CATALOG_CATEGORIES } from '../config/catalogDefaults.ts';
 
 function normalizeDbRole(role: string): 'admin' | 'program_manager' | 'tutor' | 'superadmin' | 'student' {
   const lower = String(role || '').toLowerCase();
-  if (lower.includes('superadmin')) return 'superadmin';
+  if (lower.includes('superadmin') || lower.includes('system')) return 'superadmin';
   if (lower.includes('program')) return 'program_manager';
   if (lower.includes('admin')) return 'admin';
   if (lower.includes('tutor') || lower.includes('teacher') || lower.includes('educator')) return 'tutor';
@@ -170,6 +171,29 @@ async function syncProgramsCollectionToMySql(programsList: any[]) {
       }
     }
   }
+}
+
+const SEARCH_NAV_TARGETS = new Set([
+  'user-management',
+  'program-catalogue',
+  'content-management',
+  'assessment-library',
+  'support-helpdesk',
+]);
+
+async function ensureSearchDocumentsTable() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS search_documents (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      source VARCHAR(40) NOT NULL,
+      source_key VARCHAR(80) NOT NULL,
+      title VARCHAR(255) NOT NULL,
+      body TEXT,
+      nav_target VARCHAR(80) NOT NULL,
+      rebuilt_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE KEY uniq_search_source (source, source_key)
+    ) ENGINE=InnoDB
+  `);
 }
 
 export const superadminController = {
@@ -850,6 +874,7 @@ export const superadminController = {
             title: r.title,
             description: r.description || '',
             bodyText: r.body_text || '',
+            learningObjectives: r.learning_objectives || '',
             videoUrl: r.video_url || '',
             audioUrl: r.audio_url || '',
             pptUrl: r.ppt_url || '',
@@ -872,6 +897,7 @@ export const superadminController = {
       contentType,
       title,
       description,
+      learningObjectives,
       bodyText,
       videoUrl,
       audioUrl,
@@ -882,10 +908,11 @@ export const superadminController = {
     } = req.body;
     const institutionId = req.user?.institutionId || 1;
 
+    const objectives = learningObjectives || '';
     const [result]: any = await pool.query(
       `INSERT INTO learning_contents
-       (program_code, unit_number, unit_title, content_type, title, description, body_text, video_url, audio_url, ppt_url, embedded_quiz_json, duration_label, status, institution_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (program_code, unit_number, unit_title, content_type, title, description, learning_objectives, body_text, video_url, audio_url, ppt_url, embedded_quiz_json, duration_label, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         programCode || 'SHINE',
         unitNumber || 1,
@@ -893,6 +920,7 @@ export const superadminController = {
         contentType,
         title,
         description || '',
+        objectives,
         bodyText || '',
         videoUrl || '',
         audioUrl || '',
@@ -903,6 +931,32 @@ export const superadminController = {
         institutionId,
       ]
     );
+
+    const [courseRows]: any = await pool.query(
+      `SELECT id FROM courses
+       WHERE institution_id = ? AND (program_code = ? OR program LIKE ?)
+       ORDER BY id ASC LIMIT 1`,
+      [institutionId, programCode || 'SHINE', `%${programCode || 'SHINE'}%`]
+    );
+    const courseId = Number(courseRows[0]?.id || 0);
+    if (courseId > 0) {
+      const [unitRows]: any = await pool.query(
+        'SELECT id FROM units WHERE institution_id = ? AND course_id = ? AND unit_number = ? LIMIT 1',
+        [institutionId, courseId, unitNumber || 1]
+      );
+      if (unitRows[0]?.id) {
+        await pool.query(
+          'UPDATE units SET title = ?, learning_objectives = ? WHERE id = ?',
+          [unitTitle, objectives, unitRows[0].id]
+        );
+      } else {
+        await pool.query(
+          `INSERT INTO units (course_id, unit_number, title, learning_objectives, skill_focus, institution_id)
+           VALUES (?, ?, ?, ?, 'Grammar', ?)`,
+          [courseId, unitNumber || 1, unitTitle, objectives, institutionId]
+        );
+      }
+    }
 
     await auditService.record({
       userId: req.user?.id,
@@ -924,6 +978,7 @@ export const superadminController = {
           contentType,
           title,
           description: description || '',
+          learningObjectives: objectives,
           bodyText: bodyText || '',
           videoUrl: videoUrl || '',
           audioUrl: audioUrl || '',
@@ -1162,5 +1217,377 @@ export const superadminController = {
   deleteExamQuestion: asyncHandler(async (req: Request, res: Response) => {
     await pool.query('DELETE FROM assessment_questions WHERE id = ?', [req.params.id]);
     res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Exam question deleted'));
+  }),
+
+  createPlatformUser: asyncHandler(async (req: Request, res: Response) => {
+    const { name, email, password, role, phone } = req.body as {
+      name: string;
+      email: string;
+      password: string;
+      role: 'Learner' | 'Tutor' | 'Program Manager' | 'Institution Admin' | 'System Admin';
+      phone?: string;
+    };
+    const normalizedEmail = email.trim().toLowerCase();
+    const dbRole = normalizeDbRole(role);
+    const institutionId = 1;
+    const cleanPhone = String(phone || '').trim();
+
+    const [existing]: any = await pool.query('SELECT id FROM users WHERE email = ? LIMIT 1', [
+      normalizedEmail,
+    ]);
+    if (existing.length > 0) {
+      throw ApiError.conflict('A user with this email already exists.');
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const roleTone =
+      role === 'System Admin'
+        ? 'red'
+        : role === 'Institution Admin'
+          ? 'amber'
+          : role === 'Program Manager'
+            ? 'green'
+            : role === 'Tutor'
+              ? 'purple'
+              : 'blue';
+
+    const userId = await withTransaction(async (conn) => {
+      const [result]: any = await conn.query(
+        `INSERT INTO users (name, email, password_hash, role, phone, institution_id, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, 1)`,
+        [name.trim(), normalizedEmail, passwordHash, dbRole, cleanPhone || null, institutionId]
+      );
+      const id = Number(result.insertId);
+      if (dbRole === 'student') {
+        await conn.query(
+          `INSERT INTO learners (learner_id, name, email, program, class_name, status, join_date, institution_id)
+           VALUES (?, ?, ?, 'Unassigned', 'Unassigned', 'Active', CURDATE(), ?)`,
+          [`LRN-${id}`, name.trim(), normalizedEmail, institutionId]
+        );
+      } else if (dbRole === 'tutor') {
+        await conn.query(
+          `INSERT INTO tutors (tutor_id, name, email, phone, specialization, status, institution_id)
+           VALUES (?, ?, ?, ?, 'General English', 'Active', ?)`,
+          [`TUT-${id}`, name.trim(), normalizedEmail, cleanPhone || null, institutionId]
+        );
+      }
+      return id;
+    });
+
+    const createdAt = new Date().toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    await auditService.record({
+      userId: req.user?.id,
+      userName: req.user?.name || 'Super Administrator',
+      userRole: req.user?.role || 'superadmin',
+      action: 'CREATE',
+      resource: 'USERS',
+      details: `Created platform user ${name.trim()} (${normalizedEmail}) as ${role}`,
+      institutionId,
+    });
+
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(userId),
+          code: `USH-USR-${String(userId).padStart(3, '0')}`,
+          name: name.trim(),
+          email: normalizedEmail,
+          phone: cleanPhone || 'Not set',
+          dob: 'Not set',
+          gender: 'Not Specified',
+          institutionName: 'Universitas Sugeng',
+          institutionSubName: 'Hartono (USH)',
+          institutionTypeLabel: 'Higher Education Institution',
+          institutionLogo: '/image/superadmin/inst-ush.png',
+          role,
+          roleTone,
+          programEnrollment: dbRole === 'student' ? 'Unassigned' : 'General English',
+          batchInfo: 'Not enrolled',
+          status: 'Active',
+          lastActiveDate: 'Not yet',
+          lastActiveTime: '',
+          accountCreated: createdAt,
+          twoFactorEnabled: false,
+        },
+        'User created'
+      )
+    );
+  }),
+
+  clearSystemCache: asyncHandler(async (req: Request, res: Response) => {
+    const tokenChecksCleared = clearTokenVersionCache();
+    await clearRequestCounters();
+    await auditService.record({
+      userId: req.user?.id,
+      userName: req.user?.name || 'Super Administrator',
+      userRole: req.user?.role || 'superadmin',
+      action: 'UPDATE',
+      resource: 'SYSTEM_CACHE',
+      details: `Cleared ${tokenChecksCleared} cached login checks and the request counters`,
+      institutionId: req.user?.institutionId || 1,
+    });
+    res.json(
+      ApiResponse.ok(
+        { tokenChecksCleared },
+        tokenChecksCleared > 0
+          ? `Cleared ${tokenChecksCleared} cached login checks and the request counters.`
+          : 'Login check cache was already empty. Request counters were reset.'
+      )
+    );
+  }),
+
+  rebuildSearchIndex: asyncHandler(async (req: Request, res: Response) => {
+    await ensureSearchDocumentsTable();
+    const counts = await withTransaction(async (conn) => {
+      await conn.query('DELETE FROM search_documents');
+      const written: Record<string, number> = {};
+
+      const writeRows = async (
+        source: string,
+        navTarget: string,
+        rows: Array<{ key: string; title: string; body: string }>
+      ) => {
+        const usable = rows.filter((row) => row.title.trim());
+        written[source] = usable.length;
+        for (const row of usable) {
+          await conn.query(
+            `INSERT INTO search_documents (source, source_key, title, body, nav_target)
+             VALUES (?, ?, ?, ?, ?)`,
+            [
+              source,
+              row.key.slice(0, 80),
+              row.title.trim().slice(0, 255),
+              row.body.slice(0, 1000),
+              navTarget,
+            ]
+          );
+        }
+      };
+
+      const [users]: any = await conn.query(
+        'SELECT id, name, email, role FROM users ORDER BY id ASC LIMIT 500'
+      );
+      await writeRows(
+        'users',
+        'user-management',
+        users.map((row: any) => ({
+          key: String(row.id),
+          title: String(row.name || row.email || ''),
+          body: `${row.email || ''} ${row.role || ''}`.trim(),
+        }))
+      );
+
+      const [programs]: any = await conn.query(
+        'SELECT id, code, name, status FROM programs ORDER BY id ASC LIMIT 500'
+      );
+      await writeRows(
+        'programs',
+        'program-catalogue',
+        programs.map((row: any) => ({
+          key: String(row.id),
+          title: String(row.name || row.code || ''),
+          body: `${row.code || ''} ${row.status || ''}`.trim(),
+        }))
+      );
+
+      const [courses]: any = await conn.query(
+        'SELECT id, title, category, status FROM courses ORDER BY id ASC LIMIT 500'
+      );
+      await writeRows(
+        'courses',
+        'content-management',
+        courses.map((row: any) => ({
+          key: String(row.id),
+          title: String(row.title || ''),
+          body: `${row.category || ''} ${row.status || ''}`.trim(),
+        }))
+      );
+
+      const [contents]: any = await conn.query(
+        'SELECT id, title, program_code, content_type, status FROM learning_contents ORDER BY id ASC LIMIT 500'
+      );
+      await writeRows(
+        'learning',
+        'content-management',
+        contents.map((row: any) => ({
+          key: String(row.id),
+          title: String(row.title || ''),
+          body: `${row.program_code || ''} ${row.content_type || ''} ${row.status || ''}`.trim(),
+        }))
+      );
+
+      const [classes]: any = await conn.query(
+        'SELECT id, name, class_code, program FROM classes ORDER BY id ASC LIMIT 500'
+      );
+      await writeRows(
+        'classes',
+        'program-catalogue',
+        classes.map((row: any) => ({
+          key: String(row.id),
+          title: String(row.name || row.class_code || ''),
+          body: `${row.class_code || ''} ${row.program || ''}`.trim(),
+        }))
+      );
+
+      const [assessments]: any = await conn.query(
+        'SELECT id, title, type, program, class_name FROM assessments ORDER BY id ASC LIMIT 500'
+      );
+      await writeRows(
+        'assessments',
+        'assessment-library',
+        assessments.map((row: any) => ({
+          key: String(row.id),
+          title: String(row.title || ''),
+          body: `${row.type || ''} ${row.program || ''} ${row.class_name || ''}`.trim(),
+        }))
+      );
+
+      const [tickets]: any = await conn.query(
+        'SELECT id, ticket_id, subject, status, category FROM support_tickets ORDER BY id ASC LIMIT 500'
+      );
+      await writeRows(
+        'tickets',
+        'support-helpdesk',
+        tickets.map((row: any) => ({
+          key: String(row.id),
+          title: String(row.subject || row.ticket_id || ''),
+          body: `${row.ticket_id || ''} ${row.status || ''} ${row.category || ''}`.trim(),
+        }))
+      );
+
+      return written;
+    });
+
+    const documents = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    await auditService.record({
+      userId: req.user?.id,
+      userName: req.user?.name || 'Super Administrator',
+      userRole: req.user?.role || 'superadmin',
+      action: 'UPDATE',
+      resource: 'SEARCH_INDEX',
+      details: `Rebuilt search index with ${documents} records`,
+      institutionId: req.user?.institutionId || 1,
+    });
+    res.json(ApiResponse.ok({ documents, counts }, `Search index rebuilt with ${documents} records.`));
+  }),
+
+  searchIndex: asyncHandler(async (req: Request, res: Response) => {
+    const q = String(req.query.q || '').trim();
+    if (q.length < 2) {
+      res.json(ApiResponse.ok([], 'Query is too short'));
+      return;
+    }
+    await ensureSearchDocumentsTable();
+    const like = `%${q.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+    const [rows]: any = await pool.query(
+      `SELECT source, source_key, title, body, nav_target
+       FROM search_documents
+       WHERE title LIKE ? OR body LIKE ?
+       ORDER BY title ASC
+       LIMIT 20`,
+      [like, like]
+    );
+    const matches = rows
+      .filter((row: any) => SEARCH_NAV_TARGETS.has(String(row.nav_target)))
+      .map((row: any) => ({
+        source: row.source,
+        sourceKey: row.source_key,
+        title: row.title,
+        body: row.body || '',
+        navTarget: row.nav_target,
+      }));
+    res.json(ApiResponse.ok(matches, 'Search results'));
+  }),
+
+  issuePasswordReset: asyncHandler(async (req: Request, res: Response) => {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const [rows]: any = await pool.query(
+      'SELECT id, name, email, role, institution_id, is_active FROM users WHERE email = ? LIMIT 1',
+      [email]
+    );
+    if (rows.length === 0) {
+      throw ApiError.notFound('No account uses that email.');
+    }
+    if (!rows[0].is_active) {
+      throw ApiError.badRequest('This account is inactive. Activate it before resetting the password.');
+    }
+    const user = rows[0];
+    const rawToken = crypto.randomBytes(4).toString('hex').toUpperCase();
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+    await pool.query(
+      `INSERT INTO password_reset_tokens (token_hash, user_id, email, expires_at)
+       VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))`,
+      [tokenHash, user.id, user.email]
+    );
+    await auditService.record({
+      userId: req.user?.id,
+      userName: req.user?.name || 'Super Administrator',
+      userRole: req.user?.role || 'superadmin',
+      action: 'UPDATE',
+      resource: 'AUTH_PASSWORD_RESET',
+      details: `Issued a password reset code for ${user.email}`,
+      institutionId: Number(user.institution_id || 1),
+    });
+    res.json(
+      ApiResponse.ok(
+        { email: user.email, resetToken: rawToken, expiresInMinutes: 15 },
+        'Reset code created. No email was sent.'
+      )
+    );
+  }),
+
+  createPlatformTicket: asyncHandler(async (req: Request, res: Response) => {
+    const { subject, category, description, userName } = req.body as {
+      subject: string;
+      category: string;
+      description?: string;
+      userName?: string;
+    };
+    const ticketId = `#ELW-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const now = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const [result]: any = await pool.query(
+      `INSERT INTO support_tickets (ticket_id, subject, status, last_updated, category, priority, created_by_email, description, institution_id)
+       VALUES (?, ?, 'Open', ?, ?, 'Medium', ?, ?, ?)`,
+      [
+        ticketId,
+        subject.trim(),
+        now,
+        category,
+        req.user?.email || 'superadmin@elingway.id',
+        description || '',
+        req.user?.institutionId || 1,
+      ]
+    );
+    await auditService.record({
+      userId: req.user?.id,
+      userName: req.user?.name || 'Super Administrator',
+      userRole: req.user?.role || 'superadmin',
+      action: 'CREATE',
+      resource: 'SUPPORT_TICKETS',
+      details: `Opened support ticket ${ticketId}: ${subject}`,
+      institutionId: req.user?.institutionId || 1,
+    });
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          ticketCode: ticketId,
+          subject: subject.trim(),
+          description: description || '',
+          userName: userName || req.user?.name || 'Super Administrator',
+          category,
+          status: 'Open',
+          createdDate: now,
+        },
+        'Support ticket created'
+      )
+    );
   }),
 };

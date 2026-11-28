@@ -59,7 +59,7 @@ export const HelpRightSidebar: React.FC<HelpRightSidebarProps> = ({
                 Live Chat
               </p>
               <p className="text-[10px] text-slate-600 font-medium mt-0.5">
-                Available: Mon-Fri, 08:00–17:00 WIB
+                Not connected to an agent
               </p>
             </div>
           </button>
@@ -100,7 +100,7 @@ export const HelpRightSidebar: React.FC<HelpRightSidebarProps> = ({
                 Phone Support
               </p>
               <p className="text-[10px] font-bold text-slate-700 mt-0.5">
-                +62 21 1234 5678
+                Not set
               </p>
               <p className="text-[9.5px] text-slate-500">
                 Mon-Fri, 08:00–17:00 WIB
@@ -162,10 +162,10 @@ export const HelpRightSidebar: React.FC<HelpRightSidebarProps> = ({
         <div>
           <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-700">
             <CheckCircle2 className="w-4 h-4 text-emerald-500 fill-emerald-500/15" />
-            <span>All Systems Operational</span>
+            <span>Status is not checked live</span>
           </div>
           <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-            Last checked: Mar 15, 2025, 14:30 WIB
+            The rows below are labels on this card.
           </p>
         </div>
 

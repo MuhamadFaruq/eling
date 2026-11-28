@@ -1,5 +1,6 @@
 import React from 'react';
 import { Calendar, Globe2, BarChart2, ArrowRight } from 'lucide-react';
+import { navigateTo } from '../../../lib/navigate';
 import { EnrolledProgram } from '../../models/learningProgramModel';
 
 interface EnrolledProgramCardProps {
@@ -74,7 +75,7 @@ export const EnrolledProgramCard: React.FC<EnrolledProgramCardProps> = ({ progra
           <p className="text-[10px] text-slate-400 font-medium">{program.endDate}</p>
         </div>
 
-        <button className="px-5 py-2.5 rounded-xl bg-[#5B50E5] hover:bg-[#4d42db] active:scale-[0.99] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer whitespace-nowrap">
+        <button type="button" onClick={() => navigateTo('learnspace')} className="px-5 py-2.5 rounded-xl bg-[#5B50E5] hover:bg-[#4d42db] active:scale-[0.99] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer whitespace-nowrap">
           <span>Continue Learning</span>
           <ArrowRight className="w-3.5 h-3.5" />
         </button>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Calendar,
   Clock,
@@ -27,6 +27,7 @@ export const FormFocusedTasksView: React.FC<FormFocusedTasksViewProps> = ({
   setStatusFilter,
   onOpenTask,
 }) => {
+  const [openDetailId, setOpenDetailId] = useState<number | string | null>(null);
   return (
     <div className="space-y-4">
       {/* Title & Filter Dropdowns Row */}
@@ -201,9 +202,18 @@ export const FormFocusedTasksView: React.FC<FormFocusedTasksViewProps> = ({
                     </p>
                   )}
 
-                  <button className="text-[11px] font-bold text-slate-400 hover:text-slate-600 cursor-pointer">
-                    View Details
+                  <button
+                    type="button"
+                    onClick={() => setOpenDetailId(openDetailId === task.id ? null : task.id)}
+                    className="text-[11px] font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    {openDetailId === task.id ? 'Hide Details' : 'View Details'}
                   </button>
+                  {openDetailId === task.id ? (
+                    <p className="w-full text-[11px] text-slate-500 leading-relaxed">
+                      {task.description || task.title}. Status: {task.status}.
+                    </p>
+                  ) : null}
                 </div>
               </div>
             </div>

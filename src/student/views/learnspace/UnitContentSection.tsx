@@ -17,6 +17,7 @@ export interface StudentUnitContentItem {
   contentType: 'watch_explore' | 'gamified' | 'smartbook';
   title: string;
   description: string;
+  learningObjectives?: string;
   bodyText: string;
   videoUrl: string;
   audioUrl: string;
@@ -25,6 +26,7 @@ export interface StudentUnitContentItem {
   durationLabel: string;
   progressStatus: 'not-started' | 'in-progress' | 'completed';
   quizScore: number | null;
+  locked?: boolean;
 }
 
 export const UnitContentSection: React.FC<{
@@ -36,9 +38,18 @@ export const UnitContentSection: React.FC<{
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [quizChoice, setQuizChoice] = useState<Record<string, number>>({});
 
-  if (filtered.length === 0) return null;
+  if (filtered.length === 0) {
+    return (
+      <div className="bg-white rounded-2xl border border-slate-100 p-6 shadow-xs">
+        <h3 className="text-sm font-extrabold text-slate-800">No units published yet</h3>
+        <p className="text-xs text-slate-500 mt-1">
+          This page lists units from the learning catalog. Superadmin publishes them by program and unit.
+        </p>
+      </div>
+    );
+  }
 
-  const activeItem = filtered.find((i) => i.id === selectedId) || filtered[0]!;
+  const activeItem = filtered.find((i) => i.id === selectedId) || filtered.find((i) => !i.locked) || filtered[0]!;
 
   const handleQuizSubmit = (item: StudentUnitContentItem) => {
     const q = item.embeddedQuiz[0];
@@ -79,17 +90,22 @@ export const UnitContentSection: React.FC<{
             <button
               key={item.id}
               type="button"
-              onClick={() => setSelectedId(item.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
-                isSelected
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                  : 'bg-slate-50 text-slate-600 border-slate-200/70 hover:bg-slate-100'
+              onClick={() => {
+                if (!item.locked) setSelectedId(item.id);
+              }}
+              disabled={item.locked}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all shrink-0 flex items-center gap-1.5 ${
+                item.locked
+                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                  : isSelected
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300 cursor-pointer'
+                  : 'bg-slate-50 text-slate-600 border-slate-200/70 hover:bg-slate-100 cursor-pointer'
               }`}
             >
               <span>
                 Unit {item.unitNumber}: {item.title}
               </span>
-              {item.progressStatus === 'completed' && (
+              {item.locked ? <span>Locked</span> : item.progressStatus === 'completed' && (
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
               )}
             </button>
@@ -108,9 +124,16 @@ export const UnitContentSection: React.FC<{
             {activeItem.description && (
               <p className="text-xs text-slate-600 mt-0.5">{activeItem.description}</p>
             )}
+            {activeItem.learningObjectives && (
+              <div className="mt-2 p-2.5 rounded-lg bg-white border border-emerald-100">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">Learning objectives</p>
+                <p className="text-xs text-slate-700 mt-1 whitespace-pre-line">{activeItem.learningObjectives}</p>
+              </div>
+            )}
           </div>
           <button
             type="button"
+            disabled={activeItem.locked}
             onClick={() => onMarkProgress(activeItem.id, 'completed')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 cursor-pointer ${
               activeItem.progressStatus === 'completed'

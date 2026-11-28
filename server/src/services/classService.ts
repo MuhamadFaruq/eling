@@ -47,6 +47,7 @@ export const classService = {
         status: c.status,
         room: c.room,
         meetingUrl: c.meeting_url || '',
+        skillFocus: Number(c.skill_focus_set) ? c.skill_focus || null : null,
         topic: c.topic || '',
         notes: c.notes || '',
         cohort: c.cohort || '',
@@ -66,8 +67,8 @@ export const classService = {
 
     const [result]: any = await pool.query(
       `INSERT INTO classes
-         (name, class_code, program, tutor, tutor_avatar, schedule_day, schedule_time, schedule_date, mode, enrolled, capacity, status, room, meeting_url, topic, notes, cohort, institution_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Scheduled', ?, ?, ?, ?, ?, ?)`,
+         (name, class_code, program, tutor, tutor_avatar, schedule_day, schedule_time, schedule_date, mode, enrolled, capacity, status, room, meeting_url, skill_focus, skill_focus_set, topic, notes, cohort, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Scheduled', ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         data.name,
         data.classCode || null,
@@ -81,6 +82,8 @@ export const classService = {
         resolvedCapacity,
         data.room || 'Elingway Live Room A',
         data.meetingUrl || null,
+        data.skillFocus || null,
+        data.skillFocus ? 1 : 0,
         data.topic || null,
         data.notes || null,
         data.cohort || null,
@@ -100,14 +103,16 @@ export const classService = {
 
     await pool.query(
       `INSERT INTO teacher_classes
-       (class_code, class_name, program, tutor_email, schedule_day, schedule_time, mode, enrolled_count, capacity, institution_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+       (class_code, class_name, program, tutor_email, schedule_day, schedule_time, mode, enrolled_count, capacity, skill_focus, skill_focus_set, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          class_name = VALUES(class_name),
          program = VALUES(program),
          schedule_day = VALUES(schedule_day),
          schedule_time = VALUES(schedule_time),
-         tutor_email = VALUES(tutor_email)`,
+         tutor_email = VALUES(tutor_email),
+         skill_focus = VALUES(skill_focus),
+         skill_focus_set = VALUES(skill_focus_set)`,
       [
         classCode,
         data.name,
@@ -117,6 +122,8 @@ export const classService = {
         data.scheduleTime,
         data.mode || 'Online',
         resolvedCapacity,
+        data.skillFocus || null,
+        data.skillFocus ? 1 : 0,
         institutionId,
       ]
     );
@@ -170,6 +177,9 @@ export const classService = {
     const nextCapacity = data.capacity ?? prev.capacity;
     const nextRoom = data.room !== undefined ? data.room : prev.room;
     const nextMeetingUrl = data.meetingUrl !== undefined ? data.meetingUrl : prev.meeting_url;
+    const skillExplicit = data.skillFocus !== undefined;
+    const nextSkillFocus = skillExplicit ? data.skillFocus || null : prev.skill_focus || null;
+    const nextSkillSet = skillExplicit ? (data.skillFocus ? 1 : 0) : Number(prev.skill_focus_set) ? 1 : 0;
     const nextTopic = data.topic !== undefined ? data.topic : prev.topic;
     const nextNotes = data.notes !== undefined ? data.notes : prev.notes;
     const nextCohort = data.cohort !== undefined ? data.cohort : prev.cohort;
@@ -177,7 +187,7 @@ export const classService = {
     await pool.query(
       `UPDATE classes
        SET name = ?, class_code = ?, program = ?, tutor = ?, schedule_day = ?, schedule_time = ?,
-           schedule_date = ?, mode = ?, capacity = ?, room = ?, meeting_url = ?, topic = ?, notes = ?, cohort = ?
+           schedule_date = ?, mode = ?, capacity = ?, room = ?, meeting_url = ?, skill_focus = ?, skill_focus_set = ?, topic = ?, notes = ?, cohort = ?
        WHERE id = ? AND institution_id = ?`,
       [
         nextName,
@@ -191,6 +201,8 @@ export const classService = {
         nextCapacity,
         nextRoom || null,
         nextMeetingUrl || null,
+        nextSkillFocus,
+        nextSkillSet,
         nextTopic || null,
         nextNotes || null,
         nextCohort || null,
@@ -207,9 +219,9 @@ export const classService = {
 
     await pool.query(
       `UPDATE teacher_classes
-       SET class_name = ?, program = ?, schedule_day = ?, schedule_time = ?, mode = ?, capacity = ?, tutor_email = ?
+       SET class_name = ?, program = ?, schedule_day = ?, schedule_time = ?, mode = ?, capacity = ?, tutor_email = ?, skill_focus = ?, skill_focus_set = ?
        WHERE institution_id = ? AND (class_code = ? OR class_name = ?)`,
-      [nextName, nextProgram, nextDay, nextTime, nextMode, nextCapacity, tutorEmail, institutionId, nextCode, prev.name]
+      [nextName, nextProgram, nextDay, nextTime, nextMode, nextCapacity, tutorEmail, nextSkillFocus, nextSkillSet, institutionId, nextCode, prev.name]
     );
 
     await pool.query(
@@ -254,6 +266,7 @@ export const classService = {
       status: prev.status,
       room: nextRoom || '',
       meetingUrl: nextMeetingUrl || '',
+      skillFocus: nextSkillFocus || 'Grammar',
       topic: nextTopic || '',
       notes: nextNotes || '',
       cohort: nextCohort || '',

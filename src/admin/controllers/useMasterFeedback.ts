@@ -9,11 +9,6 @@ import {
   FeedbackTemplateItem,
   MonthlyFeedbackOverviewPoint,
   RecentFeedbackBrief,
-  initialActivityBreakdown,
-  initialFeedbackStats,
-  initialFeedbackTemplates,
-  initialMonthlyFeedbackOverview,
-  initialRecentFeedbackBriefs,
 } from '../models/masterFeedbackModel';
 
 export type FeedbackStatusFilter =
@@ -35,7 +30,6 @@ export interface NewFeedbackInput {
 export function useMasterFeedback() {
   const [activeTab, setActiveTab] =
     useState<AdminMasterFeedbackTab>('feedback-list');
-  const [stats] = useState<FeedbackStatItem[]>(initialFeedbackStats);
   const [records, setRecords] = useState<FeedbackRecordItem[]>([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
     'General English (USH)',
@@ -43,16 +37,7 @@ export function useMasterFeedback() {
     'Academic English Readiness',
     'Digital English Village (DEV)',
   ]);
-  const [monthlyOverview] = useState<MonthlyFeedbackOverviewPoint[]>(
-    initialMonthlyFeedbackOverview
-  );
-  const [activityBreakdown] = useState<ActivityTypeBreakdownSegment[]>(
-    initialActivityBreakdown
-  );
-  const [recentBriefs] = useState<RecentFeedbackBrief[]>(
-    initialRecentFeedbackBriefs
-  );
-  const [templates] = useState<FeedbackTemplateItem[]>(initialFeedbackTemplates);
+  const [templates] = useState<FeedbackTemplateItem[]>([]);
 
   // Filters & search
   const [statusFilter, setStatusFilter] = useState<FeedbackStatusFilter>('All');
@@ -89,7 +74,7 @@ export function useMasterFeedback() {
         id: String(f.id),
         learnerName: cleanName,
         studentId: f.learnerId || `USH24-0${idx + 1}`,
-        avatarUrl: f.avatar,
+        avatar: f.avatar,
         initials,
         initialsBg: 'bg-emerald-100 text-emerald-700',
         activityTitle: f.activityTitle || 'Activity',
@@ -153,6 +138,89 @@ export function useMasterFeedback() {
       'Needs Follow Up': records.filter((r) => r.status === 'Needs Follow Up')
         .length,
     };
+  }, [records]);
+
+  const stats = useMemo<FeedbackStatItem[]>(() => {
+    const learners = new Set(records.map((r) => r.learnerName)).size;
+    const withScore = records.filter((r) => r.scoreNum > 0);
+    const avg =
+      withScore.length === 0
+        ? 0
+        : withScore.reduce((sum, r) => sum + r.scoreNum, 0) / withScore.length;
+    const given = records.filter((r) => r.status === 'Feedback Given').length;
+    return [
+      {
+        id: 'fs-1',
+        label: 'Total Feedback Given',
+        value: String(records.length),
+        change: 'From live roster',
+        isPositiveTrend: true,
+        type: 'total',
+      },
+      {
+        id: 'fs-2',
+        label: 'Learners with Feedback',
+        value: String(learners),
+        change: 'Unique learners',
+        isPositiveTrend: true,
+        type: 'learners',
+      },
+      {
+        id: 'fs-3',
+        label: 'Average Rating of Feedback',
+        value: withScore.length ? `${(avg / 20).toFixed(1)} / 5` : '—',
+        change: 'Derived from scores',
+        isPositiveTrend: true,
+        type: 'rating',
+      },
+      {
+        id: 'fs-4',
+        label: 'Feedback Completed',
+        value: String(given),
+        change: records.length
+          ? `${Math.round((given / records.length) * 100)}% of total`
+          : 'No data',
+        isPositiveTrend: true,
+        type: 'response',
+      },
+    ];
+  }, [records]);
+
+  const activityBreakdown = useMemo<ActivityTypeBreakdownSegment[]>(() => {
+    const palette: Record<string, { colorHex: string; dotClass: string }> = {
+      Writing: { colorHex: '#3B82F6', dotClass: 'bg-blue-500' },
+      Speaking: { colorHex: '#EC4899', dotClass: 'bg-pink-500' },
+      Quiz: { colorHex: '#8B5CF6', dotClass: 'bg-purple-500' },
+      Test: { colorHex: '#F59E0B', dotClass: 'bg-amber-500' },
+      Discussion: { colorHex: '#10B981', dotClass: 'bg-emerald-500' },
+    };
+    const total = Math.max(records.length, 1);
+    const types = Array.from(new Set(records.map((r) => String(r.activityType || 'Other'))));
+    return types.map((label) => {
+      const count = records.filter((r) => String(r.activityType || 'Other') === label).length;
+      const style = palette[label] || { colorHex: '#CBD5E1', dotClass: 'bg-slate-300' };
+      return {
+        label,
+        count,
+        percentage: records.length ? Math.round((count / total) * 100) : 0,
+        ...style,
+      };
+    });
+  }, [records]);
+
+  const monthlyOverview = useMemo<MonthlyFeedbackOverviewPoint[]>(() => [], []);
+
+  const recentBriefs = useMemo<RecentFeedbackBrief[]>(() => {
+    return records.slice(0, 5).map((r) => ({
+      id: r.id,
+      learnerName: r.learnerName,
+      avatar: r.avatar,
+      initials: r.initials,
+      initialsBg: r.initialsBg,
+      activity: r.activityTitle,
+      timeAgo: r.submittedDate,
+      scorePercent: r.scoreNum,
+    }));
   }, [records]);
 
   const filteredRecords = useMemo(() => {

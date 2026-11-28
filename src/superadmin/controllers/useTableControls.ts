@@ -4,22 +4,15 @@ import type { TableSelection } from '../views/ui/DataTable';
 interface UseTableControlsOptions<T> {
   rows: T[];
   getRowId: (row: T) => string;
-  /** Total record count represented by the dataset when unfiltered (for mockup pagination display). */
-  virtualTotal?: number;
   initialPageSize?: number;
   initialSelectedIds?: string[];
   matches: (row: T, query: string) => boolean;
 }
 
-/**
- * Shared state for searchable, selectable, paginated tables across Superadmin screens.
- * When no search/filter is active, `total` reflects `virtualTotal` so the pagination bar
- * shows the exact platform totals from the design (e.g. "Showing 1 - 8 of 1,428 users").
- */
+/** Shared state for searchable, selectable, paginated tables across Superadmin screens. */
 export function useTableControls<T>({
   rows,
   getRowId,
-  virtualTotal,
   initialPageSize = 8,
   initialSelectedIds = [],
   matches,
@@ -44,18 +37,14 @@ export function useTableControls<T>({
     return rows.filter((r) => matches(r, q));
   }, [rows, search, matches]);
 
-  const isFiltered = filteredRows.length !== rows.length || search.trim().length > 0;
-  const total = isFiltered ? filteredRows.length : (virtualTotal ?? filteredRows.length);
-  const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  const safePage = Math.min(page, pageCount);
+  const total = filteredRows.length;
+  const safePageCount = Math.max(1, Math.ceil(total / pageSize) || 1);
+  const safePage = Math.min(Math.max(1, page), safePageCount);
 
   const visibleRows = useMemo(() => {
-    if (isFiltered || filteredRows.length > pageSize) {
-      const start = (safePage - 1) * pageSize;
-      return filteredRows.slice(start, start + pageSize);
-    }
-    return filteredRows;
-  }, [filteredRows, isFiltered, safePage, pageSize]);
+    const start = (safePage - 1) * pageSize;
+    return filteredRows.slice(start, start + pageSize);
+  }, [filteredRows, safePage, pageSize]);
 
   const selection: TableSelection = {
     selectedIds,
@@ -80,7 +69,7 @@ export function useTableControls<T>({
   };
 
   const from = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
-  const to = total === 0 ? 0 : Math.min(safePage * pageSize, isFiltered ? total : Math.max(visibleRows.length, safePage * pageSize));
+  const to = total === 0 ? 0 : Math.min(safePage * pageSize, total);
 
   return {
     search,
@@ -89,9 +78,9 @@ export function useTableControls<T>({
     setPage,
     pageSize,
     setPageSize,
-    pageCount,
+    pageCount: total === 0 ? 1 : safePageCount,
     from,
-    to: Math.min(to, total),
+    to,
     total,
     visibleRows,
     selection,

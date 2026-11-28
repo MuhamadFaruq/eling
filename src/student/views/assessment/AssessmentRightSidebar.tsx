@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Send,
 } from 'lucide-react';
+import { navigateTo } from '../../../lib/navigate';
 import { DeadlineItem } from '../../models/assessmentTaskModel';
 
 interface AssessmentRightSidebarProps {
@@ -23,11 +24,6 @@ export const AssessmentRightSidebar: React.FC<AssessmentRightSidebarProps> = ({
   chatReplies,
   handleSendChat,
 }) => {
-  // SVG Donut calculation for 40%
-  const radius = 38;
-  const circumference = 2 * Math.PI * radius;
-  const progressOffset = circumference - (40 / 100) * circumference;
-
   return (
     <div className="space-y-4">
       {/* 1. My Progress in Assessment Tasks */}
@@ -36,72 +32,41 @@ export const AssessmentRightSidebar: React.FC<AssessmentRightSidebarProps> = ({
           <h4 className="text-sm font-extrabold text-slate-800">
             My Progress in Assessment Tasks
           </h4>
-          <button className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
+          <button type="button" onClick={() => navigateTo('progress')} className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
             View Details <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="flex items-center gap-4">
-          {/* Donut Chart 40% */}
-          <div className="relative w-22 h-22 shrink-0 flex items-center justify-center">
-            <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
-              <circle
-                cx="50"
-                cy="50"
-                r={radius}
-                className="text-slate-100"
-                strokeWidth="10"
-                stroke="currentColor"
-                fill="transparent"
-              />
-              <circle
-                cx="50"
-                cy="50"
-                r={radius}
-                stroke="#10B981"
-                strokeWidth="10"
-                strokeDasharray={circumference}
-                strokeDashoffset={progressOffset}
-                strokeLinecap="round"
-                fill="transparent"
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-lg font-black text-slate-800 leading-none">40%</span>
+        <p className="text-xs text-slate-500 leading-relaxed mb-3">
+          This card does not invent a completion percentage. Open My Progress for stored results.
+        </p>
+        <div className="flex-1 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2">
+              <div className="w-5 h-5 rounded bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-3 h-3" />
+              </div>
+              <span className="text-slate-600 font-medium">Completed Tasks</span>
             </div>
+            <span className="font-extrabold text-slate-800">Not set</span>
           </div>
-
-          {/* Stats List */}
-          <div className="flex-1 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <div className="w-5 h-5 rounded bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="w-3 h-3" />
-                </div>
-                <span className="text-slate-600 font-medium">Completed Tasks</span>
+          <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2">
+              <div className="w-5 h-5 rounded bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                <Hourglass className="w-3 h-3" />
               </div>
-              <span className="font-extrabold text-slate-800">2 / 5</span>
+              <span className="text-slate-600 font-medium">In Progress</span>
             </div>
-
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <div className="w-5 h-5 rounded bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                  <Hourglass className="w-3 h-3" />
-                </div>
-                <span className="text-slate-600 font-medium">In Progress</span>
+            <span className="font-extrabold text-slate-800">Not set</span>
+          </div>
+          <div className="flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2">
+              <div className="w-5 h-5 rounded bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                <Bookmark className="w-3 h-3" />
               </div>
-              <span className="font-extrabold text-slate-800">1</span>
+              <span className="text-slate-600 font-medium">Not Started</span>
             </div>
-
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <div className="w-5 h-5 rounded bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-                  <Bookmark className="w-3 h-3" />
-                </div>
-                <span className="text-slate-600 font-medium">Not Started</span>
-              </div>
-              <span className="font-extrabold text-slate-800">2</span>
-            </div>
+            <span className="font-extrabold text-slate-800">Not set</span>
           </div>
         </div>
       </div>
@@ -112,7 +77,7 @@ export const AssessmentRightSidebar: React.FC<AssessmentRightSidebarProps> = ({
           <h4 className="text-sm font-extrabold text-slate-800">
             Upcoming Deadlines
           </h4>
-          <button className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
+          <button type="button" onClick={() => navigateTo('calendar')} className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
             View Calendar <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>

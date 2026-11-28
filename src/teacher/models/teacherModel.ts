@@ -15,10 +15,12 @@ export interface TeachingScheduleItem {
   topic: string;
   time: string;
   day: string;
-  roomPlatform: 'Zoom' | 'Offline Room 302' | 'Google Meet';
+  roomPlatform: string;
   meetingLink?: string;
   enrolledStudents: number;
   status: 'Upcoming' | 'Live Now' | 'Completed';
+  scheduleDate?: string | null;
+  pendingCount?: number;
 }
 
 export interface StudentSubmissionItem {

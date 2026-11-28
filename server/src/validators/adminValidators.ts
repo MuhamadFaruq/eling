@@ -65,6 +65,11 @@ export const createClassSchema = z.object({
   capacity: z.number().int().min(1).max(500).default(20),
   room: z.string().optional(),
   meetingUrl: z.string().max(500).optional(),
+  skillFocus: z
+    .enum(['Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar'])
+    .or(z.literal(''))
+    .nullable()
+    .optional(),
   topic: z.string().max(255).optional(),
   notes: z.string().max(2000).optional(),
   cohort: z.string().max(100).optional(),
@@ -129,6 +134,7 @@ export const inviteAdminUserSchema = z.object({
   name: z.string().min(2, 'Name is required'),
   email: z.string().email('Valid email is required'),
   role: z.string().min(2).default('Program Manager'),
+  password: z.string().min(8, 'Password must be at least 8 characters'),
 });
 
 export const createRecurringRuleSchema = z.object({
@@ -188,6 +194,37 @@ export const updateSettingsSchema = z.object({
   timezone: z.string().optional().default('(GMT+7) Jakarta'),
   dateFormat: z.string().optional().default('Mar 15, 2025'),
   timeFormat: z.string().optional().default('24-hour (15:30)'),
+  portalPreferences: z.object({
+    autoEnroll: z.boolean().optional(),
+    elingCompanion: z.boolean().optional(),
+    emailAlerts: z.boolean().optional(),
+    weeklyDigest: z.boolean().optional(),
+    sessionTimeout: z.string().max(80).optional(),
+    backupSchedule: z.string().max(80).optional(),
+  }).optional(),
+});
+
+export const createAcademicEventSchema = z.object({
+  title: z.string().trim().min(2, 'Event title is required').max(255),
+  eventType: z.enum(['term_start', 'term_end', 'holiday', 'academic']).default('academic'),
+  startDate: z.string().trim().min(8, 'Start date is required').max(20),
+  endDate: z.string().trim().max(20).optional().default(''),
+  notes: z.string().trim().max(2000).optional().default(''),
+});
+
+export const createZoomScheduleSchema = z.object({
+  title: z.string().trim().min(2, 'Meeting title is required').max(255),
+  classCode: z.string().trim().max(80).optional().default(''),
+  hostName: z.string().trim().min(2, 'Host name is required').max(255),
+  meetingUrl: z.string().trim().min(8, 'Zoom URL is required').max(500),
+  startAt: z.string().trim().min(8, 'Start time is required').max(40),
+  durationMinutes: z.coerce.number().int().min(15).max(300).default(90),
+  notes: z.string().trim().max(2000).optional().default(''),
+});
+
+export const createReportDownloadSchema = z.object({
+  title: z.string().trim().min(2).max(255),
+  format: z.enum(['PDF', 'CSV', 'XLSX']),
 });
 
 export const createAdminTicketSchema = z.object({

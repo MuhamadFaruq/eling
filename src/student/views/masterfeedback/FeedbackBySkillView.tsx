@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ChevronDown,
 } from 'lucide-react';
+import { navigateTo } from '../../../lib/navigate';
 
 export const FeedbackBySkillView: React.FC = () => {
   const [activeSkill, setActiveSkill] = useState<string>('Grammar');
@@ -201,7 +202,7 @@ export const FeedbackBySkillView: React.FC = () => {
                 &ldquo;Good use of past tense. Pay attention to subject-verb agreement in negative sentences.&rdquo;
               </p>
             </div>
-            <button className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1 cursor-pointer shrink-0">
+            <button type="button" onClick={() => navigateTo('assessment')} className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1 cursor-pointer shrink-0">
               <span>View Details</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -223,7 +224,7 @@ export const FeedbackBySkillView: React.FC = () => {
                 &ldquo;You can use modal verbs correctly in most cases. Review the use of should and could.&rdquo;
               </p>
             </div>
-            <button className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1 cursor-pointer shrink-0">
+            <button type="button" onClick={() => navigateTo('assessment')} className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1 cursor-pointer shrink-0">
               <span>View Details</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -245,7 +246,7 @@ export const FeedbackBySkillView: React.FC = () => {
                 &ldquo;Well done! You can identify and correct grammatical errors accurately.&rdquo;
               </p>
             </div>
-            <button className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1 cursor-pointer shrink-0">
+            <button type="button" onClick={() => navigateTo('assessment')} className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1 cursor-pointer shrink-0">
               <span>View Details</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>

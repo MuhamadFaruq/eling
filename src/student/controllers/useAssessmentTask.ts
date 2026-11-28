@@ -206,10 +206,22 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
     if (!chatInput.trim()) return;
     const q = chatInput.trim();
     setChatInput('');
-    setChatReplies((prev) => [
-      ...prev,
-      `Regarding "${q}": For Unit 3 assessments, focus on the distinction between past simple (specific completed campus events) and present perfect (ongoing campus experiences).`,
-    ]);
+    studentApi
+      .sendAiChat({
+        message: q,
+        contextModule: 'assessment',
+        unitTitle: unitFilter || 'Assessment Tasks',
+      })
+      .then((res) => {
+        if (res?.success && res.data?.aiReply) {
+          setChatReplies((prev) => [...prev, res.data.aiReply]);
+          return;
+        }
+        setChatReplies((prev) => [...prev, 'Eling could not answer just now. Try again in a moment.']);
+      })
+      .catch(() => {
+        setChatReplies((prev) => [...prev, 'Eling could not answer just now. Try again in a moment.']);
+      });
   };
 
   return {

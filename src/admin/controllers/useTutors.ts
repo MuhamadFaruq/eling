@@ -9,11 +9,6 @@ import {
   TutorStatus,
   TutorSummarySegment,
   TutorsTab,
-  initialTeachingSchedule,
-  initialTutorDevelopment,
-  initialTutorFeedbacks,
-  initialTutorStats,
-  initialTutorSummarySegments,
 } from '../models/tutorsModel';
 
 export interface NewTutorInput {
@@ -29,7 +24,6 @@ export type TutorStatusTab = 'All' | TutorStatus;
 
 export function useTutors() {
   const [activeTab, setActiveTab] = useState<TutorsTab>('tutor-list');
-  const [stats] = useState<TutorStatItem[]>(initialTutorStats);
   const [tutors, setTutors] = useState<TutorItem[]>([]);
   const [availableClasses, setAvailableClasses] = useState<
     {
@@ -51,14 +45,8 @@ export function useTutors() {
     'Academic English Readiness',
     'Digital English Village (DEV)',
   ]);
-  const [summarySegments] = useState<TutorSummarySegment[]>(
-    initialTutorSummarySegments
-  );
-  const [schedule] = useState<TeachingScheduleSlot[]>(initialTeachingSchedule);
-  const [feedbacks] = useState<TutorFeedbackRecord[]>(initialTutorFeedbacks);
-  const [developmentCourses] = useState<TutorDevelopmentCourse[]>(
-    initialTutorDevelopment
-  );
+  const [feedbacks] = useState<TutorFeedbackRecord[]>([]);
+  const [developmentCourses] = useState<TutorDevelopmentCourse[]>([]);
 
   // Table controls
   const [statusTab, setStatusTab] = useState<TutorStatusTab>('All');
@@ -198,6 +186,93 @@ export function useTutors() {
       Inactive: inactive,
     };
   }, [tutors]);
+
+  const stats = useMemo<TutorStatItem[]>(() => {
+    const active = tutors.filter((t) => t.status === 'Active').length;
+    const classesThisMonth = tutors.reduce((sum, t) => sum + (t.classesThisMonth || 0), 0);
+    const avgRating =
+      tutors.length === 0
+        ? 0
+        : tutors.reduce((sum, t) => sum + (t.rating || 0), 0) / tutors.length;
+    return [
+      {
+        id: 'ts-1',
+        label: 'Total Tutors',
+        value: String(tutors.length),
+        change: 'From live roster',
+        type: 'total',
+      },
+      {
+        id: 'ts-2',
+        label: 'Active Tutors',
+        value: String(active),
+        change: tutors.length
+          ? `${Math.round((active / tutors.length) * 100)}% of total`
+          : 'No data',
+        type: 'active',
+      },
+      {
+        id: 'ts-3',
+        label: 'Classes This Month',
+        value: String(classesThisMonth),
+        change: 'Assigned classes total',
+        type: 'classes',
+      },
+      {
+        id: 'ts-4',
+        label: 'Average Rating',
+        value: tutors.length ? `${avgRating.toFixed(1)} / 5` : '—',
+        change: 'Across all tutors',
+        type: 'rating',
+      },
+    ];
+  }, [tutors]);
+
+  const summarySegments = useMemo<TutorSummarySegment[]>(() => {
+    const total = Math.max(tutors.length, 1);
+    const active = tutors.filter((t) => t.status === 'Active').length;
+    const onLeave = tutors.filter((t) => t.status === 'On Leave').length;
+    const inactive = tutors.filter((t) => t.status === 'Inactive').length;
+    const pct = (n: number) => (tutors.length ? Math.round((n / total) * 100) : 0);
+    return [
+      {
+        label: 'Active',
+        count: active,
+        percentage: pct(active),
+        colorHex: '#10B981',
+        dotClass: 'bg-emerald-500',
+      },
+      {
+        label: 'On Leave',
+        count: onLeave,
+        percentage: pct(onLeave),
+        colorHex: '#F59E0B',
+        dotClass: 'bg-amber-500',
+      },
+      {
+        label: 'Inactive',
+        count: inactive,
+        percentage: pct(inactive),
+        colorHex: '#CBD5E1',
+        dotClass: 'bg-slate-300',
+      },
+    ];
+  }, [tutors]);
+
+  const schedule = useMemo<TeachingScheduleSlot[]>(() => {
+    return availableClasses
+      .filter((c) => c.tutor)
+      .slice(0, 20)
+      .map((c, idx) => ({
+        id: `sch-${c.id || idx}`,
+        tutorName: c.tutor,
+        classCode: c.name,
+        program: c.program,
+        day: String(c.scheduleDay || '—'),
+        time: String(c.scheduleTime || '—'),
+        room: String(c.mode || 'Online'),
+      }));
+  }, [availableClasses]);
 
   const filteredTutors = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

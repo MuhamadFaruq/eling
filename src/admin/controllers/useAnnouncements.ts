@@ -8,9 +8,7 @@ import {
   AnnouncementStatus,
   AnnouncementTemplateItem,
   AnnouncementsTab,
-  initialAnnouncementStats,
   initialAnnouncementTemplates,
-  initialAnnouncementsList,
 } from '../models/announcementsModel';
 
 export interface NewAnnouncementInput {
@@ -25,10 +23,7 @@ export interface NewAnnouncementInput {
 
 export function useAnnouncements() {
   const [activeTab, setActiveTab] = useState<AnnouncementsTab>('all');
-  const [stats] = useState<AnnouncementStatItem[]>(initialAnnouncementStats);
-  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>(
-    initialAnnouncementsList
-  );
+  const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [templates] = useState<AnnouncementTemplateItem[]>(
     initialAnnouncementTemplates
   );
@@ -62,7 +57,7 @@ export function useAnnouncements() {
   useEffect(() => {
     adminApi.getAnnouncements()
       .then((res) => {
-        if (res?.success && res.data && res.data.length > 0) {
+        if (res?.success && Array.isArray(res.data)) {
           const mapped: AnnouncementItem[] = res.data.map((a: any, idx: number) => ({
             id: a.id || `ann-${idx}`,
             title: a.title,
@@ -77,9 +72,51 @@ export function useAnnouncements() {
         }
       })
       .catch(() => {
-        // Offline fallback
+        // Offline: keep empty (honest), not mock list
       });
   }, []);
+
+  const stats = useMemo<AnnouncementStatItem[]>(() => {
+    const toLearners = announcements.filter((a) =>
+      a.audiences.some((x) => /learner/i.test(x)),
+    ).length;
+    const toTutors = announcements.filter((a) =>
+      a.audiences.some((x) => /tutor/i.test(x)),
+    ).length;
+    const toAll = announcements.filter((a) =>
+      a.audiences.some((x) => /all users/i.test(x)),
+    ).length;
+    return [
+      {
+        id: 'an-1',
+        label: 'Total Announcements',
+        value: String(announcements.length),
+        change: 'From live roster',
+        type: 'total',
+      },
+      {
+        id: 'an-2',
+        label: 'Sent to Learners',
+        value: String(toLearners),
+        change: 'Audience includes learners',
+        type: 'learners',
+      },
+      {
+        id: 'an-3',
+        label: 'Sent to Tutors',
+        value: String(toTutors),
+        change: 'Audience includes tutors',
+        type: 'tutors',
+      },
+      {
+        id: 'an-4',
+        label: 'Sent to All Users',
+        value: String(toAll),
+        change: 'Broadcast to all users',
+        type: 'all-users',
+      },
+    ];
+  }, [announcements]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);

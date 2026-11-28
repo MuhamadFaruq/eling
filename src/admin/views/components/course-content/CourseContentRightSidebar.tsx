@@ -199,8 +199,9 @@ export const CourseContentRightSidebar: React.FC<CourseContentRightSidebarProps>
               </div>
               <button
                 type="button"
+                onClick={() => onSwitchTab('materials-library')}
                 className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer shrink-0"
-                aria-label="Upload options"
+                aria-label={`Open materials for ${item.fileName}`}
               >
                 <MoreVertical className="w-3.5 h-3.5" />
               </button>

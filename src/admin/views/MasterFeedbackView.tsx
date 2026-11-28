@@ -121,11 +121,13 @@ export const MasterFeedbackView: React.FC = () => {
             <FeedbackAnalyticsTabView records={allRecords} />
           )}
 
-          {activeTab === 'tutor-feedback' && <TutorFeedbackSummaryTabView />}
+          {activeTab === 'tutor-feedback' && (
+            <TutorFeedbackSummaryTabView records={allRecords} />
+          )}
 
           {activeTab === 'settings' && (
             <FeedbackSettingsTabView
-              onSave={() => showToast('MasterFeedback preferences saved.')}
+              onSave={() => showToast('MasterFeedback preference storage is not installed.')}
             />
           )}
         </div>

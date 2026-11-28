@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { Request, Response } from 'express';
 import { pool } from '../config/db.ts';
+import { buildGradeReport, CORE_SKILLS } from '../services/gradeReportService.ts';
 import { asyncHandler } from '../utils/asyncHandler.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
 import { ApiError } from '../utils/ApiError.ts';
@@ -12,6 +13,141 @@ function resolveStudentIdentity(req: Request) {
     name: req.user?.name || 'Rina Wijaya',
     institutionId: req.user?.institutionId || 1,
   };
+}
+
+function isoFromDate(date: Date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseIsoDate(iso: string) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+function asCalendarIso(value: unknown): string | null {
+  if (!value) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return isoFromDate(value);
+  return parseLooseDate(String(value));
+}
+
+const CALENDAR_MONTHS: Record<string, number> = {
+  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
+  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
+};
+
+function parseLooseDate(value: string): string | null {
+  const iso = value.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const named = value.match(/\b([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})\b/);
+  if (named) {
+    const month = CALENDAR_MONTHS[named[1].slice(0, 3).toLowerCase()];
+    if (month == null) return null;
+    const day = Number(named[2]);
+    const year = Number(named[3]);
+    const date = new Date(year, month, day);
+    if (date.getMonth() !== month || date.getDate() !== day) return null;
+    return isoFromDate(date);
+  }
+  return null;
+}
+
+const CALENDAR_WEEKDAYS: { index: number; pattern: RegExp }[] = [
+  { index: 0, pattern: /\b(mon|monday|senin)\b/i },
+  { index: 1, pattern: /\b(tue|tues|tuesday|selasa)\b/i },
+  { index: 2, pattern: /\b(wed|wednesday|rabu)\b/i },
+  { index: 3, pattern: /\b(thu|thur|thurs|thursday|kamis)\b/i },
+  { index: 4, pattern: /\b(fri|friday|jumat|jum['’]?at)\b/i },
+  { index: 5, pattern: /\b(sat|saturday|sabtu)\b/i },
+  { index: 6, pattern: /\b(sun|sunday|minggu)\b/i },
+];
+
+function expandScheduleDates(label: string, scheduleDate: string | null, from: Date, to: Date) {
+  const explicit = parseLooseDate(label) || scheduleDate;
+  if (explicit) {
+    const date = parseIsoDate(explicit);
+    return date >= from && date <= to ? [explicit] : [];
+  }
+  const weekdays = CALENDAR_WEEKDAYS.filter((day) => day.pattern.test(label)).map((day) => day.index);
+  if (weekdays.length === 0) return [];
+  const dates: string[] = [];
+  for (let cursor = new Date(from); cursor <= to; cursor.setDate(cursor.getDate() + 1)) {
+    if (weekdays.includes((cursor.getDay() + 6) % 7)) dates.push(isoFromDate(cursor));
+  }
+  return dates;
+}
+
+function formatActivityTime(value: unknown) {
+  const date = new Date(value as string);
+  if (Number.isNaN(date.getTime())) return 'Just now';
+  return date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
+function buildSkillTrend(exams: { updated_at: unknown; skill_breakdown_json: string | null }[]) {
+  const end = new Date();
+  end.setHours(0, 0, 0, 0);
+  const day = end.getDay();
+  end.setDate(end.getDate() + (day === 0 ? -6 : 1 - day));
+  const start = new Date(end);
+  start.setDate(start.getDate() - 7 * 7);
+  const keys = ['grammar', 'vocabulary', 'reading', 'listening', 'speaking', 'writing'] as const;
+  const buckets = Array.from({ length: 8 }, () => {
+    const sums: Record<string, number> = {};
+    const counts: Record<string, number> = {};
+    for (const key of keys) {
+      sums[key] = 0;
+      counts[key] = 0;
+    }
+    return { sums, counts };
+  });
+
+  for (const exam of exams) {
+    const when = new Date(exam.updated_at as string);
+    if (Number.isNaN(when.getTime()) || !exam.skill_breakdown_json) continue;
+    const index = Math.floor((when.getTime() - start.getTime()) / (7 * 24 * 60 * 60 * 1000));
+    if (index < 0 || index > 7) continue;
+    try {
+      const parsed = JSON.parse(exam.skill_breakdown_json);
+      for (const [skillName, value] of Object.entries<any>(parsed)) {
+        const key = skillName.toLowerCase();
+        const possible = Number(value?.possible || 0);
+        if (!buckets[index]!.sums[key] && buckets[index]!.sums[key] !== 0) continue;
+        if (possible <= 0) continue;
+        buckets[index]!.sums[key] += Math.round((Number(value?.earned || 0) / possible) * 100);
+        buckets[index]!.counts[key] += 1;
+      }
+    } catch {
+      // Skip a malformed skill breakdown.
+    }
+  }
+
+  return buckets.map((bucket, index) => {
+    const point: Record<string, number | string> = { week: `W${index + 1}` };
+    for (const key of keys) {
+      point[key] = bucket.counts[key] ? Math.round(bucket.sums[key]! / bucket.counts[key]!) : 0;
+    }
+    return point;
+  });
+}
+
+function streakFromDates(values: unknown[]) {
+  const days = new Set(
+    values
+      .map((value) => new Date(value as string))
+      .filter((date) => !Number.isNaN(date.getTime()))
+      .map((date) => date.toISOString().slice(0, 10))
+  );
+  let streak = 0;
+  const cursor = new Date();
+  const key = (date: Date) => date.toISOString().slice(0, 10);
+  if (!days.has(key(cursor))) cursor.setDate(cursor.getDate() - 1);
+  while (days.has(key(cursor))) {
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  return streak;
 }
 
 export const studentController = {
@@ -469,59 +605,139 @@ export const studentController = {
       submissions.map((s: any) => String(s.task_title || '').toLowerCase())
     );
 
-    const scheduleEvents = schedules.map((s: any, idx: number) => ({
-      id: `db-sched-${s.id}`,
-      title: `${s.class_code}: ${s.topic}`,
-      category: 'meet-eling',
-      categoryLabel: `Live Session (${s.room_platform || 'Zoom'})`,
-      unit: `${s.program} • ${s.class_name}`,
-      className: s.class_name,
-      classCode: s.class_code,
-      roomPlatform: s.room_platform || 'Zoom',
-      meetingLink: s.meeting_link || '',
-      timeSlot: s.time_slot || '',
-      dayLabel: s.day_label || '',
-      date: `2025-03-${String(15 + (idx % 12)).padStart(2, '0')}`,
-      dayNumber: 15 + (idx % 12),
-      month: 2,
-      year: 2025,
-      timeText: `${s.day_label}, ${s.time_slot}`,
-      duration: '90 mins',
-      description: `Live session for ${s.class_name} (${s.program}) via ${s.room_platform || 'Zoom'}.`,
-      status: s.status === 'Completed' ? 'completed' : 'upcoming',
-      actionText: s.meeting_link ? 'Join Session' : 'View Details',
-    }));
+    const [enrolledRows]: any = await pool.query(
+      'SELECT class_code FROM teacher_students WHERE institution_id = ? AND email = ?',
+      [institutionId, email]
+    );
+    const enrolledCodes = new Set<string>();
+    for (const row of enrolledRows) {
+      const code = String(row.class_code || '').toLowerCase();
+      if (code) enrolledCodes.add(code);
+    }
+    const [classRows]: any = await pool.query(
+      'SELECT class_code, name, schedule_date FROM classes WHERE institution_id = ?',
+      [institutionId]
+    );
+    const classByCode = new Map<string, { name: string; scheduleDate: string | null }>();
+    for (const row of classRows) {
+      classByCode.set(String(row.class_code || '').toLowerCase(), {
+        name: String(row.name || ''),
+        scheduleDate: asCalendarIso(row.schedule_date),
+      });
+    }
+    const enrolledNames = new Set(
+      [...enrolledCodes]
+        .map((code) => classByCode.get(code)?.name.toLowerCase())
+        .filter((name): name is string => Boolean(name))
+    );
 
-    const assessmentEvents = assessments.map((a: any, idx: number) => {
+    const belongsToStudent = (row: any) => {
+      const fields = [row.class_code, row.class_name, row.className, row.program]
+        .map((value) => String(value || '').toLowerCase())
+        .filter(Boolean);
+      return fields.some((value) => enrolledCodes.has(value) || enrolledNames.has(value));
+    };
+    const mineSchedules = schedules.filter(belongsToStudent);
+    const mineAssessments = assessments.filter(belongsToStudent);
+    const [academicRows]: any = await pool.query(
+      'SELECT * FROM academic_calendar_events WHERE institution_id = ? ORDER BY start_date ASC LIMIT 100',
+      [institutionId]
+    );
+
+    const windowStart = new Date();
+    windowStart.setDate(1);
+    windowStart.setHours(0, 0, 0, 0);
+    const windowEnd = new Date(windowStart);
+    windowEnd.setDate(windowEnd.getDate() + 120);
+    const todayIso = isoFromDate(new Date());
+
+    const scheduleEvents = mineSchedules.flatMap((s: any) => {
+      const meta = classByCode.get(String(s.class_code || '').toLowerCase());
+      const dates = expandScheduleDates(s.day_label || '', meta?.scheduleDate || null, windowStart, windowEnd);
+      return dates.map((date) => {
+        const parsed = parseIsoDate(date);
+        return {
+          id: `sched-${s.id}-${date}`,
+          title: `${s.class_code}: ${s.topic || s.class_name}`,
+          category: 'e-talks',
+          categoryLabel: 'Class session',
+          unit: `${s.program} • ${s.class_name}`,
+          className: s.class_name,
+          classCode: s.class_code,
+          roomPlatform: s.room_platform || '',
+          meetingLink: s.meeting_link || '',
+          date,
+          dayNumber: parsed.getDate(),
+          month: parsed.getMonth(),
+          year: parsed.getFullYear(),
+          timeText: s.time_slot || 'Time not set',
+          duration: '90 mins',
+          description: `${s.class_name} (${s.program}) ${s.room_platform ? `in ${s.room_platform}` : ''}`.trim(),
+          status: date < todayIso ? 'completed' : 'upcoming',
+          actionText: s.meeting_link ? 'Join Session' : undefined,
+        };
+      });
+    });
+
+    const assessmentEvents = mineAssessments.flatMap((a: any) => {
+      const date = parseLooseDate(String(a.due_date || ''));
+      if (!date) return [];
+      const parsed = parseIsoDate(date);
       const isDone = submittedTitles.has(String(a.title || '').toLowerCase()) || a.status === 'Closed';
       const typeLower = String(a.type || '').toLowerCase();
-      const isQuiz =
-        typeLower === 'quiz' ||
-        typeLower === 'test' ||
-        typeLower === 'achievement test' ||
-        typeLower === 'form-focused task';
-      return {
-        id: `db-assess-${a.id}`,
-        title: a.title,
-        category: isQuiz ? 'quiz' : 'assignment',
-        categoryLabel: a.type || 'Assessment',
-        unit: `${a.program} • ${a.class_name}`,
-        date: `2025-03-${String(18 + (idx % 10)).padStart(2, '0')}`,
-        dayNumber: 18 + (idx % 10),
-        month: 2,
-        year: 2025,
-        timeText: `Due: ${a.due_date || '11:59 PM'}`,
-        duration: isQuiz ? '45 mins' : 'Submission',
-        description: `${a.type} for ${a.class_name} (${a.program}).`,
-        status: isDone ? 'completed' : 'upcoming',
-        actionText: isDone ? undefined : isQuiz ? 'Start Quiz' : 'Submit Task',
-      };
+      const category = typeLower.includes('group')
+        ? 'group-work'
+        : typeLower.includes('achievement') || typeLower === 'test'
+          ? 'achievement'
+          : typeLower.includes('quiz') || typeLower.includes('form')
+            ? 'quiz'
+            : 'assignment';
+      return [
+        {
+          id: `assess-${a.id}`,
+          title: a.title,
+          category,
+          categoryLabel: a.type || 'Assessment',
+          unit: `${a.program} • ${a.class_name}`,
+          date,
+          dayNumber: parsed.getDate(),
+          month: parsed.getMonth(),
+          year: parsed.getFullYear(),
+          timeText: `Due ${a.due_date}`,
+          duration: category === 'quiz' || category === 'achievement' ? '45 mins' : 'Submission',
+          description: `${a.type} for ${a.class_name} (${a.program}).`,
+          status: isDone ? 'completed' : date < todayIso ? 'overdue' : 'upcoming',
+          actionText: isDone ? undefined : category === 'quiz' ? 'Start Quiz' : 'Submit Task',
+        },
+      ];
+    });
+
+    const academicEvents = academicRows.flatMap((row: any) => {
+      const date = asCalendarIso(row.start_date);
+      if (!date) return [];
+      const parsed = parseIsoDate(date);
+      return [
+        {
+          id: `academic-${row.id}`,
+          title: row.title,
+          category: 'other',
+          categoryLabel: row.event_type || 'Academic',
+          unit: 'Academic calendar',
+          date,
+          dayNumber: parsed.getDate(),
+          month: parsed.getMonth(),
+          year: parsed.getFullYear(),
+          timeText: row.event_type || 'All day',
+          description: row.notes || row.title,
+          status: date < todayIso ? 'completed' : 'upcoming',
+        },
+      ];
     });
 
     res.json(
       ApiResponse.ok(
         {
-          events: [...scheduleEvents, ...assessmentEvents],
+          events: [...scheduleEvents, ...assessmentEvents, ...academicEvents],
         },
         'Student calendar events retrieved'
       )
@@ -548,26 +764,47 @@ export const studentController = {
       [email, institutionId]
     );
 
+    const [examRows]: any = await pool.query(
+      `SELECT d.updated_at, d.total_score, d.skill_breakdown_json, s.title
+       FROM student_exam_drafts d
+       LEFT JOIN assessment_sections s ON s.id = d.section_id
+       WHERE d.student_email = ? AND d.institution_id = ? AND d.status = 'submitted'
+       ORDER BY d.updated_at DESC`,
+      [email, institutionId]
+    );
+    const [contentRows]: any = await pool.query(
+      `SELECT p.updated_at, p.status, c.title, c.content_type
+       FROM student_unit_content_progress p
+       JOIN learning_contents c ON c.id = p.content_id
+       WHERE p.student_email = ? AND p.institution_id = ?
+       ORDER BY p.updated_at DESC
+       LIMIT 20`,
+      [email, institutionId]
+    );
+
     const completedSteps = stepRows.filter((r: any) => r.status === 'Completed').length;
-    const totalSteps = Math.max(stepRows.length, 4);
+    const totalSteps = stepRows.length;
     const avgStepProgress =
       stepRows.length > 0
         ? Math.round(stepRows.reduce((acc: number, r: any) => acc + Number(r.progress || 0), 0) / stepRows.length)
-        : 68;
+        : 0;
 
     const gradedSubs = subRows.filter((s: any) => s.current_score !== null && s.current_score !== undefined);
     const avgSubScore =
       gradedSubs.length > 0
         ? Math.round(gradedSubs.reduce((acc: number, s: any) => acc + Number(s.current_score), 0) / gradedSubs.length)
-        : 85;
+        : 0;
 
     const assessmentRecords = [
       ...subRows.map((s: any) => ({
         id: `sub-${s.id}`,
         name: s.task_title,
         type: s.task_type || 'Assignment',
-        date: s.submitted_at_label || 'Baru saja',
-        score: s.current_score !== null && s.current_score !== undefined ? `${s.current_score}/${s.max_score || 100}` : '85/100',
+        date: s.submitted_at_label || formatActivityTime(s.created_at),
+        score:
+          s.current_score !== null && s.current_score !== undefined
+            ? `${s.current_score}/${s.max_score || 100}`
+            : 'Pending',
         status: s.status === 'Graded' ? 'Passed' : 'In Review',
       })),
       ...quizRows
@@ -582,33 +819,79 @@ export const studentController = {
         })),
     ];
 
-    // Build dynamic goals from actual student submissions
-    const submissionGoalProgress = Math.min(100, Math.round((subRows.length / 5) * 100));
-    const scoreGoalProgress = avgSubScore >= 80 ? 100 : Math.round((avgSubScore / 80) * 100);
+    const skillReport = await buildGradeReport(institutionId, [email]);
+    const measuredSkills = (skillReport[0]?.skills || []).filter((skill) => skill.possible > 0);
+    const skillAvg = measuredSkills.length
+      ? Math.round(measuredSkills.reduce((sum, skill) => sum + skill.percentage, 0) / measuredSkills.length)
+      : 0;
+    const submissionGoalProgress = subRows.length ? Math.min(100, Math.round((subRows.length / 5) * 100)) : 0;
+    const scoreGoalProgress = gradedSubs.length ? (avgSubScore >= 80 ? 100 : Math.round((avgSubScore / 80) * 100)) : 0;
 
     const submissionDerivedGoals = [
       {
         id: 'goal-sub-count',
         title: 'Complete Assignment Submissions',
-        subtitle: `${subRows.length} of 5 required coursework tasks submitted (online/upload)`,
-        progress: submissionGoalProgress > 0 ? submissionGoalProgress : 60,
-        status: submissionGoalProgress >= 100 ? 'Completed' : 'On Track',
+        subtitle: `${subRows.length} of 5 coursework tasks submitted`,
+        progress: submissionGoalProgress,
+        status: submissionGoalProgress >= 100 ? 'Completed' : 'In Progress',
       },
       {
         id: 'goal-sub-score',
         title: 'Maintain Submission Score >= 80%',
-        subtitle: `Current evaluated submission average: ${avgSubScore}/100`,
+        subtitle: gradedSubs.length
+          ? `Current evaluated submission average: ${avgSubScore}/100`
+          : 'No graded submission yet',
         progress: scoreGoalProgress,
-        status: avgSubScore >= 80 ? 'On Track' : 'In Progress',
+        status: gradedSubs.length === 0 ? 'In Progress' : avgSubScore >= 80 ? 'On Track' : 'In Progress',
       },
       {
-        id: 'goal-form-focused',
-        title: 'Form-Focused Class & Skill Mastery',
-        subtitle: 'Grammar and vocabulary mastery derived from Form-Focused units',
-        progress: 82,
-        status: 'On Track',
+        id: 'goal-skill-mastery',
+        title: 'Skill Mastery from Submitted Exams',
+        subtitle: measuredSkills.length
+          ? `Average of ${measuredSkills.length} scored skill${measuredSkills.length === 1 ? '' : 's'}`
+          : 'No scored exam yet',
+        progress: skillAvg,
+        status: skillAvg >= 80 ? 'On Track' : 'In Progress',
       },
     ];
+
+    const activities = [
+      ...subRows.map((row: any) => ({
+        id: `sub-${row.id}`,
+        title: row.status === 'Graded' ? 'Graded submission' : 'Submitted work',
+        subtitle: row.task_title,
+        timestamp: formatActivityTime(row.created_at),
+        type: 'assignment',
+        at: new Date(row.created_at).getTime() || 0,
+      })),
+      ...quizRows.map((row: any) => ({
+        id: `quiz-${row.id}`,
+        title: 'Quiz attempt',
+        subtitle: row.quiz_key,
+        timestamp: formatActivityTime(row.updated_at),
+        type: 'quiz',
+        at: new Date(row.updated_at).getTime() || 0,
+      })),
+      ...examRows.map((row: any) => ({
+        id: `exam-${row.updated_at}-${row.title || ''}`,
+        title: 'Submitted exam',
+        subtitle: row.title || 'Assessment section',
+        timestamp: formatActivityTime(row.updated_at),
+        type: 'quiz',
+        at: new Date(row.updated_at).getTime() || 0,
+      })),
+      ...contentRows.map((row: any) => ({
+        id: `content-${row.updated_at}-${row.title}`,
+        title: row.status === 'completed' ? 'Completed unit content' : 'Opened unit content',
+        subtitle: row.title,
+        timestamp: formatActivityTime(row.updated_at),
+        type: row.content_type === 'smartbook' ? 'smartbook' : row.content_type === 'gamified' ? 'quiz' : 'assignment',
+        at: new Date(row.updated_at).getTime() || 0,
+      })),
+    ]
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 8)
+      .map(({ at, ...item }) => item);
 
     const customGoals = goalRows.map((g: any) => ({
       id: String(g.id),
@@ -624,11 +907,19 @@ export const studentController = {
       ApiResponse.ok(
         {
           overallPercentage: avgStepProgress,
-          completedActivities: completedSteps + subRows.length,
-          totalActivities: totalSteps + Math.max(subRows.length, 4),
+          completedActivities: completedSteps + subRows.length + contentRows.filter((row: any) => row.status === 'completed').length,
+          totalActivities: totalSteps + subRows.length + contentRows.length + examRows.length,
           averageScore: avgSubScore,
           assessmentRecords,
           goals,
+          activities,
+          trendPoints: buildSkillTrend(examRows),
+          streakDays: streakFromDates([
+            ...subRows.map((row: any) => row.created_at),
+            ...quizRows.map((row: any) => row.updated_at),
+            ...examRows.map((row: any) => row.updated_at),
+            ...contentRows.map((row: any) => row.updated_at),
+          ]),
         },
         'Student progress summary retrieved'
       )
@@ -715,6 +1006,7 @@ export const studentController = {
         contentType: r.content_type,
         title: r.title,
         description: r.description || '',
+        learningObjectives: r.learning_objectives || '',
         bodyText: r.body_text || '',
         videoUrl: r.video_url || '',
         audioUrl: r.audio_url || '',
@@ -723,8 +1015,24 @@ export const studentController = {
         durationLabel: r.duration_label || '10 mins',
         progressStatus: prog?.status || 'not-started',
         quizScore: prog?.quizScore ?? null,
+        locked: false,
       };
     });
+
+    const byType = new Map<string, any[]>();
+    for (const item of unitContents) {
+      const list = byType.get(item.contentType) || [];
+      list.push(item);
+      byType.set(item.contentType, list);
+    }
+    for (const list of byType.values()) {
+      list.sort((a, b) => a.unitNumber - b.unitNumber || Number(a.id) - Number(b.id));
+      let waiting = false;
+      for (const item of list) {
+        item.locked = waiting;
+        if (item.progressStatus !== 'completed') waiting = true;
+      }
+    }
 
     const videos = courses.map((c: any, idx: number) => ({
       id: 100 + Number(c.id || idx),
@@ -763,6 +1071,26 @@ export const studentController = {
       throw ApiError.badRequest('Invalid contentId');
     }
     const { status, quizScore } = req.body;
+    const [currentRows]: any = await pool.query(
+      'SELECT content_type, unit_number FROM learning_contents WHERE id = ? AND institution_id = ? LIMIT 1',
+      [contentId, institutionId]
+    );
+    if (!currentRows.length) throw ApiError.notFound('Unit content not found');
+    const current = currentRows[0];
+    const [blocked]: any = await pool.query(
+      `SELECT c.id
+       FROM learning_contents c
+       LEFT JOIN student_unit_content_progress p
+         ON p.content_id = c.id AND p.student_email = ? AND p.institution_id = c.institution_id
+       WHERE c.institution_id = ? AND c.status = 'Published' AND c.content_type = ?
+         AND (c.unit_number < ? OR (c.unit_number = ? AND c.id < ?))
+         AND (p.status IS NULL OR p.status <> 'completed')
+       LIMIT 1`,
+      [email, institutionId, current.content_type, current.unit_number, current.unit_number, contentId]
+    );
+    if (blocked.length) {
+      throw ApiError.badRequest('Finish the previous unit before opening this one.');
+    }
 
     await pool.query(
       `INSERT INTO student_unit_content_progress (student_email, content_id, status, quiz_score, institution_id)
@@ -814,9 +1142,25 @@ export const studentController = {
   sendAiChat: asyncHandler(async (req: Request, res: Response) => {
     const { email, institutionId } = resolveStudentIdentity(req);
     const { message, contextModule, unitTitle } = req.body;
+    const [classRows]: any = await pool.query(
+      `SELECT class_code, program FROM teacher_students
+       WHERE institution_id = ? AND email = ? ORDER BY id ASC LIMIT 1`,
+      [institutionId, email]
+    );
+    const [pendingRows]: any = await pool.query(
+      `SELECT task_title, class_code FROM student_submissions
+       WHERE institution_id = ? AND student_email = ? AND status = 'Pending'
+       ORDER BY id DESC LIMIT 1`,
+      [institutionId, email]
+    );
+    const classCode = classRows[0]?.class_code || 'your class';
+    const program = classRows[0]?.program || 'your program';
+    const pendingTask = pendingRows[0]?.task_title || 'no pending assignment';
+    const learningContext = `${program}, class ${classCode}, pending task: ${pendingTask}${unitTitle ? `, unit: ${unitTitle}` : ''}`;
     const lower = String(message).toLowerCase();
 
-    let aiReply = `Sure! In ${unitTitle ? `Unit "${unitTitle}"` : 'this context'}, remember to use polite academic expressions such as "Could you please clarify..." and verify with "Does that align with the rubric?".`;
+    const classLabel = classCode && classCode !== program ? `, class ${classCode}` : '';
+    let aiReply = `In ${program}${classLabel}, your pending task is "${pendingTask}". Try one clear sentence about your question, then check it against that task.`;
     if (lower.includes('mistake') || lower.includes('grammar') || lower.includes('tense')) {
       aiReply =
         'Looking at your structure: your subject-verb agreement is solid! Pay special attention to irregular past participles and present perfect transitions when describing ongoing campus activities.';
@@ -845,7 +1189,7 @@ export const studentController = {
                 {
                   parts: [
                     {
-                      text: `You are Eling AI, an academic English tutor at Elingway University. Keep your reply concise (2-3 sentences), encouraging, and pedagogical. Context: ${unitTitle || contextModule || 'General English'}. Student message: ${message}`,
+                      text: `You are Eling, the English learning companion in Elingway. Reply in 2-3 sentences using only this learner context: ${learningContext}. Module: ${contextModule || 'meet-eling'}. Student message: ${message}`,
                     },
                   ],
                 },
@@ -1083,33 +1427,19 @@ export const studentController = {
 
   getSkillProgress: asyncHandler(async (req: Request, res: Response) => {
     const { email, institutionId } = resolveStudentIdentity(req);
-    const [rows]: any = await pool.query(
-      "SELECT skill_breakdown_json FROM student_exam_drafts WHERE institution_id = ? AND student_email = ? AND status = 'submitted'",
-      [institutionId, email]
-    );
-
-    const skills = ['Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar'];
-    const totals: Record<string, { earned: number; possible: number }> = {};
-    for (const s of skills) totals[s] = { earned: 0, possible: 0 };
-
-    for (const r of rows) {
-      if (!r.skill_breakdown_json) continue;
-      try {
-        const parsed = JSON.parse(r.skill_breakdown_json);
-        for (const [k, v] of Object.entries<any>(parsed)) {
-          if (!totals[k]) totals[k] = { earned: 0, possible: 0 };
-          totals[k].earned += Number(v?.earned || 0);
-          totals[k].possible += Number(v?.possible || 0);
-        }
-      } catch {}
-    }
-
-    const result = skills.map((skill) => {
-      const t = totals[skill]!;
-      const percentage = t.possible > 0 ? Math.round((t.earned / t.possible) * 100) : 0;
-      return { skill, earned: t.earned, possible: t.possible, percentage };
-    });
-
+    const report = await buildGradeReport(institutionId, [email]);
+    const mine = report[0];
+    const result =
+      mine?.skills ||
+      CORE_SKILLS.map((skill) => ({
+        skill,
+        earned: 0,
+        possible: 0,
+        percentage: 0,
+        isClassFocus: false,
+        classSkillFocus: null,
+        className: '',
+      }));
     res.json(ApiResponse.ok(result, '6-Skill progress retrieved'));
   }),
 

@@ -20,10 +20,11 @@ import {
   UserRound,
   Video,
 } from 'lucide-react';
+import { downloadCsv } from '../../lib/downloadCsv';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
+import { superadminApi } from '../services/superadminApi';
 import { useTableControls } from '../controllers/useTableControls';
 import {
-  initialSupportTickets,
   knowledgeBaseArticles,
   supportCategoriesList,
   SupportTicketRecord,
@@ -47,15 +48,11 @@ import {
 
 type TicketTab = 'all' | TicketStatus;
 
-const initialResolvedBaseline = initialSupportTickets.filter((t) => t.status === 'Resolved').length;
-const initialInProgressBaseline = initialSupportTickets.filter(
-  (t) => t.status === 'In Progress',
-).length;
-const initialOpenBaseline = initialSupportTickets.filter((t) => t.status === 'Open').length;
-
 export const SupportHelpdeskView: React.FC = () => {
   const notify = useToast();
   const { tickets, setTickets } = useSuperadminStore();
+  const [ticketOpen, setTicketOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TicketTab>('all');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [priorityFilter, setPriorityFilter] = useState('All');
@@ -63,21 +60,17 @@ export const SupportHelpdeskView: React.FC = () => {
   const [kbQuery, setKbQuery] = useState('');
 
   const kpiCounts = useMemo(() => {
-    const resolvedNow = tickets.filter((t) => t.status === 'Resolved').length;
-    const inProgressNow = tickets.filter((t) => t.status === 'In Progress').length;
-    const openNow = tickets.filter((t) => t.status === 'Open').length;
     return {
-      total: 243 + (tickets.length - initialSupportTickets.length),
-      resolved: Math.max(0, 187 + (resolvedNow - initialResolvedBaseline)),
-      inProgress: Math.max(0, 32 + (inProgressNow - initialInProgressBaseline)),
-      open: Math.max(0, 24 + (openNow - initialOpenBaseline)),
+      total: tickets.length,
+      resolved: tickets.filter((t) => t.status === 'Resolved').length,
+      inProgress: tickets.filter((t) => t.status === 'In Progress').length,
+      open: tickets.filter((t) => t.status === 'Open').length,
     };
   }, [tickets]);
 
   const table = useTableControls({
     rows: tickets,
     getRowId: (r) => r.id,
-    virtualTotal: 243,
     initialPageSize: 8,
     matches: (row, q) => {
       if (activeTab !== 'all' && row.status !== activeTab) return false;
@@ -162,7 +155,7 @@ export const SupportHelpdeskView: React.FC = () => {
           <Panel title="Create New Ticket">
             <button
               type="button"
-              onClick={() => notify('Opening New Support Ticket form...')}
+              onClick={() => setTicketOpen(true)}
               className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
             >
               <Plus className="w-4 h-4" />
@@ -193,7 +186,7 @@ export const SupportHelpdeskView: React.FC = () => {
             action={{
               label: 'View All',
               withArrow: false,
-              onClick: () => notify('Opening Help Center & Knowledge Base...'),
+              onClick: () => setNotice('The articles listed here are the stored help titles. A separate help center is not installed.'),
             }}
           >
             <SearchInput
@@ -207,7 +200,7 @@ export const SupportHelpdeskView: React.FC = () => {
                 <li key={art.id}>
                   <button
                     type="button"
-                    onClick={() => notify(`Opening article: "${art.title}"`)}
+                    onClick={() => setNotice(art.description || `${art.title} has no stored article text.`)}
                     className="w-full flex items-start gap-2.5 text-left p-1.5 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
                   >
                     <span
@@ -242,7 +235,7 @@ export const SupportHelpdeskView: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => notify('Connecting to Elingway Priority Support Desk...')}
+                onClick={() => setTicketOpen(true)}
                 className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-xs font-bold text-blue-700 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
@@ -416,7 +409,13 @@ export const SupportHelpdeskView: React.FC = () => {
               label: 'Export CSV',
               icon: <Download className="w-3.5 h-3.5" />,
               onClick: (ids) => {
-                notify(`Exported ${ids.length} ticket(s) to CSV.`, 'success');
+                const chosen = tickets.filter((ticket) => ids.includes(ticket.id));
+                downloadCsv(
+                  'elingway-tickets.csv',
+                  ['Code', 'Subject', 'Status', 'User'],
+                  chosen.map((ticket) => [ticket.ticketCode, ticket.subject, ticket.status, ticket.userName]),
+                );
+                notify(`Downloaded ${chosen.length} ticket rows.`, 'success');
               },
             },
           ]}
@@ -482,7 +481,7 @@ export const SupportHelpdeskView: React.FC = () => {
           rowActions={(r) => [
             {
               label: 'View Ticket Thread',
-              onClick: () => notify(`Opening ${r.ticketCode}: ${r.subject}`),
+              onClick: () => setNotice(`${r.ticketCode}: ${r.subject}. ${r.description || 'No description stored.'}`),
             },
             {
               label: 'Mark as Resolved',
@@ -504,6 +503,71 @@ export const SupportHelpdeskView: React.FC = () => {
           onPageSizeChange={table.setPageSize}
         />
       </Panel>
+      {notice ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex items-start justify-between gap-3">
+          <p>{notice}</p>
+          <button type="button" onClick={() => setNotice(null)} className="font-bold cursor-pointer">Close</button>
+        </div>
+      ) : null}
+      {ticketOpen ? (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const data = new FormData(form);
+            const subject = String(data.get('subject') || '').trim();
+            const category = String(data.get('category') || 'Technical Issue');
+            const description = String(data.get('description') || '').trim();
+            const userName = String(data.get('userName') || '').trim();
+            void superadminApi.createTicket({ subject, category, description, userName }).then((res) => {
+              const created = res?.data;
+              if (!created?.ticketCode) {
+                notify(res?.message || 'The ticket was not created.', 'info');
+                return;
+              }
+              const record: SupportTicketRecord = {
+                id: String(created.id),
+                ticketCode: created.ticketCode,
+                subject: created.subject,
+                description: created.description || description,
+                userName: created.userName || userName || 'Super Administrator',
+                userRole: 'System Admin',
+                userInstitution: 'USH',
+                category: category as SupportTicketRecord['category'],
+                categoryTone: 'blue',
+                priority: 'Medium',
+                priorityTone: 'amber',
+                status: 'Open',
+                statusTone: 'red',
+                createdDate: created.createdDate || 'Today',
+                createdTime: 'Now',
+              };
+              setTickets((prev) => [record, ...prev]);
+              setTicketOpen(false);
+              notify(`${created.ticketCode} was saved.`, 'success');
+            }).catch((err: unknown) => {
+              notify(err instanceof Error ? err.message : 'The ticket was not created.', 'info');
+            });
+          }}
+          className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3">
+            <h3 className="text-sm font-extrabold text-slate-800">New support ticket</h3>
+            <input name="subject" required minLength={3} placeholder="Subject" className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+            <input name="userName" placeholder="Reported by" className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+            <select name="category" className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200">
+              {['Technical Issue', 'Account Access', 'Certification', 'Content Issue', 'Institution Setup', 'Assessment', 'Feature Request', 'Data Update'].map((item) => (
+                <option key={item}>{item}</option>
+              ))}
+            </select>
+            <textarea name="description" rows={3} placeholder="What happened" className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setTicketOpen(false)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 cursor-pointer">Cancel</button>
+              <button type="submit" className="px-4 py-2 rounded-xl text-xs font-bold bg-violet-600 text-white cursor-pointer">Save ticket</button>
+            </div>
+          </div>
+        </form>
+      ) : null}
     </SuperadminPage>
   );
 };

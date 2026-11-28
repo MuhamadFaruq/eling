@@ -14,6 +14,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { adminApi } from '../../admin/services/adminApi';
 import { superadminApi } from '../services/superadminApi';
 
 interface ExamQuestion {
@@ -107,6 +108,8 @@ export const QuestionSectionBuilderModal: React.FC<{
   // Add Question form
   const [qType, setQType] = useState(FIVE_TYPES[0]!);
   const [qSkill, setQSkill] = useState('Grammar');
+  const [classFocusHint, setClassFocusHint] = useState('');
+  const [classFocuses, setClassFocuses] = useState<{ program: string; skillFocus: string }[]>([]);
   const [qDifficulty, setQDifficulty] = useState('Intermediate');
   const [qWeight, setQWeight] = useState(10);
   const [qOrder, setQOrder] = useState(1);
@@ -139,6 +142,19 @@ export const QuestionSectionBuilderModal: React.FC<{
       load();
       setIsCreatingSection(false);
       setWorkspaceTab('questions');
+      adminApi
+        .getClasses()
+        .then((res) => {
+          if (res?.success && Array.isArray(res.data)) {
+            setClassFocuses(
+              res.data.map((c: { program?: string; skillFocus?: string }) => ({
+                program: c.program || '',
+                skillFocus: c.skillFocus || '',
+              }))
+            );
+          }
+        })
+        .catch(() => {});
     }
   }, [isOpen]);
 
@@ -148,6 +164,18 @@ export const QuestionSectionBuilderModal: React.FC<{
   );
 
   // Sync edit settings & next question order when activeSection changes
+  useEffect(() => {
+    if (!activeSection) return;
+    const code = String(activeSection.programCode || '').toUpperCase();
+    const match = classFocuses.find((item) => item.program.toUpperCase().includes(code));
+    if (match?.skillFocus) {
+      setQSkill(match.skillFocus);
+      setClassFocusHint(`Taken from the ${match.program} class focus. You can still change it per question.`);
+    } else {
+      setClassFocusHint('No class focus found for this program. Choose the skill for this question.');
+    }
+  }, [activeSection?.id, activeSection?.programCode, classFocuses]);
+
   useEffect(() => {
     if (!activeSection) return;
     setEditMode(activeSection.navigationMode || 'flexible');
@@ -994,6 +1022,9 @@ export const QuestionSectionBuilderModal: React.FC<{
                           </div>
                         </div>
                       </div>
+                      {classFocusHint && (
+                        <p className="text-[11px] text-slate-500">{classFocusHint}</p>
+                      )}
 
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 mb-1">

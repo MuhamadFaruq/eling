@@ -12,6 +12,7 @@ import {
   Sparkles,
   Send,
 } from 'lucide-react';
+import { navigateTo } from '../../../lib/navigate';
 
 interface TopicItem {
   id: string;
@@ -38,12 +39,12 @@ export const SmartBookView: React.FC = () => {
   const [isBookmarked, setIsBookmarked] = useState<boolean>(false);
   const [elingInput, setElingInput] = useState<string>('');
   const [elingAnswer, setElingAnswer] = useState<string | null>(null);
+  const [bookNote, setBookNote] = useState<string | null>(null);
 
   const handleAskEling = (e: React.FormEvent) => {
     e.preventDefault();
     if (!elingInput.trim()) return;
-    setElingAnswer(`Here is an example for "${elingInput}": In university settings, students commonly say "Could you please point me to the administrative office?"`);
-    setElingInput('');
+    setElingAnswer('This box does not send a question. Open Meet Eling to ask.');
   };
 
   return (
@@ -142,15 +143,31 @@ export const SmartBookView: React.FC = () => {
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3 flex-wrap">
             <div className="flex items-center gap-2">
               <div className="flex items-center gap-1 text-slate-600">
-                <button className="p-1 hover:text-slate-900 rounded cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const idx = unitTopics.findIndex((t) => t.id === selectedTopicId);
+                    const prev = unitTopics[Math.max(0, idx - 1)];
+                    if (prev && prev.status !== 'locked') setSelectedTopicId(prev.id);
+                  }}
+                  className="p-1 hover:text-slate-900 rounded cursor-pointer"
+                >
                   <ChevronLeft className="w-4 h-4" />
                 </button>
-                <button className="p-1 hover:text-slate-900 rounded cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const idx = unitTopics.findIndex((t) => t.id === selectedTopicId);
+                    const next = unitTopics[Math.min(unitTopics.length - 1, idx + 1)];
+                    if (next && next.status !== 'locked') setSelectedTopicId(next.id);
+                  }}
+                  className="p-1 hover:text-slate-900 rounded cursor-pointer"
+                >
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
               <h3 className="text-sm font-black text-slate-800">
-                3.1 Exploring Campus Life
+                {unitTopics.find((t) => t.id === selectedTopicId)?.title || 'SmartBook topic'}
               </h3>
             </div>
 
@@ -166,10 +183,11 @@ export const SmartBookView: React.FC = () => {
                 <Bookmark className="w-3.5 h-3.5" />
                 <span>Bookmark</span>
               </button>
-              <button className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
+              <button type="button" onClick={() => setBookNote('This page has no PDF file.')} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
                 <Download className="w-3.5 h-3.5" />
                 <span>Download PDF</span>
               </button>
+              {bookNote ? <p className="text-[11px] text-slate-500">{bookNote}</p> : null}
             </div>
           </div>
 
@@ -287,7 +305,7 @@ export const SmartBookView: React.FC = () => {
             <p className="text-[11px] text-slate-500">
               Try a short practice to check your understanding.
             </p>
-            <button className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer">
+            <button type="button" onClick={() => navigateTo('assessment')} className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer">
               <span>Start Practice</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>

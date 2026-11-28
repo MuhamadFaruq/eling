@@ -193,7 +193,9 @@ export const MasterFeedbackRightSidebar: React.FC<
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
               <span className="text-sm font-black text-slate-800 leading-none">
-                2,486
+                {activityBreakdown
+                  .reduce((sum, seg) => sum + (seg.count ?? 0), 0)
+                  .toLocaleString('en-US')}
               </span>
               <span className="text-[8px] font-semibold text-slate-400 mt-0.5">
                 Total Feedback

@@ -22,6 +22,9 @@ import {
   inviteAdminUserSchema,
   createRecurringRuleSchema,
   createSmfInterventionSchema,
+  createAcademicEventSchema,
+  createZoomScheduleSchema,
+  createReportDownloadSchema,
 } from '../validators/adminValidators.ts';
 
 const router = Router();
@@ -87,8 +90,24 @@ router.get('/smf', staffGuard, adminController.getSmfMonitoring);
 router.get('/smf/live', staffGuard, adminController.getSmfLive);
 router.post('/smf/interventions', adminGuard, validate({ body: createSmfInterventionSchema }), adminController.createSmfIntervention);
 
-// 9. Reports & Analytics
+// 9. Reports, academic calendar, and Zoom schedules
 router.get('/reports', adminGuard, adminController.getReports);
+router.get('/grade-reports', adminGuard, adminController.getGradeReports);
+router.get('/grade-reports/export', adminGuard, adminController.exportGradeReports);
+router.get('/analytics-summary', adminGuard, adminController.getAnalyticsSummary);
+router.get('/report-downloads', adminGuard, adminController.getReportDownloads);
+router.post(
+  '/report-downloads',
+  adminGuard,
+  validate({ body: createReportDownloadSchema }),
+  adminController.createReportDownload
+);
+router.get('/academic-calendar', adminGuard, adminController.getAcademicCalendar);
+router.post('/academic-calendar', adminGuard, validate({ body: createAcademicEventSchema }), adminController.createAcademicEvent);
+router.delete('/academic-calendar/:id', adminGuard, adminController.deleteAcademicEvent);
+router.get('/zoom-schedules', adminGuard, adminController.getZoomSchedules);
+router.post('/zoom-schedules', adminGuard, validate({ body: createZoomScheduleSchema }), adminController.createZoomSchedule);
+router.delete('/zoom-schedules/:id', adminGuard, adminController.deleteZoomSchedule);
 
 // 10. Announcements (Shared read access for tutors/educators; write restricted to admin roles)
 router.get('/announcements', staffGuard, adminController.getAnnouncements);

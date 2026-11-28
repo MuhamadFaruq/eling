@@ -43,6 +43,7 @@ export const MyProgressView: React.FC<MyProgressViewProps> = ({
     goals,
     recommendations,
     badges,
+    classSkillFocus,
     skillDetails,
     assessmentRecords,
     timeSpentData,
@@ -108,6 +109,7 @@ export const MyProgressView: React.FC<MyProgressViewProps> = ({
       {activeTab === 'skills' && (
         <SkillsProgressView
           skillDetails={skillDetails}
+          classSkillFocus={classSkillFocus}
           onStartPractice={onStartSpeakingPractice}
         />
       )}

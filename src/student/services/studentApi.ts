@@ -149,7 +149,7 @@ export const studentApi = {
 
   async sendAiChat(payload: {
     message: string;
-    contextModule?: 'meet-eling' | 'learnspace' | 'support';
+    contextModule?: 'meet-eling' | 'learnspace' | 'support' | 'assessment' | 'masterfeedback';
     unitTitle?: string;
   }) {
     const res = await apiFetch(`${API_STUDENT}/ai-chat`, {

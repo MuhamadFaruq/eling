@@ -10,7 +10,6 @@ import {
   initialFaqs,
   initialHelpCategories,
   initialRecommendedArticles,
-  initialSupportTickets,
   initialSystemServices,
   initialUserGuides,
   initialVideoTutorials,
@@ -24,9 +23,7 @@ export function useHelpSupport() {
   const [articles] = useState<RecommendedArticleItem[]>(
     initialRecommendedArticles
   );
-  const [tickets, setTickets] = useState<SupportTicketItem[]>(
-    initialSupportTickets
-  );
+  const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
   const [videos] = useState<VideoTutorialItem[]>(initialVideoTutorials);
   const [guides] = useState<UserGuideItem[]>(initialUserGuides);
   const [faqs] = useState<FaqItem[]>(initialFaqs);

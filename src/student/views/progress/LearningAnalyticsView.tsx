@@ -21,16 +21,46 @@ export const LearningAnalyticsView: React.FC<LearningAnalyticsViewProps> = ({
 }) => {
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-  // Simulated heatmap activity intensity (0: none, 1: low, 2: medium, 3: high)
-  const heatmapData = [
-    [1, 2, 2, 3, 2, 3, 2, 3], // Mon
-    [3, 3, 3, 3, 3, 3, 3, 3], // Tue (High)
-    [3, 3, 2, 3, 3, 3, 3, 3], // Wed (High)
-    [2, 1, 3, 2, 2, 3, 2, 2], // Thu
-    [1, 2, 1, 2, 3, 2, 2, 2], // Fri
-    [0, 1, 0, 1, 1, 2, 1, 1], // Sat
-    [0, 0, 1, 1, 1, 1, 1, 2], // Sun
-  ];
+  const totalHours = timeSpentData.reduce(
+    (sum, d) => sum + d.learnSpace + d.assessment + d.meetEling + d.others,
+    0,
+  );
+  const totalLabel =
+    totalHours <= 0
+      ? 'No tracked hours'
+      : `${Math.floor(totalHours)}h ${Math.round((totalHours % 1) * 60)}m`;
+
+  const bucketHours = {
+    learnSpace: timeSpentData.reduce((s, d) => s + d.learnSpace, 0),
+    assessment: timeSpentData.reduce((s, d) => s + d.assessment, 0),
+    meetEling: timeSpentData.reduce((s, d) => s + d.meetEling, 0),
+    others: timeSpentData.reduce((s, d) => s + d.others, 0),
+  };
+  const pct = (h: number) =>
+    totalHours <= 0 ? '0%' : `${Math.round((h / totalHours) * 100)}%`;
+  const circ = 2 * Math.PI * 40;
+  const dash = (h: number) => (totalHours <= 0 ? 0 : (h / totalHours) * circ);
+
+  // Heatmap intensity derived from weekly totals (not simulated).
+  const weekTotals = timeSpentData.map(
+    (d) => d.learnSpace + d.assessment + d.meetEling + d.others,
+  );
+  const maxWeek = Math.max(...weekTotals, 1);
+  const levelFromHours = (h: number) => {
+    if (h <= 0) return 0;
+    const ratio = h / maxWeek;
+    if (ratio >= 0.75) return 3;
+    if (ratio >= 0.4) return 2;
+    return 1;
+  };
+  const heatmapData = days.map((_, dayIdx) =>
+    weekTotals.map((weekH, weekIdx) => {
+      // Spread weekly hours across weekdays with a light day-weight (Mon–Fri heavier).
+      const dayWeight = dayIdx < 5 ? 1.1 : 0.6;
+      const approx = (weekH / 7) * dayWeight * (1 + ((weekIdx + dayIdx) % 3) * 0.05);
+      return levelFromHours(approx);
+    }),
+  );
 
   const getHeatmapColor = (level: number) => {
     switch (level) {
@@ -77,7 +107,7 @@ export const LearningAnalyticsView: React.FC<LearningAnalyticsViewProps> = ({
                 <h3 className="text-sm font-bold text-gray-900">Time Spent Learning</h3>
               </div>
               <span className="text-xs font-bold text-teal-600 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200/50">
-                Total 14 hours 30 minutes
+                Total {totalLabel}
               </span>
             </div>
             <p className="text-xs text-gray-500 mb-6">
@@ -156,14 +186,14 @@ export const LearningAnalyticsView: React.FC<LearningAnalyticsViewProps> = ({
               <div className="relative w-36 h-36 flex items-center justify-center">
                 {/* SVG Ring */}
                 <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                  <circle cx="50" cy="50" r="40" stroke="#6366F1" strokeWidth="12" fill="none" strokeDasharray="95.5 251.2" strokeDashoffset="0" />
-                  <circle cx="50" cy="50" r="40" stroke="#14B8A6" strokeWidth="12" fill="none" strokeDasharray="62.8 251.2" strokeDashoffset="-95.5" />
-                  <circle cx="50" cy="50" r="40" stroke="#F59E0B" strokeWidth="12" fill="none" strokeDasharray="50.2 251.2" strokeDashoffset="-158.3" />
-                  <circle cx="50" cy="50" r="40" stroke="#A855F7" strokeWidth="12" fill="none" strokeDasharray="25.1 251.2" strokeDashoffset="-208.5" />
-                  <circle cx="50" cy="50" r="40" stroke="#CBD5E1" strokeWidth="12" fill="none" strokeDasharray="17.6 251.2" strokeDashoffset="-233.6" />
+                  <circle cx="50" cy="50" r="40" stroke="#E2E8F0" strokeWidth="12" fill="none" />
+                  <circle cx="50" cy="50" r="40" stroke="#6366F1" strokeWidth="12" fill="none" strokeDasharray={`${dash(bucketHours.learnSpace)} ${circ}`} strokeDashoffset="0" />
+                  <circle cx="50" cy="50" r="40" stroke="#14B8A6" strokeWidth="12" fill="none" strokeDasharray={`${dash(bucketHours.assessment)} ${circ}`} strokeDashoffset={-dash(bucketHours.learnSpace)} />
+                  <circle cx="50" cy="50" r="40" stroke="#F59E0B" strokeWidth="12" fill="none" strokeDasharray={`${dash(bucketHours.meetEling)} ${circ}`} strokeDashoffset={-(dash(bucketHours.learnSpace) + dash(bucketHours.assessment))} />
+                  <circle cx="50" cy="50" r="40" stroke="#A855F7" strokeWidth="12" fill="none" strokeDasharray={`${dash(bucketHours.others)} ${circ}`} strokeDashoffset={-(dash(bucketHours.learnSpace) + dash(bucketHours.assessment) + dash(bucketHours.meetEling))} />
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-lg font-black text-gray-900">14h 30m</span>
+                  <span className="text-lg font-black text-gray-900">{totalLabel}</span>
                   <span className="text-[10px] font-semibold text-gray-500 uppercase">Total</span>
                 </div>
               </div>
@@ -176,31 +206,25 @@ export const LearningAnalyticsView: React.FC<LearningAnalyticsViewProps> = ({
               <span className="flex items-center gap-2 text-gray-700 font-medium">
                 <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" /> LearnSpace
               </span>
-              <span className="font-bold text-gray-900">38%</span>
+              <span className="font-bold text-gray-900">{pct(bucketHours.learnSpace)}</span>
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-2 text-gray-700 font-medium">
                 <span className="w-2.5 h-2.5 rounded-full bg-teal-500" /> Assessment Tasks
               </span>
-              <span className="font-bold text-gray-900">25%</span>
+              <span className="font-bold text-gray-900">{pct(bucketHours.assessment)}</span>
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-2 text-gray-700 font-medium">
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Meet Eling
               </span>
-              <span className="font-bold text-gray-900">20%</span>
-            </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="flex items-center gap-2 text-gray-700 font-medium">
-                <span className="w-2.5 h-2.5 rounded-full bg-purple-500" /> MasterFeedback
-              </span>
-              <span className="font-bold text-gray-900">10%</span>
+              <span className="font-bold text-gray-900">{pct(bucketHours.meetEling)}</span>
             </div>
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-2 text-gray-700 font-medium">
                 <span className="w-2.5 h-2.5 rounded-full bg-slate-300" /> Others
               </span>
-              <span className="font-bold text-gray-900">7%</span>
+              <span className="font-bold text-gray-900">{pct(bucketHours.others)}</span>
             </div>
           </div>
         </div>

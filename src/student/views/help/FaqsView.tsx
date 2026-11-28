@@ -18,6 +18,7 @@ export const FaqsView: React.FC<FaqsViewProps> = ({
   onToggleFaq,
 }) => {
   const [faqSearch, setFaqSearch] = useState('');
+  const [helpfulById, setHelpfulById] = useState<Record<string, 'yes' | 'no'>>({});
 
   const categories = [
     'All Categories',
@@ -126,12 +127,25 @@ export const FaqsView: React.FC<FaqsViewProps> = ({
                       <div className="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-400">
                         <span>Was this answer helpful?</span>
                         <div className="flex items-center gap-2">
-                          <button className="px-2.5 py-1 rounded-md bg-gray-50 hover:bg-teal-50 hover:text-teal-700 transition-colors cursor-pointer">
+                          <button
+                            type="button"
+                            onClick={() => setHelpfulById((prev) => ({ ...prev, [faq.id]: 'yes' }))}
+                            className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${helpfulById[faq.id] === 'yes' ? 'bg-teal-50 text-teal-700' : 'bg-gray-50 hover:bg-teal-50 hover:text-teal-700'}`}
+                          >
                             Yes 👍
                           </button>
-                          <button className="px-2.5 py-1 rounded-md bg-gray-50 hover:bg-gray-100 transition-colors cursor-pointer">
+                          <button
+                            type="button"
+                            onClick={() => setHelpfulById((prev) => ({ ...prev, [faq.id]: 'no' }))}
+                            className={`px-2.5 py-1 rounded-md transition-colors cursor-pointer ${helpfulById[faq.id] === 'no' ? 'bg-rose-50 text-rose-700' : 'bg-gray-50 hover:bg-gray-100'}`}
+                          >
                             No 👎
                           </button>
+                          {helpfulById[faq.id] ? (
+                            <span className="text-[10px] text-gray-500">
+                              Saved on this page only.
+                            </span>
+                          ) : null}
                         </div>
                       </div>
                     </div>

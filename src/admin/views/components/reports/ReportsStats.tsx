@@ -119,8 +119,10 @@ export const ReportsStats: React.FC<ReportsStatsProps> = ({ stats }) => {
 
             {/* Bottom Trend Row (Full width of card, zero clipping) */}
             <div className="mt-2 flex items-center gap-1 text-[10px] xl:text-[10.5px] leading-none min-w-0">
-              <ArrowUp className="w-3 h-3 text-emerald-600 stroke-[2.5] shrink-0" />
-              <span className="font-bold text-emerald-600 shrink-0">
+              {(changeHighlight.startsWith('+') || changeHighlight.startsWith('-')) && (
+                <ArrowUp className="w-3 h-3 text-emerald-600 stroke-[2.5] shrink-0" />
+              )}
+              <span className={`font-bold shrink-0 ${changeHighlight.startsWith('+') || changeHighlight.startsWith('-') ? 'text-emerald-600' : 'text-slate-500'}`}>
                 {changeHighlight}
               </span>
               {changeRest && (

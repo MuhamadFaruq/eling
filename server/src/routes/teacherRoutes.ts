@@ -36,6 +36,7 @@ router.get('/feedbacks', teacherController.getFeedbacks);
 router.post('/feedbacks', validate({ body: createTeacherFeedbackSchema }), teacherController.createFeedback);
 
 router.get('/students', teacherController.getStudents);
+router.get('/skill-progress', teacherController.getSkillProgress);
 
 router.get('/materials', teacherController.getMaterials);
 router.post('/materials', validate({ body: createMaterialSchema }), teacherController.createMaterial);

@@ -77,6 +77,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
   const [mode, setMode] = useState<ClassMode>('Online');
   const [roomOrPlatform, setRoomOrPlatform] = useState('');
   const [meetingUrl, setMeetingUrl] = useState('');
+  const [skillFocus, setSkillFocus] = useState('');
   const [notes, setNotes] = useState('');
 
   const matchedStudentCount = useMemo(() => {
@@ -109,6 +110,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
       setMode(editingClass.mode || 'Online');
       setRoomOrPlatform(editingClass.roomOrPlatform || '');
       setMeetingUrl(editingClass.meetingUrl || '');
+      setSkillFocus(editingClass.skillFocus || '');
       setNotes(editingClass.notes || '');
     } else {
       setClassName('');
@@ -124,6 +126,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
       setMode('Online');
       setRoomOrPlatform('');
       setMeetingUrl('');
+      setSkillFocus('Grammar');
       setNotes('');
     }
   }, [isOpen, editingClass, prefillSlot, canManageTeachers]);
@@ -213,6 +216,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
       capacity: Math.max(1, resolvedCapacity),
       roomOrPlatform: roomOrPlatform.trim() || 'Elingway Live Room A',
       meetingUrl: mode !== 'Offline' ? meetingUrl.trim() : '',
+      skillFocus,
       topic: topic.trim(),
       notes: notes.trim(),
       cohort: cohort.trim(),
@@ -301,7 +305,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
                 Program *
@@ -320,6 +324,23 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
                       {p}
                     </option>
                   ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Class skill focus
+              </label>
+              <select
+                value={skillFocus}
+                onChange={(e) => setSkillFocus(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="">Not set</option>
+                {['Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar'].map((skill) => (
+                  <option key={skill} value={skill}>
+                    {skill}
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -617,7 +638,10 @@ export const ClassDetailModal: React.FC<{
             <h3 className="text-base font-extrabold text-slate-800 mt-1 truncate">
               {classItem.className}
             </h3>
-            <p className="text-xs text-slate-500">{classItem.program}</p>
+            <p className="text-xs text-slate-500">
+              {classItem.program}
+              {` · Skill focus: ${classItem.skillFocus || 'Not set'}`}
+            </p>
           </div>
           <button
             type="button"

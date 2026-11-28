@@ -11,7 +11,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 
-export const AchievementTestView: React.FC = () => {
+export const AchievementTestView: React.FC<{ onStart?: () => void }> = ({ onStart }) => {
   const [activeTab, setActiveTab] = useState<'info' | 'sections' | 'instructions' | 'tech'>('info');
 
   return (
@@ -104,7 +104,7 @@ export const AchievementTestView: React.FC = () => {
             </div>
           </div>
 
-          <button className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer">
+          <button type="button" onClick={onStart} className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer">
             <span>Start Test</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>

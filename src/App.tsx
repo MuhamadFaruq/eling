@@ -376,6 +376,8 @@ function AppShell() {
   const [calendarSubTab, setCalendarSubTab] = useState<CalendarTab>('monthly');
   const [helpSubTab, setHelpSubTab] = useState<HelpSupportTab>('help-center');
 
+  const [attendanceFocus, setAttendanceFocus] = useState<{ classCode: string; sessionDate: string } | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false,
   );
@@ -455,10 +457,17 @@ function AppShell() {
       setActiveNav(next.nav);
     };
 
+    const handleInAppNavigate = (event: Event) => {
+      const nav = (event as CustomEvent<NavItemKey>).detail;
+      if (nav) setActiveNav(nav);
+    };
+
     window.addEventListener('popstate', handlePopState);
+    window.addEventListener('elingway:navigate', handleInAppNavigate);
 
     return () => {
       window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('elingway:navigate', handleInAppNavigate);
     };
   }, []);
 
@@ -469,30 +478,53 @@ function AppShell() {
     superadmin: { email: 'superadmin@elingway.id', password: 'admin123', name: 'Super Administrator', avatar: '/image/superadmin/avatar-karin.png' },
   };
 
+  const loginForRole = (role: UserRole) => {
+    const cred = DEMO_ROLE_CREDENTIALS[role];
+    return adminApi.login(cred.email, cred.password).then((res) => {
+      if (!res?.success || !res.data?.user) return false;
+      const profile: AuthUserProfile = {
+        id: res.data.user.id || role,
+        name: res.data.user.name || cred.name,
+        email: res.data.user.email || cred.email,
+        role,
+      };
+      setCurrentUser(profile);
+      localStorage.setItem('elingway_auth_user', JSON.stringify(profile));
+      return true;
+    });
+  };
+
   const handleRoleChange = (role: UserRole, skipDemoLogin = false) => {
+    if (IS_DEMO_MODE && !skipDemoLogin) {
+      loginForRole(role)
+        .then((ok) => {
+          if (!ok) return;
+          setCurrentRole(role);
+          setActiveNav(DEFAULT_NAV_BY_ROLE[role]);
+        })
+        .catch(() => {});
+      return;
+    }
     setCurrentRole(role);
     setActiveNav(DEFAULT_NAV_BY_ROLE[role]);
-    if (IS_DEMO_MODE && !skipDemoLogin) {
-      const cred = DEMO_ROLE_CREDENTIALS[role];
-      if (cred) {
-        adminApi
-          .login(cred.email, cred.password)
-          .then((res) => {
-            if (res?.success && res.data?.user) {
-              const profile: AuthUserProfile = {
-                id: res.data.user.id || role,
-                name: res.data.user.name || cred.name,
-                email: res.data.user.email || cred.email,
-                role,
-              };
-              setCurrentUser(profile);
-              localStorage.setItem('elingway_auth_user', JSON.stringify(profile));
-            }
-          })
-          .catch(() => {});
-      }
-    }
   };
+
+  useEffect(() => {
+    if (!IS_DEMO_MODE) {
+      setSessionReady(true);
+      return;
+    }
+    const cred = DEMO_ROLE_CREDENTIALS[currentRole];
+    if (currentUser?.role === currentRole && currentUser.email === cred.email) {
+      setSessionReady(true);
+      return;
+    }
+    loginForRole(currentRole)
+      .catch(() => false)
+      .finally(() => setSessionReady(true));
+    // Align the saved account with the role already open in the address bar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleLoginSuccess = (user: AuthUserProfile) => {
     setCurrentUser(user);
@@ -508,6 +540,9 @@ function AppShell() {
 
   // Render dashboard based on selected role
   const renderDashboardContent = () => {
+    if (!sessionReady) {
+      return <div className="p-6 text-sm text-slate-500">Opening your account…</div>;
+    }
     if (currentRole === 'teacher') {
       switch (activeNav) {
         case 'teacher-classes':
@@ -517,11 +552,23 @@ function AppShell() {
             />
           );
         case 'teacher-attendance':
-          return <TeacherAttendanceView />;
+          return (
+            <TeacherAttendanceView
+              initialClassCode={attendanceFocus?.classCode}
+              initialDate={attendanceFocus?.sessionDate}
+            />
+          );
         case 'teacher-discussions':
           return <TeacherDiscussionsView />;
         case 'teacher-schedule':
-          return <TeacherScheduleView />;
+          return (
+            <TeacherScheduleView
+              onOpenAttendance={(classCode, sessionDate) => {
+                setAttendanceFocus({ classCode, sessionDate });
+                setActiveNav('teacher-attendance');
+              }}
+            />
+          );
         case 'teacher-grading':
           return <TeacherGradingView />;
         case 'teacher-feedback':

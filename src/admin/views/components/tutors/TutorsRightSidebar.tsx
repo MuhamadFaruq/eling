@@ -234,7 +234,7 @@ export const TutorsRightSidebar: React.FC<TutorsRightSidebarProps> = ({
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
               <span className="text-base font-black text-slate-800 leading-none">
-                28
+                {summarySegments.reduce((sum, seg) => sum + seg.count, 0)}
               </span>
               <span className="text-[8.5px] font-semibold text-slate-400 mt-0.5">
                 Total Tutors

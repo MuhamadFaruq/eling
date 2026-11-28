@@ -324,7 +324,7 @@ export const SendMessageModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
   selectedCount: number;
-  onSend: (subject: string) => void;
+  onSend: (subject: string, body: string) => void;
 }> = ({ isOpen, onClose, selectedCount, onSend }) => {
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
@@ -334,7 +334,7 @@ export const SendMessageModal: React.FC<{
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!subject.trim()) return;
-    onSend(subject.trim());
+    onSend(subject.trim(), body.trim());
     setSubject('');
     setBody('');
   };

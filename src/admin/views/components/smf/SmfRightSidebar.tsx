@@ -39,7 +39,13 @@ export const SmfRightSidebar: React.FC<SmfRightSidebarProps> = ({
 }) => {
   const radius = 36;
   const circumference = 2 * Math.PI * radius;
-  const completenessPercent = 92;
+  const completenessPercent =
+    dataCompleteness.length === 0
+      ? 0
+      : Math.round(
+          dataCompleteness.reduce((sum, item) => sum + item.percentage, 0) /
+            dataCompleteness.length,
+        );
   const filledLen = (completenessPercent / 100) * circumference;
 
   const getAlertStyle = (severity: SmfAlertItem['severity']) => {
@@ -148,7 +154,7 @@ export const SmfRightSidebar: React.FC<SmfRightSidebarProps> = ({
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
               <span className="text-base font-black text-slate-800 leading-none">
-                92%
+                {completenessPercent}%
               </span>
               <span className="text-[8.5px] font-semibold text-slate-400 mt-0.5">
                 Complete

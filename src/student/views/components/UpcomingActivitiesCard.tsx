@@ -1,5 +1,6 @@
 import React from 'react';
 import { Play, HelpCircle, FileText, Users, ArrowRight } from 'lucide-react';
+import { navigateTo } from '../../../lib/navigate';
 import { UpcomingActivity } from '../../models/studentModel';
 
 interface UpcomingActivitiesCardProps {
@@ -40,7 +41,7 @@ export const UpcomingActivitiesCard: React.FC<UpcomingActivitiesCardProps> = ({ 
     <div className="bg-white border border-slate-100 rounded-2xl p-4 shadow-2xs hover:shadow-xs transition-shadow">
       <div className="flex items-center justify-between mb-3">
         <h3 className="font-bold text-xs text-slate-800">Upcoming Activities</h3>
-        <button className="text-[11px] font-semibold text-[#2D9CDB] hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
+        <button type="button" onClick={() => navigateTo('calendar')} className="text-[11px] font-semibold text-[#2D9CDB] hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
           <span>View Calendar</span>
           <ArrowRight className="w-3 h-3" />
         </button>

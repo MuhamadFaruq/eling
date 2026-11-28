@@ -14,12 +14,7 @@ import {
   AssessmentType,
   RecentSubmissionItem,
   RubricItem,
-  initialAssessmentStats,
-  initialOverviewSegments,
-  initialRecentSubmissions,
-  initialRubricsList,
-  initialScoreTrend12Months,
-  initialScoreTrend6Months,
+  ScoreTrendPoint,
 } from '../models/assessmentModel';
 
 export type AssessmentTypeFilter = 'All' | AssessmentType;
@@ -37,7 +32,6 @@ export interface NewAssessmentInput {
 export function useAssessment() {
   const [activeTab, setActiveTab] =
     useState<AdminAssessmentTab>('assessment-list');
-  const [stats] = useState<AssessmentStatItem[]>(initialAssessmentStats);
   const [assessments, setAssessments] = useState<AdminAssessmentItem[]>([]);
   const [assessmentCategories, setAssessmentCategories] = useState<CatalogCategoryItem[]>(
     DEFAULT_CATALOG_CATEGORIES.assessmentCategories
@@ -48,13 +42,8 @@ export function useAssessment() {
     'TRIUMPH Program',
     'EXCLUSIVE Program',
   ]);
-  const [overviewSegments] = useState<AssessmentOverviewSegment[]>(
-    initialOverviewSegments
-  );
-  const [recentSubmissions] = useState<RecentSubmissionItem[]>(
-    initialRecentSubmissions
-  );
-  const [rubrics] = useState<RubricItem[]>(initialRubricsList);
+  const [recentSubmissions] = useState<RecentSubmissionItem[]>([]);
+  const [rubrics] = useState<RubricItem[]>([]);
 
   // Filters & search
   const [typeFilter, setTypeFilter] = useState<AssessmentTypeFilter>('All');
@@ -180,6 +169,74 @@ export function useAssessment() {
     return counts;
   }, [assessments, assessmentCategories]);
 
+  const stats = useMemo<AssessmentStatItem[]>(() => {
+    const withScore = assessments.filter((a) => a.avgScoreNum > 0);
+    const avgScore =
+      withScore.length === 0
+        ? 0
+        : Math.round(
+            withScore.reduce((sum, a) => sum + a.avgScoreNum, 0) / withScore.length,
+          );
+    const active = assessments.filter((a) => a.status === 'Active').length;
+    const taken = assessments.reduce((sum, a) => {
+      const n = Number(String(a.submissions).split('/')[0]);
+      return sum + (Number.isFinite(n) ? n : 0);
+    }, 0);
+    return [
+      {
+        id: 'as-1',
+        label: 'Total Assessments',
+        value: String(assessments.length),
+        change: 'From live roster',
+        type: 'total',
+      },
+      {
+        id: 'as-2',
+        label: 'Assessments Taken',
+        value: taken.toLocaleString('en-US'),
+        change: 'Submission counts',
+        type: 'taken',
+      },
+      {
+        id: 'as-3',
+        label: 'Average Score',
+        value: withScore.length ? `${avgScore}%` : '—',
+        change: 'Across scored items',
+        type: 'score',
+      },
+      {
+        id: 'as-4',
+        label: 'Completion Rate',
+        value: assessments.length
+          ? `${Math.round((active / assessments.length) * 100)}%`
+          : '—',
+        change: 'Active share of total',
+        type: 'completion',
+      },
+    ];
+  }, [assessments]);
+
+  const overviewSegments = useMemo<AssessmentOverviewSegment[]>(() => {
+    const palette: Record<string, { colorHex: string; dotClass: string }> = {
+      Quiz: { colorHex: '#8B5CF6', dotClass: 'bg-purple-500' },
+      'Individual Assignment': { colorHex: '#3B82F6', dotClass: 'bg-blue-500' },
+      'Form-focused Task': { colorHex: '#10B981', dotClass: 'bg-emerald-500' },
+      'Achievement Test': { colorHex: '#F59E0B', dotClass: 'bg-amber-500' },
+    };
+    const total = Math.max(assessments.length, 1);
+    const types = Array.from(new Set(assessments.map((a) => a.type)));
+    return types.map((label) => {
+      const count = assessments.filter((a) => a.type === label).length;
+      const style = palette[label] || { colorHex: '#94A3B8', dotClass: 'bg-slate-400' };
+      return {
+        label,
+        count,
+        percentage: assessments.length ? Math.round((count / total) * 100) : 0,
+        ...style,
+      };
+    });
+  }, [assessments]);
+
   const filteredAssessments = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
@@ -202,10 +259,9 @@ export function useAssessment() {
     });
   }, [assessments, typeFilter, programFilter, searchQuery, sortBy]);
 
-  const scoreTrendData = useMemo(() => {
-    return trendPeriod === 'Last 12 Months'
-      ? initialScoreTrend12Months
-      : initialScoreTrend6Months;
+  const scoreTrendData = useMemo<ScoreTrendPoint[]>(() => {
+    void trendPeriod;
+    return [];
   }, [trendPeriod]);
 
   const resetFilters = () => {

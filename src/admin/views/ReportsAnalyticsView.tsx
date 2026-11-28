@@ -1,6 +1,7 @@
 import React from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { useReportsAnalytics } from '../controllers/useReportsAnalytics';
+import { adminApi } from '../services/adminApi';
 import { ReportsHero } from './components/reports/ReportsHero';
 import { ReportsStats } from './components/reports/ReportsStats';
 import { ReportsTabs } from './components/reports/ReportsTabs';
@@ -9,6 +10,7 @@ import {
   LearnerProgressChartCard,
   VerticalBarChartCard,
 } from './components/reports/ReportsOverviewCharts';
+import { LiveGradeReport } from './components/reports/LiveGradeReport';
 import { TopPerformingClassesTable } from './components/reports/TopPerformingClassesTable';
 import { ReportsRightSidebar } from './components/reports/ReportsRightSidebar';
 import {
@@ -30,8 +32,10 @@ export const ReportsAnalyticsView: React.FC = () => {
     setActiveTab,
     stats,
     progressSeries,
+    monthLabels,
     completionBars,
     engagementSegments,
+    engagementTotal,
     assessmentBars,
     topClasses,
     allTopClasses,
@@ -67,6 +71,7 @@ export const ReportsAnalyticsView: React.FC = () => {
     toastMessage,
     showToast,
     generateReport,
+    downloadReport,
   } = useReportsAnalytics();
 
   return (
@@ -100,6 +105,7 @@ export const ReportsAnalyticsView: React.FC = () => {
                   series={progressSeries}
                   period={progressPeriod}
                   onPeriodChange={setProgressPeriod}
+                  monthLabels={monthLabels}
                 />
                 <VerticalBarChartCard
                   title="Program Completion Rate"
@@ -118,6 +124,7 @@ export const ReportsAnalyticsView: React.FC = () => {
                   segments={engagementSegments}
                   period={engagementPeriod}
                   onPeriodChange={setEngagementPeriod}
+                  centerValue={engagementTotal}
                 />
                 <VerticalBarChartCard
                   title="Assessment Performance"
@@ -131,11 +138,11 @@ export const ReportsAnalyticsView: React.FC = () => {
               </div>
 
               {/* Row 3: Top Performing Classes Table */}
+              <LiveGradeReport onNotify={showToast} />
+
               <TopPerformingClassesTable
                 classes={topClasses}
-                onExportClassReport={(cls) =>
-                  showToast(`Exported performance snapshot for ${cls}.`)
-                }
+                onExportClassReport={(cls) => downloadReport(`${cls} performance`, 'CSV')}
               />
             </div>
           )}
@@ -143,18 +150,18 @@ export const ReportsAnalyticsView: React.FC = () => {
           {activeTab === 'learner-progress' && (
             <LearnerProgressAnalyticsTab
               series={progressSeries}
+              monthLabels={monthLabels}
               period={progressPeriod}
               onPeriodChange={setProgressPeriod}
               classes={allTopClasses}
-              onExportClass={(cls) =>
-                showToast(`Exported progress report for ${cls}.`)
-              }
+              onExportClass={(cls) => downloadReport(`${cls} progress`, 'CSV')}
             />
           )}
 
           {activeTab === 'engagement' && (
             <EngagementAnalyticsTab
               segments={engagementSegments}
+              centerValue={engagementTotal}
               period={engagementPeriod}
               onPeriodChange={setEngagementPeriod}
             />
@@ -176,18 +183,22 @@ export const ReportsAnalyticsView: React.FC = () => {
               onProgramChange={setCompletionProgram}
               programOptions={programOptions}
               classes={allTopClasses}
-              onExportClass={(cls) =>
-                showToast(`Exported program summary for ${cls}.`)
-              }
+              onExportClass={(cls) => downloadReport(`${cls} program summary`, 'CSV')}
             />
           )}
 
           {activeTab === 'export-reports' && (
+            <div className="space-y-4">
+            <LiveGradeReport onNotify={showToast} />
             <ExportReportsTabView
               reports={recentReports}
-              onDownload={(title) => showToast(`Downloading "${title}"...`)}
+              onDownload={(title) => {
+                const format = recentReports.find((report) => report.title === title)?.format || 'PDF';
+                downloadReport(title, format);
+              }}
               onGenerateNew={() => setIsGenerateModalOpen(true)}
             />
+            </div>
           )}
         </div>
 
@@ -210,11 +221,19 @@ export const ReportsAnalyticsView: React.FC = () => {
             onClearAllFilters={clearAllFilters}
             recentReports={recentReports}
             onOpenGenerateReport={() => setIsGenerateModalOpen(true)}
-            onExportCsv={() => showToast('Exported analytics dataset as CSV.')}
+            onExportCsv={() => {
+              adminApi
+                .downloadGradeReportCsv()
+                .then(() => showToast('Student grade report downloaded.'))
+                .catch(() => showToast('Could not download the grade report.'));
+            }}
             onOpenScheduleReport={() => setIsScheduleModalOpen(true)}
             onOpenCustomAnalytics={() => setIsCustomModalOpen(true)}
             onSwitchTab={setActiveTab}
-            onDownloadFile={(title) => showToast(`Downloading "${title}"...`)}
+            onDownloadFile={(title) => {
+              const format = recentReports.find((report) => report.title === title)?.format || 'PDF';
+              downloadReport(title, format);
+            }}
           />
         </div>
       </div>
@@ -231,7 +250,7 @@ export const ReportsAnalyticsView: React.FC = () => {
         onClose={() => setIsScheduleModalOpen(false)}
         onSchedule={(freq) => {
           setIsScheduleModalOpen(false);
-          showToast(`Scheduled automated report (${freq}).`);
+          showToast(`Automated report scheduling is not installed (${freq}).`);
         }}
       />
 
@@ -240,7 +259,7 @@ export const ReportsAnalyticsView: React.FC = () => {
         onClose={() => setIsCustomModalOpen(false)}
         onConfirm={() => {
           setIsCustomModalOpen(false);
-          showToast('Custom analytics widgets applied to view.');
+          showToast('Custom analytics widgets are not installed.');
         }}
       />
     </div>

@@ -1,9 +1,9 @@
 import { useState, useMemo, useEffect } from 'react';
-import { TeacherClassItem, initialTeacherClasses } from '../models/teacherModel';
+import { TeacherClassItem } from '../models/teacherModel';
 import { teacherApi } from '../services/teacherApi';
 
 export function useTeacherClasses() {
-  const [classes, setClasses] = useState<TeacherClassItem[]>(initialTeacherClasses);
+  const [classes, setClasses] = useState<TeacherClassItem[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [programFilter, setProgramFilter] = useState('All');
   const [selectedClass, setSelectedClass] = useState<TeacherClassItem | null>(null);
@@ -21,7 +21,7 @@ export function useTeacherClasses() {
     teacherApi
       .getClasses()
       .then((res) => {
-        if (active && res.success && Array.isArray(res.data) && res.data.length > 0) {
+        if (active && res.success && Array.isArray(res.data)) {
           setClasses(res.data);
         }
       })

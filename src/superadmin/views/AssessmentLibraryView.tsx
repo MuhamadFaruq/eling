@@ -215,7 +215,6 @@ export const AssessmentLibraryView: React.FC = () => {
   const table = useTableControls({
     rows: records,
     getRowId: (r) => r.id,
-    virtualTotal: 12846,
     initialPageSize: 8,
     matches: (row, q) => {
       if (
@@ -423,31 +422,27 @@ export const AssessmentLibraryView: React.FC = () => {
         items={[
           {
             label: 'Total Items',
-            value: '12,846',
+            value: records.length.toLocaleString('en-US'),
             icon: <FileText />,
             tone: 'blue',
-            trend: { direction: 'up', value: '+8%', text: 'from last month', tone: 'green' },
           },
           {
             label: 'Question Banks',
-            value: '36',
+            value: records.filter((r) => r.type === 'Question Bank').length.toLocaleString('en-US'),
             icon: <Layers />,
             tone: 'purple',
-            trend: { direction: 'up', value: '+3', text: 'new this month', tone: 'green' },
           },
           {
             label: 'Test Packages',
-            value: '28',
+            value: records.filter((r) => r.type === 'Test Package').length.toLocaleString('en-US'),
             icon: <ClipboardCheck />,
             tone: 'amber',
-            trend: { direction: 'up', value: '+2', text: 'new this month', tone: 'green' },
           },
           {
             label: 'Rubrics',
-            value: '18',
+            value: records.filter((r) => r.type === 'Rubric').length.toLocaleString('en-US'),
             icon: <ChartColumn />,
             tone: 'red',
-            trend: { direction: 'up', value: '+1', text: 'new this month', tone: 'green' },
           },
         ]}
       />

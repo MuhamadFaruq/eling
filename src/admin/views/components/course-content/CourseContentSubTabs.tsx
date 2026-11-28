@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Clock,
   FileText,
@@ -72,7 +72,9 @@ export const LearningUnitsTabView: React.FC<{ units: LearningUnitItem[] }> = ({
 export const MaterialsLibraryTabView: React.FC<{
   materials: MaterialLibraryItem[];
   onOpenUpload: () => void;
-}> = ({ materials, onOpenUpload }) => (
+}> = ({ materials, onOpenUpload }) => {
+  const [downloadNote, setDownloadNote] = useState<string | null>(null);
+  return (
   <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-xs space-y-4">
     <div className="flex items-center justify-between">
       <div>
@@ -90,6 +92,7 @@ export const MaterialsLibraryTabView: React.FC<{
         <span>Upload File</span>
       </button>
     </div>
+    {downloadNote ? <p className="text-[11px] text-slate-500">{downloadNote}</p> : null}
 
     <div className="overflow-x-auto">
       <table className="w-full text-left text-xs">
@@ -118,6 +121,7 @@ export const MaterialsLibraryTabView: React.FC<{
               <td className="py-3 text-right">
                 <button
                   type="button"
+                  onClick={() => setDownloadNote(`"${m.title}" has no downloadable file path stored.`)}
                   className="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 cursor-pointer"
                   aria-label="Download material"
                 >
@@ -130,7 +134,8 @@ export const MaterialsLibraryTabView: React.FC<{
       </table>
     </div>
   </div>
-);
+  );
+};
 
 export const QuestionBankTabView: React.FC<{ questions: QuestionBankItem[] }> = ({
   questions,

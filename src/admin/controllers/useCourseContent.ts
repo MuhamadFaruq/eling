@@ -15,11 +15,6 @@ import {
   ContentTemplateItem,
   initialContentCategories,
   initialContentTemplates,
-  initialCourseStats,
-  initialLearningUnits,
-  initialMaterialsLibrary,
-  initialQuestionBank,
-  initialRecentUploads,
 } from '../models/courseContentModel';
 
 export interface NewCourseInput {
@@ -40,7 +35,6 @@ export interface NewUploadInput {
 
 export function useCourseContent() {
   const [activeTab, setActiveTab] = useState<CourseContentTab>('courses');
-  const [stats] = useState<CourseStatItem[]>(initialCourseStats);
   const [courses, setCourses] = useState<AdminCourseItem[]>([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
     'SHINE Program',
@@ -52,10 +46,10 @@ export function useCourseContent() {
     DEFAULT_CATALOG_CATEGORIES.courseCategories.map((c) => c.label)
   );
   const [categories] = useState<ContentCategoryItem[]>(initialContentCategories);
-  const [recentUploads, setRecentUploads] = useState<RecentUploadItem[]>(initialRecentUploads);
-  const [learningUnits] = useState<LearningUnitItem[]>(initialLearningUnits);
-  const [materials] = useState<MaterialLibraryItem[]>(initialMaterialsLibrary);
-  const [questions] = useState<QuestionBankItem[]>(initialQuestionBank);
+  const [recentUploads, setRecentUploads] = useState<RecentUploadItem[]>([]);
+  const [learningUnits] = useState<LearningUnitItem[]>([]);
+  const [materials] = useState<MaterialLibraryItem[]>([]);
+  const [questions] = useState<QuestionBankItem[]>([]);
   const [templates] = useState<ContentTemplateItem[]>(initialContentTemplates);
 
   // Filters & search
@@ -127,6 +121,45 @@ export function useCourseContent() {
       Archived: archived,
     };
   }, [courses]);
+
+  const stats = useMemo<CourseStatItem[]>(() => {
+    const units = courses.reduce((sum, c) => sum + Number(c.unitsCount || 0), 0);
+    const programs = new Set(courses.map((c) => c.program).filter(Boolean)).size;
+    return [
+      {
+        id: 'st-courses',
+        label: 'Total Courses',
+        value: String(courses.length),
+        subtext: 'From live roster',
+        isPositive: true,
+        type: 'courses',
+      },
+      {
+        id: 'st-units',
+        label: 'Total Learning Units',
+        value: String(units || learningUnits.length),
+        subtext: 'Across courses',
+        isPositive: true,
+        type: 'units',
+      },
+      {
+        id: 'st-multimedia',
+        label: 'Multimedia Resources',
+        value: String(materials.length + recentUploads.length),
+        subtext: 'Uploaded materials',
+        isPositive: true,
+        type: 'multimedia',
+      },
+      {
+        id: 'st-programs',
+        label: 'Programs',
+        value: String(programs || availablePrograms.length),
+        subtext: 'Linked programs',
+        isPositive: false,
+        type: 'programs',
+      },
+    ];
+  }, [courses, learningUnits.length, materials.length, recentUploads.length, availablePrograms.length]);
 
   const filteredCourses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

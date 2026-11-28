@@ -229,7 +229,12 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
 
           {/* 5. Achievement Test Workspace */}
           {activeTab === 'achievement' && (
-            <AchievementTestView />
+            <AchievementTestView
+              onStart={() => {
+                setActiveTab('quiz');
+                setViewMode('workspace');
+              }}
+            />
           )}
         </>
       )}

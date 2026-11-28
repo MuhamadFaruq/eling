@@ -203,7 +203,7 @@ export const LiveChatModal: React.FC<{
   const [messages, setMessages] = useState([
     {
       sender: 'agent',
-      text: 'Hi Karin! Welcome to Elingway Priority Institution Support. How can we assist you today?',
+      text: 'Live chat is not connected. Use a support ticket so the message is stored.',
     },
   ]);
 
@@ -218,7 +218,7 @@ export const LiveChatModal: React.FC<{
       { sender: 'user', text },
       {
         sender: 'agent',
-        text: 'Thank you! An institution specialist is reviewing your request right now.',
+        text: 'This message stays on this screen. It was not sent to a support agent.',
       },
     ]);
     setInput('');

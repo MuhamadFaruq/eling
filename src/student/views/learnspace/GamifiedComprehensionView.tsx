@@ -16,69 +16,21 @@ interface GameActivity {
   progressPercent?: number;
 }
 
-const mockActivities: GameActivity[] = [
-  {
-    id: 1,
-    title: '1. Listening Quest',
-    description: 'Listen to a conversation about campus facilities and answer the questions.',
-    thumbnail: '/image/game-listening.png',
-    status: 'completed',
-    score: '90 / 100',
-    stars: 3,
-    progressPercent: 100,
-  },
-  {
-    id: 2,
-    title: '2. Reading Challenge',
-    description: 'Read a short article about student life and complete the interactive tasks.',
-    thumbnail: '/image/game-reading.png',
-    status: 'in-progress',
-    progressPercent: 60,
-  },
-  {
-    id: 3,
-    title: '3. Grammar Match',
-    description: 'Drag and drop the words to make correct sentences.',
-    thumbnail: '/image/game-grammar.png',
-    status: 'not-started',
-    progressPercent: 0,
-  },
-  {
-    id: 4,
-    title: '4. Vocabulary Game',
-    description: 'Match the words with the correct pictures and definitions.',
-    thumbnail: '/image/game-vocab.png',
-    status: 'completed',
-    stars: 3,
-    progressPercent: 100,
-  },
-  {
-    id: 5,
-    title: '5. Real-Life Scenario',
-    description: 'Choose the best response in different campus situations.',
-    thumbnail: '/image/game-scenario.png',
-    status: 'not-started',
-    progressPercent: 0,
-  },
-];
-
-const mockLeaderboard = [
-  { rank: 1, name: 'Alya Santosa (You)', score: 90, avatar: '/image/avatar-alya.png', isUser: true },
-  { rank: 2, name: 'Rina Putri', score: 88, avatar: '/image/avatar-rina.png' },
-  { rank: 3, name: 'Dimas Arif', score: 85, avatar: '/image/girl.png' },
-  { rank: 4, name: 'Siti Rahma', score: 82, avatar: '/image/avatar-alya.png' },
-  { rank: 5, name: 'Budi Setiawan', score: 80, avatar: '/image/avatar-rina.png' },
-];
-
 export const GamifiedComprehensionView: React.FC = () => {
   const [filter, setFilter] = useState<'all' | 'todo' | 'completed'>('all');
   const [selectedActivity, setSelectedActivity] = useState<GameActivity | null>(null);
+  const [checkNote, setCheckNote] = useState<string | null>(null);
+  const [listNote, setListNote] = useState<string | null>(null);
+  const activities: GameActivity[] = [];
+  const leaderboard: { rank: number; name: string; score: number; avatar: string; isUser?: boolean }[] = [];
 
-  const filtered = mockActivities.filter((act) => {
+  const filtered = activities.filter((act) => {
     if (filter === 'todo') return act.status !== 'completed';
     if (filter === 'completed') return act.status === 'completed';
     return true;
   });
+  const todoCount = activities.filter((a) => a.status !== 'completed').length;
+  const completedCount = activities.filter((a) => a.status === 'completed').length;
 
   return (
     <div className="space-y-4">
@@ -158,7 +110,7 @@ export const GamifiedComprehensionView: React.FC = () => {
                     : 'text-slate-600 hover:text-slate-800'
                 }`}
               >
-                To Do (2)
+                To Do ({todoCount})
               </button>
               <button
                 onClick={() => setFilter('completed')}
@@ -168,13 +120,18 @@ export const GamifiedComprehensionView: React.FC = () => {
                     : 'text-slate-600 hover:text-slate-800'
                 }`}
               >
-                Completed (3)
+                Completed ({completedCount})
               </button>
             </div>
           </div>
 
           {/* Activity Cards Horizontal / Responsive Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3">
+            {filtered.length === 0 ? (
+              <p className="sm:col-span-2 lg:col-span-3 xl:col-span-5 text-xs text-slate-500 bg-white border border-slate-100 rounded-2xl p-4">
+                Gamified activities are not connected yet. No sample games are shown.
+              </p>
+            ) : null}
             {filtered.map((activity) => (
               <div
                 key={activity.id}
@@ -290,9 +247,14 @@ export const GamifiedComprehensionView: React.FC = () => {
                     the
                   </span>
                 </div>
-                <button className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer">
+                <button
+                  type="button"
+                  onClick={() => setCheckNote('Excuse me, where is the Central Library. Checked on this page only. No score was saved.')}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                >
                   Check Answer
                 </button>
+                {checkNote ? <p className="text-[11px] text-indigo-800">{checkNote}</p> : null}
               </div>
             </div>
           )}
@@ -370,10 +332,11 @@ export const GamifiedComprehensionView: React.FC = () => {
               <h4 className="text-sm font-extrabold text-slate-800">
                 Achievements
               </h4>
-              <button className="text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer">
+              <button type="button" onClick={() => setListNote('The badges below are the ones shown for this unit.')} className="text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer">
                 View All →
               </button>
             </div>
+            {listNote ? <p className="text-[11px] text-slate-500 mb-2">{listNote}</p> : null}
 
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="p-2.5 rounded-xl bg-amber-50/50 border border-amber-100 flex flex-col items-center">
@@ -417,13 +380,16 @@ export const GamifiedComprehensionView: React.FC = () => {
               <h4 className="text-sm font-extrabold text-slate-800">
                 Leaderboard (This Unit)
               </h4>
-              <button className="text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer">
+              <button type="button" onClick={() => setListNote('Live leaderboard is not installed for this unit.')} className="text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer">
                 View All →
               </button>
             </div>
 
             <div className="space-y-2">
-              {mockLeaderboard.map((user) => (
+              {leaderboard.length === 0 ? (
+                <p className="text-[11px] text-slate-500">No live leaderboard data yet.</p>
+              ) : null}
+              {leaderboard.map((user) => (
                 <div
                   key={user.rank}
                   className={`flex items-center justify-between p-2 rounded-xl transition-colors text-xs ${

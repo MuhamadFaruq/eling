@@ -104,8 +104,8 @@ export const HelpSupportView: React.FC = () => {
           <HelpResourcesRow
             videos={videos}
             guides={guides}
-            onPlayVideo={(title) => showToast(`Playing video tutorial: "${title}"`)}
-            onDownloadGuide={(title) => showToast(`Downloading "${title}"...`)}
+            onPlayVideo={(title) => showToast(`"${title}" has no video file.`)}
+            onDownloadGuide={(title) => showToast(`"${title}" has no downloadable file.`)}
           />
         </div>
 
@@ -117,14 +117,16 @@ export const HelpSupportView: React.FC = () => {
             onToggleFaq={toggleFaq}
             services={services}
             onOpenLiveChat={() => setIsLiveChatOpen(true)}
-            onEmailSupport={() =>
-              showToast('Support email copied: support@elingway.id')
-            }
+            onEmailSupport={() => {
+              const email = 'support@elingway.id';
+              void navigator.clipboard?.writeText(email).catch(() => undefined);
+              window.location.href = `mailto:${email}`;
+            }}
             onPhoneSupport={() =>
-              showToast('Phone support available at +62 21 1234 5678')
+              showToast('A support phone number is not stored.')
             }
             onViewStatusDetails={() =>
-              showToast('All 5 Elingway services are 100% operational.')
+              showToast('These labels are not a live status check.')
             }
           />
         </div>

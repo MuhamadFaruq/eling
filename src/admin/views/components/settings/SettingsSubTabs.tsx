@@ -8,18 +8,18 @@ import {
   Settings,
   FileText,
   UserPlus,
-  CheckCircle2,
 } from 'lucide-react';
 import {
   AdminUserAccount,
   AuditLogEntry,
 } from '../../../models/settingsModel';
 
-export const ProgramSettingsTabView: React.FC<{ onSave: () => void }> = ({
-  onSave,
-}) => {
-  const [autoEnroll, setAutoEnroll] = useState(true);
-  const [elingCompanion, setElingCompanion] = useState(true);
+export const ProgramSettingsTabView: React.FC<{
+  autoEnroll: boolean;
+  elingCompanion: boolean;
+  onChange: (key: 'autoEnroll' | 'elingCompanion', value: boolean) => void;
+  onSave: () => void;
+}> = ({ autoEnroll, elingCompanion, onChange, onSave }) => {
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-xs space-y-4">
@@ -50,7 +50,7 @@ export const ProgramSettingsTabView: React.FC<{ onSave: () => void }> = ({
           <input
             type="checkbox"
             checked={autoEnroll}
-            onChange={(e) => setAutoEnroll(e.target.checked)}
+            onChange={(e) => onChange('autoEnroll', e.target.checked)}
             className="w-4 h-4 accent-emerald-600 cursor-pointer"
           />
         </label>
@@ -67,7 +67,7 @@ export const ProgramSettingsTabView: React.FC<{ onSave: () => void }> = ({
           <input
             type="checkbox"
             checked={elingCompanion}
-            onChange={(e) => setElingCompanion(e.target.checked)}
+            onChange={(e) => onChange('elingCompanion', e.target.checked)}
             className="w-4 h-4 accent-emerald-600 cursor-pointer"
           />
         </label>
@@ -91,19 +91,22 @@ export const UserManagementTabView: React.FC<{
   onInvite: (
     name: string,
     email: string,
-    role: AdminUserAccount['role']
+    role: AdminUserAccount['role'],
+    password: string
   ) => void;
 }> = ({ users, onInvite }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [role, setRole] = useState<AdminUserAccount['role']>('Coordinator');
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim()) return;
-    onInvite(name, email, role);
+    if (!name.trim() || !email.trim() || password.trim().length < 8) return;
+    onInvite(name, email, role, password);
     setName('');
     setEmail('');
+    setPassword('');
   };
 
   return (
@@ -124,7 +127,7 @@ export const UserManagementTabView: React.FC<{
 
       <form
         onSubmit={handleAdd}
-        className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 bg-slate-50/70 p-3 rounded-xl border border-slate-100"
+        className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 bg-slate-50/70 p-3 rounded-xl border border-slate-100"
       >
         <input
           type="text"
@@ -140,6 +143,15 @@ export const UserManagementTabView: React.FC<{
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="Email address"
+          className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
+        />
+        <input
+          type="password"
+          required
+          minLength={8}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="Password, 8+ characters"
           className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
         />
         <select
@@ -247,17 +259,18 @@ export const RolesPermissionsTabView: React.FC<{ onSave: () => void }> = ({
         onClick={onSave}
         className="px-4 py-2 rounded-xl bg-[#10B981] text-white text-xs font-bold cursor-pointer"
       >
-        Save Permissions
+        Role descriptions are fixed
       </button>
     </div>
   </div>
 );
 
-export const NotificationSettingsTabView: React.FC<{ onSave: () => void }> = ({
-  onSave,
-}) => {
-  const [emailAlerts, setEmailAlerts] = useState(true);
-  const [weeklyDigest, setWeeklyDigest] = useState(true);
+export const NotificationSettingsTabView: React.FC<{
+  emailAlerts: boolean;
+  weeklyDigest: boolean;
+  onChange: (key: 'emailAlerts' | 'weeklyDigest', value: boolean) => void;
+  onSave: () => void;
+}> = ({ emailAlerts, weeklyDigest, onChange, onSave }) => {
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-xs space-y-4">
@@ -288,7 +301,7 @@ export const NotificationSettingsTabView: React.FC<{ onSave: () => void }> = ({
           <input
             type="checkbox"
             checked={emailAlerts}
-            onChange={(e) => setEmailAlerts(e.target.checked)}
+            onChange={(e) => onChange('emailAlerts', e.target.checked)}
             className="w-4 h-4 accent-emerald-600 cursor-pointer"
           />
         </label>
@@ -305,7 +318,7 @@ export const NotificationSettingsTabView: React.FC<{ onSave: () => void }> = ({
           <input
             type="checkbox"
             checked={weeklyDigest}
-            onChange={(e) => setWeeklyDigest(e.target.checked)}
+            onChange={(e) => onChange('weeklyDigest', e.target.checked)}
             className="w-4 h-4 accent-emerald-600 cursor-pointer"
           />
         </label>
@@ -344,10 +357,10 @@ export const IntegrationTabView: React.FC<{ onToggle: (name: string) => void }> 
 
     <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
       {[
-        { name: 'Google Workspace SSO', status: 'Connected' },
-        { name: 'Zoom Meeting SDK', status: 'Connected' },
-        { name: 'USH Academic SIAKAD', status: 'Connected' },
-        { name: 'Microsoft Teams', status: 'Available' },
+        { name: 'Google Workspace SSO', status: 'Not installed' },
+        { name: 'Zoom Meeting SDK', status: 'Not installed' },
+        { name: 'USH Academic SIAKAD', status: 'Not installed' },
+        { name: 'Microsoft Teams', status: 'Not installed' },
       ].map((app) => (
         <div
           key={app.name}
@@ -357,15 +370,8 @@ export const IntegrationTabView: React.FC<{ onToggle: (name: string) => void }> 
           <button
             type="button"
             onClick={() => onToggle(app.name)}
-            className={`px-3 py-1 rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-1 ${
-              app.status === 'Connected'
-                ? 'bg-emerald-50 text-emerald-700'
-                : 'bg-slate-100 text-slate-700'
-            }`}
+            className="px-3 py-1 rounded-xl text-[11px] font-bold cursor-pointer flex items-center gap-1 bg-slate-100 text-slate-700"
           >
-            {app.status === 'Connected' && (
-              <CheckCircle2 className="w-3.5 h-3.5" />
-            )}
             <span>{app.status}</span>
           </button>
         </div>
@@ -374,9 +380,12 @@ export const IntegrationTabView: React.FC<{ onToggle: (name: string) => void }> 
   </div>
 );
 
-export const SystemPreferencesTabView: React.FC<{ onSave: () => void }> = ({
-  onSave,
-}) => (
+export const SystemPreferencesTabView: React.FC<{
+  sessionTimeout: string;
+  backupSchedule: string;
+  onChange: (key: 'sessionTimeout' | 'backupSchedule', value: string) => void;
+  onSave: () => void;
+}> = ({ sessionTimeout, backupSchedule, onChange, onSave }) => (
   <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-xs space-y-4">
     <div className="flex items-center gap-2.5">
       <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
@@ -397,7 +406,11 @@ export const SystemPreferencesTabView: React.FC<{ onSave: () => void }> = ({
         <label className="block text-[11px] font-bold text-slate-700 mb-1">
           Session Timeout
         </label>
-        <select className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white">
+        <select
+          value={sessionTimeout}
+          onChange={(e) => onChange('sessionTimeout', e.target.value)}
+          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+        >
           <option>60 minutes</option>
           <option>30 minutes</option>
           <option>4 hours</option>
@@ -407,7 +420,12 @@ export const SystemPreferencesTabView: React.FC<{ onSave: () => void }> = ({
         <label className="block text-[11px] font-bold text-slate-700 mb-1">
           Automated Backup Schedule
         </label>
-        <select className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white">
+        <select
+          value={backupSchedule}
+          onChange={(e) => onChange('backupSchedule', e.target.value)}
+          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+        >
+          <option>Not configured</option>
           <option>Daily at 02:00 WIB</option>
           <option>Weekly on Sunday</option>
         </select>

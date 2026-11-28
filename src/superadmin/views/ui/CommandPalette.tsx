@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { SuperadminNavKey } from '../../../types';
 import { useSuperadminStore } from '../../controllers/SuperadminContext';
+import { superadminApi } from '../../services/superadminApi';
 import { Badge } from './Badge';
 
 interface CommandPaletteProps {
@@ -24,7 +25,7 @@ interface CommandPaletteProps {
 
 interface CommandItem {
   id: string;
-  group: 'Modules' | 'Institutions' | 'Users' | 'Support Tickets';
+  group: 'Modules' | 'Institutions' | 'Users' | 'Support Tickets' | 'Indexed records';
   title: string;
   subtitle: string;
   badge?: string;
@@ -45,7 +46,64 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onNavigate }) =>
 
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [indexHits, setIndexHits] = useState<CommandItem[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!commandPaletteOpen || q.length < 2) {
+      setIndexHits([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      superadminApi
+        .searchIndex(q)
+        .then((res) => {
+          if (cancelled || !Array.isArray(res?.data)) return;
+          const close = () => setCommandPaletteOpen(false);
+          const allowed = new Set<SuperadminNavKey>([
+            'user-management',
+            'program-catalogue',
+            'content-management',
+            'assessment-library',
+            'support-helpdesk',
+          ]);
+          const hits: CommandItem[] = res.data.flatMap((row: {
+            source?: string;
+            sourceKey?: string;
+            title?: string;
+            body?: string;
+            navTarget?: string;
+          }) => {
+            const nav = row.navTarget as SuperadminNavKey;
+            if (!row.title || !allowed.has(nav)) return [];
+            return [
+              {
+                id: `index-${row.source}-${row.sourceKey}`,
+                group: 'Indexed records' as const,
+                title: row.title,
+                subtitle: row.body || row.source || 'Indexed record',
+                badge: row.source,
+                icon: <Search className="w-4 h-4 text-blue-600" />,
+                onSelect: () => {
+                  onNavigate(nav);
+                  close();
+                },
+              },
+            ];
+          });
+          setIndexHits(hits);
+        })
+        .catch(() => {
+          if (!cancelled) setIndexHits([]);
+        });
+    }, 200);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [commandPaletteOpen, onNavigate, query, setCommandPaletteOpen]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -218,20 +276,26 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onNavigate }) =>
     );
   }, [allItems, query]);
 
-  const safeIndex = Math.min(activeIndex, Math.max(0, filteredItems.length - 1));
+  const visibleItems = useMemo(() => {
+    const seen = new Set(filteredItems.map((item) => item.title.toLowerCase()));
+    const extra = indexHits.filter((item) => !seen.has(item.title.toLowerCase()));
+    return [...filteredItems, ...extra].slice(0, 24);
+  }, [filteredItems, indexHits]);
+
+  const safeIndex = Math.min(activeIndex, Math.max(0, visibleItems.length - 1));
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActiveIndex((i) => (filteredItems.length ? (i + 1) % filteredItems.length : 0));
+      setActiveIndex((i) => (visibleItems.length ? (i + 1) % visibleItems.length : 0));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActiveIndex((i) =>
-        filteredItems.length ? (i - 1 + filteredItems.length) % filteredItems.length : 0,
+        visibleItems.length ? (i - 1 + visibleItems.length) % visibleItems.length : 0,
       );
-    } else if (e.key === 'Enter' && filteredItems[safeIndex]) {
+    } else if (e.key === 'Enter' && visibleItems[safeIndex]) {
       e.preventDefault();
-      filteredItems[safeIndex].onSelect();
+      visibleItems[safeIndex].onSelect();
     }
   };
 
@@ -278,13 +342,13 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onNavigate }) =>
         </div>
 
         <div className="max-h-[360px] overflow-y-auto p-2">
-          {filteredItems.length === 0 ? (
+          {visibleItems.length === 0 ? (
             <div className="py-10 text-center text-xs text-slate-500">
               No modules, institutions, users, or tickets match &ldquo;{query}&rdquo;.
             </div>
           ) : (
             <ul role="listbox" aria-label="Search results" className="space-y-1">
-              {filteredItems.map((item, idx) => {
+              {visibleItems.map((item, idx) => {
                 const isActive = idx === safeIndex;
                 return (
                   <li key={item.id} role="option" aria-selected={isActive}>

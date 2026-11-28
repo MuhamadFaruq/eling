@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -31,10 +31,13 @@ export const VideoPlayerCard: React.FC<VideoPlayerCardProps> = ({
   activeInfoTab,
   onSelectInfoTab,
   isPlaying,
-  onTogglePlay,
+  onTogglePlay: _onTogglePlay,
   onPrevUnit,
   onNextUnit,
 }) => {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [playerNote, setPlayerNote] = useState('No video file is loaded.');
+  void _onTogglePlay;
   return (
     <div className="space-y-3.5">
       {/* Unit Selector & Course Title Header */}
@@ -69,7 +72,7 @@ export const VideoPlayerCard: React.FC<VideoPlayerCardProps> = ({
       {/* Main Video & Details Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
         {/* Video Player Box (7 cols) */}
-        <div className="xl:col-span-7 bg-slate-900 rounded-2xl overflow-hidden relative shadow-md flex flex-col justify-between group min-h-[280px] sm:min-h-[340px]">
+        <div ref={stageRef} className="xl:col-span-7 bg-slate-900 rounded-2xl overflow-hidden relative shadow-md flex flex-col justify-between group min-h-[280px] sm:min-h-[340px]">
           {/* Video Thumbnail Background */}
           <img
             src="/image/video-campus-life.webp"
@@ -93,9 +96,9 @@ export const VideoPlayerCard: React.FC<VideoPlayerCardProps> = ({
           {/* Central Play Button */}
           <div className="relative z-10 flex items-center justify-center">
             <button
-              onClick={onTogglePlay}
+              onClick={() => setPlayerNote('No video file is loaded.')}
               className="w-14 h-14 rounded-full bg-black/60 hover:bg-black/80 text-white flex items-center justify-center transition-transform hover:scale-110 shadow-lg cursor-pointer backdrop-blur-xs border border-white/30"
-              aria-label={isPlaying ? 'Pause Video' : 'Play Video'}
+              aria-label="Play Video"
             >
               {isPlaying ? (
                 <Pause className="w-6 h-6 fill-current" />
@@ -111,31 +114,38 @@ export const VideoPlayerCard: React.FC<VideoPlayerCardProps> = ({
             <div className="w-full bg-white/30 hover:bg-white/50 h-1.5 rounded-full overflow-hidden mb-2.5 cursor-pointer">
               <div
                 className="bg-emerald-500 h-full rounded-full transition-all duration-300"
-                style={{ width: isPlaying ? '35%' : '0%' }}
+                style={{ width: '0%' }}
               />
             </div>
 
             <div className="flex items-center justify-between text-white text-xs">
               <div className="flex items-center gap-3">
-                <button onClick={onTogglePlay} className="hover:text-emerald-400 transition-colors cursor-pointer">
-                  {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}
+                <button onClick={() => setPlayerNote('No video file is loaded.')} className="hover:text-emerald-400 transition-colors cursor-pointer">
+                  <Play className="w-4 h-4 fill-current" />
                 </button>
-                <button className="hover:text-emerald-400 transition-colors cursor-pointer">
+                <button onClick={() => setPlayerNote('No video file is loaded.')} className="hover:text-emerald-400 transition-colors cursor-pointer">
                   <Volume2 className="w-4 h-4" />
                 </button>
                 <span className="text-[11px] font-medium text-slate-300">
-                  {isPlaying ? '04:12' : '0:00'} / 12:34
+                  0:00 · {playerNote}
                 </span>
               </div>
 
               <div className="flex items-center gap-3">
-                <button className="hover:text-emerald-400 transition-colors cursor-pointer">
+                <button onClick={() => setPlayerNote('No subtitle file is loaded.')} className="hover:text-emerald-400 transition-colors cursor-pointer">
                   <Subtitles className="w-4 h-4" />
                 </button>
-                <button className="hover:text-emerald-400 transition-colors cursor-pointer">
+                <button onClick={() => setPlayerNote('Playback settings need a video file.')} className="hover:text-emerald-400 transition-colors cursor-pointer">
                   <Settings className="w-4 h-4" />
                 </button>
-                <button className="hover:text-emerald-400 transition-colors cursor-pointer">
+                <button
+                  onClick={() => {
+                    const node = stageRef.current;
+                    if (node && document.fullscreenElement !== node) void node.requestFullscreen?.();
+                    else void document.exitFullscreen?.();
+                  }}
+                  className="hover:text-emerald-400 transition-colors cursor-pointer"
+                >
                   <Maximize2 className="w-4 h-4" />
                 </button>
               </div>

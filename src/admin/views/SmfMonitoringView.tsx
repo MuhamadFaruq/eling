@@ -1,4 +1,5 @@
 import React from 'react';
+import { downloadCsv } from '../../lib/downloadCsv';
 import { CheckCircle2 } from 'lucide-react';
 import { useSmfMonitoring } from '../controllers/useSmfMonitoring';
 import { SmfHero } from './components/smf/SmfHero';
@@ -118,6 +119,24 @@ export const SmfMonitoringView: React.FC = () => {
                 </div>
               </div>
 
+              <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs space-y-3">
+                <h3 className="text-xs font-extrabold text-slate-800">Follow-up for tutors</h3>
+                <p className="text-[11px] text-slate-500">Who needs attention, why, and the next action.</p>
+                {liveSmf.followUps.length === 0 ? (
+                  <p className="text-xs text-slate-400">No follow-up is waiting.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {liveSmf.followUps.slice(0, 8).map((item) => (
+                      <div key={item.id} className="py-2.5 space-y-0.5">
+                        <p className="text-xs font-bold text-slate-800">{item.who}</p>
+                        <p className="text-[11px] text-slate-500">{item.why}</p>
+                        <p className="text-[11px] font-semibold text-emerald-700">{item.action}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Live AI At-Risk Detection & Recent Student SMF Reflections */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <div className="bg-white rounded-2xl border border-rose-100 p-4 shadow-xs space-y-3">
@@ -214,9 +233,11 @@ export const SmfMonitoringView: React.FC = () => {
 
           {activeTab === 'reports' && (
             <SmfReportsTabView
-              onDownload={() =>
-                showToast('SMF Monitoring Report export prepared.')
-              }
+              onDownload={() => {
+                const rows = liveSmf.followUps.map((item) => [item.who, item.why, item.action]);
+                downloadCsv('elingway-smf-follow-ups.csv', ['Who', 'Why', 'Action'], rows);
+                showToast(`Downloaded ${rows.length} follow-up rows.`);
+              }}
             />
           )}
         </div>
@@ -228,9 +249,11 @@ export const SmfMonitoringView: React.FC = () => {
             alerts={alerts}
             insights={insights}
             onOpenGuide={() => setIsGuideModalOpen(true)}
-            onDownloadReport={() =>
-              showToast('Downloading SMF Monitoring Report (PDF)...')
-            }
+            onDownloadReport={() => {
+              const rows = liveSmf.followUps.map((item) => [item.who, item.why, item.action]);
+              downloadCsv('elingway-smf-follow-ups.csv', ['Who', 'Why', 'Action'], rows);
+              showToast(`Downloaded ${rows.length} follow-up rows.`);
+            }}
             onOpenIntervention={() => setIsInterventionModalOpen(true)}
             onSwitchTab={setActiveTab}
           />

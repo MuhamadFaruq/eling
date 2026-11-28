@@ -5,18 +5,17 @@ import {
   Plus,
   Download,
   MoreVertical,
-  ChevronLeft,
-  ChevronRight,
   CheckCircle2,
   AlertTriangle,
   Trash2,
 } from 'lucide-react';
 import { LearnerItem, LearnerStatus } from '../../../models/learnersModel';
 import { adminApi } from '../../../services/adminApi';
+import { paginateMeta } from '../../../lib/pagination';
+import { TablePagination } from '../TablePagination';
 
 interface LearnersTableProps {
   learners: LearnerItem[];
-  totalCountLabel: number;
   searchQuery: string;
   onSearchChange: (q: string) => void;
   onResetFilters: () => void;
@@ -36,7 +35,6 @@ interface LearnersTableProps {
 
 export const LearnersTable: React.FC<LearnersTableProps> = ({
   learners,
-  totalCountLabel,
   searchQuery,
   onSearchChange,
   onResetFilters,
@@ -54,6 +52,8 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
   onPerPageChange,
 }) => {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const { start, end } = paginateMeta(learners.length, currentPage, perPage);
+  const pageRows = learners.slice(start, end);
 
   const getProgressBarColor = (progress: number) => {
     if (progress >= 70) return 'bg-[#10B981]';
@@ -166,7 +166,7 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
 
           <tbody className="divide-y divide-slate-50">
             {learners.length > 0 ? (
-              learners.map((learner) => {
+              pageRows.map((learner) => {
                 const isSelected = selectedIds.includes(learner.id);
                 const isMenuOpen = openMenuId === learner.id;
 
@@ -354,74 +354,14 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
         </table>
       </div>
 
-      {/* Pagination Footer */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
-        <p className="text-[11px] text-slate-500 font-medium">
-          Showing <span className="font-bold text-slate-700">1 &ndash; {learners.length}</span> of{' '}
-          <span className="font-bold text-slate-700">{totalCountLabel}</span> learners
-        </p>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onPageChange(Math.max(1, currentPage - 1))}
-              className="w-7 h-7 rounded-lg border border-slate-200/80 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-50 cursor-pointer"
-              aria-label="Previous page"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-
-            {[1, 2, 3, 4, 5].map((page) => (
-              <button
-                key={page}
-                type="button"
-                onClick={() => onPageChange(page)}
-                className={`w-7 h-7 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                  currentPage === page
-                    ? 'bg-blue-600 text-white shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {page}
-              </button>
-            ))}
-
-            <span className="px-1 text-xs text-slate-400">...</span>
-
-            <button
-              type="button"
-              onClick={() => onPageChange(43)}
-              className={`w-7 h-7 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                currentPage === 43
-                  ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              43
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onPageChange(currentPage + 1)}
-              className="w-7 h-7 rounded-lg border border-slate-200/80 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-50 cursor-pointer"
-              aria-label="Next page"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <select
-            value={perPage}
-            onChange={(e) => onPerPageChange(Number(e.target.value))}
-            className="px-2.5 py-1 rounded-lg border border-slate-200/80 bg-white text-[11px] font-semibold text-slate-600 cursor-pointer focus:outline-none"
-          >
-            <option value={10}>10 / page</option>
-            <option value={25}>25 / page</option>
-            <option value={50}>50 / page</option>
-          </select>
-        </div>
-      </div>
+      <TablePagination
+        total={learners.length}
+        noun="learners"
+        currentPage={currentPage}
+        onPageChange={onPageChange}
+        perPage={perPage}
+        onPerPageChange={onPerPageChange}
+      />
     </div>
   );
 };

@@ -29,6 +29,7 @@ export interface NewClassInput {
   capacity?: number;
   roomOrPlatform: string;
   meetingUrl?: string;
+  skillFocus?: string;
   topic?: string;
   notes?: string;
   cohort?: string;
@@ -175,6 +176,7 @@ export function useClassesScheduling() {
         status: (c.status as ClassStatus) || 'Scheduled',
         roomOrPlatform: c.room || 'Zoom Room',
         meetingUrl: c.meetingUrl || '',
+        skillFocus: c.skillFocus || '',
         topic: c.topic || '',
         notes: c.notes || '',
         cohort: c.cohort || '',
@@ -426,6 +428,7 @@ export function useClassesScheduling() {
       capacity: input.capacity ?? 20,
       room: input.roomOrPlatform,
       meetingUrl: input.meetingUrl || '',
+      skillFocus: input.skillFocus || '',
       topic: input.topic || '',
       notes: input.notes || '',
       cohort: input.cohort || '',

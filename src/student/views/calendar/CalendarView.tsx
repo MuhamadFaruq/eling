@@ -31,14 +31,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setActiveTab,
     selectedCategory,
     setSelectedCategory,
-    selectedDay,
-    setSelectedDay,
     currentMonth,
     currentYear,
-    events,
+    cursor,
+    filteredEvents,
+    selectedIso,
+    setSelectedIso,
     selectedEvent,
     setSelectedEvent,
+    shiftMonth,
+    shiftWeek,
+    goToday,
     markEventCompleted,
+    loading,
   } = useCalendar(effectiveInitial);
 
   const [isSyncModalOpen, setIsSyncModalOpen] = useState(false);
@@ -57,7 +62,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   const handleSelectEvent = (event: CalendarEvent) => {
     setSelectedEvent(event);
-    setSelectedDay(event.dayNumber);
+    setSelectedIso(event.date);
   };
 
   return (
@@ -80,36 +85,47 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <MonthlyCalendarView
               currentMonth={currentMonth}
               currentYear={currentYear}
-              events={events}
+              cursor={cursor}
+              events={filteredEvents}
               selectedCategory={selectedCategory}
               onSelectCategory={setSelectedCategory}
-              selectedDay={selectedDay}
-              onSelectDay={setSelectedDay}
+              selectedIso={selectedIso}
+              onSelectIso={setSelectedIso}
               onSelectEvent={handleSelectEvent}
+              onShiftMonth={shiftMonth}
+              onToday={goToday}
               onSwitchView={(v) => handleTabChange(v)}
             />
           )}
 
           {activeTab === 'weekly' && (
-            <WeeklyCalendarView onSelectEvent={handleSelectEvent} />
+            <WeeklyCalendarView
+              cursor={cursor}
+              events={filteredEvents}
+              onShiftWeek={shiftWeek}
+              onToday={goToday}
+              onSelectEvent={handleSelectEvent}
+            />
           )}
 
           {activeTab === 'list' && (
-            <ListCalendarView onSelectEvent={handleSelectEvent} />
+            <ListCalendarView events={loading ? [] : filteredEvents} onSelectEvent={handleSelectEvent} />
           )}
 
           {activeTab === 'deadlines' && (
-            <MyDeadlinesView onSelectEvent={handleSelectEvent} />
+            <MyDeadlinesView events={filteredEvents} onSelectEvent={handleSelectEvent} />
           )}
         </div>
 
         {/* Right Sidebar (4 cols) */}
         <div className="lg:col-span-4">
           <CalendarRightSidebar
+            events={filteredEvents}
             selectedEvent={selectedEvent}
             onMarkCompleted={markEventCompleted}
             onSelectEvent={handleSelectEvent}
             onGoToAction={onNavigateToQuiz}
+            onViewAll={() => handleTabChange('list')}
           />
         </div>
       </div>

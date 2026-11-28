@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Mic,
   RotateCcw,
@@ -10,6 +10,7 @@ import {
   Pause,
   Square,
 } from 'lucide-react';
+import { navigateTo } from '../../../lib/navigate';
 
 interface SpeakingPracticeViewProps {
   isRecording: boolean;
@@ -26,6 +27,12 @@ export const SpeakingPracticeView: React.FC<SpeakingPracticeViewProps> = ({
   setIsPaused,
   recordingSeconds,
 }) => {
+  const modes = ['Free Practice', 'Topic-based Practice', 'Pronunciation Practice', 'IELTS/TOEFL Style', 'My Recordings'];
+  const topics = ['Talk about Your Hometown', 'Describe your campus', 'A memorable trip', 'Your study goals'];
+  const [activeMode, setActiveMode] = useState(1);
+  const [topicIndex, setTopicIndex] = useState(0);
+  const [modeNote, setModeNote] = useState<string | null>(null);
+
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
     const s = secs % 60;
@@ -63,11 +70,16 @@ export const SpeakingPracticeView: React.FC<SpeakingPracticeViewProps> = ({
 
       {/* Mode Sub-tabs */}
       <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-100 pb-2 text-xs font-bold">
-        {['Free Practice', 'Topic-based Practice', 'Pronunciation Practice', 'IELTS/TOEFL Style', 'My Recordings'].map((tab, i) => (
+        {modes.map((tab, i) => (
           <button
-            key={i}
+            key={tab}
+            type="button"
+            onClick={() => {
+              setActiveMode(i);
+              setModeNote(i === 4 ? 'No recordings are stored yet.' : null);
+            }}
             className={`px-3.5 py-1.5 rounded-xl transition-all cursor-pointer shrink-0 ${
-              i === 1
+              i === activeMode
                 ? 'bg-purple-600 text-white font-extrabold shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
             }`}
@@ -76,6 +88,7 @@ export const SpeakingPracticeView: React.FC<SpeakingPracticeViewProps> = ({
           </button>
         ))}
       </div>
+      {modeNote ? <p className="text-[11px] text-slate-500">{modeNote}</p> : null}
 
       {/* Main 2-column Grid matching slide 10 */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
@@ -87,14 +100,14 @@ export const SpeakingPracticeView: React.FC<SpeakingPracticeViewProps> = ({
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                 <h3 className="text-sm sm:text-base font-extrabold text-slate-800">
-                  Talk about Your Hometown
+                  {topics[topicIndex]}
                 </h3>
               </div>
               <p className="text-[11px] text-slate-400 font-semibold mt-0.5">
                 Level: Intermediate
               </p>
             </div>
-            <button className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer">
+            <button type="button" onClick={() => setTopicIndex((prev) => (prev + 1) % topics.length)} className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1 cursor-pointer">
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Change Topic</span>
             </button>
@@ -199,7 +212,7 @@ export const SpeakingPracticeView: React.FC<SpeakingPracticeViewProps> = ({
               </div>
             </div>
 
-            <button className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer mt-1">
+            <button type="button" onClick={() => navigateTo('masterfeedback')} className="w-full py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer mt-1">
               <span>View Detailed Feedback</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>

@@ -18,12 +18,15 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { downloadCsv } from '../../lib/downloadCsv';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
+import { superadminApi } from '../services/superadminApi';
 import { useTableControls } from '../controllers/useTableControls';
 import {
-  initialInstitutionRecords,
   InstitutionRecord,
+  ManagedUserRecord,
   InstitutionStatus,
+  InstitutionType,
 } from '../models/superadminModel';
 import {
   Avatar,
@@ -50,15 +53,12 @@ const statusTone: Record<InstitutionStatus, Tone> = {
   Inactive: 'red',
 };
 
-const initialActiveBaseline = initialInstitutionRecords.filter((i) => i.status === 'Active').length;
-const initialPendingBaseline = initialInstitutionRecords.filter((i) => i.status === 'Pending').length;
-const initialInactiveBaseline = initialInstitutionRecords.filter((i) => i.status === 'Inactive').length;
-
 export const InstitutionsView: React.FC = () => {
   const notify = useToast();
   const {
     institutions,
     setInstitutions,
+    setUsers,
     selectedInstitutionId: selectedId,
     setSelectedInstitutionId: setSelectedId,
   } = useSuperadminStore();
@@ -66,6 +66,8 @@ export const InstitutionsView: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
   const [sortBy, setSortBy] = useState('Newest First');
+  const [institutionEditor, setInstitutionEditor] = useState<InstitutionRecord | 'new' | null>(null);
+  const [inviteFor, setInviteFor] = useState<InstitutionRecord | null>(null);
   const [instSettings, setInstSettings] = useState({
     ssoEnabled: true,
     autoApproveLearners: false,
@@ -83,7 +85,6 @@ export const InstitutionsView: React.FC = () => {
   const table = useTableControls({
     rows: sortedRows,
     getRowId: (r) => r.id,
-    virtualTotal: 12,
     initialPageSize: 10,
     matches: (row, q) => {
       if (statusFilter !== 'All' && row.status !== statusFilter) return false;
@@ -105,14 +106,11 @@ export const InstitutionsView: React.FC = () => {
   );
 
   const kpiCounts = useMemo(() => {
-    const activeNow = institutions.filter((i) => i.status === 'Active').length;
-    const pendingNow = institutions.filter((i) => i.status === 'Pending').length;
-    const inactiveNow = institutions.filter((i) => i.status === 'Inactive').length;
     return {
-      total: 12 + (institutions.length - initialInstitutionRecords.length),
-      active: Math.max(0, 10 + (activeNow - initialActiveBaseline)),
-      pending: Math.max(0, 1 + (pendingNow - initialPendingBaseline)),
-      inactive: Math.max(0, 1 + (inactiveNow - initialInactiveBaseline)),
+      total: institutions.length,
+      active: institutions.filter((i) => i.status === 'Active').length,
+      pending: institutions.filter((i) => i.status === 'Pending').length,
+      inactive: institutions.filter((i) => i.status === 'Inactive').length,
     };
   }, [institutions]);
 
@@ -216,7 +214,7 @@ export const InstitutionsView: React.FC = () => {
                     </h3>
                     <button
                       type="button"
-                      onClick={() => notify(`Editing ${selected.name}...`)}
+                      onClick={() => setInstitutionEditor(selected)}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <Pencil className="w-3 h-3" />
@@ -347,7 +345,12 @@ export const InstitutionsView: React.FC = () => {
                   </h3>
                   <button
                     type="button"
-                    onClick={() => notify(`Assigning new program to ${selected.name}...`, 'info')}
+                    onClick={() =>
+                      notify(
+                        'Program assignment for a partner institution is not installed. Add the program in Program Catalogue.',
+                        'info',
+                      )
+                    }
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold hover:bg-blue-100 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
@@ -400,7 +403,7 @@ export const InstitutionsView: React.FC = () => {
                   </h3>
                   <button
                     type="button"
-                    onClick={() => notify(`Invitation sent to ${selected.name} coordinator.`, 'success')}
+                    onClick={() => setInviteFor(selected)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold hover:bg-blue-100 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
@@ -575,7 +578,7 @@ export const InstitutionsView: React.FC = () => {
         action={
           <button
             type="button"
-            onClick={() => notify('Opening Add Institution form...')}
+            onClick={() => setInstitutionEditor('new')}
             className="w-full h-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shadow-sm cursor-pointer md:opacity-0"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -729,7 +732,24 @@ export const InstitutionsView: React.FC = () => {
               label: 'Export CSV',
               icon: <Download className="w-3.5 h-3.5" />,
               onClick: (ids) => {
-                notify(`Exported ${ids.length} institution record(s) to CSV.`, 'success');
+                const chosen = institutions.filter((item) => ids.includes(item.id));
+                if (chosen.length === 0) {
+                  notify('Select at least one institution to export.', 'info');
+                  return;
+                }
+                downloadCsv(
+                  'elingway-institutions.csv',
+                  ['Name', 'Type', 'Location', 'Contact', 'Email', 'Status'],
+                  chosen.map((item) => [
+                    item.name,
+                    item.type,
+                    item.location,
+                    item.contactName,
+                    item.contactEmail,
+                    item.status,
+                  ]),
+                );
+                notify(`Downloaded ${chosen.length} institution rows.`, 'success');
               },
             },
           ]}
@@ -782,7 +802,7 @@ export const InstitutionsView: React.FC = () => {
           ]}
           rowActions={(r) => [
             { label: 'View Details', onClick: () => setSelectedId(r.id) },
-            { label: 'Edit Institution', onClick: () => notify(`Editing ${r.name}...`) },
+            { label: 'Edit Institution', onClick: () => setInstitutionEditor(r) },
             {
               label: r.status === 'Active' ? 'Deactivate' : 'Activate',
               danger: r.status === 'Active',
@@ -804,6 +824,174 @@ export const InstitutionsView: React.FC = () => {
           onPageSizeChange={table.setPageSize}
         />
       </Panel>
+      {institutionEditor ? (
+        <InstitutionEditor
+          record={institutionEditor === 'new' ? null : institutionEditor}
+          onClose={() => setInstitutionEditor(null)}
+          onSave={(next) => {
+            setInstitutions((prev) => {
+              const exists = prev.some((item) => item.id === next.id);
+              return exists ? prev.map((item) => (item.id === next.id ? next : item)) : [next, ...prev];
+            });
+            setSelectedId(next.id);
+            setInstitutionEditor(null);
+            notify(`${next.name} was saved.`, 'success');
+          }}
+        />
+      ) : null}
+      {inviteFor ? (
+        <InviteCoordinatorDialog
+          institutionName={inviteFor.name}
+          onClose={() => setInviteFor(null)}
+          onCreated={(user) => {
+            setUsers((prev) =>
+              prev.some((row) => row.email.toLowerCase() === user.email.toLowerCase()) ? prev : [user, ...prev],
+            );
+            setInviteFor(null);
+            notify(`${user.name} can sign in with the password you set.`, 'success');
+          }}
+          onError={(message) => notify(message, 'info')}
+        />
+      ) : null}
     </SuperadminPage>
   );
 };
+
+function InstitutionEditor({
+  record,
+  onClose,
+  onSave,
+}: {
+  record: InstitutionRecord | null;
+  onClose: () => void;
+  onSave: (record: InstitutionRecord) => void;
+}) {
+  const [name, setName] = useState(record?.name || '');
+  const [shortName, setShortName] = useState(record?.shortName || '');
+  const [type, setType] = useState<InstitutionType>(record?.type || 'Higher Education');
+  const [location, setLocation] = useState(record?.location || '');
+  const [contactName, setContactName] = useState(record?.contactName || '');
+  const [contactEmail, setContactEmail] = useState(record?.contactEmail || '');
+  const [contactPhone, setContactPhone] = useState(record?.contactPhone || '');
+
+  return (
+    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const tone = type === 'Secondary School' ? 'green' : type === 'Language Center' ? 'purple' : 'blue';
+          onSave({
+            id: record?.id || `inst-${Date.now()}`,
+            name: name.trim(),
+            shortName: shortName.trim(),
+            logo: record?.logo || '/image/superadmin/inst-ush.png',
+            type,
+            typeTone: tone,
+            fullTypeLabel: type,
+            location: location.trim() || 'Not set',
+            fullLocation: location.trim() || 'Not set',
+            website: record?.website || '',
+            address: location.trim() || 'Not set',
+            contactName: contactName.trim() || 'Not set',
+            contactEmail: contactEmail.trim(),
+            contactPhone: contactPhone.trim() || 'Not set',
+            enrollments: record?.enrollments || 0,
+            activePrograms: record?.activePrograms || 0,
+            activeUsers: record?.activeUsers || 0,
+            totalClasses: record?.totalClasses || 0,
+            status: record?.status || 'Active',
+            description: record?.description || '',
+          });
+        }}
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-lg p-5 space-y-3"
+      >
+        <h3 className="text-sm font-extrabold text-slate-800">{record ? 'Edit institution' : 'Add institution'}</h3>
+        <label className="block text-[11px] font-bold text-slate-700">Name
+          <input required value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-[11px] font-bold text-slate-700">Short name
+            <input value={shortName} onChange={(event) => setShortName(event.target.value)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          </label>
+          <label className="block text-[11px] font-bold text-slate-700">Type
+            <select value={type} onChange={(event) => setType(event.target.value as InstitutionType)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white">
+              <option>Higher Education</option>
+              <option>Secondary School</option>
+              <option>Language Center</option>
+            </select>
+          </label>
+        </div>
+        <label className="block text-[11px] font-bold text-slate-700">Location
+          <input value={location} onChange={(event) => setLocation(event.target.value)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        </label>
+        <label className="block text-[11px] font-bold text-slate-700">Contact name
+          <input value={contactName} onChange={(event) => setContactName(event.target.value)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-[11px] font-bold text-slate-700">Email
+            <input required type="email" value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          </label>
+          <label className="block text-[11px] font-bold text-slate-700">Phone
+            <input value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+          </label>
+        </div>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 cursor-pointer">Cancel</button>
+          <button type="submit" className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white cursor-pointer">Save</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function InviteCoordinatorDialog({
+  institutionName,
+  onClose,
+  onCreated,
+  onError,
+}: {
+  institutionName: string;
+  onClose: () => void;
+  onCreated: (user: ManagedUserRecord) => void;
+  onError: (message: string) => void;
+}) {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState<'Program Manager' | 'Institution Admin'>('Institution Admin');
+  const [saving, setSaving] = useState(false);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSaving(true);
+          void superadminApi
+            .createUser({ name: name.trim(), email: email.trim(), password, role })
+            .then((res) => {
+              if (!res?.success || !res.data) throw new Error(res?.message || 'The account was not created.');
+              onCreated(res.data as ManagedUserRecord);
+            })
+            .catch((err: unknown) => onError(err instanceof Error ? err.message : 'The account was not created.'))
+            .finally(() => setSaving(false));
+        }}
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3"
+      >
+        <h3 className="text-sm font-extrabold text-slate-800">Add coordinator for {institutionName}</h3>
+        <p className="text-[11px] text-slate-500">The account is saved and can sign in. No invitation email is sent.</p>
+        <input required placeholder="Name" value={name} onChange={(event) => setName(event.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        <input required type="email" placeholder="Email" value={email} onChange={(event) => setEmail(event.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        <input required type="password" minLength={8} placeholder="Password" value={password} onChange={(event) => setPassword(event.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        <select value={role} onChange={(event) => setRole(event.target.value as 'Program Manager' | 'Institution Admin')} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white">
+          <option>Institution Admin</option>
+          <option>Program Manager</option>
+        </select>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 cursor-pointer">Cancel</button>
+          <button type="submit" disabled={saving} className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white cursor-pointer disabled:opacity-50">{saving ? 'Saving…' : 'Save account'}</button>
+        </div>
+      </form>
+    </div>
+  );
+}

@@ -119,13 +119,26 @@ export const FeedbackAnalyticsTabView: React.FC<{
   </div>
 );
 
-export const TutorFeedbackSummaryTabView: React.FC = () => {
-  const tutorStats = [
-    { name: 'Aditya Pratama, M.A.', given: 312, avgTime: '8 hours', rating: 4.9 },
-    { name: 'Alya Rahma, M.Ed.', given: 284, avgTime: '10 hours', rating: 4.8 },
-    { name: 'Citra Lestari, M.A.', given: 340, avgTime: '9 hours', rating: 4.9 },
-    { name: 'Dewi Anggraini, M.Ed.', given: 265, avgTime: '14 hours', rating: 4.8 },
-  ];
+export const TutorFeedbackSummaryTabView: React.FC<{
+  records?: { learnerName: string; scoreNum: number; status: string }[];
+}> = ({ records = [] }) => {
+  const tutorStats = (() => {
+    // No tutor identity on feedback rows yet — show aggregate honesty, not fake tutors.
+    if (records.length === 0) return [];
+    const given = records.filter((r) => r.status === 'Feedback Given').length;
+    const avg =
+      records.length === 0
+        ? 0
+        : records.reduce((sum, r) => sum + (r.scoreNum || 0), 0) / records.length;
+    return [
+      {
+        name: 'All tutors (aggregate)',
+        given: records.length,
+        avgTime: `${given} completed`,
+        rating: Number((avg / 20).toFixed(1)),
+      },
+    ];
+  })();
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-xs space-y-4">
@@ -138,27 +151,31 @@ export const TutorFeedbackSummaryTabView: React.FC = () => {
             Tutor Feedback Activity
           </h3>
           <p className="text-xs text-slate-500">
-            Responsiveness and feedback quality metrics per tutor.
+            Aggregated from live feedback records (per-tutor breakdown not installed).
           </p>
         </div>
       </div>
 
       <div className="divide-y divide-slate-100">
-        {tutorStats.map((t) => (
-          <div
-            key={t.name}
-            className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-          >
-            <span className="font-bold text-slate-800">{t.name}</span>
-            <div className="flex items-center gap-4 text-[11px] font-semibold text-slate-600">
-              <span>{t.given} feedback given</span>
-              <span>Avg response: {t.avgTime}</span>
-              <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold">
-                ★ {t.rating}
-              </span>
+        {tutorStats.length === 0 ? (
+          <p className="py-4 text-xs text-slate-500">No feedback records available yet.</p>
+        ) : (
+          tutorStats.map((t) => (
+            <div
+              key={t.name}
+              className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+            >
+              <span className="font-bold text-slate-800">{t.name}</span>
+              <div className="flex items-center gap-4 text-[11px] font-semibold text-slate-600">
+                <span>{t.given} feedback items</span>
+                <span>{t.avgTime}</span>
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold">
+                  ★ {t.rating || '—'}
+                </span>
+              </div>
             </div>
-          </div>
-        ))}
+          ))
+        )}
       </div>
     </div>
   );

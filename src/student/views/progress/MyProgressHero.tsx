@@ -89,7 +89,7 @@ export const MyProgressHero: React.FC<MyProgressHeroProps> = ({ activeTab }) => 
               &ldquo;Progress is not just about the destination, but also about the growth along the way.&rdquo;
             </p>
             <p className="text-[11px] font-semibold text-teal-700 mt-1 flex items-center gap-1">
-              Keep going, Alya! 🌱
+              Keep going.
             </p>
           </div>
         </div>

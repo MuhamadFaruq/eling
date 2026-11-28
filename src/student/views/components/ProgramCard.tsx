@@ -1,4 +1,5 @@
 import React from 'react';
+import { navigateTo } from '../../../lib/navigate';
 import { LearningProgram } from '../../models/studentModel';
 
 interface ProgramCardProps {
@@ -47,7 +48,7 @@ export const ProgramCard: React.FC<ProgramCardProps> = ({ program }) => {
       </div>
 
       {/* Action Button */}
-      <button className="w-full py-1.5 rounded-lg bg-[#F3BA2F] hover:bg-[#E8AF22] active:scale-[0.99] text-white text-xs font-bold transition-all shadow-2xs cursor-pointer">
+      <button type="button" onClick={() => navigateTo(program.action === 'Continue' ? 'learnspace' : 'assessment')} className="w-full py-1.5 rounded-lg bg-[#F3BA2F] hover:bg-[#E8AF22] active:scale-[0.99] text-white text-xs font-bold transition-all shadow-2xs cursor-pointer">
         {program.action}
       </button>
     </div>

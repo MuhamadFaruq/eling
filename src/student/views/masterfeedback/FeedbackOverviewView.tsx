@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Lightbulb,
   X,
@@ -17,6 +17,7 @@ import {
   RecentFeedbackCard,
   DetailedFeedbackData,
 } from '../../models/masterFeedbackModel';
+import { navigateTo } from '../../../lib/navigate';
 
 interface FeedbackOverviewViewProps {
   recentFeedbacks: RecentFeedbackCard[];
@@ -37,6 +38,7 @@ export const FeedbackOverviewView: React.FC<FeedbackOverviewViewProps> = ({
   setIsAlertDismissed,
   onViewAll,
 }) => {
+  const [feedbackNote, setFeedbackNote] = useState<string | null>(null);
   return (
     <div className="space-y-4">
       {/* 1. Teal AI & Tutor Banner */}
@@ -167,7 +169,7 @@ export const FeedbackOverviewView: React.FC<FeedbackOverviewViewProps> = ({
                   </div>
                 </div>
 
-                <button className="text-blue-600 hover:text-blue-700 p-1 cursor-pointer">
+                <button type="button" onClick={() => navigateTo('assessment')} className="text-blue-600 hover:text-blue-700 p-1 cursor-pointer" aria-label="Open assessment">
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -196,15 +198,16 @@ export const FeedbackOverviewView: React.FC<FeedbackOverviewViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 self-start sm:self-auto">
-            <button className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer">
+            <button type="button" onClick={() => navigateTo('assessment')} className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer">
               <Eye className="w-3.5 h-3.5" />
               <span>View Task</span>
             </button>
-            <button className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer">
+            <button type="button" onClick={() => setFeedbackNote('No feedback file is stored for download.')} className="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer">
               <Download className="w-3.5 h-3.5" />
               <span>Download Feedback</span>
             </button>
           </div>
+          {feedbackNote ? <p className="text-[11px] text-slate-500">{feedbackNote}</p> : null}
         </div>
 
         {/* Sub-tabs */}
@@ -329,7 +332,7 @@ export const FeedbackOverviewView: React.FC<FeedbackOverviewViewProps> = ({
                   ))}
                 </ul>
 
-                <button className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer mt-1">
+                <button type="button" onClick={() => navigateTo('learnspace')} className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer mt-1">
                   <span>Practice with SmartBook</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </button>

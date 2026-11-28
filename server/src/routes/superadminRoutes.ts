@@ -4,6 +4,9 @@ import { optionalAuth, guardRoles } from '../middlewares/auth.ts';
 import { validate } from '../middlewares/validate.ts';
 import {
   saveSuperadminCollectionSchema,
+  createPlatformUserSchema,
+  issuePasswordResetSchema,
+  createPlatformTicketSchema,
   createUnitSchema,
   assignStudentProgramSchema,
   reviewTeacherProposalSchema,
@@ -19,7 +22,13 @@ router.use(optionalAuth);
 router.use(guardRoles('superadmin'));
 
 router.get('/state', superadminController.getState);
+router.post('/users', validate({ body: createPlatformUserSchema }), superadminController.createPlatformUser);
+router.post('/users/reset-password', validate({ body: issuePasswordResetSchema }), superadminController.issuePasswordReset);
+router.post('/tickets', validate({ body: createPlatformTicketSchema }), superadminController.createPlatformTicket);
 router.put('/collections/:key', validate({ body: saveSuperadminCollectionSchema }), superadminController.saveCollection);
+router.post('/system/cache/clear', superadminController.clearSystemCache);
+router.post('/system/search/rebuild', superadminController.rebuildSearchIndex);
+router.get('/system/search', superadminController.searchIndex);
 router.get('/health-metrics', superadminController.getHealthMetrics);
 router.get('/security-logs', superadminController.getSecurityLogs);
 

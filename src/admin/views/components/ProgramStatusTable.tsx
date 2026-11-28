@@ -107,8 +107,10 @@ export const ProgramStatusTable: React.FC<ProgramStatusTableProps> = ({
                     {/* 3 dots action menu */}
                     <td className="py-3 text-right pl-2">
                       <button
+                        type="button"
+                        onClick={onViewAll}
                         className="p-1 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 cursor-pointer transition-colors"
-                        title="Actions"
+                        title="Open program list"
                       >
                         <MoreVertical className="w-3.5 h-3.5" />
                       </button>

@@ -33,7 +33,6 @@ export const StudentETalksView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [topicVotes, setTopicVotes] = useState<TopicVoteItem[]>(initialTopicVotes);
   const [activeModalSession, setActiveModalSession] = useState<ETalksSessionItem | null>(null);
-  const [hasClaimedXp, setHasClaimedXp] = useState<Record<string, boolean>>({});
   const [chatMessages, setChatMessages] = useState<
     { sender: string; text: string; time: string; isMe?: boolean }[]
   >([
@@ -113,9 +112,8 @@ export const StudentETalksView: React.FC = () => {
     }, 1500);
   };
 
-  const handleClaimXp = (sessionId: string) => {
-    setHasClaimedXp((prev) => ({ ...prev, [sessionId]: true }));
-    showToast('🎉 Selamat! +25 XP Speaking & Sertifikat Kehadiran telah ditambahkan ke profil Anda!');
+  const handleClaimXp = () => {
+    showToast('Kehadiran E-Talks belum menyimpan XP. Tidak ada poin yang ditambahkan.');
   };
 
   const filteredSessions = useMemo(() => {
@@ -177,15 +175,15 @@ export const StudentETalksView: React.FC = () => {
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 pt-1 text-xs">
               <div className="flex items-center gap-1.5 text-purple-200 font-semibold">
                 <Calendar className="w-4 h-4 text-purple-400" />
-                <span>3 Sesi Minggu Ini</span>
+                <span>Sesi mengikuti data tersimpan</span>
               </div>
               <div className="flex items-center gap-1.5 text-purple-200 font-semibold">
                 <Users className="w-4 h-4 text-purple-400" />
-                <span>480+ Mahasiswa Aktif</span>
+                <span>Jumlah peserta tidak dihitung di halaman ini</span>
               </div>
               <div className="flex items-center gap-1.5 text-purple-200 font-semibold">
                 <Award className="w-4 h-4 text-amber-400" />
-                <span>+25 XP per Kehadiran</span>
+                <span>XP kehadiran belum tercatat</span>
               </div>
             </div>
           </div>
@@ -644,7 +642,7 @@ export const StudentETalksView: React.FC = () => {
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4 text-white space-y-3">
                     <button
                       type="button"
-                      onClick={() => showToast('Memulai streaming sesi ETalks...')}
+                      onClick={() => showToast('Sesi ini tidak punya file video.')}
                       className="w-14 h-14 rounded-full bg-purple-600 hover:bg-purple-700 text-white flex items-center justify-center shadow-lg transition-transform hover:scale-110 cursor-pointer"
                     >
                       <Play className="w-6 h-6 fill-current ml-0.5" />
@@ -704,13 +702,13 @@ export const StudentETalksView: React.FC = () => {
                         <p className="font-bold text-slate-800">
                           {activeModalSession.title.slice(0, 35)}...slide.pdf
                         </p>
-                        <p className="text-[10px] text-slate-400">PDF Slide Deck • 2.4 MB</p>
+                        <p className="text-[10px] text-slate-400">Tidak ada file tersimpan</p>
                       </div>
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => showToast('Mendownload handout materi sesi...')}
+                      onClick={() => showToast('Sesi ini tidak punya file handout.')}
                       className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 flex items-center gap-1 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -779,25 +777,18 @@ export const StudentETalksView: React.FC = () => {
                       <Award className="w-4 h-4 text-amber-500" />
                       <span>Absensi Kehadiran Sesi</span>
                     </span>
-                    <span className="text-[10px] font-black text-amber-600 bg-amber-50 px-2 py-0.5 rounded-md">
-                      +25 XP
+                    <span className="text-[10px] font-black text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                      XP not recorded
                     </span>
                   </div>
 
-                  {hasClaimedXp[activeModalSession.id] ? (
-                    <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                      <span>Kehadiran Terverifikasi (+25 XP)</span>
-                    </div>
-                  ) : (
-                    <button
+                  <button
                       type="button"
-                      onClick={() => handleClaimXp(activeModalSession.id)}
+                      onClick={handleClaimXp}
                       className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-extrabold cursor-pointer transition-all shadow-xs"
                     >
-                      Klaim Poin Kehadiran Speaking
+                      XP belum tercatat
                     </button>
-                  )}
                 </div>
               </div>
             </div>

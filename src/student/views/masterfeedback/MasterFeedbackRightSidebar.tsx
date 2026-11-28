@@ -20,10 +20,13 @@ export const MasterFeedbackRightSidebar: React.FC<MasterFeedbackRightSidebarProp
   chatReplies,
   handleSendChat,
 }) => {
-  // SVG Donut calculation for 78%
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
-  const progressOffset = circumference - (78 / 100) * circumference;
+  const overall =
+    skillScores.length > 0
+      ? Math.round(skillScores.reduce((sum, item) => sum + (Number(item.score) || 0), 0) / skillScores.length)
+      : 0;
+  const progressOffset = circumference - (overall / 100) * circumference;
 
   return (
     <div className="space-y-4">
@@ -68,14 +71,14 @@ export const MasterFeedbackRightSidebar: React.FC<MasterFeedbackRightSidebarProp
               />
             </svg>
             <span className="absolute inset-0 flex items-center justify-center text-base font-black text-slate-800">
-              78%
+              {overall}%
             </span>
           </div>
 
           <div>
             <p className="text-xs font-bold text-slate-800">Overall Performance</p>
-            <p className="text-[11px] text-emerald-600 font-semibold mt-0.5">
-              Good progress! Keep it up!
+            <p className="text-[11px] text-slate-500 font-semibold mt-0.5">
+              {skillScores.length > 0 ? 'Average of the skill bars below.' : 'No skill scores stored yet.'}
             </p>
           </div>
         </div>

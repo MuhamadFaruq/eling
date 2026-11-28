@@ -40,8 +40,8 @@ export const HelpSupportRightSidebar: React.FC<HelpSupportRightSidebarProps> = (
                   <h4 className="text-xs font-bold text-gray-900 group-hover:text-blue-600 transition-colors">
                     Live Chat
                   </h4>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    Online
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                    Not live
                   </span>
                 </div>
                 <p className="text-[11px] text-gray-500 mt-0.5">Chat with our support team</p>

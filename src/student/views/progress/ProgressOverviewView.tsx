@@ -1,4 +1,5 @@
 import React from 'react';
+import { navigateTo } from '../../../lib/navigate';
 import {
   Sparkles,
   ChevronRight,
@@ -133,7 +134,9 @@ export const ProgressOverviewView: React.FC<ProgressOverviewViewProps> = ({
 
               {/* Status details */}
               <div className="min-w-0">
-                <h4 className="text-base font-bold text-gray-900 leading-snug">You are on track!</h4>
+                <h4 className="text-base font-bold text-gray-900 leading-snug">
+                  {completedActivities > 0 ? 'You are on track!' : 'No completed activity yet'}
+                </h4>
                 <p className="text-xs text-gray-500 mt-1 leading-relaxed">
                   You have completed{' '}
                   <span className="font-semibold text-gray-800">{completedActivities}</span> of{' '}
@@ -148,8 +151,10 @@ export const ProgressOverviewView: React.FC<ProgressOverviewViewProps> = ({
           <div className="mt-5 p-3 rounded-xl bg-teal-50/80 border border-teal-100 flex items-start gap-2.5">
             <Lightbulb className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
             <p className="text-xs text-teal-800 leading-relaxed font-medium">
-              <span className="font-bold">Keep going!</span> You are making good progress. Try to
-              complete the remaining tasks to stay on track.
+              <span className="font-bold">Keep going!</span>{' '}
+              {completedActivities > 0
+                ? 'Completed work is counted from your saved submissions and units.'
+                : 'Completed units, quizzes, and graded work will raise this number.'}
             </p>
           </div>
         </div>
@@ -206,13 +211,16 @@ export const ProgressOverviewView: React.FC<ProgressOverviewViewProps> = ({
         <div className="md:col-span-5 bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-bold text-gray-900">Recent Activity</h3>
-            <button className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5">
+            <button type="button" onClick={() => navigateTo('calendar')} className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5 cursor-pointer">
               <span>View All</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
           <div className="space-y-4 relative before:absolute before:top-2 before:bottom-2 before:left-3.5 before:w-0.5 before:bg-gray-100">
+            {activities.length === 0 && (
+              <p className="text-xs text-gray-500 pl-1">No activity yet. Completed units, quizzes, and submissions show up here.</p>
+            )}
             {activities.map((act) => (
               <div key={act.id} className="flex items-start gap-3 relative">
                 <div className="w-7 h-7 rounded-full bg-white border-2 border-gray-100 flex items-center justify-center shadow-xs shrink-0 z-10">
@@ -409,14 +417,16 @@ export const ProgressOverviewView: React.FC<ProgressOverviewViewProps> = ({
                 Beta
               </span>
             </div>
-            <button className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5">
+            <button type="button" onClick={() => navigateTo('meet-eling')} className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5 cursor-pointer">
               <span>View All</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
           <p className="text-xs text-gray-500 mb-3">
-            Based on your progress, here are some recommendations:
+            {recommendations.length === 0
+              ? 'Recommendations appear after there is enough scored work to compare.'
+              : 'Based on your progress, here are some recommendations:'}
           </p>
 
           <div className="space-y-2.5">

@@ -3,16 +3,13 @@ import {
   TeacherKpi,
   TeachingScheduleItem,
   StudentSubmissionItem,
-  initialTeacherKpis,
-  initialTeachingSchedule,
-  initialPendingSubmissions,
 } from '../models/teacherModel';
 import { teacherApi } from '../services/teacherApi';
 
 export function useTeacherDashboard() {
-  const [kpis, setKpis] = useState<TeacherKpi[]>(initialTeacherKpis);
-  const [schedules, setSchedules] = useState<TeachingScheduleItem[]>(initialTeachingSchedule);
-  const [submissions, setSubmissions] = useState<StudentSubmissionItem[]>(initialPendingSubmissions);
+  const [kpis, setKpis] = useState<TeacherKpi[]>([]);
+  const [schedules, setSchedules] = useState<TeachingScheduleItem[]>([]);
+  const [submissions, setSubmissions] = useState<StudentSubmissionItem[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -29,7 +26,7 @@ export function useTeacherDashboard() {
       .then((res) => {
         if (!active || !res.success || !res.data) return;
         if (Array.isArray(res.data.kpis) && res.data.kpis.length > 0) setKpis(res.data.kpis);
-        if (Array.isArray(res.data.schedules) && res.data.schedules.length > 0) setSchedules(res.data.schedules);
+        if (Array.isArray(res.data.schedules)) setSchedules(res.data.schedules);
         if (Array.isArray(res.data.submissions)) setSubmissions(res.data.submissions);
       })
       .catch(() => {

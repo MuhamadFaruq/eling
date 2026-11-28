@@ -10,6 +10,7 @@ interface UnitContentItem {
   contentType: 'watch_explore' | 'gamified' | 'smartbook';
   title: string;
   description: string;
+  learningObjectives?: string;
   durationLabel: string;
   status: 'Published' | 'Draft';
 }
@@ -26,6 +27,7 @@ export const UnitContentManagerModal: React.FC<{
   const [contentType, setContentType] = useState<'watch_explore' | 'gamified' | 'smartbook'>('watch_explore');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [learningObjectives, setLearningObjectives] = useState('');
   const [bodyText, setBodyText] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
@@ -69,6 +71,7 @@ export const UnitContentManagerModal: React.FC<{
         contentType,
         title: title.trim(),
         description: description.trim(),
+        learningObjectives: learningObjectives.trim(),
         bodyText: bodyText.trim(),
         videoUrl: videoUrl.trim(),
         audioUrl: audioUrl.trim(),
@@ -80,6 +83,7 @@ export const UnitContentManagerModal: React.FC<{
         onNotify(`Unit content "${title.trim()}" published to Student LearnSpace.`, 'success');
         setTitle('');
         setDescription('');
+        setLearningObjectives('');
         setBodyText('');
         setVideoUrl('');
         setAudioUrl('');
@@ -196,6 +200,17 @@ export const UnitContentManagerModal: React.FC<{
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">Learning Objectives</label>
+              <textarea
+                value={learningObjectives}
+                onChange={(e) => setLearningObjectives(e.target.value)}
+                rows={3}
+                placeholder="What the student should be able to do after this unit"
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
+              />
             </div>
 
             <div>
@@ -340,6 +355,9 @@ export const UnitContentManagerModal: React.FC<{
                         <p className="text-[10.5px] text-slate-500 truncate">
                           {item.programCode} · Unit {item.unitNumber} ({item.unitTitle}) · {item.contentType}
                         </p>
+                        {item.learningObjectives && (
+                          <p className="text-[10.5px] text-slate-600 line-clamp-2">{item.learningObjectives}</p>
+                        )}
                       </div>
                     </div>
                     <button

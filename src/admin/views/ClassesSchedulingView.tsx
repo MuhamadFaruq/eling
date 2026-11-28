@@ -7,8 +7,8 @@ import { ClassesTabs } from './components/classes/ClassesTabs';
 import { ScheduleCalendarGrid } from './components/classes/ScheduleCalendarGrid';
 import { ClassListTable } from './components/classes/ClassListTable';
 import { ClassesRightSidebar } from './components/classes/ClassesRightSidebar';
+import { AcademicOpsPanel } from './components/classes/AcademicOpsPanel';
 import {
-  CalendarSyncTabView,
   RecurringClassesTabView,
   RoomPlatformTabView,
   TutorAssignmentTabView,
@@ -178,11 +178,7 @@ export const ClassesSchedulingView: React.FC<{
             />
           )}
 
-          {activeTab === 'calendar-sync' && (
-            <CalendarSyncTabView
-              onSync={() => showToast('Calendar synchronization status updated.')}
-            />
-          )}
+          {activeTab === 'calendar-sync' && <AcademicOpsPanel onNotify={showToast} />}
         </div>
 
         {/* Right Sidebar Column (3 cols) */}
@@ -250,7 +246,7 @@ export const ClassesSchedulingView: React.FC<{
         rooms={rooms}
         onBook={(roomName) => {
           setIsRoomModalOpen(false);
-          showToast(`Reserved "${roomName}" for upcoming session.`);
+          showToast(`Room booking is not installed. "${roomName}" was not reserved.`);
         }}
       />
 

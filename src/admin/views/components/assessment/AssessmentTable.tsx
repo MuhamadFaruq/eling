@@ -5,8 +5,6 @@ import {
   Plus,
   MoreVertical,
   FileText,
-  ChevronLeft,
-  ChevronRight,
   CheckCircle2,
   Clock,
   Lock,
@@ -23,6 +21,8 @@ import {
   DEFAULT_CATALOG_CATEGORIES,
   getCategoryBadgeClass,
 } from '../../../../config/catalogDefaults';
+import { paginateMeta } from '../../../lib/pagination';
+import { TablePagination } from '../TablePagination';
 
 interface AssessmentTableProps {
   assessments: AdminAssessmentItem[];
@@ -76,6 +76,8 @@ export const AssessmentTable: React.FC<AssessmentTableProps> = ({
   onPerPageChange,
 }) => {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const { start, end } = paginateMeta(assessments.length, currentPage, perPage);
+  const pageRows = assessments.slice(start, end);
 
   const pills: { key: AssessmentTypeFilter; label: string }[] = [
     { key: 'All', label: `All (${typeCounts.All ?? 0})` },
@@ -227,7 +229,7 @@ export const AssessmentTable: React.FC<AssessmentTableProps> = ({
 
           <tbody className="divide-y divide-slate-50">
             {assessments.length > 0 ? (
-              assessments.map((item) => {
+              pageRows.map((item) => {
                 const isSelected = selectedIds.includes(item.id);
                 const isMenuOpen = openMenuId === item.id;
 
@@ -412,60 +414,14 @@ export const AssessmentTable: React.FC<AssessmentTableProps> = ({
         </table>
       </div>
 
-      {/* Pagination Footer */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
-        <p className="text-[11px] text-slate-500 font-medium">
-          Showing <span className="font-bold text-slate-700">1 &ndash; {assessments.length}</span> of{' '}
-          <span className="font-bold text-slate-700">56</span> assessments
-        </p>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onPageChange(Math.max(1, currentPage - 1))}
-              className="w-7 h-7 rounded-lg border border-slate-200/80 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-50 cursor-pointer"
-              aria-label="Previous page"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-
-            {[1, 2, 3, 4, 5, 6].map((page) => (
-              <button
-                key={page}
-                type="button"
-                onClick={() => onPageChange(page)}
-                className={`w-7 h-7 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                  currentPage === page
-                    ? 'bg-blue-600 text-white shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {page}
-              </button>
-            ))}
-
-            <button
-              type="button"
-              onClick={() => onPageChange(currentPage + 1)}
-              className="w-7 h-7 rounded-lg border border-slate-200/80 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-50 cursor-pointer"
-              aria-label="Next page"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <select
-            value={perPage}
-            onChange={(e) => onPerPageChange(Number(e.target.value))}
-            className="px-2.5 py-1 rounded-lg border border-slate-200/80 bg-white text-[11px] font-semibold text-slate-600 cursor-pointer focus:outline-none"
-          >
-            <option value={10}>10 / page</option>
-            <option value={25}>25 / page</option>
-            <option value={50}>50 / page</option>
-          </select>
-        </div>
-      </div>
+      <TablePagination
+        total={assessments.length}
+        noun="assessments"
+        currentPage={currentPage}
+        onPageChange={onPageChange}
+        perPage={perPage}
+        onPerPageChange={onPerPageChange}
+      />
     </div>
   );
 };

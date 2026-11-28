@@ -68,6 +68,7 @@ export interface ClassListItem {
   status: ClassStatus;
   roomOrPlatform: string;
   meetingUrl?: string;
+  skillFocus?: string;
   topic?: string;
   notes?: string;
   cohort?: string;

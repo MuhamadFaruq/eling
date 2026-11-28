@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   CheckCircle2,
-  ChevronDown,
   Clock,
   Download,
   GraduationCap,
@@ -19,9 +18,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { downloadCsv } from '../../lib/downloadCsv';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
+import { superadminApi } from '../services/superadminApi';
 import { useTableControls } from '../controllers/useTableControls';
-import { initialManagedUsers, ManagedUserRecord } from '../models/superadminModel';
+import { ManagedUserRecord } from '../models/superadminModel';
 import {
   Avatar,
   Badge,
@@ -81,11 +82,6 @@ const roleCapabilities: Record<UserRoleLabel, string[]> = {
   ],
 };
 
-const initialActiveUsersBaseline = initialManagedUsers.filter((u) => u.status === 'Active').length;
-const initialInactiveUsersBaseline = initialManagedUsers.filter(
-  (u) => u.status === 'Inactive',
-).length;
-
 export const UserManagementView: React.FC = () => {
   const notify = useToast();
   const {
@@ -99,11 +95,13 @@ export const UserManagementView: React.FC = () => {
   const [institutionFilter, setInstitutionFilter] = useState('All');
   const [roleFilter, setRoleFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [addOpen, setAddOpen] = useState(false);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [editUser, setEditUser] = useState<ManagedUserRecord | null>(null);
 
   const table = useTableControls({
     rows: users,
     getRowId: (r) => r.id,
-    virtualTotal: 1428,
     initialPageSize: 8,
     matches: (row, q) => {
       if (roleTab !== 'all' && row.role !== roleTab) return false;
@@ -131,15 +129,17 @@ export const UserManagementView: React.FC = () => {
   );
 
   const kpiCounts = useMemo(() => {
-    const activeNow = users.filter((u) => u.status === 'Active').length;
-    const inactiveNow = users.filter((u) => u.status === 'Inactive').length;
-    const total = 1428 + (users.length - initialManagedUsers.length);
-    const active = Math.max(0, 1316 + (activeNow - initialActiveUsersBaseline));
-    const inactive = Math.max(0, 112 + (inactiveNow - initialInactiveUsersBaseline));
+    const active = users.filter((u) => u.status === 'Active').length;
+    const inactive = users.filter((u) => u.status === 'Inactive').length;
+    const invited = users.filter((u) => /invited|pending|new/i.test(String(u.status))).length;
+    const activePct =
+      users.length === 0 ? '0%' : `${Math.round((active / users.length) * 100)}%`;
     return {
-      total: total.toLocaleString('en-US'),
+      total: users.length.toLocaleString('en-US'),
       active: active.toLocaleString('en-US'),
       inactive: inactive.toLocaleString('en-US'),
+      newUsers: invited.toLocaleString('en-US'),
+      activePct,
     };
   }, [users]);
 
@@ -166,6 +166,34 @@ export const UserManagementView: React.FC = () => {
       `Two-Factor Authentication ${enabled ? 'enabled' : 'disabled'} for ${user.name}.`,
       'success',
     );
+  };
+
+  const issueReset = async (email: string) => {
+    try {
+      const res = await superadminApi.issuePasswordReset(email);
+      const token = res?.data?.resetToken;
+      setResetNotice(
+        token
+          ? `Reset code for ${email}: ${token}. It expires in 15 minutes. No email was sent.`
+          : 'A reset code was not returned.',
+      );
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Could not create a reset code.', 'info');
+    }
+  };
+
+  const exportUsers = (ids: string[]) => {
+    const chosen = users.filter((user) => ids.includes(user.id));
+    if (chosen.length === 0) {
+      notify('Select at least one user to export.', 'info');
+      return;
+    }
+    downloadCsv(
+      'elingway-users.csv',
+      ['Name', 'Email', 'Role', 'Status', 'Institution'],
+      chosen.map((user) => [user.name, user.email, user.role, user.status, user.institutionName]),
+    );
+    notify(`Downloaded ${chosen.length} user rows.`, 'success');
   };
 
   const resetAllFilters = () => {
@@ -239,7 +267,7 @@ export const UserManagementView: React.FC = () => {
                     <h3 className="text-xs font-extrabold text-[#111C4E]">Personal Information</h3>
                     <button
                       type="button"
-                      onClick={() => notify(`Editing ${selected.name}...`)}
+                      onClick={() => setEditUser(selected)}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       <Pencil className="w-3 h-3" />
@@ -430,14 +458,13 @@ export const UserManagementView: React.FC = () => {
                     label: 'Reset Password',
                     icon: <KeyRound />,
                     tone: 'blue',
-                    onClick: () =>
-                      notify(`Password reset link sent to ${selected.email}.`, 'success'),
+                    onClick: () => void issueReset(selected.email),
                   },
                   {
                     label: 'Edit User',
                     icon: <Pencil />,
                     tone: 'purple',
-                    onClick: () => notify(`Editing profile for ${selected.name}.`),
+                    onClick: () => setEditUser(selected),
                   },
                   {
                     label: 'Change Role',
@@ -483,26 +510,24 @@ export const UserManagementView: React.FC = () => {
             value: kpiCounts.active,
             icon: <UserCheck />,
             tone: 'green',
-            trend: { direction: 'up', value: '92%', text: 'of total users', tone: 'green' },
+            trend: { direction: 'up', value: kpiCounts.activePct, text: 'of total users', tone: 'green' },
           },
           {
             label: 'Inactive Users',
             value: kpiCounts.inactive,
             icon: <Clock />,
             tone: 'amber',
-            trend: { direction: 'up', value: '+5%', text: 'from last month', tone: 'red' },
           },
           {
             label: (
               <>
                 New Users{' '}
-                <span className="text-[10px] font-normal text-slate-500">(This Month)</span>
+                <span className="text-[10px] font-normal text-slate-500">(Invited)</span>
               </>
             ),
-            value: '86',
+            value: kpiCounts.newUsers,
             icon: <UserPlus />,
             tone: 'purple',
-            trend: { direction: 'up', value: '+18%', text: 'from last month', tone: 'green' },
           },
         ]}
       />
@@ -527,12 +552,11 @@ export const UserManagementView: React.FC = () => {
           trailing={
             <button
               type="button"
-              onClick={() => notify('Opening Add User dialog...')}
+              onClick={() => setAddOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Add User
-              <ChevronDown className="w-3.5 h-3.5 opacity-80" />
             </button>
           }
         />
@@ -650,9 +674,7 @@ export const UserManagementView: React.FC = () => {
             {
               label: 'Export CSV',
               icon: <Download className="w-3.5 h-3.5" />,
-              onClick: (ids) => {
-                notify(`Exported ${ids.length} user record(s) to CSV.`, 'success');
-              },
+              onClick: (ids) => exportUsers(ids),
             },
           ]}
           columns={[
@@ -715,7 +737,7 @@ export const UserManagementView: React.FC = () => {
             { label: 'View Profile', onClick: () => setSelectedId(r.id) },
             {
               label: 'Reset Password',
-              onClick: () => notify(`Password reset sent to ${r.email}.`, 'success'),
+              onClick: () => void issueReset(r.email),
             },
             {
               label: r.status === 'Active' ? 'Deactivate User' : 'Activate User',
@@ -738,6 +760,261 @@ export const UserManagementView: React.FC = () => {
           onPageSizeChange={table.setPageSize}
         />
       </Panel>
+      {resetNotice ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
+          <p>{resetNotice}</p>
+          <button
+            type="button"
+            onClick={() => setResetNotice(null)}
+            className="mt-2 text-[11px] font-bold text-amber-800 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+      {editUser ? (
+        <EditUserDialog
+          user={editUser}
+          onClose={() => setEditUser(null)}
+          onSave={(next) => {
+            setUsers((prev) => prev.map((row) => (row.id === next.id ? next : row)));
+            setEditUser(null);
+            notify(`${next.name} was saved.`, 'success');
+          }}
+        />
+      ) : null}
+      {addOpen ? (
+        <AddUserDialog
+          onClose={() => setAddOpen(false)}
+          onCreated={(user) => {
+            setUsers((prev) =>
+              prev.some((row) => row.email.toLowerCase() === user.email.toLowerCase())
+                ? prev
+                : [user, ...prev],
+            );
+            setSelectedId(user.id);
+            setRoleTab('all');
+            table.resetPage();
+            setAddOpen(false);
+            notify(`${user.name} can sign in with the password you set.`, 'success');
+          }}
+        />
+      ) : null}
     </SuperadminPage>
   );
 };
+
+function EditUserDialog({
+  user,
+  onClose,
+  onSave,
+}: {
+  user: ManagedUserRecord;
+  onClose: () => void;
+  onSave: (user: ManagedUserRecord) => void;
+}) {
+  const [name, setName] = useState(user.name);
+  const [phone, setPhone] = useState(user.phone);
+  const [role, setRole] = useState<UserRoleLabel>(user.role);
+  const [status, setStatus] = useState(user.status);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave({ ...user, name: name.trim(), phone: phone.trim() || 'Not set', role, roleTone: roleToneMap[role], status });
+        }}
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3"
+      >
+        <h3 className="text-sm font-extrabold text-slate-800">Edit {user.email}</h3>
+        <label className="block text-[11px] font-bold text-slate-700">
+          Name
+          <input required value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        </label>
+        <label className="block text-[11px] font-bold text-slate-700">
+          Phone
+          <input value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+        </label>
+        <label className="block text-[11px] font-bold text-slate-700">
+          Role
+          <select value={role} onChange={(event) => setRole(event.target.value as UserRoleLabel)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white">
+            {ADD_USER_ROLES.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-[11px] font-bold text-slate-700">
+          Status
+          <select value={status} onChange={(event) => setStatus(event.target.value as 'Active' | 'Inactive')} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white">
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+        </label>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer">Cancel</button>
+          <button type="submit" className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white cursor-pointer">Save</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+const ADD_USER_ROLES: UserRoleLabel[] = [
+  'Learner',
+  'Tutor',
+  'Program Manager',
+  'Institution Admin',
+  'System Admin',
+];
+
+function AddUserDialog({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (user: ManagedUserRecord) => void;
+}) {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
+  const [role, setRole] = useState<UserRoleLabel>('Learner');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setSaving(true);
+    try {
+      const res = await superadminApi.createUser({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        role,
+        phone: phone.trim(),
+      });
+      if (!res?.success || !res.data) {
+        setError(res?.message || 'The user was not created.');
+        return;
+      }
+      onCreated(res.data as ManagedUserRecord);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'The user was not created.';
+      setError(message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
+      <div
+        role="dialog"
+        aria-labelledby="add-user-title"
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-lg overflow-hidden"
+      >
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+              <UserPlus className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 id="add-user-title" className="text-sm font-extrabold text-slate-800">
+                Add User
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                The account is saved in MySQL and can sign in with this password.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close add user dialog"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <form onSubmit={submit} className="p-5 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block">
+              <span className="block text-[11px] font-bold text-slate-700 mb-1">Name</span>
+              <input
+                required
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              />
+            </label>
+            <label className="block">
+              <span className="block text-[11px] font-bold text-slate-700 mb-1">Email</span>
+              <input
+                required
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              />
+            </label>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block">
+              <span className="block text-[11px] font-bold text-slate-700 mb-1">Password</span>
+              <input
+                required
+                type="password"
+                minLength={8}
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              />
+            </label>
+            <label className="block">
+              <span className="block text-[11px] font-bold text-slate-700 mb-1">Phone</span>
+              <input
+                value={phone}
+                onChange={(event) => setPhone(event.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              />
+            </label>
+          </div>
+          <label className="block">
+            <span className="block text-[11px] font-bold text-slate-700 mb-1">Role</span>
+            <select
+              value={role}
+              onChange={(event) => setRole(event.target.value as UserRoleLabel)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+            >
+              {ADD_USER_ROLES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+          {error ? <p className="text-xs text-red-600">{error}</p> : null}
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white cursor-pointer"
+            >
+              {saving ? 'Saving…' : 'Save user'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

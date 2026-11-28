@@ -4,6 +4,7 @@ import { asyncHandler } from '../utils/asyncHandler.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
 import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from '../services/auditService.ts';
+import { buildGradeReport } from '../services/gradeReportService.ts';
 
 function resolveInstitutionId(req: Request): number {
   return req.user?.institutionId || 1;
@@ -43,7 +44,46 @@ function mapClassRow(c: any) {
   };
 }
 
-function mapScheduleRow(s: any) {
+function asIsoDate(value: unknown): string | null {
+  if (!value) return null;
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    const y = value.getFullYear();
+    const m = String(value.getMonth() + 1).padStart(2, '0');
+    const d = String(value.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  const match = String(value).match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : null;
+}
+
+async function loadScheduleMeta(institutionId: number) {
+  const [classRows]: any = await pool.query(
+    'SELECT class_code, schedule_date FROM classes WHERE institution_id = ?',
+    [institutionId]
+  );
+  const [pendingRows]: any = await pool.query(
+    `SELECT class_code, COUNT(*) AS cnt
+     FROM student_submissions
+     WHERE institution_id = ? AND status = 'Pending'
+     GROUP BY class_code`,
+    [institutionId]
+  );
+  const dates = new Map<string, string | null>();
+  for (const row of classRows) {
+    dates.set(String(row.class_code || '').toLowerCase(), asIsoDate(row.schedule_date));
+  }
+  const pending = new Map<string, number>();
+  for (const row of pendingRows) {
+    pending.set(String(row.class_code || '').toLowerCase(), Number(row.cnt || 0));
+  }
+  return { dates, pending };
+}
+
+function mapScheduleRow(
+  s: any,
+  meta?: { dates: Map<string, string | null>; pending: Map<string, number> }
+) {
+  const code = String(s.class_code || '').toLowerCase();
   return {
     id: String(s.id),
     className: s.class_name,
@@ -56,6 +96,8 @@ function mapScheduleRow(s: any) {
     meetingLink: s.meeting_link,
     enrolledStudents: s.enrolled_students,
     status: s.status,
+    scheduleDate: meta?.dates.get(code) || null,
+    pendingCount: meta?.pending.get(code) || 0,
   };
 }
 
@@ -166,7 +208,7 @@ export const teacherController = {
       classParams
     );
     const [scheduleRows]: any = await pool.query(
-      `SELECT * FROM teaching_schedules WHERE ${classWhere} ORDER BY id ASC LIMIT 3`,
+      `SELECT * FROM teaching_schedules WHERE ${classWhere} ORDER BY id ASC LIMIT 200`,
       classParams
     );
     const [submissionRows]: any = await pool.query(
@@ -183,6 +225,8 @@ export const teacherController = {
     const weeklyHours = Number(scheduleCountRows[0]?.totalSchedules || 0) * 2;
     const monthlyHours = weeklyHours * 4;
 
+    const scheduleMeta = await loadScheduleMeta(institutionId);
+
     const kpis = [
       { id: '1', label: 'Active Classes', value: `${totalClasses} Classes`, change: '+1 this semester', isPositive: true, iconName: 'calendar' },
       { id: '2', label: 'Total Assigned Students', value: `${totalStudents} Students`, change: `${avgAttendance}% engagement rate`, isPositive: true, iconName: 'users' },
@@ -194,7 +238,7 @@ export const teacherController = {
       ApiResponse.ok(
         {
           kpis,
-          schedules: scheduleRows.map(mapScheduleRow),
+          schedules: scheduleRows.map((row: any) => mapScheduleRow(row, scheduleMeta)),
           submissions: submissionRows.map(mapSubmissionRow),
         },
         'Teacher dashboard retrieved successfully'
@@ -207,16 +251,22 @@ export const teacherController = {
     const tutorEmail = getTutorEmailScope(req);
     const [rows]: any = await pool.query(
       tutorEmail
-        ? `SELECT tc.*, COALESCE(c.meeting_url, ts.meeting_link, '') AS meeting_url
+        ? `SELECT tc.*, COALESCE(MAX(c.meeting_url), MAX(ts.meeting_link), '') AS meeting_url
            FROM teacher_classes tc
-           LEFT JOIN classes c ON c.institution_id = tc.institution_id AND (c.class_code = tc.class_code OR c.name = tc.class_name)
-           LEFT JOIN teaching_schedules ts ON ts.institution_id = tc.institution_id AND ts.class_code = tc.class_code
+           LEFT JOIN classes c ON c.institution_id = tc.institution_id
+             AND (c.class_code COLLATE utf8mb4_unicode_ci = tc.class_code COLLATE utf8mb4_unicode_ci
+               OR c.name COLLATE utf8mb4_unicode_ci = tc.class_name COLLATE utf8mb4_unicode_ci)
+           LEFT JOIN teaching_schedules ts ON ts.institution_id = tc.institution_id
+             AND ts.class_code COLLATE utf8mb4_unicode_ci = tc.class_code COLLATE utf8mb4_unicode_ci
            WHERE tc.institution_id = ? AND tc.tutor_email = ?
            GROUP BY tc.id ORDER BY tc.id ASC LIMIT 200`
-        : `SELECT tc.*, COALESCE(c.meeting_url, ts.meeting_link, '') AS meeting_url
+        : `SELECT tc.*, COALESCE(MAX(c.meeting_url), MAX(ts.meeting_link), '') AS meeting_url
            FROM teacher_classes tc
-           LEFT JOIN classes c ON c.institution_id = tc.institution_id AND (c.class_code = tc.class_code OR c.name = tc.class_name)
-           LEFT JOIN teaching_schedules ts ON ts.institution_id = tc.institution_id AND ts.class_code = tc.class_code
+           LEFT JOIN classes c ON c.institution_id = tc.institution_id
+             AND (c.class_code COLLATE utf8mb4_unicode_ci = tc.class_code COLLATE utf8mb4_unicode_ci
+               OR c.name COLLATE utf8mb4_unicode_ci = tc.class_name COLLATE utf8mb4_unicode_ci)
+           LEFT JOIN teaching_schedules ts ON ts.institution_id = tc.institution_id
+             AND ts.class_code COLLATE utf8mb4_unicode_ci = tc.class_code COLLATE utf8mb4_unicode_ci
            WHERE tc.institution_id = ?
            GROUP BY tc.id ORDER BY tc.id ASC LIMIT 200`,
       tutorEmail ? [institutionId, tutorEmail] : [institutionId]
@@ -272,7 +322,13 @@ export const teacherController = {
         : 'SELECT * FROM teaching_schedules WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
       tutorEmail ? [institutionId, tutorEmail] : [institutionId]
     );
-    res.json(ApiResponse.ok(rows.map(mapScheduleRow), 'Teaching schedules retrieved successfully'));
+    const scheduleMeta = await loadScheduleMeta(institutionId);
+    res.json(
+      ApiResponse.ok(
+        rows.map((row: any) => mapScheduleRow(row, scheduleMeta)),
+        'Teaching schedules retrieved successfully'
+      )
+    );
   }),
 
   getSubmissions: asyncHandler(async (req: Request, res: Response) => {
@@ -503,6 +559,25 @@ export const teacherController = {
     });
 
     res.status(201).json(ApiResponse.created(mapFeedbackRow(inserted[0]), 'MasterFeedback sent successfully'));
+  }),
+
+  getSkillProgress: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const tutorEmail = getTutorEmailScope(req);
+    let emails: string[] | undefined;
+    if (tutorEmail) {
+      const [rows]: any = await pool.query(
+        `SELECT email FROM teacher_students
+         WHERE institution_id = ?
+           AND class_code IN (
+             SELECT class_code FROM teacher_classes WHERE institution_id = ? AND tutor_email = ?
+           )`,
+        [institutionId, institutionId, tutorEmail]
+      );
+      emails = rows.map((r: any) => String(r.email));
+    }
+    const report = await buildGradeReport(institutionId, emails);
+    res.json(ApiResponse.ok(report, 'Assigned student skill progress retrieved'));
   }),
 
   getStudents: asyncHandler(async (req: Request, res: Response) => {

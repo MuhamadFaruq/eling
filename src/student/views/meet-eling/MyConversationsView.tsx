@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   History,
   Search,
@@ -8,6 +8,7 @@ import {
   Sparkles,
   BookMarked,
 } from 'lucide-react';
+import { navigateTo } from '../../../lib/navigate';
 
 import { ChatMessage } from '../../models/meetElingModel';
 
@@ -23,6 +24,9 @@ export const MyConversationsView: React.FC<MyConversationsViewProps> = ({
   messages = [],
 }) => {
   const recentMessages = messages.slice(-6);
+  const [actionNote, setActionNote] = useState<string | null>(null);
+  const [followUp, setFollowUp] = useState('');
+  const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const historyItems = [
     {
       id: 'c1',
@@ -104,11 +108,12 @@ export const MyConversationsView: React.FC<MyConversationsViewProps> = ({
           </div>
 
           <div className="space-y-2">
-            {historyItems.map((item) => {
+            {historyItems.filter((item) => !hiddenIds.includes(item.id)).map((item) => {
               const isSelected = selectedId === item.id;
               return (
                 <button
                   key={item.id}
+                  type="button"
                   onClick={() => onSelectId(item.id)}
                   className={`w-full p-2.5 rounded-xl border transition-all text-left cursor-pointer flex items-center justify-between gap-2 ${
                     isSelected
@@ -141,7 +146,14 @@ export const MyConversationsView: React.FC<MyConversationsViewProps> = ({
               </h4>
               <p className="text-[10.5px] text-slate-400">18 Mar 2025, 10:25 AM</p>
             </div>
-            <button className="text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1 cursor-pointer">
+            <button
+              type="button"
+              onClick={() => {
+                setHiddenIds((prev) => [...prev, selectedId]);
+                setActionNote('This conversation was hidden on this page. It was not deleted from the server.');
+              }}
+              className="text-xs font-bold text-rose-600 hover:text-rose-700 flex items-center gap-1 cursor-pointer"
+            >
               <Trash2 className="w-3.5 h-3.5" />
               <span>Delete</span>
             </button>
@@ -209,30 +221,54 @@ export const MyConversationsView: React.FC<MyConversationsViewProps> = ({
 
           {/* Action pills row */}
           <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
-            <button className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold hover:bg-emerald-100 transition-colors flex items-center gap-1.5 cursor-pointer">
+            <button type="button" onClick={() => navigateTo('meet-eling')} className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold hover:bg-emerald-100 transition-colors flex items-center gap-1.5 cursor-pointer">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Continue this topic</span>
             </button>
-            <button className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer">
+            <button type="button" onClick={() => setActionNote('Practice question generation is not installed.')} className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer">
               Generate practice questions
             </button>
-            <button className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer">
+            <button
+              type="button"
+              onClick={() => {
+                const note = recentMessages.map((m) => m.text).join('\n') || 'No messages to save.';
+                try {
+                  localStorage.setItem(`eling-note-${selectedId}`, note);
+                  setActionNote('Note saved in this browser only.');
+                } catch {
+                  setActionNote('Could not save a note in this browser.');
+                }
+              }}
+              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer"
+            >
               <BookMarked className="w-3.5 h-3.5" />
               <span>Save as note</span>
             </button>
           </div>
+          {actionNote ? <p className="text-[11px] text-slate-500">{actionNote}</p> : null}
 
           {/* Follow-up input */}
-          <div className="relative pt-1">
+          <form
+            className="relative pt-1"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!followUp.trim()) return;
+              setActionNote('Open Chat with Eling to send a follow-up. This list view does not post messages.');
+              setFollowUp('');
+              navigateTo('meet-eling');
+            }}
+          >
             <input
               type="text"
+              value={followUp}
+              onChange={(e) => setFollowUp(e.target.value)}
               placeholder="Ask a follow-up question..."
               className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 pr-9 text-xs text-slate-800 placeholder-slate-400 focus:outline-none"
             />
-            <button className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center cursor-pointer">
+            <button type="submit" className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center cursor-pointer">
               <Send className="w-3 h-3" />
             </button>
-          </div>
+          </form>
         </div>
       </div>
     </div>

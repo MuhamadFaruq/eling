@@ -2,12 +2,7 @@ import React, { useEffect } from 'react';
 import { useLearnSpace } from '../../controllers/useLearnSpace';
 import { LearnSpaceHero } from './LearnSpaceHero';
 import { LearnSpaceTabs } from './LearnSpaceTabs';
-import { LearnSpaceAlert } from './LearnSpaceAlert';
-import { VideoPlayerCard } from './VideoPlayerCard';
-import { MoreVideosGrid } from './MoreVideosGrid';
 import { LearnSpaceRightSidebar } from './LearnSpaceRightSidebar';
-import { GamifiedComprehensionView } from './GamifiedComprehensionView';
-import { SmartBookView } from './SmartBookView';
 import { UnitContentSection } from './UnitContentSection';
 import { LearnSpaceTab } from '../../models/learnSpaceModel';
 
@@ -23,19 +18,8 @@ export const LearnSpaceView: React.FC<LearnSpaceViewProps> = ({
   const {
     activeTab,
     setActiveTab,
-    unitInfo,
-    aboutVideo,
-    moreVideos,
     unitContents,
     markContentProgress,
-    selectedVideoId,
-    setSelectedVideoId,
-    activeInfoTab,
-    setActiveInfoTab,
-    isPlaying,
-    togglePlay,
-    prevUnit,
-    nextUnit,
     chatInput,
     setChatInput,
     chatReplies,
@@ -54,6 +38,23 @@ export const LearnSpaceView: React.FC<LearnSpaceViewProps> = ({
     onSubTabChange?.(tab);
   };
 
+  const lanes = [
+    { id: 'watch-explore' as const, label: 'Watch & Explore', type: 'watch_explore' as const },
+    { id: 'gamified' as const, label: 'Gamified Comprehension', type: 'gamified' as const },
+    { id: 'smartbook' as const, label: 'SmartBook', type: 'smartbook' as const },
+  ].map((lane) => {
+    const items = unitContents.filter((item) => item.contentType === lane.type);
+    return {
+      id: lane.id,
+      label: lane.label,
+      done: items.filter((item) => item.progressStatus === 'completed').length,
+      total: items.length,
+    };
+  });
+  const completed = unitContents.filter((item) => item.progressStatus === 'completed').length;
+  const inProgress = unitContents.filter((item) => item.progressStatus === 'in-progress').length;
+  const nextItem = unitContents.find((item) => item.progressStatus !== 'completed');
+
   return (
     <div className="space-y-4 pb-12">
       {/* Tab Switcher Bar - Available across all sub-views */}
@@ -67,30 +68,8 @@ export const LearnSpaceView: React.FC<LearnSpaceViewProps> = ({
           {/* Main LearnSpace Hero Banner */}
           <LearnSpaceHero />
 
-          {/* Announcement Alert */}
-          <LearnSpaceAlert />
-
-          {/* 2-Column Responsive Layout matching Slide 3 */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-            {/* Left 8 cols: Video Player & About Video Card + More Videos in Unit */}
             <div className="xl:col-span-8 space-y-4">
-              <VideoPlayerCard
-                unitInfo={unitInfo}
-                aboutVideo={aboutVideo}
-                activeInfoTab={activeInfoTab}
-                onSelectInfoTab={setActiveInfoTab}
-                isPlaying={isPlaying}
-                onTogglePlay={togglePlay}
-                onPrevUnit={prevUnit}
-                onNextUnit={nextUnit}
-              />
-
-              <MoreVideosGrid
-                videos={moreVideos}
-                selectedVideoId={selectedVideoId}
-                onSelectVideo={setSelectedVideoId}
-              />
-
               <UnitContentSection
                 contentType="watch_explore"
                 items={unitContents}
@@ -98,7 +77,6 @@ export const LearnSpaceView: React.FC<LearnSpaceViewProps> = ({
               />
             </div>
 
-            {/* Right 4 cols: Progress Donut, In This Unit, Next Activity, Meet Eling */}
             <div className="xl:col-span-4">
               <LearnSpaceRightSidebar
                 onSwitchTab={handleTabChange}
@@ -106,6 +84,11 @@ export const LearnSpaceView: React.FC<LearnSpaceViewProps> = ({
                 setChatInput={setChatInput}
                 chatReplies={chatReplies}
                 handleSendChat={handleSendChat}
+                completed={completed}
+                inProgress={inProgress}
+                total={unitContents.length}
+                lanes={lanes}
+                nextTitle={nextItem ? nextItem.title : ''}
               />
             </div>
           </div>
@@ -114,26 +97,19 @@ export const LearnSpaceView: React.FC<LearnSpaceViewProps> = ({
 
       {/* 2. Gamified Comprehension Tab Content */}
       {activeTab === 'gamified' && (
-        <div className="space-y-4">
-          <UnitContentSection
-            contentType="gamified"
-            items={unitContents}
-            onMarkProgress={markContentProgress}
-          />
-          <GamifiedComprehensionView />
-        </div>
+        <UnitContentSection
+          contentType="gamified"
+          items={unitContents}
+          onMarkProgress={markContentProgress}
+        />
       )}
 
-      {/* 3. SmartBook Tab Content */}
       {activeTab === 'smartbook' && (
-        <div className="space-y-4">
-          <UnitContentSection
-            contentType="smartbook"
-            items={unitContents}
-            onMarkProgress={markContentProgress}
-          />
-          <SmartBookView />
-        </div>
+        <UnitContentSection
+          contentType="smartbook"
+          items={unitContents}
+          onMarkProgress={markContentProgress}
+        />
       )}
     </div>
   );

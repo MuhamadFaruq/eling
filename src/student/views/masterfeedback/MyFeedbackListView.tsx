@@ -6,7 +6,6 @@ import {
   Check,
 } from 'lucide-react';
 import type { RecentFeedbackCard } from '../../models/masterFeedbackModel';
-import { IS_DEMO_MODE } from '../../../lib/appConfig';
 
 interface FeedbackItem {
   id: number;
@@ -18,76 +17,19 @@ interface FeedbackItem {
   snippet: string;
 }
 
-const mockFeedbacks: FeedbackItem[] = [
-  {
-    id: 1,
-    title: 'Vocabulary Practice: Campus Facilities',
-    date: '18 Mar 2025',
-    type: 'Quiz',
-    typeColor: 'bg-blue-50 text-blue-700 border-blue-200',
-    source: 'ai',
-    snippet: 'You have a good range of vocabulary. Try to use more precise words...',
-  },
-  {
-    id: 2,
-    title: 'Campus Observation Report',
-    date: '15 Mar 2025',
-    type: 'Individual Assignment',
-    typeColor: 'bg-purple-50 text-purple-700 border-purple-200',
-    source: 'tutor',
-    snippet: 'Well-organized ideas and good use of linking words. Revise some sentence structures...',
-  },
-  {
-    id: 3,
-    title: 'Meet Eling Session',
-    date: '12 Mar 2025',
-    type: 'Speaking Practice',
-    typeColor: 'bg-amber-50 text-amber-700 border-amber-200',
-    source: 'ai',
-    snippet: 'Your fluency has improved. Try to expand your answers with more details...',
-  },
-  {
-    id: 4,
-    title: 'Grammar in Context',
-    date: '10 Mar 2025',
-    type: 'Form-focused Task',
-    typeColor: 'bg-rose-50 text-rose-700 border-rose-200',
-    source: 'tutor',
-    snippet: 'Good use of past tense. Pay attention to subject-verb agreement...',
-  },
-  {
-    id: 5,
-    title: 'Group Project: Campus Life Presentation',
-    date: '5 Mar 2025',
-    type: 'Group Assignment',
-    typeColor: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    source: 'peer',
-    snippet: 'Great collaboration and clear structure. Try to use more varied vocabulary...',
-  },
-  {
-    id: 6,
-    title: 'Achievement Test 1',
-    date: '1 Mar 2025',
-    type: 'Achievement Test',
-    typeColor: 'bg-amber-50 text-amber-800 border-amber-200',
-    source: 'ai',
-    snippet: 'You performed well in reading and language use. Keep practicing listening.',
-  },
-];
-
 interface MyFeedbackListViewProps {
   feedbacks?: RecentFeedbackCard[];
 }
 
 export const MyFeedbackListView: React.FC<MyFeedbackListViewProps> = ({ feedbacks }) => {
+  const [quickFilter, setQuickFilter] = useState('Recent Feedback');
+  const [detailNote, setDetailNote] = useState<string | null>(null);
   const [sourceFilter, setSourceFilter] = useState<'all' | 'ai' | 'tutor' | 'self' | 'peer'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const itemsSource = useMemo<FeedbackItem[]>(() => {
-    if (!feedbacks || feedbacks.length === 0) {
-      return IS_DEMO_MODE ? mockFeedbacks : [];
-    }
-    const mapped: FeedbackItem[] = feedbacks.map((f) => ({
+    if (!feedbacks || feedbacks.length === 0) return [];
+    return feedbacks.map((f) => ({
       id: f.id,
       title: f.title,
       date: f.date,
@@ -96,11 +38,6 @@ export const MyFeedbackListView: React.FC<MyFeedbackListViewProps> = ({ feedback
       source: f.isAI ? 'ai' : 'tutor',
       snippet: f.summary,
     }));
-    if (!IS_DEMO_MODE) {
-      return mapped;
-    }
-    const seen = new Set(mapped.map((m) => m.title.toLowerCase()));
-    return [...mapped, ...mockFeedbacks.filter((m) => !seen.has(m.title.toLowerCase()))];
   }, [feedbacks]);
 
   const filtered = itemsSource.filter((item) => {
@@ -233,7 +170,7 @@ export const MyFeedbackListView: React.FC<MyFeedbackListViewProps> = ({ feedback
 
                   <div className="flex items-center gap-3 shrink-0 self-end sm:self-auto">
                     <span className="text-[11px] text-slate-400 font-medium">{item.date}</span>
-                    <button className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
+                    <button type="button" onClick={() => setDetailNote(item.title + ': ' + item.snippet)} className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
                       <span>View Details</span>
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
@@ -243,6 +180,9 @@ export const MyFeedbackListView: React.FC<MyFeedbackListViewProps> = ({ feedback
             )}
           </div>
         </div>
+
+        {detailNote ? <p className="xl:col-span-8 text-xs text-slate-600 bg-white border border-slate-100 rounded-xl p-3">{detailNote}</p> : null}
+          <p className="xl:col-span-8 text-[11px] text-slate-400">Quick filter: {quickFilter}</p>
 
         {/* Right 4 Cols: Filter Checkboxes & Quick Filters */}
         <div className="xl:col-span-4 space-y-4">
@@ -277,17 +217,17 @@ export const MyFeedbackListView: React.FC<MyFeedbackListViewProps> = ({ feedback
               Quick Filters
             </h4>
             <div className="space-y-1.5 text-xs">
-              <button className="w-full flex items-center justify-between p-2 rounded-xl bg-slate-50 hover:bg-slate-100/70 text-slate-700 font-semibold cursor-pointer">
+              <button type="button" onClick={() => setQuickFilter('Recent Feedback')} className={`w-full flex items-center justify-between p-2 rounded-xl font-semibold cursor-pointer ${quickFilter === 'Recent Feedback' ? 'bg-purple-50 text-purple-800' : 'bg-slate-50 hover:bg-slate-100/70 text-slate-700'}`}>
                 <span>Recent Feedback</span>
-                <Check className="w-3.5 h-3.5 text-purple-600" />
+                {quickFilter === 'Recent Feedback' ? <Check className="w-3.5 h-3.5 text-purple-600" /> : null}
               </button>
-              <button className="w-full flex items-center justify-between p-2 rounded-xl bg-slate-50 hover:bg-slate-100/70 text-slate-700 font-semibold cursor-pointer">
+              <button type="button" onClick={() => setQuickFilter('Needs Attention')} className={`w-full flex items-center justify-between p-2 rounded-xl font-semibold cursor-pointer ${quickFilter === 'Needs Attention' ? 'bg-purple-50 text-purple-800' : 'bg-slate-50 hover:bg-slate-100/70 text-slate-700'}`}>
                 <span>Needs Attention</span>
               </button>
-              <button className="w-full flex items-center justify-between p-2 rounded-xl bg-slate-50 hover:bg-slate-100/70 text-slate-700 font-semibold cursor-pointer">
+              <button type="button" onClick={() => setQuickFilter('High Score')} className={`w-full flex items-center justify-between p-2 rounded-xl font-semibold cursor-pointer ${quickFilter === 'High Score' ? 'bg-purple-50 text-purple-800' : 'bg-slate-50 hover:bg-slate-100/70 text-slate-700'}`}>
                 <span>High Score</span>
               </button>
-              <button className="w-full flex items-center justify-between p-2 rounded-xl bg-slate-50 hover:bg-slate-100/70 text-slate-700 font-semibold cursor-pointer">
+              <button type="button" onClick={() => setQuickFilter('Action Plan Available')} className={`w-full flex items-center justify-between p-2 rounded-xl font-semibold cursor-pointer ${quickFilter === 'Action Plan Available' ? 'bg-purple-50 text-purple-800' : 'bg-slate-50 hover:bg-slate-100/70 text-slate-700'}`}>
                 <span>Action Plan Available</span>
               </button>
             </div>

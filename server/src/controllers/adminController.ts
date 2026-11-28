@@ -10,6 +10,7 @@ import { overviewService } from '../services/overviewService.ts';
 import { learnerService } from '../services/learnerService.ts';
 import { classService } from '../services/classService.ts';
 import { courseService } from '../services/courseService.ts';
+import { buildAnalyticsSummary, buildGradeReport, gradeReportToCsv } from '../services/gradeReportService.ts';
 
 function resolveInstitutionId(req: Request): number {
   return req.user?.institutionId || 1;
@@ -702,12 +703,12 @@ export const adminController = {
       [institutionId]
     );
 
-    const avg = (nums: number[], fallback: number) =>
-      nums.length > 0 ? Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1)) : fallback;
+    const avg = (nums: number[]) =>
+      nums.length > 0 ? Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1)) : 0;
 
-    const quizPct = avg(quizRows.map((r: any) => Number(r.score || 0)).filter((n: number) => n > 0), 84);
-    const testPct = avg(examRows.map((r: any) => Number(r.total_score || 0)).filter((n: number) => n > 0), 80);
-    const assignPct = avg(subRows.map((r: any) => Number(r.current_score || 0)).filter((n: number) => n > 0), 86);
+    const quizPct = avg(quizRows.map((r: any) => Number(r.score || 0)).filter((n: number) => n > 0));
+    const testPct = avg(examRows.map((r: any) => Number(r.total_score || 0)).filter((n: number) => n > 0));
+    const assignPct = avg(subRows.map((r: any) => Number(r.current_score || 0)).filter((n: number) => n > 0));
     const moelasScore = Number((((quizPct + testPct + assignPct) / 300) * 5).toFixed(1));
 
     const fuspoelRows = surveyRows.filter((r: any) => r.instrument === 'FUSPOEL');
@@ -723,19 +724,19 @@ export const adminController = {
       });
 
     const fusParsed = parseScores(fuspoelRows);
-    const fusFeedbackQuality = avg(fusParsed.map((s) => Number(s.feedbackQuality)).filter(Boolean), 4.4);
-    const fusUsefulness = avg(fusParsed.map((s) => Number(s.usefulness)).filter(Boolean), 4.3);
-    const fusSatisfaction = avg(fusParsed.map((s) => Number(s.satisfaction)).filter(Boolean), 4.2);
-    const fusPerception = avg(fusParsed.map((s) => Number(s.perception)).filter(Boolean), 4.3);
+    const fusFeedbackQuality = avg(fusParsed.map((s) => Number(s.feedbackQuality)).filter(Boolean));
+    const fusUsefulness = avg(fusParsed.map((s) => Number(s.usefulness)).filter(Boolean));
+    const fusSatisfaction = avg(fusParsed.map((s) => Number(s.satisfaction)).filter(Boolean));
+    const fusPerception = avg(fusParsed.map((s) => Number(s.perception)).filter(Boolean));
     const fusOverall = Number(((fusFeedbackQuality + fusUsefulness + fusSatisfaction + fusPerception) / 4).toFixed(1));
 
     const oselParsed = parseScores(oselRows);
-    const oselGoal = avg(oselParsed.map((s) => Number(s.goalSetting)).filter(Boolean), 4.1);
-    const oselStrategy = avg(oselParsed.map((s) => Number(s.strategyReflection)).filter(Boolean), 4.0);
-    const oselBehavioral = avg(oselParsed.map((s) => Number(s.behavioralEngagement)).filter(Boolean), 4.1);
-    const oselCognitive = avg(oselParsed.map((s) => Number(s.cognitiveEngagement)).filter(Boolean), 4.1);
-    const oselEmotional = avg(oselParsed.map((s) => Number(s.emotionalEngagement)).filter(Boolean), 3.9);
-    const oselSocial = avg(oselParsed.map((s) => Number(s.socialEngagement)).filter(Boolean), 4.1);
+    const oselGoal = avg(oselParsed.map((s) => Number(s.goalSetting)).filter(Boolean));
+    const oselStrategy = avg(oselParsed.map((s) => Number(s.strategyReflection)).filter(Boolean));
+    const oselBehavioral = avg(oselParsed.map((s) => Number(s.behavioralEngagement)).filter(Boolean));
+    const oselCognitive = avg(oselParsed.map((s) => Number(s.cognitiveEngagement)).filter(Boolean));
+    const oselEmotional = avg(oselParsed.map((s) => Number(s.emotionalEngagement)).filter(Boolean));
+    const oselSocial = avg(oselParsed.map((s) => Number(s.socialEngagement)).filter(Boolean));
     const oselOverall = Number(
       ((oselGoal + oselStrategy + oselBehavioral + oselCognitive + oselEmotional + oselSocial) / 6).toFixed(1)
     );
@@ -754,9 +755,31 @@ export const adminController = {
         status: l.status,
         aiRecommendation:
           Number(l.progress || 0) < 40
-            ? 'Jadwalkan sesi 1-on-1 Meet Tutors & aktifkan latihan adaptif Meet Eling AI.'
-            : 'Kirim pengingat deadline unit & review MasterFeedback tugas terakhir.',
+            ? 'Schedule a tutor session and review the last unfinished task.'
+            : 'Send a deadline reminder and review the latest feedback.',
       }));
+
+    const [pendingRows]: any = await pool.query(
+      `SELECT id, student_name, class_code, task_title
+       FROM student_submissions
+       WHERE institution_id = ? AND status = 'Pending'
+       ORDER BY id DESC LIMIT 12`,
+      [institutionId]
+    );
+    const followUps = [
+      ...atRiskLearners.map((learner: any) => ({
+        id: `risk-${learner.id}`,
+        who: learner.name,
+        why: `${learner.className || 'Class'} progress is ${learner.progress}%.`,
+        action: learner.aiRecommendation,
+      })),
+      ...pendingRows.map((row: any) => ({
+        id: `grade-${row.id}`,
+        who: row.student_name,
+        why: `${row.task_title} in ${row.class_code} is still ungraded.`,
+        action: 'Open grading and return feedback.',
+      })),
+    ];
 
     res.json(
       ApiResponse.ok(
@@ -787,6 +810,7 @@ export const adminController = {
             responseCount: oselRows.length,
           },
           atRiskLearners,
+          followUps,
           recentReflections: surveyRows
             .filter((r: any) => r.reflection_note)
             .slice(0, 6)
@@ -867,6 +891,180 @@ export const adminController = {
           status: 'Active',
         },
         'SMF intervention created'
+      )
+    );
+  }),
+
+  getAcademicCalendar: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM academic_calendar_events WHERE institution_id = ? ORDER BY start_date ASC, id ASC LIMIT 200',
+      [institutionId]
+    );
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => ({
+          id: String(r.id),
+          title: r.title,
+          eventType: r.event_type,
+          startDate: r.start_date ? String(r.start_date).slice(0, 10) : '',
+          endDate: r.end_date ? String(r.end_date).slice(0, 10) : '',
+          notes: r.notes || '',
+        })),
+        'Academic calendar retrieved'
+      )
+    );
+  }),
+
+  createAcademicEvent: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { title, eventType, startDate, endDate, notes } = req.body;
+    const [result]: any = await pool.query(
+      `INSERT INTO academic_calendar_events (title, event_type, start_date, end_date, notes, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [title, eventType || 'academic', startDate, endDate || null, notes || '', institutionId]
+    );
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          title,
+          eventType: eventType || 'academic',
+          startDate,
+          endDate: endDate || '',
+          notes: notes || '',
+        },
+        'Academic calendar event saved'
+      )
+    );
+  }),
+
+  deleteAcademicEvent: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    await pool.query('DELETE FROM academic_calendar_events WHERE id = ? AND institution_id = ?', [
+      req.params.id,
+      institutionId,
+    ]);
+    res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Academic calendar event removed'));
+  }),
+
+  getZoomSchedules: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM zoom_schedules WHERE institution_id = ? ORDER BY start_at ASC, id ASC LIMIT 200',
+      [institutionId]
+    );
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => ({
+          id: String(r.id),
+          title: r.title,
+          classCode: r.class_code || '',
+          hostName: r.host_name,
+          meetingUrl: r.meeting_url,
+          startAt: r.start_at,
+          durationMinutes: Number(r.duration_minutes || 90),
+          notes: r.notes || '',
+        })),
+        'Zoom schedules retrieved'
+      )
+    );
+  }),
+
+  createZoomSchedule: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { title, classCode, hostName, meetingUrl, startAt, durationMinutes, notes } = req.body;
+    const [result]: any = await pool.query(
+      `INSERT INTO zoom_schedules (title, class_code, host_name, meeting_url, start_at, duration_minutes, notes, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [title, classCode || null, hostName, meetingUrl, startAt, durationMinutes || 90, notes || '', institutionId]
+    );
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          title,
+          classCode: classCode || '',
+          hostName,
+          meetingUrl,
+          startAt,
+          durationMinutes: Number(durationMinutes || 90),
+          notes: notes || '',
+        },
+        'Zoom schedule saved'
+      )
+    );
+  }),
+
+  deleteZoomSchedule: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    await pool.query('DELETE FROM zoom_schedules WHERE id = ? AND institution_id = ?', [
+      req.params.id,
+      institutionId,
+    ]);
+    res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Zoom schedule removed'));
+  }),
+
+  getGradeReports: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const rows = await buildGradeReport(institutionId);
+    res.json(ApiResponse.ok(rows, 'Live student grade report retrieved'));
+  }),
+
+  exportGradeReports: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const rows = await buildGradeReport(institutionId);
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename="student-grade-report.csv"');
+    res.send(gradeReportToCsv(rows));
+  }),
+
+  getAnalyticsSummary: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const summary = await buildAnalyticsSummary(institutionId);
+    res.json(ApiResponse.ok(summary, 'Live analytics summary retrieved'));
+  }),
+
+  getReportDownloads: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      `SELECT id, title, format, created_at FROM report_downloads
+       WHERE institution_id = ? ORDER BY created_at DESC LIMIT 20`,
+      [institutionId]
+    );
+    res.json(
+      ApiResponse.ok(
+        rows.map((row: any) => ({
+          id: String(row.id),
+          title: row.title,
+          format: row.format,
+          date: new Date(row.created_at).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          }),
+        })),
+        'Report download history retrieved'
+      )
+    );
+  }),
+
+  createReportDownload: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { title, format } = req.body;
+    const [result]: any = await pool.query(
+      'INSERT INTO report_downloads (title, format, institution_id) VALUES (?, ?, ?)',
+      [title, format, institutionId]
+    );
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          title,
+          format,
+          date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+        },
+        'Report download recorded'
       )
     );
   }),
@@ -993,6 +1191,7 @@ export const adminController = {
         timezone: '(GMT+7) Jakarta',
         dateFormat: 'Mar 15, 2025',
         timeFormat: '24-hour (15:30)',
+        portalPreferences: {},
       }, 'Default institution profile'));
     }
     const s = rows[0];
@@ -1017,6 +1216,13 @@ export const adminController = {
       timezone: s.timezone,
       dateFormat: s.date_format,
       timeFormat: s.time_format,
+      portalPreferences: (() => {
+        try {
+          return s.portal_preferences ? JSON.parse(s.portal_preferences) : {};
+        } catch {
+          return {};
+        }
+      })(),
     }, 'Institution profile retrieved'));
   }),
 
@@ -1045,6 +1251,13 @@ export const adminController = {
         institutionId,
       ]
     );
+
+    if (b.portalPreferences && typeof b.portalPreferences === 'object') {
+      await pool.query(
+        'UPDATE institution_profile SET portal_preferences = ? WHERE institution_id = ?',
+        [JSON.stringify(b.portalPreferences), institutionId]
+      );
+    }
 
     if (updateRes.affectedRows === 0) {
       await pool.query(
@@ -1101,10 +1314,10 @@ export const adminController = {
 
   inviteAdminUser: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
-    const { name, email, role } = req.body;
+    const { name, email, role, password } = req.body;
     const author = req.user?.name || 'Admin';
     const dbRole = String(role || '').toLowerCase().includes('manager') ? 'program_manager' : 'admin';
-    const tempHash = await bcrypt.hash(crypto.randomBytes(12).toString('hex'), 10);
+    const tempHash = await bcrypt.hash(String(password), 10);
 
     const [result]: any = await pool.query(
       `INSERT INTO users (name, email, password_hash, role, institution_id, is_active)

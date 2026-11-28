@@ -57,6 +57,7 @@ export interface MonthlyFeedbackOverviewPoint {
 export interface ActivityTypeBreakdownSegment {
   label: string;
   percentage: number;
+  count?: number;
   colorHex: string;
   dotClass: string;
 }

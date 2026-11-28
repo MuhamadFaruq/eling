@@ -1,5 +1,6 @@
 import React from 'react';
 import { CheckSquare, Award, Sparkles, ArrowRight } from 'lucide-react';
+import { navigateTo } from '../../../lib/navigate';
 import { StudentProgressMetrics } from '../../models/studentModel';
 
 interface ProgressCardProps {
@@ -11,7 +12,7 @@ export const ProgressCard: React.FC<ProgressCardProps> = ({ metrics }) => {
     <div className="bg-white border border-slate-100 rounded-2xl p-4 shadow-2xs hover:shadow-xs transition-shadow">
       <div className="flex items-center justify-between mb-3">
         <h3 className="font-bold text-xs text-slate-800">My Progress</h3>
-        <button className="text-[11px] font-semibold text-[#2D9CDB] hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
+        <button type="button" onClick={() => navigateTo('progress')} className="text-[11px] font-semibold text-[#2D9CDB] hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
           <span>View Details</span>
           <ArrowRight className="w-3 h-3" />
         </button>

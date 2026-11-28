@@ -31,6 +31,7 @@ export const GoalsPlanView: React.FC<GoalsPlanViewProps> = ({
   const [newTitle, setNewTitle] = useState('');
   const [newSubtitle, setNewSubtitle] = useState('');
   const [newDate, setNewDate] = useState('');
+  const [planNote, setPlanNote] = useState<string | null>(null);
 
   const handleCreateGoal = (e: React.FormEvent) => {
     e.preventDefault();
@@ -241,10 +242,15 @@ export const GoalsPlanView: React.FC<GoalsPlanViewProps> = ({
           </div>
         </div>
 
-        <button className="shrink-0 px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 transition-colors shadow-sm shadow-indigo-600/20 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setPlanNote('A generated study plan is not installed. Add a goal on this page instead.')}
+          className="shrink-0 px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 transition-colors shadow-sm shadow-indigo-600/20 flex items-center gap-2"
+        >
           <span>Generate Study Plan</span>
           <ArrowRight className="w-4 h-4" />
         </button>
+        {planNote ? <p className="w-full text-xs text-indigo-800">{planNote}</p> : null}
       </div>
 
       {/* Add New Goal Modal */}

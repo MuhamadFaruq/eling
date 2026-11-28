@@ -12,8 +12,6 @@ import {
   Mic,
   BarChart2,
   Megaphone,
-  ChevronLeft,
-  ChevronRight,
   CheckCircle2,
   Clock,
   Edit3,
@@ -26,6 +24,8 @@ import {
   AnnouncementItem,
   AnnouncementStatus,
 } from '../../../models/announcementsModel';
+import { paginateMeta } from '../../../lib/pagination';
+import { TablePagination } from '../TablePagination';
 
 interface AnnouncementsTableProps {
   announcements: AnnouncementItem[];
@@ -77,6 +77,8 @@ export const AnnouncementsTable: React.FC<AnnouncementsTableProps> = ({
   onPerPageChange,
 }) => {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const { start, end } = paginateMeta(announcements.length, currentPage, perPage);
+  const pageRows = announcements.slice(start, end);
 
   const getIcon = (type: AnnouncementItem['iconType']) => {
     switch (type) {
@@ -175,7 +177,7 @@ export const AnnouncementsTable: React.FC<AnnouncementsTableProps> = ({
 
           <tbody className="divide-y divide-slate-50">
             {announcements.length > 0 ? (
-              announcements.map((item) => {
+              pageRows.map((item) => {
                 const isSelected = selectedIds.includes(item.id);
                 const isMenuOpen = openMenuId === item.id;
 
@@ -352,60 +354,14 @@ export const AnnouncementsTable: React.FC<AnnouncementsTableProps> = ({
         </table>
       </div>
 
-      {/* Pagination Footer */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
-        <p className="text-[11px] text-slate-500 font-medium">
-          Showing <span className="font-bold text-slate-700">1 &ndash; {announcements.length}</span> of{' '}
-          <span className="font-bold text-slate-700">24</span> announcements
-        </p>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => onPageChange(Math.max(1, currentPage - 1))}
-              className="w-7 h-7 rounded-lg border border-slate-200/80 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-50 cursor-pointer"
-              aria-label="Previous page"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-
-            {[1, 2, 3].map((page) => (
-              <button
-                key={page}
-                type="button"
-                onClick={() => onPageChange(page)}
-                className={`w-7 h-7 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                  currentPage === page
-                    ? 'bg-blue-600 text-white shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                {page}
-              </button>
-            ))}
-
-            <button
-              type="button"
-              onClick={() => onPageChange(currentPage + 1)}
-              className="w-7 h-7 rounded-lg border border-slate-200/80 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-50 cursor-pointer"
-              aria-label="Next page"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <select
-            value={perPage}
-            onChange={(e) => onPerPageChange(Number(e.target.value))}
-            className="px-2.5 py-1 rounded-lg border border-slate-200/80 bg-white text-[11px] font-semibold text-slate-600 cursor-pointer focus:outline-none"
-          >
-            <option value={10}>10 / page</option>
-            <option value={25}>25 / page</option>
-            <option value={50}>50 / page</option>
-          </select>
-        </div>
-      </div>
+      <TablePagination
+        total={announcements.length}
+        noun="announcements"
+        currentPage={currentPage}
+        onPageChange={onPageChange}
+        perPage={perPage}
+        onPerPageChange={onPerPageChange}
+      />
     </div>
   );
 };

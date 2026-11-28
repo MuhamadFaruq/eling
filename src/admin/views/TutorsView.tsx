@@ -1,6 +1,7 @@
 import React from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { useTutors } from '../controllers/useTutors';
+import { adminApi } from '../services/adminApi';
 import { TutorsHero } from './components/tutors/TutorsHero';
 import { TutorsStats } from './components/tutors/TutorsStats';
 import { TutorsTabs } from './components/tutors/TutorsTabs';
@@ -172,9 +173,31 @@ export const TutorsView: React.FC = () => {
       <SendAnnouncementModal
         isOpen={isAnnouncementModalOpen}
         onClose={() => setIsAnnouncementModalOpen(false)}
-        onSend={(title) => {
-          setIsAnnouncementModalOpen(false);
-          showToast(`Announcement "${title}" sent to tutors.`);
+        onSend={(title, message) => {
+          void adminApi
+            .createAnnouncement({
+              title,
+              content: message || title,
+              audience: 'Tutors',
+              type: 'General',
+              status: 'Published',
+              publishDate: new Date().toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              }),
+            })
+            .then((res) => {
+              setIsAnnouncementModalOpen(false);
+              showToast(
+                res?.success
+                  ? `Announcement "${title}" was saved for tutors.`
+                  : res?.message || 'The announcement was not saved.'
+              );
+            })
+            .catch(() => {
+              showToast('The announcement was not saved.');
+            });
         }}
       />
 

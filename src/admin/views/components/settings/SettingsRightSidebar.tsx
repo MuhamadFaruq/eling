@@ -74,18 +74,18 @@ export const SettingsRightSidebar: React.FC<SettingsRightSidebarProps> = ({
           <h3 className="text-sm font-extrabold text-slate-800 tracking-tight">
             Storage Usage
           </h3>
-          <span className="text-[11px] font-bold text-blue-600">58% used</span>
+          <span className="text-[11px] font-bold text-slate-500">Not metered</span>
         </div>
 
         <div className="space-y-1">
           <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
             <div
-              className="h-2 rounded-full bg-[#10B981]"
-              style={{ width: '58%' }}
+              className="h-2 rounded-full bg-slate-300"
+              style={{ width: '0%' }}
             />
           </div>
           <p className="text-[10.5px] font-medium text-slate-500">
-            5.8 GB of 10 GB used
+            Storage metrics are not installed yet.
           </p>
         </div>
 

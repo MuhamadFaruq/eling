@@ -1,9 +1,9 @@
 import { useState, useMemo, useEffect } from 'react';
-import { StudentSubmissionItem, initialPendingSubmissions } from '../models/teacherModel';
+import { StudentSubmissionItem } from '../models/teacherModel';
 import { teacherApi } from '../services/teacherApi';
 
 export function useTeacherGrading() {
-  const [submissions, setSubmissions] = useState<StudentSubmissionItem[]>(initialPendingSubmissions);
+  const [submissions, setSubmissions] = useState<StudentSubmissionItem[]>([]);
   const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Graded'>('All');
   const [classFilter, setClassFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');

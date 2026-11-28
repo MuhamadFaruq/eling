@@ -1,14 +1,23 @@
 import crypto from 'crypto';
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator, MemoryStore } from 'express-rate-limit';
 import { ApiError } from '../utils/ApiError.ts';
 
 // Campus-safe API Rate Limiter: keyed by hashed Bearer token for authenticated users
 // (prevents shared campus Wi-Fi NAT IPs from throttling hundreds of concurrent learners)
+const apiStore = new MemoryStore();
+const authStore = new MemoryStore();
+
+export async function clearRequestCounters() {
+  await apiStore.resetAll();
+  await authStore.resetAll();
+}
+
 export const apiLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 600,
   standardHeaders: true,
   legacyHeaders: false,
+  store: apiStore,
   keyGenerator: (req) => {
     const auth = req.headers.authorization;
     if (auth && auth.startsWith('Bearer ')) {
@@ -28,6 +37,7 @@ export const authLimiter = rateLimit({
   max: 25,
   standardHeaders: true,
   legacyHeaders: false,
+  store: authStore,
   keyGenerator: (req) => {
     const ip = ipKeyGenerator(req.ip || '127.0.0.1');
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : 'anon';

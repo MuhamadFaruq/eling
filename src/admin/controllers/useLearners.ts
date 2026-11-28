@@ -6,8 +6,6 @@ import {
   LearnerStatus,
   LearnerSummarySegment,
   LearnersTab,
-  initialLearnerStats,
-  initialSummarySegments,
 } from '../models/learnersModel';
 
 export interface NewLearnerInput {
@@ -20,7 +18,6 @@ export interface NewLearnerInput {
 
 export function useLearners() {
   const [activeTab, setActiveTab] = useState<LearnersTab>('learner-list');
-  const [stats] = useState<LearnerStatItem[]>(initialLearnerStats);
   const [learners, setLearners] = useState<LearnerItem[]>([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
     'General English (USH)',
@@ -32,7 +29,6 @@ export function useLearners() {
   const [classRecords, setClassRecords] = useState<
     { name: string; program: string; tutor: string }[]
   >([]);
-  const [summarySegments] = useState<LearnerSummarySegment[]>(initialSummarySegments);
 
   // Search & applied filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -127,6 +123,82 @@ export function useLearners() {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 3000);
   };
+
+  const stats = useMemo<LearnerStatItem[]>(() => {
+    const total = learners.length;
+    const active = learners.filter((l) => l.status === 'Active').length;
+    const atRisk = learners.filter((l) => l.status === 'At Risk').length;
+    const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const neu = learners.filter((l) => {
+      const t = Date.parse(l.enrollmentDate);
+      return Number.isFinite(t) && t >= thirtyDaysAgo;
+    }).length;
+    return [
+      {
+        id: 'ls-1',
+        label: 'Total Learners',
+        value: String(total),
+        change: 'From live roster',
+        isPositive: true,
+        type: 'total',
+      },
+      {
+        id: 'ls-2',
+        label: 'Active Learners',
+        value: String(active),
+        change: total ? `${Math.round((active / total) * 100)}% of total` : 'No data',
+        isPositive: true,
+        type: 'active',
+      },
+      {
+        id: 'ls-3',
+        label: 'New Learners',
+        value: String(neu),
+        change: 'Joined in last 30 days',
+        isPositive: true,
+        type: 'new',
+      },
+      {
+        id: 'ls-4',
+        label: 'At Risk Learners',
+        value: String(atRisk),
+        change: total ? `${Math.round((atRisk / total) * 100)}% of total` : 'No data',
+        isPositive: false,
+        type: 'at-risk',
+      },
+    ];
+  }, [learners]);
+
+  const summarySegments = useMemo<LearnerSummarySegment[]>(() => {
+    const total = Math.max(learners.length, 1);
+    const active = learners.filter((l) => l.status === 'Active').length;
+    const atRisk = learners.filter((l) => l.status === 'At Risk').length;
+    const inactive = learners.filter((l) => l.status === 'Inactive').length;
+    const pct = (n: number) => Math.round((n / total) * 100);
+    return [
+      {
+        label: 'Active',
+        count: active,
+        percentage: learners.length ? pct(active) : 0,
+        colorHex: '#10B981',
+        dotClass: 'bg-emerald-500',
+      },
+      {
+        label: 'At Risk',
+        count: atRisk,
+        percentage: learners.length ? pct(atRisk) : 0,
+        colorHex: '#F43F5E',
+        dotClass: 'bg-rose-500',
+      },
+      {
+        label: 'Inactive',
+        count: inactive,
+        percentage: learners.length ? pct(inactive) : 0,
+        colorHex: '#CBD5E1',
+        dotClass: 'bg-slate-300',
+      },
+    ];
+  }, [learners]);
 
   const programOptions = useMemo(() => {
     const unique = Array.from(new Set([...availablePrograms, ...learners.map((l) => l.program)]));

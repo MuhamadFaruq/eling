@@ -16,14 +16,16 @@ import { TopPerformingClassesTable } from './TopPerformingClassesTable';
 
 export const LearnerProgressAnalyticsTab: React.FC<{
   series: ProgressSeriesItem[];
+  monthLabels?: string[];
   period: string;
   onPeriodChange: (v: string) => void;
   classes: TopClassItem[];
   onExportClass: (name: string) => void;
-}> = ({ series, period, onPeriodChange, classes, onExportClass }) => (
+}> = ({ series, monthLabels, period, onPeriodChange, classes, onExportClass }) => (
   <div className="space-y-4">
     <LearnerProgressChartCard
       series={series}
+      monthLabels={monthLabels}
       period={period}
       onPeriodChange={onPeriodChange}
     />
@@ -38,12 +40,14 @@ export const EngagementAnalyticsTab: React.FC<{
   segments: EngagementSegmentItem[];
   period: string;
   onPeriodChange: (v: string) => void;
-}> = ({ segments, period, onPeriodChange }) => (
+  centerValue?: number;
+}> = ({ segments, period, onPeriodChange, centerValue }) => (
   <div className="space-y-4">
     <EngagementOverviewCard
       segments={segments}
       period={period}
       onPeriodChange={onPeriodChange}
+      centerValue={centerValue}
     />
   </div>
 );

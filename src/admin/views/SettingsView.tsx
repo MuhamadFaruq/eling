@@ -1,6 +1,7 @@
 import React from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { useAdminSettings } from '../controllers/useAdminSettings';
+import { adminApi } from '../services/adminApi';
 import { SettingsHero } from './components/settings/SettingsHero';
 import { SettingsTabs } from './components/settings/SettingsTabs';
 import { InstitutionProfileSection } from './components/settings/InstitutionProfileSection';
@@ -32,6 +33,9 @@ export const SettingsView: React.FC = () => {
     toastMessage,
     showToast,
     inviteAdminUser,
+    portalPreferences,
+    updatePortalPreference,
+    savePortalPreferences,
   } = useAdminSettings();
 
   return (
@@ -67,7 +71,10 @@ export const SettingsView: React.FC = () => {
 
           {activeTab === 'program-settings' && (
             <ProgramSettingsTabView
-              onSave={() => showToast('Program configurations saved.')}
+              autoEnroll={portalPreferences.autoEnroll}
+              elingCompanion={portalPreferences.elingCompanion}
+              onChange={updatePortalPreference}
+              onSave={savePortalPreferences}
             />
           )}
 
@@ -80,25 +87,33 @@ export const SettingsView: React.FC = () => {
 
           {activeTab === 'roles-permissions' && (
             <RolesPermissionsTabView
-              onSave={() => showToast('Role access permissions updated.')}
+              onSave={() =>
+                showToast('These role descriptions are fixed. Change a person in User Management.')
+              }
             />
           )}
 
           {activeTab === 'notification-settings' && (
             <NotificationSettingsTabView
-              onSave={() => showToast('Notification preferences updated.')}
+              emailAlerts={portalPreferences.emailAlerts}
+              weeklyDigest={portalPreferences.weeklyDigest}
+              onChange={updatePortalPreference}
+              onSave={savePortalPreferences}
             />
           )}
 
           {activeTab === 'integration' && (
             <IntegrationTabView
-              onToggle={(name) => showToast(`Integration checked: ${name}.`)}
+              onToggle={(name) => showToast(`${name} is not installed.`)}
             />
           )}
 
           {activeTab === 'system-preferences' && (
             <SystemPreferencesTabView
-              onSave={() => showToast('System preferences saved.')}
+              sessionTimeout={portalPreferences.sessionTimeout}
+              backupSchedule={portalPreferences.backupSchedule}
+              onChange={updatePortalPreference}
+              onSave={savePortalPreferences}
             />
           )}
 
@@ -110,9 +125,24 @@ export const SettingsView: React.FC = () => {
           <SettingsRightSidebar
             storageBreakdown={storageBreakdown}
             onSwitchTab={setActiveTab}
-            onContactSupport={() =>
-              showToast('Support ticket request opened for Elingway Support.')
-            }
+            onContactSupport={() => {
+              const subject = window.prompt('What do you need help with?');
+              if (!subject || subject.trim().length < 3) return;
+              adminApi
+                .createSupportTicket({
+                  subject: subject.trim(),
+                  category: 'Technical Issue',
+                  description: subject.trim(),
+                })
+                .then((res) => {
+                  showToast(
+                    res?.success
+                      ? `${res.data?.ticketId || 'Ticket'} was saved.`
+                      : res?.message || 'The ticket was not saved.'
+                  );
+                })
+                .catch(() => showToast('The ticket was not saved.'));
+            }}
           />
         </div>
       </div>

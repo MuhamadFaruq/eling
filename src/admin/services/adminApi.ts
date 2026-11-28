@@ -433,6 +433,103 @@ export const adminApi = {
   },
 
   // --- 9. REPORTS & ANALYTICS ---
+  async getGradeReports() {
+    const res = await apiFetch(`${API_ADMIN}/grade-reports`);
+    if (!res.ok) throw new Error('Failed to fetch grade report');
+    return await res.json();
+  },
+
+  async getAnalyticsSummary() {
+    const res = await apiFetch(`${API_ADMIN}/analytics-summary`);
+    if (!res.ok) throw new Error('Failed to fetch analytics summary');
+    return await res.json();
+  },
+
+  async getReportDownloads() {
+    const res = await apiFetch(`${API_ADMIN}/report-downloads`);
+    if (!res.ok) throw new Error('Failed to fetch report history');
+    return await res.json();
+  },
+
+  async logReportDownload(payload: { title: string; format: 'PDF' | 'CSV' | 'XLSX' }) {
+    const res = await apiFetch(`${API_ADMIN}/report-downloads`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to record report download');
+    return await res.json();
+  },
+
+  async downloadGradeReportCsv() {
+    const res = await apiFetch(`${API_ADMIN}/grade-reports/export`);
+    if (!res.ok) throw new Error('Failed to download grade report');
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `student-grade-report-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  async getAcademicCalendar() {
+    const res = await apiFetch(`${API_ADMIN}/academic-calendar`);
+    if (!res.ok) throw new Error('Failed to fetch academic calendar');
+    return await res.json();
+  },
+
+  async createAcademicEvent(payload: {
+    title: string;
+    eventType: 'term_start' | 'term_end' | 'holiday' | 'academic';
+    startDate: string;
+    endDate?: string;
+    notes?: string;
+  }) {
+    const res = await apiFetch(`${API_ADMIN}/academic-calendar`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to save academic calendar event');
+    return await res.json();
+  },
+
+  async deleteAcademicEvent(id: string) {
+    const res = await apiFetch(`${API_ADMIN}/academic-calendar/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete academic calendar event');
+    return await res.json();
+  },
+
+  async getZoomSchedules() {
+    const res = await apiFetch(`${API_ADMIN}/zoom-schedules`);
+    if (!res.ok) throw new Error('Failed to fetch Zoom schedules');
+    return await res.json();
+  },
+
+  async createZoomSchedule(payload: {
+    title: string;
+    classCode?: string;
+    hostName: string;
+    meetingUrl: string;
+    startAt: string;
+    durationMinutes: number;
+    notes?: string;
+  }) {
+    const res = await apiFetch(`${API_ADMIN}/zoom-schedules`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to save Zoom schedule');
+    return await res.json();
+  },
+
+  async deleteZoomSchedule(id: string) {
+    const res = await apiFetch(`${API_ADMIN}/zoom-schedules/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete Zoom schedule');
+    return await res.json();
+  },
+
   async getReports() {
     const res = await apiFetch(`${API_ADMIN}/reports`);
     if (!res.ok) throw new Error('Failed to fetch reports');
@@ -490,7 +587,7 @@ export const adminApi = {
     return await res.json();
   },
 
-  async inviteAdminUser(data: { name: string; email: string; role: string }) {
+  async inviteAdminUser(data: { name: string; email: string; role: string; password: string }) {
     const res = await apiFetch(`${API_ADMIN}/users`, {
       method: 'POST',
       body: JSON.stringify(data),

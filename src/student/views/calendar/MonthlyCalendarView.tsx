@@ -5,24 +5,30 @@ import { CalendarEvent, EventCategory } from '../../models/calendarModel';
 interface MonthlyCalendarViewProps {
   currentMonth: string;
   currentYear: number;
+  cursor: Date;
   events: CalendarEvent[];
   selectedCategory: EventCategory;
   onSelectCategory: (category: EventCategory) => void;
-  selectedDay: number;
-  onSelectDay: (day: number) => void;
+  selectedIso: string;
+  onSelectIso: (iso: string) => void;
   onSelectEvent: (event: CalendarEvent) => void;
+  onShiftMonth: (direction: -1 | 1) => void;
+  onToday: () => void;
   onSwitchView?: (view: 'monthly' | 'weekly' | 'list') => void;
 }
 
 export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
   currentMonth,
   currentYear,
+  cursor,
   events,
   selectedCategory,
   onSelectCategory,
-  selectedDay,
-  onSelectDay,
+  selectedIso,
+  onSelectIso,
   onSelectEvent,
+  onShiftMonth,
+  onToday,
   onSwitchView,
 }) => {
   const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -38,66 +44,21 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
     { key: 'other', label: 'Other', activeClass: 'bg-slate-100 text-slate-700 border-slate-300 font-bold', dotClass: 'bg-slate-400' },
   ];
 
-  // Calendar cells definition (6 weeks x 7 days)
-  // Feb 23 to 28 (month: 1), Mar 1 (month: 2)
-  // Mar 2 to 31 (month: 2)
-  // Apr 1 to 5 (month: 3)
-  interface CalendarCell {
-    dayNumber: number;
-    month: number; // 1: Feb, 2: Mar, 3: Apr
-    isCurrentMonth: boolean;
-  }
-
-  const cells: CalendarCell[] = [
-    // Week 1
-    { dayNumber: 23, month: 1, isCurrentMonth: false },
-    { dayNumber: 24, month: 1, isCurrentMonth: false },
-    { dayNumber: 25, month: 1, isCurrentMonth: false },
-    { dayNumber: 26, month: 1, isCurrentMonth: false },
-    { dayNumber: 27, month: 1, isCurrentMonth: false },
-    { dayNumber: 28, month: 1, isCurrentMonth: false },
-    { dayNumber: 1, month: 2, isCurrentMonth: true },
-    // Week 2
-    { dayNumber: 2, month: 2, isCurrentMonth: true },
-    { dayNumber: 3, month: 2, isCurrentMonth: true },
-    { dayNumber: 4, month: 2, isCurrentMonth: true },
-    { dayNumber: 5, month: 2, isCurrentMonth: true },
-    { dayNumber: 6, month: 2, isCurrentMonth: true },
-    { dayNumber: 7, month: 2, isCurrentMonth: true },
-    { dayNumber: 8, month: 2, isCurrentMonth: true },
-    // Week 3
-    { dayNumber: 9, month: 2, isCurrentMonth: true },
-    { dayNumber: 10, month: 2, isCurrentMonth: true },
-    { dayNumber: 11, month: 2, isCurrentMonth: true },
-    { dayNumber: 12, month: 2, isCurrentMonth: true },
-    { dayNumber: 13, month: 2, isCurrentMonth: true },
-    { dayNumber: 14, month: 2, isCurrentMonth: true },
-    { dayNumber: 15, month: 2, isCurrentMonth: true },
-    // Week 4
-    { dayNumber: 16, month: 2, isCurrentMonth: true },
-    { dayNumber: 17, month: 2, isCurrentMonth: true },
-    { dayNumber: 18, month: 2, isCurrentMonth: true },
-    { dayNumber: 19, month: 2, isCurrentMonth: true },
-    { dayNumber: 20, month: 2, isCurrentMonth: true },
-    { dayNumber: 21, month: 2, isCurrentMonth: true },
-    { dayNumber: 22, month: 2, isCurrentMonth: true },
-    // Week 5
-    { dayNumber: 23, month: 2, isCurrentMonth: true },
-    { dayNumber: 24, month: 2, isCurrentMonth: true },
-    { dayNumber: 25, month: 2, isCurrentMonth: true },
-    { dayNumber: 26, month: 2, isCurrentMonth: true },
-    { dayNumber: 27, month: 2, isCurrentMonth: true },
-    { dayNumber: 28, month: 2, isCurrentMonth: true },
-    { dayNumber: 29, month: 2, isCurrentMonth: true },
-    // Week 6
-    { dayNumber: 30, month: 2, isCurrentMonth: true },
-    { dayNumber: 31, month: 2, isCurrentMonth: true },
-    { dayNumber: 1, month: 3, isCurrentMonth: false },
-    { dayNumber: 2, month: 3, isCurrentMonth: false },
-    { dayNumber: 3, month: 3, isCurrentMonth: false },
-    { dayNumber: 4, month: 3, isCurrentMonth: false },
-    { dayNumber: 5, month: 3, isCurrentMonth: false },
-  ];
+  const monthStart = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+  const gridStart = new Date(monthStart);
+  gridStart.setDate(1 - monthStart.getDay());
+  const cells = Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(gridStart);
+    date.setDate(gridStart.getDate() + index);
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return {
+      iso: `${y}-${m}-${d}`,
+      dayNumber: date.getDate(),
+      isCurrentMonth: date.getMonth() === cursor.getMonth(),
+    };
+  });
 
   const getEventBadgeStyle = (category: EventCategory) => {
     switch (category) {
@@ -128,15 +89,16 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
             {currentMonth} {currentYear}
           </h2>
           <div className="flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-lg p-0.5">
-            <button className="p-1 hover:bg-white rounded text-gray-600 transition-colors cursor-pointer">
+            <button type="button" onClick={() => onShiftMonth(-1)} className="p-1 hover:bg-white rounded text-gray-600 transition-colors cursor-pointer" aria-label="Previous month">
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <button className="p-1 hover:bg-white rounded text-gray-600 transition-colors cursor-pointer">
+            <button type="button" onClick={() => onShiftMonth(1)} className="p-1 hover:bg-white rounded text-gray-600 transition-colors cursor-pointer" aria-label="Next month">
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
           <button
-            onClick={() => onSelectDay(14)}
+            type="button"
+            onClick={onToday}
             className="px-3 py-1 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
           >
             Today
@@ -166,7 +128,16 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
             </button>
           </div>
 
-          <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">
+          <button
+            type="button"
+            onClick={() => {
+              const order = categoryPills.map((pill) => pill.key);
+              const idx = order.indexOf(selectedCategory);
+              onSelectCategory(order[(idx + 1) % order.length]!);
+              document.getElementById('calendar-category-filters')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer"
+          >
             <Filter className="w-3.5 h-3.5 text-gray-500" />
             <span>Filter</span>
           </button>
@@ -174,7 +145,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
       </div>
 
       {/* 2. Category Filter Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+      <div id="calendar-category-filters" className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
         {categoryPills.map((pill) => {
           const isSelected = selectedCategory === pill.key;
           return (
@@ -208,17 +179,15 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
           {cells.map((cell, idx) => {
             const cellEvents = events.filter((e) => {
               if (selectedCategory !== 'all' && e.category !== selectedCategory) return false;
-              return e.dayNumber === cell.dayNumber && e.month === cell.month;
+              return e.date === cell.iso;
             });
 
-            const isSelectedDay = cell.isCurrentMonth && cell.dayNumber === selectedDay;
+            const isSelectedDay = cell.iso === selectedIso;
 
             return (
               <div
                 key={idx}
-                onClick={() => {
-                  if (cell.isCurrentMonth) onSelectDay(cell.dayNumber);
-                }}
+                onClick={() => onSelectIso(cell.iso)}
                 className={`min-h-[96px] p-2 transition-colors flex flex-col justify-between cursor-pointer ${
                   !cell.isCurrentMonth
                     ? 'bg-gray-50/40 text-gray-400'
@@ -250,7 +219,7 @@ export const MonthlyCalendarView: React.FC<MonthlyCalendarViewProps> = ({
                       onClick={(e) => {
                         e.stopPropagation();
                         onSelectEvent(evt);
-                        if (cell.isCurrentMonth) onSelectDay(cell.dayNumber);
+                        onSelectIso(cell.iso);
                       }}
                       className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border leading-tight truncate transition-all hover:scale-[1.02] shadow-2xs ${getEventBadgeStyle(
                         evt.category

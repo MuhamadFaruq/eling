@@ -8,6 +8,7 @@ import {
 import { NavItemKey } from '../../types';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 import { TeacherGroupsSection } from './components/TeacherGroupsSection';
+import { TeacherSkillProgress } from './components/TeacherSkillProgress';
 import { teacherApi } from '../services/teacherApi';
 
 interface StudentRosterItem {
@@ -299,6 +300,8 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
           </table>
         </div>
       </div>
+
+      <TeacherSkillProgress />
     </div>
   );
 };

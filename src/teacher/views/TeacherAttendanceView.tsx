@@ -11,6 +11,12 @@ import {
 } from 'lucide-react';
 import { teacherApi } from '../services/teacherApi';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
+import { formatIso } from '../controllers/teacherCalendar';
+
+interface TeacherAttendanceViewProps {
+  initialClassCode?: string;
+  initialDate?: string;
+}
 
 type AttendanceStatus = 'Present' | 'Absent' | 'Late' | 'Excused';
 
@@ -33,10 +39,13 @@ interface SavedRecord {
   recordedBy: string;
 }
 
-export const TeacherAttendanceView: React.FC = () => {
+export const TeacherAttendanceView: React.FC<TeacherAttendanceViewProps> = ({
+  initialClassCode = '',
+  initialDate,
+}) => {
   const [classes, setClasses] = useState<{ classCode: string; className: string }[]>([]);
-  const [selectedClass, setSelectedClass] = useState('');
-  const [sessionDate, setSessionDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [selectedClass, setSelectedClass] = useState(initialClassCode);
+  const [sessionDate, setSessionDate] = useState(initialDate || formatIso(new Date()));
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -48,16 +57,18 @@ export const TeacherAttendanceView: React.FC = () => {
     setTimeout(() => setToast((p) => (p === msg ? null : p)), 3000);
   };
 
-  // Load classes
+  useEffect(() => {
+    if (initialClassCode) setSelectedClass(initialClassCode);
+    if (initialDate) setSessionDate(initialDate);
+  }, [initialClassCode, initialDate]);
+
   useEffect(() => {
     teacherApi
       .getClasses()
       .then((res) => {
         if (res?.success && Array.isArray(res.data)) {
           setClasses(res.data.map((c: any) => ({ classCode: c.classCode, className: c.className })));
-          if (res.data.length > 0 && !selectedClass) {
-            setSelectedClass(res.data[0].classCode);
-          }
+          setSelectedClass((current) => current || res.data[0]?.classCode || '');
         }
       })
       .catch(() => {});
@@ -209,6 +220,9 @@ export const TeacherAttendanceView: React.FC = () => {
           <option value="" disabled>
             Select Class
           </option>
+          {selectedClass && !classes.some((c) => c.classCode === selectedClass) && (
+            <option value={selectedClass}>{selectedClass}</option>
+          )}
           {classes.map((c) => (
             <option key={c.classCode} value={c.classCode}>
               {c.classCode} — {c.className}

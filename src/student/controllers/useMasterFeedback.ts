@@ -94,10 +94,22 @@ export function useMasterFeedback(initialTab: MasterFeedbackTab = 'overview') {
     if (!chatInput.trim()) return;
     const query = chatInput.trim();
     setChatInput('');
-    setChatReplies((prev) => [
-      ...prev,
-      `Feedback insight for "${query}": Keep practicing with targeted exercises. In Unit 3, your vocabulary mastery reached 80% while grammar accuracy is at 80%.`,
-    ]);
+    studentApi
+      .sendAiChat({
+        message: query,
+        contextModule: 'masterfeedback',
+        unitTitle: 'MasterFeedback',
+      })
+      .then((res) => {
+        if (res?.success && res.data?.aiReply) {
+          setChatReplies((prev) => [...prev, res.data.aiReply]);
+          return;
+        }
+        setChatReplies((prev) => [...prev, 'Eling could not answer just now. Try again in a moment.']);
+      })
+      .catch(() => {
+        setChatReplies((prev) => [...prev, 'Eling could not answer just now. Try again in a moment.']);
+      });
   };
 
   const handleSendTutorChat = (e?: React.FormEvent) => {

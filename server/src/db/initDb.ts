@@ -288,6 +288,7 @@ export async function initializeDatabase() {
       'ADD COLUMN notes TEXT NULL',
       'ADD COLUMN cohort VARCHAR(100) NULL',
       'ADD COLUMN schedule_date VARCHAR(20) NULL',
+      "ADD COLUMN skill_focus VARCHAR(120) DEFAULT 'Grammar'",
     ]) {
       try {
         await conn.query(`ALTER TABLE classes ${colDef}`);
@@ -439,6 +440,19 @@ export async function initializeDatabase() {
         category VARCHAR(100),
         priority ENUM('High', 'Medium', 'Low') DEFAULT 'Medium',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+    `);
+
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS search_documents (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        source VARCHAR(40) NOT NULL,
+        source_key VARCHAR(80) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        body TEXT,
+        nav_target VARCHAR(80) NOT NULL,
+        rebuilt_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_search_source (source, source_key)
       ) ENGINE=InnoDB;
     `);
 
@@ -871,6 +885,59 @@ export async function initializeDatabase() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB;
     `);
+    await ensureColumn(conn, 'learning_contents', 'learning_objectives', 'TEXT NULL');
+    await ensureColumn(conn, 'teacher_classes', 'skill_focus', "VARCHAR(120) DEFAULT 'Grammar'");
+    await ensureColumn(conn, 'classes', 'skill_focus_set', 'TINYINT(1) NOT NULL DEFAULT 0');
+    await ensureColumn(conn, 'teacher_classes', 'skill_focus_set', 'TINYINT(1) NOT NULL DEFAULT 0');
+    await conn.query(
+      `UPDATE classes SET skill_focus_set = 1
+       WHERE skill_focus_set = 0 AND skill_focus IS NOT NULL AND skill_focus <> '' AND skill_focus <> 'Grammar'`
+    );
+    await conn.query(
+      `UPDATE teacher_classes SET skill_focus_set = 1
+       WHERE skill_focus_set = 0 AND skill_focus IS NOT NULL AND skill_focus <> '' AND skill_focus <> 'Grammar'`
+    );
+
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS academic_calendar_events (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        event_type ENUM('term_start', 'term_end', 'holiday', 'academic') NOT NULL DEFAULT 'academic',
+        start_date DATE NOT NULL,
+        end_date DATE NULL,
+        notes TEXT,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_cal_inst_date (institution_id, start_date)
+      ) ENGINE=InnoDB;
+    `);
+
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS zoom_schedules (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        class_code VARCHAR(80) NULL,
+        host_name VARCHAR(255) NOT NULL,
+        meeting_url VARCHAR(500) NOT NULL,
+        start_at VARCHAR(40) NOT NULL,
+        duration_minutes INT NOT NULL DEFAULT 90,
+        notes TEXT,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_zoom_inst (institution_id, start_at)
+      ) ENGINE=InnoDB;
+    `);
+
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS report_downloads (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        format VARCHAR(10) NOT NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_report_downloads_inst (institution_id, created_at)
+      ) ENGINE=InnoDB;
+    `);
 
     await conn.query(`
       CREATE TABLE IF NOT EXISTS student_unit_content_progress (
@@ -986,6 +1053,7 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'milestones', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'recent_activities', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'institution_profile', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'institution_profile', 'portal_preferences', 'TEXT NULL');
     await ensureColumn(conn, 'smf_metrics', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'smf_dimensions', 'institution_id', 'INT NOT NULL DEFAULT 1');
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Award,
@@ -24,6 +24,7 @@ import {
   Video,
 } from 'lucide-react';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
+import { superadminApi } from '../services/superadminApi';
 import {
   FeatureSettingItem,
   GeneralSettingsForm,
@@ -52,6 +53,55 @@ type SettingsTab =
   | 'security'
   | 'backup';
 
+const DEFAULT_SECTION_POLICIES = {
+  maintenanceMode: false,
+  selfRegistration: true,
+  tenantSubdomains: true,
+  adaptivePlacement: true,
+  speakingAiRubric: true,
+  cefrAutoIssue: true,
+  emailAlerts: true,
+  whatsappReminders: true,
+  slaEscalationAlerts: true,
+  zoomLtiConnected: true,
+  googleWorkspaceSso: true,
+  webhookEvents: false,
+  enforceAdmin2FA: true,
+  sessionTimeoutMinutes: '30 Minutes',
+  ipAllowlistStrict: false,
+  autoDailyBackup: true,
+  backupRetention: '90 Days',
+};
+
+const FEATURE_ICONS = new Set(['globe', 'video', 'forum', 'sparkles', 'award', 'smartphone']);
+
+const GENERAL_FIELDS = [
+  'platformName',
+  'platformUrl',
+  'platformTagline',
+  'supportEmail',
+  'defaultLanguage',
+  'contactNumber',
+  'defaultTimezone',
+  'address',
+] as const;
+
+function isFeatureList(value: unknown): value is FeatureSettingItem[] {
+  return (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every(
+      (item) =>
+        item &&
+        typeof item.id === 'string' &&
+        typeof item.title === 'string' &&
+        typeof item.description === 'string' &&
+        typeof item.enabled === 'boolean' &&
+        FEATURE_ICONS.has(item.icon),
+    )
+  );
+}
+
 export const SystemSettingsView: React.FC = () => {
   const notify = useToast();
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
@@ -62,25 +112,10 @@ export const SystemSettingsView: React.FC = () => {
     setFeatureSettings: setFeatures,
   } = useSuperadminStore();
 
-  const [sectionPolicies, setSectionPolicies] = useState({
-    maintenanceMode: false,
-    selfRegistration: true,
-    tenantSubdomains: true,
-    adaptivePlacement: true,
-    speakingAiRubric: true,
-    cefrAutoIssue: true,
-    emailAlerts: true,
-    whatsappReminders: true,
-    slaEscalationAlerts: true,
-    zoomLtiConnected: true,
-    googleWorkspaceSso: true,
-    webhookEvents: false,
-    enforceAdmin2FA: true,
-    sessionTimeoutMinutes: '30 Minutes',
-    ipAllowlistStrict: false,
-    autoDailyBackup: true,
-    backupRetention: '90 Days',
-  });
+  const [sectionPolicies, setSectionPolicies] = useState(DEFAULT_SECTION_POLICIES);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const [healthSummary, setHealthSummary] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const togglePolicy = (key: keyof typeof sectionPolicies, value: boolean | string) => {
     setSectionPolicies((prev) => {
@@ -106,6 +141,77 @@ export const SystemSettingsView: React.FC = () => {
 
   const toggleFeature = (id: string, enabled: boolean) => {
     setFeatures((prev) => prev.map((f) => (f.id === id ? { ...f, enabled } : f)));
+  };
+
+  const runAction = async (key: string, task: () => Promise<string>) => {
+    if (actionBusy) return;
+    setActionBusy(key);
+    try {
+      notify(await task(), 'success');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'The action did not finish.', 'info');
+    } finally {
+      setActionBusy(null);
+    }
+  };
+
+  const resetDefaultSettings = () => {
+    if (actionBusy) return;
+    const confirmed = window.confirm(
+      'Replace the saved general settings and feature toggles with the platform defaults?',
+    );
+    if (!confirmed) return;
+    const policies = { ...DEFAULT_SECTION_POLICIES };
+    setSectionPolicies(policies);
+    setForm({ ...initialGeneralSettings, policies } as GeneralSettingsForm);
+    setFeatures(initialFeatureSettings.map((item) => ({ ...item })));
+    notify('Settings restored to the platform defaults.', 'success');
+  };
+
+  const exportConfiguration = () => {
+    const payload = {
+      kind: 'elingway-system-config',
+      exportedAt: new Date().toISOString(),
+      generalSettings: form,
+      featureSettings: features,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'elingway-system-config.json';
+    link.click();
+    URL.revokeObjectURL(url);
+    notify('Downloaded elingway-system-config.json.', 'success');
+  };
+
+  const importConfiguration = async (file: File) => {
+    const parsed = JSON.parse(await file.text()) as {
+      kind?: string;
+      generalSettings?: Record<string, unknown>;
+      featureSettings?: unknown;
+    };
+    if (parsed.kind !== 'elingway-system-config' || !parsed.generalSettings) {
+      throw new Error('This file is not an Elingway system configuration.');
+    }
+    const settings = parsed.generalSettings;
+    const missing = GENERAL_FIELDS.filter((field) => typeof settings[field] !== 'string');
+    if (missing.length > 0 || !isFeatureList(parsed.featureSettings)) {
+      throw new Error('The configuration file is missing settings or feature toggles.');
+    }
+    const policies =
+      settings.policies && typeof settings.policies === 'object'
+        ? { ...DEFAULT_SECTION_POLICIES, ...settings.policies }
+        : { ...DEFAULT_SECTION_POLICIES };
+    setSectionPolicies(policies);
+    setForm({ ...(settings as unknown as GeneralSettingsForm), policies } as GeneralSettingsForm);
+    setFeatures(parsed.featureSettings);
+  };
+
+  const saveDisplayedSettings = () => {
+    setForm({ ...form, policies: sectionPolicies } as GeneralSettingsForm);
+    setFeatures(features.map((item) => ({ ...item })));
+    notify('The settings on this page were saved.', 'success');
   };
 
   const featureIcon = (icon: FeatureSettingItem['icon']) => {
@@ -135,7 +241,10 @@ export const SystemSettingsView: React.FC = () => {
             headerRight={
               <button
                 type="button"
-                onClick={() => notify('Editing Platform Identity...')}
+                onClick={() => {
+                  setActiveTab('general');
+                  window.setTimeout(() => document.getElementById('platformName')?.focus(), 0);
+                }}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 <Pencil className="w-3 h-3" />
@@ -163,7 +272,7 @@ export const SystemSettingsView: React.FC = () => {
             </p>
             <button
               type="button"
-              onClick={() => notify('Select a PNG or SVG file to upload a new logo.')}
+              onClick={() => notify('Logo upload is not installed. The current logo stays in place.', 'info')}
               className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-[#111C4E] cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5 text-blue-600" />
@@ -179,59 +288,93 @@ export const SystemSettingsView: React.FC = () => {
                 <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
               </span>
               <div>
-                <p className="text-xs font-bold text-emerald-700">All Systems Operational</p>
+                <p className="text-xs font-bold text-emerald-700">API is responding</p>
                 <p className="text-[10.5px] text-slate-500 mt-0.5">
-                  Last checked: Mar 15, 2025 14:20
+                  {healthSummary || 'Use View System Health for the live counts.'}
                 </p>
               </div>
             </div>
             <button
               type="button"
-              onClick={() => notify('All 6 core services passed health checks (99.9% uptime).', 'success')}
+              onClick={() => {
+                void superadminApi.getHealthMetrics().then((res) => {
+                  const tables = res?.data?.tables;
+                  const runtime = res?.data?.runtime;
+                  if (!tables) {
+                    notify('System health could not be read.', 'info');
+                    return;
+                  }
+                  setHealthSummary(
+                    `API up ${runtime?.uptimeSeconds ?? 0}s. Users ${tables.users}, programs ${tables.programs}, classes ${tables.teacherClasses}, submissions ${tables.studentSubmissions}, feedback ${tables.teacherFeedbacks}, audit logs ${tables.auditLogs}. Memory ${runtime?.memoryRssMb ?? 0} MB.`,
+                  );
+                }).catch((err: unknown) => {
+                  notify(err instanceof Error ? err.message : 'System health could not be read.', 'info');
+                });
+              }}
               className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50/70 hover:bg-blue-100/70 border border-blue-100 text-xs font-bold text-blue-700 cursor-pointer"
             >
               <Activity className="w-3.5 h-3.5" />
               View System Health
             </button>
+            {healthSummary ? (
+              <p className="mt-2 text-[11px] leading-relaxed text-slate-600">{healthSummary}</p>
+            ) : null}
           </Panel>
 
           {/* Quick Actions */}
           <Panel title="Quick Actions">
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file) return;
+                void runAction('import', () => importConfiguration(file).then(() => 'Configuration imported and saved.'));
+              }}
+            />
             <QuickActionList
               actions={[
                 {
-                  label: 'Clear System Cache',
+                  label: actionBusy === 'cache' ? 'Clearing cache…' : 'Clear System Cache',
                   icon: <Trash2 />,
                   tone: 'red',
-                  onClick: () => notify('Application and CDN caches cleared.', 'success'),
+                  onClick: () =>
+                    void runAction('cache', async () => {
+                      const res = await superadminApi.clearSystemCache();
+                      return res?.message || 'Cache cleared.';
+                    }),
                 },
                 {
-                  label: 'Rebuild Search Index',
+                  label: actionBusy === 'search' ? 'Rebuilding index…' : 'Rebuild Search Index',
                   icon: <Search />,
                   tone: 'blue',
-                  onClick: () => notify('Search index rebuild started in background.', 'success'),
+                  onClick: () =>
+                    void runAction('search', async () => {
+                      const res = await superadminApi.rebuildSearchIndex();
+                      const documents = Number(res?.data?.documents || 0);
+                      return `Search index rebuilt with ${documents} records. Use Ctrl+K or Cmd+K to search them.`;
+                    }),
                 },
                 {
                   label: 'Reset Default Settings',
                   icon: <RotateCcw />,
                   tone: 'amber',
-                  onClick: () => {
-                    setForm(initialGeneralSettings);
-                    setFeatures(initialFeatureSettings);
-                    notify('Settings restored to platform defaults.');
-                  },
+                  onClick: resetDefaultSettings,
                 },
                 {
                   label: 'Export System Configuration',
                   icon: <Download />,
                   tone: 'green',
-                  onClick: () => notify('Downloading elingway-config.json...', 'success'),
+                  onClick: exportConfiguration,
                 },
                 {
                   label: 'Import System Configuration',
                   icon: <Upload />,
                   tone: 'purple',
-                  onClick: () => notify('Select a configuration JSON file to import.'),
+                  onClick: () => importInputRef.current?.click(),
                 },
               ]}
             />
@@ -286,7 +429,7 @@ export const SystemSettingsView: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => notify('General settings saved successfully.', 'success')}
+                onClick={saveDisplayedSettings}
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
@@ -297,7 +440,7 @@ export const SystemSettingsView: React.FC = () => {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                notify('General settings saved successfully.', 'success');
+                saveDisplayedSettings();
               }}
               className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4 text-xs"
             >
@@ -519,7 +662,7 @@ export const SystemSettingsView: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => notify('Platform settings saved.', 'success')}
+              onClick={saveDisplayedSettings}
               className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
@@ -582,7 +725,7 @@ export const SystemSettingsView: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => notify('Learning settings saved.', 'success')}
+              onClick={saveDisplayedSettings}
               className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
@@ -645,7 +788,7 @@ export const SystemSettingsView: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => notify('Notification preferences saved.', 'success')}
+              onClick={saveDisplayedSettings}
               className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
@@ -771,7 +914,7 @@ export const SystemSettingsView: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => notify('Security policies updated.', 'success')}
+              onClick={saveDisplayedSettings}
               className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
@@ -850,14 +993,14 @@ export const SystemSettingsView: React.FC = () => {
               <div>
                 <h2 className="text-sm font-extrabold text-[#111C4E]">Backup &amp; Maintenance</h2>
                 <p className="text-[11px] text-slate-500">
-                  Automated database snapshots, point-in-time recovery, and retention policies.
+                  Backup is not configured. The switch below only stores a preference.
                 </p>
               </div>
             </div>
             <button
               type="button"
               onClick={() =>
-                notify('Manual encrypted snapshot initiated (elingway-db-20250315.sql.gz).', 'success')
+                notify('Database backup is not configured on this server.', 'info')
               }
               className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
             >
@@ -871,10 +1014,10 @@ export const SystemSettingsView: React.FC = () => {
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 <div>
                   <p className="font-extrabold text-emerald-950">
-                    Last Automated Snapshot: Today at 03:00 WIB (2.4 GB)
+                    No backup snapshot is stored
                   </p>
                   <p className="text-[11px] text-emerald-700 mt-0.5">
-                    Checksum verified · Encrypted AES-256 · Multi-region replica synced
+                    This server has no backup job, file size, or replica.
                   </p>
                 </div>
               </div>
@@ -882,9 +1025,9 @@ export const SystemSettingsView: React.FC = () => {
             </div>
             <div className="p-3.5 rounded-xl border border-slate-200/70 bg-slate-50/40 flex items-center justify-between gap-3">
               <div>
-                <p className="font-extrabold text-[#111C4E]">Daily Automated Snapshots (03:00 WIB)</p>
+                <p className="font-extrabold text-[#111C4E]">Backup preference</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Run zero-downtime PostgreSQL &amp; media storage backups every night
+                  Saving this switch stores a preference. It does not start a backup.
                 </p>
               </div>
               <Toggle
@@ -892,7 +1035,7 @@ export const SystemSettingsView: React.FC = () => {
                 checked={sectionPolicies.autoDailyBackup}
                 onChange={(v) => {
                   togglePolicy('autoDailyBackup', v);
-                  notify('Updated automated backup schedule.', 'success');
+                  notify('The backup preference was saved. No backup job is configured.', 'info');
                 }}
               />
             </div>

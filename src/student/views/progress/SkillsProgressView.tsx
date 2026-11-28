@@ -14,11 +14,13 @@ import { SkillDetailItem } from '../../models/myProgressModel';
 
 interface SkillsProgressViewProps {
   skillDetails: SkillDetailItem[];
+  classSkillFocus?: string;
   onStartPractice?: () => void;
 }
 
 export const SkillsProgressView: React.FC<SkillsProgressViewProps> = ({
   skillDetails,
+  classSkillFocus,
   onStartPractice,
 }) => {
   const getSkillIcon = (id: string) => {
@@ -42,6 +44,11 @@ export const SkillsProgressView: React.FC<SkillsProgressViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {classSkillFocus && (
+        <p className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2">
+          Class skill focus: {classSkillFocus}. Percentages come from submitted exams.
+        </p>
+      )}
       {/* 6 Skill Cards in 3x2 Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
         {skillDetails.map((skill) => (
@@ -94,8 +101,8 @@ export const SkillsProgressView: React.FC<SkillsProgressViewProps> = ({
 
             {/* Bottom link */}
             <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
-              <span className="text-[11px] text-gray-400 font-medium">8 tasks completed</span>
-              <button className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+              <span className="text-[11px] text-gray-400 font-medium">{skill.percentage}% stored</span>
+              <button type="button" onClick={onStartPractice} className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform cursor-pointer">
                 <span>View Details</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>

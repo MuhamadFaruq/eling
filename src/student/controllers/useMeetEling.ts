@@ -91,9 +91,7 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
         contextModule: 'meet-eling',
       })
       .then((res) => {
-        const replyText =
-          res?.data?.aiReply ||
-          `Sure! I'd love to help you with that. In this context, remember to use polite phrases such as "Could you please tell me..." and verify with "Is that correct?".`;
+        const replyText = res?.data?.aiReply || 'Eling could not answer just now. Try again in a moment.';
         setMessages((prev) => [
           ...prev,
           {
@@ -110,7 +108,7 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
           {
             id: (Date.now() + 1).toString(),
             sender: 'eling',
-            text: `Sure! I'd love to help you with that. In this context, remember to use polite phrases such as "Could you please tell me..." and verify with "Is that correct?".`,
+            text: 'Eling could not answer just now. Try again in a moment.',
             time: 'Just now',
           },
         ]);

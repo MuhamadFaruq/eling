@@ -97,6 +97,25 @@ export const saveSuperadminCollectionSchema = z.object({
   expectedVersion: z.number().int().min(0).optional(),
 });
 
+export const issuePasswordResetSchema = z.object({
+  email: z.string().trim().email('A valid email is required'),
+});
+
+export const createPlatformTicketSchema = z.object({
+  subject: z.string().trim().min(3, 'Subject is required').max(255),
+  category: z.string().trim().min(2).max(100).default('Technical Issue'),
+  description: z.string().trim().max(2000).optional().default(''),
+  userName: z.string().trim().max(255).optional().default('Super Administrator'),
+});
+
+export const createPlatformUserSchema = z.object({
+  name: z.string().trim().min(2, 'Name is required').max(255),
+  email: z.string().trim().email('A valid email is required').max(255),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(100),
+  role: z.enum(['Learner', 'Tutor', 'Program Manager', 'Institution Admin', 'System Admin']),
+  phone: z.string().trim().max(50).optional().default(''),
+});
+
 export const refreshTokenSchema = z.object({
   refreshToken: z.string().min(10, 'Refresh token is required'),
 });
@@ -143,6 +162,7 @@ export const createLearningContentSchema = z.object({
   contentType: z.enum(['watch_explore', 'gamified', 'smartbook']),
   title: z.string().trim().min(2, 'Content title is required').max(255),
   description: z.string().trim().optional().default(''),
+  learningObjectives: z.string().trim().optional().default(''),
   bodyText: z.string().trim().optional().default(''),
   videoUrl: z.string().trim().optional().default(''),
   audioUrl: z.string().trim().optional().default(''),

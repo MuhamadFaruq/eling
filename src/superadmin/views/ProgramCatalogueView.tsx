@@ -8,7 +8,6 @@ import {
   FileText,
   Landmark,
   Plus,
-  Star,
   Tag,
   Upload,
   Users,
@@ -18,6 +17,7 @@ import {
   Trash2,
   GraduationCap,
 } from 'lucide-react';
+import { downloadCsv } from '../../lib/downloadCsv';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { useTableControls } from '../controllers/useTableControls';
 import {
@@ -122,7 +122,6 @@ export const ProgramCatalogueView: React.FC = () => {
   const table = useTableControls({
     rows: programs,
     getRowId: (r) => r.id,
-    virtualTotal: programs.length,
     initialPageSize: 10,
     matches: (row, q) => {
       if (activeTab !== 'all' && row.status !== activeTab) return false;
@@ -154,7 +153,7 @@ export const ProgramCatalogueView: React.FC = () => {
             action={{
               label: 'Manage',
               withArrow: false,
-              onClick: () => notify('Opening Program Category Manager...'),
+              onClick: () => notify('Use the category list on this page to filter programs.', 'info'),
             }}
           >
             <CategoryList
@@ -173,43 +172,50 @@ export const ProgramCatalogueView: React.FC = () => {
             action={{
               label: 'Edit',
               withArrow: false,
-              onClick: () => notify('Editing Featured Program...'),
+              onClick: () => notify('Featured program editing is not installed.', 'info'),
             }}
           >
-            <div className="rounded-xl overflow-hidden border border-slate-100">
-              <img
-                src="/image/superadmin/prog-featured-banner.png"
-                alt="General English Program"
-                className="w-full h-28 object-cover"
-              />
-            </div>
-            <p className="text-[11px] text-slate-600 leading-relaxed mt-2.5">
-              Comprehensive English learning for academic and professional needs, with standardized
-              monitoring and personalized feedback.
-            </p>
-            <div className="grid grid-cols-3 gap-2 mt-3">
-              <div className="p-2 rounded-xl bg-slate-50/90 border border-slate-100 flex items-center gap-1.5 min-w-0">
-                <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#111C4E] leading-none">1,248</p>
-                  <p className="text-[9.5px] text-slate-500 mt-0.5 truncate">Enrolled</p>
-                </div>
-              </div>
-              <div className="p-2 rounded-xl bg-slate-50/90 border border-slate-100 flex items-center gap-1.5 min-w-0">
-                <Landmark className="w-3.5 h-3.5 text-violet-600 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#111C4E] leading-none">12</p>
-                  <p className="text-[9.5px] text-slate-500 mt-0.5 truncate">Institutions</p>
-                </div>
-              </div>
-              <div className="p-2 rounded-xl bg-slate-50/90 border border-slate-100 flex items-center gap-1.5 min-w-0">
-                <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#111C4E] leading-none">4.8</p>
-                  <p className="text-[9.5px] text-slate-500 mt-0.5 truncate">Rating</p>
-                </div>
-              </div>
-            </div>
+            {(() => {
+              const featured =
+                programs.find((p) => p.status === 'Active') ?? programs[0] ?? null;
+              return featured ? (
+                <>
+                  <div className="rounded-xl overflow-hidden border border-slate-100">
+                    <img
+                      src={featured.thumbnail || '/image/superadmin/prog-featured-banner.png'}
+                      alt={featured.title}
+                      className="w-full h-28 object-cover"
+                    />
+                  </div>
+                  <p className="text-[11px] font-bold text-slate-800 mt-2.5">{featured.title}</p>
+                  <p className="text-[11px] text-slate-600 leading-relaxed mt-1">
+                    {featured.description}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 mt-3">
+                    <div className="p-2 rounded-xl bg-slate-50/90 border border-slate-100 flex items-center gap-1.5 min-w-0">
+                      <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-[#111C4E] leading-none">
+                          {featured.enrolled.toLocaleString('en-US')}
+                        </p>
+                        <p className="text-[9.5px] text-slate-500 mt-0.5 truncate">Enrolled</p>
+                      </div>
+                    </div>
+                    <div className="p-2 rounded-xl bg-slate-50/90 border border-slate-100 flex items-center gap-1.5 min-w-0">
+                      <Landmark className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-[#111C4E] leading-none">
+                          {featured.institutions.toLocaleString('en-US')}
+                        </p>
+                        <p className="text-[9.5px] text-slate-500 mt-0.5 truncate">Institutions</p>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <p className="text-[11px] text-slate-500">No programs available yet.</p>
+              );
+            })()}
           </Panel>
 
           {/* Quick Actions */}
@@ -236,19 +242,26 @@ export const ProgramCatalogueView: React.FC = () => {
                   label: 'Manage Categories',
                   icon: <Tag />,
                   tone: 'purple',
-                  onClick: () => notify('Opening Program Categories...'),
+                  onClick: () => notify('Use the category list on this page to filter programs.', 'info'),
                 },
                 {
                   label: 'Import Program Data',
                   icon: <Upload />,
                   tone: 'green',
-                  onClick: () => notify('Select a CSV/JSON file to import programs.'),
+                  onClick: () => notify('Program import is not installed. Add a program with the form on this page.', 'info'),
                 },
                 {
                   label: 'Export Program List',
                   icon: <Download />,
                   tone: 'amber',
-                  onClick: () => notify('Exporting 48 programs to CSV...', 'success'),
+                  onClick: () => {
+                    downloadCsv(
+                      'elingway-programs.csv',
+                      ['Title', 'Type', 'Level', 'Status'],
+                      programs.map((item) => [item.title, item.type, item.level, item.status]),
+                    );
+                    notify(`Downloaded ${programs.length} program rows.`, 'success');
+                  },
                 },
               ]}
             />

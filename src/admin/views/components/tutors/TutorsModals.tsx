@@ -198,7 +198,7 @@ export const AddTutorModal: React.FC<AddTutorModalProps> = ({
 export const SendAnnouncementModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
-  onSend: (title: string) => void;
+  onSend: (title: string, message: string) => void;
 }> = ({ isOpen, onClose, onSend }) => {
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
@@ -208,7 +208,7 @@ export const SendAnnouncementModal: React.FC<{
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    onSend(title.trim());
+    onSend(title.trim(), message.trim());
     setTitle('');
     setMessage('');
   };
@@ -615,9 +615,14 @@ export const ManageAvailabilityModal: React.FC<{
             <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
               <Calendar className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-extrabold text-slate-800">
-              Tutor Weekly Availability
-            </h3>
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-800">
+                Tutor Weekly Availability
+              </h3>
+              <p className="text-[10.5px] text-slate-400">
+                Read-only list from stored tutor records. Editing is not installed.
+              </p>
+            </div>
           </div>
           <button
             type="button"

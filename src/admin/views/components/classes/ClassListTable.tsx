@@ -114,6 +114,9 @@ export const ClassListTable: React.FC<ClassListTableProps> = ({
                     {/* Class Name */}
                     <td className="py-2.5 px-2 text-xs font-bold text-slate-800 whitespace-nowrap">
                       {row.className}
+                      <p className="text-[10px] font-semibold text-slate-400 mt-0.5">
+                        {row.skillFocus || 'Not set'}
+                      </p>
                     </td>
 
                     {/* Program */}

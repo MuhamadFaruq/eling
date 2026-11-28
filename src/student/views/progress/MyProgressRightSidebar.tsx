@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Flame,
   CheckCircle2,
@@ -31,6 +31,7 @@ export const MyProgressRightSidebar: React.FC<MyProgressRightSidebarProps> = ({
   onNavigateToResults,
 }) => {
   const daysOfWeek = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const [badgeNote, setBadgeNote] = useState<string | null>(null);
 
   const getBadgeIcon = (iconName: string) => {
     switch (iconName) {
@@ -73,7 +74,9 @@ export const MyProgressRightSidebar: React.FC<MyProgressRightSidebarProps> = ({
         {/* 7-day checkboxes */}
         <div className="grid grid-cols-7 gap-1 pt-2">
           {daysOfWeek.map((day, idx) => {
-            const isDone = idx < 5; // Mon-Fri active, Sat-Sun upcoming
+            const todayIndex = (new Date().getDay() + 6) % 7;
+            const isDone = streakDays > 0 && idx <= todayIndex && todayIndex - idx < streakDays;
+            const isToday = idx === todayIndex;
             return (
               <div key={day} className="flex flex-col items-center gap-1.5">
                 <span className="text-[11px] font-medium text-gray-500">{day}</span>
@@ -81,12 +84,12 @@ export const MyProgressRightSidebar: React.FC<MyProgressRightSidebarProps> = ({
                   className={`w-7 h-7 rounded-full flex items-center justify-center text-xs transition-all ${
                     isDone
                       ? 'bg-teal-500 text-white shadow-sm shadow-teal-500/20'
-                      : idx === 5
+                      : isToday
                       ? 'border-2 border-dashed border-teal-400 bg-teal-50/50 text-teal-600'
                       : 'border border-gray-200 bg-gray-50 text-gray-400'
                   }`}
                 >
-                  {isDone ? <CheckCircle2 className="w-4 h-4" /> : idx === 5 ? '•' : ''}
+                  {isDone ? <CheckCircle2 className="w-4 h-4" /> : isToday ? '•' : ''}
                 </div>
               </div>
             );
@@ -113,7 +116,7 @@ export const MyProgressRightSidebar: React.FC<MyProgressRightSidebarProps> = ({
               <PlayCircle className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-base font-bold text-gray-900">4</div>
+              <div className="text-base font-bold text-gray-900">0</div>
               <div className="text-[11px] text-gray-500">Videos Watched</div>
             </div>
           </div>
@@ -123,7 +126,7 @@ export const MyProgressRightSidebar: React.FC<MyProgressRightSidebarProps> = ({
               <CheckCircle2 className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-base font-bold text-gray-900">3</div>
+              <div className="text-base font-bold text-gray-900">{assessmentPerformance.length}</div>
               <div className="text-[11px] text-gray-500">Tasks Completed</div>
             </div>
           </div>
@@ -133,7 +136,7 @@ export const MyProgressRightSidebar: React.FC<MyProgressRightSidebarProps> = ({
               <Video className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-base font-bold text-gray-900">2</div>
+              <div className="text-base font-bold text-gray-900">0</div>
               <div className="text-[11px] text-gray-500">E-Talks Joined</div>
             </div>
           </div>
@@ -143,7 +146,7 @@ export const MyProgressRightSidebar: React.FC<MyProgressRightSidebarProps> = ({
               <Calendar className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-base font-bold text-gray-900">1</div>
+              <div className="text-base font-bold text-gray-900">0</div>
               <div className="text-[11px] text-gray-500">Learning Session</div>
             </div>
           </div>
@@ -168,9 +171,11 @@ export const MyProgressRightSidebar: React.FC<MyProgressRightSidebarProps> = ({
 
         <div className="space-y-2.5">
           {assessmentPerformance.map((item) => (
-            <div
+            <button
+              type="button"
               key={item.id}
-              className="flex items-center justify-between p-2.5 rounded-xl border border-gray-100 hover:bg-gray-50/80 transition-colors cursor-pointer group"
+              onClick={onNavigateToResults}
+              className="w-full text-left flex items-center justify-between p-2.5 rounded-xl border border-gray-100 hover:bg-gray-50/80 transition-colors cursor-pointer group"
             >
               <div className="min-w-0 pr-2">
                 <p className="text-xs font-semibold text-gray-800 truncate group-hover:text-indigo-600">
@@ -197,7 +202,7 @@ export const MyProgressRightSidebar: React.FC<MyProgressRightSidebarProps> = ({
                 </div>
                 <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-indigo-500" />
               </div>
-            </div>
+            </button>
           ))}
         </div>
       </div>
@@ -209,12 +214,25 @@ export const MyProgressRightSidebar: React.FC<MyProgressRightSidebarProps> = ({
             <span className="text-lg">🎉</span>
             <h3 className="text-sm font-bold text-gray-900">Congratulations!</h3>
           </div>
-          <button className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => setBadgeNote(
+              badges.some((badge) => badge.isUnlocked)
+                ? 'The badges stored for this account are listed below.'
+                : 'No badges are stored yet.',
+            )}
+            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5"
+          >
             <span>View Badges</span>
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
-        <p className="text-xs text-gray-500 mb-4">You&apos;ve earned 5 badges so far. Keep going!</p>
+        <p className="text-xs text-gray-500 mb-4">
+          {badgeNote ||
+            (badges.filter((badge) => badge.isUnlocked).length === 0
+              ? 'No badges yet.'
+              : `You've earned ${badges.filter((badge) => badge.isUnlocked).length} badges.`)}
+        </p>
 
         <div className="grid grid-cols-3 gap-2.5">
           {badges.map((badge) => (

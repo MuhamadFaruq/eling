@@ -1,17 +1,22 @@
 import React from 'react';
 import {
   CheckCircle2,
-  Flame,
   Clock,
   ChevronRight,
   Play,
   Gamepad2,
   BookOpen,
-  ClipboardCheck,
   Send,
-  Lock,
 } from 'lucide-react';
+import { navigateTo } from '../../../lib/navigate';
 import { LearnSpaceTab } from '../../models/learnSpaceModel';
+
+interface UnitLane {
+  id: LearnSpaceTab;
+  label: string;
+  done: number;
+  total: number;
+}
 
 interface LearnSpaceRightSidebarProps {
   onSwitchTab?: (tab: LearnSpaceTab) => void;
@@ -19,6 +24,11 @@ interface LearnSpaceRightSidebarProps {
   setChatInput: (val: string) => void;
   chatReplies: string[];
   handleSendChat: (e?: React.FormEvent) => void;
+  completed: number;
+  inProgress: number;
+  total: number;
+  lanes: UnitLane[];
+  nextTitle: string;
 }
 
 export const LearnSpaceRightSidebar: React.FC<LearnSpaceRightSidebarProps> = ({
@@ -27,11 +37,22 @@ export const LearnSpaceRightSidebar: React.FC<LearnSpaceRightSidebarProps> = ({
   setChatInput,
   chatReplies,
   handleSendChat,
+  completed,
+  inProgress,
+  total,
+  lanes,
+  nextTitle,
 }) => {
-  // SVG Donut calculation for 65%
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
-  const progressOffset = circumference - (65 / 100) * circumference;
+  const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
+  const progressOffset = circumference - (percent / 100) * circumference;
+  const notStarted = Math.max(0, total - completed - inProgress);
+  const laneIcon = (id: LearnSpaceTab) => {
+    if (id === 'gamified') return <Gamepad2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />;
+    if (id === 'smartbook') return <BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0" />;
+    return <Play className="w-3.5 h-3.5 text-emerald-600 fill-emerald-600 shrink-0" />;
+  };
 
   return (
     <div className="space-y-4">
@@ -41,7 +62,7 @@ export const LearnSpaceRightSidebar: React.FC<LearnSpaceRightSidebarProps> = ({
           <h4 className="text-sm font-extrabold text-slate-800">
             My Learning Progress
           </h4>
-          <button className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
+          <button type="button" onClick={() => navigateTo('progress')} className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center gap-0.5 cursor-pointer">
             View Details <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -73,7 +94,7 @@ export const LearnSpaceRightSidebar: React.FC<LearnSpaceRightSidebarProps> = ({
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-lg font-black text-slate-800 leading-none">65%</span>
+              <span className="text-lg font-black text-slate-800 leading-none">{percent}%</span>
             </div>
           </div>
 
@@ -84,28 +105,28 @@ export const LearnSpaceRightSidebar: React.FC<LearnSpaceRightSidebarProps> = ({
                 <CheckCircle2 className="w-3.5 h-3.5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] text-slate-500 font-medium">Completed Units</p>
-                <p className="text-xs font-bold text-slate-800 leading-tight">8 / 12</p>
+                <p className="text-[10px] text-slate-500 font-medium">Completed</p>
+                <p className="text-xs font-bold text-slate-800 leading-tight">{completed} / {total}</p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
               <div className="w-6 h-6 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-                <Flame className="w-3.5 h-3.5" />
+                <Clock className="w-3.5 h-3.5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] text-slate-500 font-medium">Learning Streak</p>
-                <p className="text-xs font-bold text-slate-800 leading-tight">6 days</p>
+                <p className="text-[10px] text-slate-500 font-medium">In progress</p>
+                <p className="text-xs font-bold text-slate-800 leading-tight">{inProgress}</p>
               </div>
             </div>
 
             <div className="flex items-center gap-2">
               <div className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-                <Clock className="w-3.5 h-3.5" />
+                <CheckCircle2 className="w-3.5 h-3.5" />
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] text-slate-500 font-medium">Time Spent</p>
-                <p className="text-xs font-bold text-slate-800 leading-tight">12 hours</p>
+                <p className="text-[10px] text-slate-500 font-medium">Not started</p>
+                <p className="text-xs font-bold text-slate-800 leading-tight">{notStarted}</p>
               </div>
             </div>
           </div>
@@ -119,55 +140,24 @@ export const LearnSpaceRightSidebar: React.FC<LearnSpaceRightSidebarProps> = ({
         </h4>
 
         <div className="space-y-2">
-          {/* Item 1 */}
-          <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50/80 border border-slate-100 text-xs">
-            <div className="flex items-center gap-2 text-slate-700 font-semibold truncate">
-              <Play className="w-3.5 h-3.5 text-emerald-600 fill-emerald-600 shrink-0" />
-              <span className="truncate">1. Watch & Explore</span>
-            </div>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 shrink-0">
-              In Progress
-            </span>
-          </div>
-
-          {/* Item 2 */}
-          <div
-            onClick={() => onSwitchTab?.('gamified')}
-            className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-100 hover:bg-slate-50 transition-colors text-xs cursor-pointer"
-          >
-            <div className="flex items-center gap-2 text-slate-600 font-medium truncate">
-              <Gamepad2 className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="truncate">2. Gamified Comprehension</span>
-            </div>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 shrink-0">
-              Locked
-            </span>
-          </div>
-
-          {/* Item 3 */}
-          <div
-            onClick={() => onSwitchTab?.('smartbook')}
-            className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-100 hover:bg-slate-50 transition-colors text-xs cursor-pointer"
-          >
-            <div className="flex items-center gap-2 text-slate-600 font-medium truncate">
-              <BookOpen className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="truncate">3. SmartBook</span>
-            </div>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 shrink-0">
-              Locked
-            </span>
-          </div>
-
-          {/* Item 4 */}
-          <div className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-100 text-xs">
-            <div className="flex items-center gap-2 text-slate-600 font-medium truncate">
-              <ClipboardCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="truncate">4. Assessment Tasks</span>
-            </div>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-500 shrink-0">
-              Locked
-            </span>
-          </div>
+          {lanes.map((lane) => {
+            const status = lane.total === 0 ? 'Empty' : lane.done === lane.total ? 'Done' : lane.done > 0 ? 'In progress' : 'Not started';
+            return (
+              <div
+                key={lane.id}
+                onClick={() => onSwitchTab?.(lane.id)}
+                className="flex items-center justify-between p-2 rounded-xl bg-white border border-slate-100 hover:bg-slate-50 transition-colors text-xs cursor-pointer"
+              >
+                <div className="flex items-center gap-2 text-slate-700 font-semibold truncate">
+                  {laneIcon(lane.id)}
+                  <span className="truncate">{lane.label}</span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 shrink-0">
+                  {lane.total === 0 ? status : `${lane.done}/${lane.total}`}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -181,23 +171,12 @@ export const LearnSpaceRightSidebar: React.FC<LearnSpaceRightSidebarProps> = ({
         </p>
 
         <div className="flex items-center gap-3">
-          <div className="w-16 h-14 rounded-xl overflow-hidden bg-slate-100 shrink-0 relative">
-            <img
-              src="/image/next-activity.png"
-              alt="Next Activity"
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-            />
-            <div className="absolute inset-0 bg-black/10 flex items-center justify-center">
-              <Lock className="w-3.5 h-3.5 text-white drop-shadow" />
-            </div>
-          </div>
-
           <div className="flex-1 min-w-0">
             <h5 className="text-xs font-extrabold text-slate-800 group-hover:text-emerald-600 transition-colors leading-snug">
-              Gamified Comprehension: Unit 3
+              {nextTitle || 'No unit is waiting'}
             </h5>
             <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-tight">
-              Unlock after completing Watch & Explore.
+              {nextTitle ? 'The next published item that is not completed yet.' : 'Published units show up here.'}
             </p>
           </div>
         </div>
@@ -224,7 +203,7 @@ export const LearnSpaceRightSidebar: React.FC<LearnSpaceRightSidebarProps> = ({
         </div>
 
         <p className="text-xs text-slate-700 leading-relaxed bg-white/80 backdrop-blur-xs p-2.5 rounded-xl border border-blue-100/50">
-          Hi Alya! 👋 Already watched the video? Ready to check your comprehension or review the key vocabulary?
+          Ask about the unit you are studying. Answers come from Eling when the assistant is available.
         </p>
 
         {chatReplies.length > 0 && (

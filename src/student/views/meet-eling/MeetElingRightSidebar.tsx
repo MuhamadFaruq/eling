@@ -71,7 +71,7 @@ export const MeetElingRightSidebar: React.FC<MeetElingRightSidebarProps> = ({
           <h4 className="text-xs font-black text-slate-800">
             Today&apos;s Practice Goal
           </h4>
-          <button className="text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer">
+          <button type="button" onClick={() => onSelectTab('speaking')} className="text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer">
             View All →
           </button>
         </div>

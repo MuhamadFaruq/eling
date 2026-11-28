@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Send,
   Paperclip,
@@ -31,6 +31,7 @@ export const ElingChatView: React.FC<ElingChatViewProps> = ({
   onQuickPrompt,
   onOpenScenario,
 }) => {
+  const [chatMenuNote, setChatMenuNote] = useState<string | null>(null);
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-2xs flex flex-col justify-between overflow-hidden min-h-[580px]">
       {/* 1. Chat Header */}
@@ -67,11 +68,12 @@ export const ElingChatView: React.FC<ElingChatViewProps> = ({
             <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
             <span>New Chat</span>
           </button>
-          <button className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer">
+          <button type="button" onClick={() => setChatMenuNote('Chat options are not installed. Use New Chat to start again.')} className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer" aria-label="More options">
             <MoreVertical className="w-4 h-4" />
           </button>
         </div>
       </div>
+      {chatMenuNote ? <p className="px-4 pt-2 text-[11px] text-slate-500">{chatMenuNote}</p> : null}
 
       {/* 2. Messages Stream */}
       <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1 max-h-[480px]">
@@ -235,6 +237,7 @@ export const ElingChatView: React.FC<ElingChatViewProps> = ({
         <form onSubmit={onSendMessage} className="relative flex items-center">
           <button
             type="button"
+            onClick={() => setChatMenuNote('File attachment is not installed in Chat with Eling.')}
             className="absolute left-3 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
             aria-label="Attach file"
           >

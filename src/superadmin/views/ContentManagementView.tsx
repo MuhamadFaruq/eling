@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Archive,
   BookOpen,
@@ -16,12 +16,14 @@ import {
   Upload,
   Video,
 } from 'lucide-react';
+import { uploadBinaryFile } from '../../lib/apiClient';
+import { downloadCsv } from '../../lib/downloadCsv';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { useTableControls } from '../controllers/useTableControls';
 import {
   contentCategories,
   ContentItemType,
-  initialContentRecords,
+  ContentRecord,
 } from '../models/superadminModel';
 import {
   Badge,
@@ -49,16 +51,6 @@ type ContentTab =
   | 'Supporting Resources'
   | 'Templates';
 
-const initialPublishedBaseline = initialContentRecords.filter(
-  (c) => c.status === 'Published',
-).length;
-const initialDraftContentBaseline = initialContentRecords.filter(
-  (c) => c.status === 'Draft',
-).length;
-const initialArchivedContentBaseline = initialContentRecords.filter(
-  (c) => c.status === 'Archived',
-).length;
-
 function typeIcon(type: ContentItemType) {
   switch (type) {
     case 'Video':
@@ -80,6 +72,8 @@ function typeIcon(type: ContentItemType) {
 
 export const ContentManagementView: React.FC = () => {
   const notify = useToast();
+  const uploadRef = useRef<HTMLInputElement>(null);
+  const [metaEdit, setMetaEdit] = useState<ContentRecord | null>(null);
   const {
     contentRecords: records,
     setContentRecords: setRecords,
@@ -95,23 +89,25 @@ export const ContentManagementView: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('All');
 
   const kpiCounts = useMemo(() => {
-    const pubNow = records.filter((c) => c.status === 'Published').length;
-    const draftNow = records.filter((c) => c.status === 'Draft').length;
-    const archNow = records.filter((c) => c.status === 'Archived').length;
+    const published = records.filter((c) => c.status === 'Published').length;
+    const drafts = records.filter((c) => c.status === 'Draft').length;
+    const archived = records.filter((c) => c.status === 'Archived').length;
+    const pct = (n: number) =>
+      records.length === 0 ? '0%' : `${Math.round((n / records.length) * 100)}%`;
     return {
-      total: (1842 + (records.length - initialContentRecords.length)).toLocaleString('en-US'),
-      published: Math.max(0, 1560 + (pubNow - initialPublishedBaseline)).toLocaleString('en-US'),
-      drafts: Math.max(0, 182 + (draftNow - initialDraftContentBaseline)).toLocaleString('en-US'),
-      archived: Math.max(0, 100 + (archNow - initialArchivedContentBaseline)).toLocaleString(
-        'en-US',
-      ),
+      total: records.length.toLocaleString('en-US'),
+      published: published.toLocaleString('en-US'),
+      drafts: drafts.toLocaleString('en-US'),
+      archived: archived.toLocaleString('en-US'),
+      publishedPct: pct(published),
+      draftsPct: pct(drafts),
+      archivedPct: pct(archived),
     };
   }, [records]);
 
   const table = useTableControls({
     rows: records,
     getRowId: (r) => r.id,
-    virtualTotal: 1842,
     initialPageSize: 8,
     matches: (row, q) => {
       if (activeTab !== 'all' && row.tabGroup !== activeTab) return false;
@@ -141,6 +137,48 @@ export const ContentManagementView: React.FC = () => {
         <>
           {/* Quick Actions */}
           <Panel title="Quick Actions">
+            <input
+              ref={uploadRef}
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(event) => {
+                const files = Array.from(event.target.files || []);
+                event.target.value = '';
+                if (files.length === 0) return;
+                void (async () => {
+                  const created: ContentRecord[] = [];
+                  for (const file of files) {
+                    const uploaded = await uploadBinaryFile(file, 'materials');
+                    const type: ContentItemType = file.type.startsWith('video')
+                      ? 'Video'
+                      : file.type.startsWith('audio')
+                        ? 'Audio'
+                        : 'PDF';
+                    created.push({
+                      id: `file-${uploaded.id}`,
+                      title: file.name,
+                      description: uploaded.downloadUrl,
+                      type,
+                      typeTone: 'blue',
+                      tabGroup: 'Learning Materials',
+                      program: 'General English Program',
+                      lastUpdatedDate: 'Today',
+                      lastUpdatedAuthor: 'Upload',
+                      status: 'Draft',
+                      views: 0,
+                      level: 'Not set',
+                      duration: 'Not set',
+                      fileSize: uploaded.sizeLabel,
+                    });
+                  }
+                  setRecords((prev) => [...created, ...prev]);
+                  notify(`Uploaded ${created.length} file(s) as draft content.`, 'success');
+                })().catch((err: unknown) => {
+                  notify(err instanceof Error ? err.message : 'The upload did not finish.', 'info');
+                });
+              }}
+            />
             <QuickActionList
               actions={[
                 {
@@ -154,7 +192,7 @@ export const ContentManagementView: React.FC = () => {
                   label: 'Bulk Upload Content',
                   icon: <CloudUpload />,
                   tone: 'purple',
-                  onClick: () => notify('Opening bulk media uploader...'),
+                  onClick: () => uploadRef.current?.click(),
                 },
                 {
                   label: 'Manage Categories',
@@ -166,19 +204,26 @@ export const ContentManagementView: React.FC = () => {
                   label: 'Manage Tags',
                   icon: <Folder />,
                   tone: 'amber',
-                  onClick: () => notify('Opening Content Tag Manager...'),
+                  onClick: () => notify('Content tags are not installed.', 'info'),
                 },
                 {
                   label: 'Import Content',
                   icon: <Download />,
                   tone: 'red',
-                  onClick: () => notify('Select a SCORM/JSON package to import.'),
+                  onClick: () => notify('SCORM import is not installed. Use Bulk Upload for a file.', 'info'),
                 },
                 {
                   label: 'Export Content List',
                   icon: <Upload />,
                   tone: 'blue',
-                  onClick: () => notify('Exporting content inventory to CSV...', 'success'),
+                  onClick: () => {
+                    downloadCsv(
+                      'elingway-content.csv',
+                      ['Title', 'Type', 'Program', 'Status'],
+                      records.map((item) => [item.title, item.type, item.program, item.status]),
+                    );
+                    notify(`Downloaded ${records.length} content rows.`, 'success');
+                  },
                 },
               ]}
             />
@@ -209,7 +254,14 @@ export const ContentManagementView: React.FC = () => {
             action={{
               label: 'View Full',
               withArrow: false,
-              onClick: () => notify(`Opening full preview for "${selected.title}".`),
+              onClick: () => {
+                if (selected.description.startsWith('http') || selected.description.startsWith('/api')) {
+                  window.open(selected.description, '_blank', 'noopener,noreferrer');
+                  return;
+                }
+                setSelectedId(selected.id);
+                notify(selected.description || 'This item has no preview file.', 'info');
+              },
             }}
           >
             <div className="flex items-start gap-3">
@@ -293,21 +345,21 @@ export const ContentManagementView: React.FC = () => {
             value: kpiCounts.published,
             icon: <CircleCheck />,
             tone: 'green',
-            trend: { direction: 'up', value: '85%', text: 'of total', tone: 'green' },
+            trend: { direction: 'up', value: kpiCounts.publishedPct, text: 'of total', tone: 'green' },
           },
           {
             label: 'Drafts',
             value: kpiCounts.drafts,
             icon: <Clock />,
             tone: 'amber',
-            trend: { direction: 'up', value: '10%', text: 'of total', tone: 'amber' },
+            trend: { direction: 'up', value: kpiCounts.draftsPct, text: 'of total', tone: 'amber' },
           },
           {
             label: 'Archived',
             value: kpiCounts.archived,
             icon: <Archive />,
             tone: 'red',
-            trend: { direction: 'up', value: '5%', text: 'of total', tone: 'red' },
+            trend: { direction: 'up', value: kpiCounts.archivedPct, text: 'of total', tone: 'red' },
           },
         ]}
       />
@@ -541,7 +593,7 @@ export const ContentManagementView: React.FC = () => {
           ]}
           rowActions={(r) => [
             { label: 'Preview Content', onClick: () => setSelectedId(r.id) },
-            { label: 'Edit Metadata', onClick: () => notify(`Editing ${r.title}...`) },
+            { label: 'Edit Metadata', onClick: () => setMetaEdit(r) },
             ...(r.status === 'Pending Approval'
               ? [
                   {
@@ -614,6 +666,33 @@ export const ContentManagementView: React.FC = () => {
         onClose={() => setIsUnitContentModalOpen(false)}
         onNotify={notify}
       />
+      {metaEdit ? (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const title = String(new FormData(form).get('title') || '').trim();
+            const description = String(new FormData(form).get('description') || '').trim();
+            if (!title) return;
+            setRecords((prev) =>
+              prev.map((item) => (item.id === metaEdit.id ? { ...item, title, description } : item)),
+            );
+            setMetaEdit(null);
+            notify(`${title} was saved.`, 'success');
+          }}
+          className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3">
+            <h3 className="text-sm font-extrabold text-slate-800">Edit content</h3>
+            <input name="title" required defaultValue={metaEdit.title} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+            <textarea name="description" defaultValue={metaEdit.description} rows={3} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setMetaEdit(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 cursor-pointer">Cancel</button>
+              <button type="submit" className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white cursor-pointer">Save</button>
+            </div>
+          </div>
+        </form>
+      ) : null}
     </SuperadminPage>
   );
 };
