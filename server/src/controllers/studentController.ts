@@ -1076,4 +1076,28 @@ export const studentController = {
 
     res.json(ApiResponse.ok(result, '6-Skill progress retrieved'));
   }),
+
+  getAnnouncements: asyncHandler(async (req: Request, res: Response) => {
+    const { institutionId } = resolveStudentIdentity(req);
+    const [rows]: any = await pool.query(
+      `SELECT id, title, content, audience, type, status, publish_date, views_count, created_at
+       FROM announcements
+       WHERE institution_id = ?
+         AND status = 'Published'
+         AND (audience LIKE '%All%' OR audience LIKE '%Learner%' OR audience LIKE '%Student%')
+       ORDER BY id DESC LIMIT 100`,
+      [institutionId]
+    );
+    const mapped = rows.map((a: any, idx: number) => ({
+      id: String(a.id),
+      title: a.title,
+      content: a.content,
+      audience: a.audience || 'All Learners',
+      category: a.type || 'General',
+      publishDate: a.publish_date || (a.created_at ? String(a.created_at).slice(0, 16) : 'Recent'),
+      important: idx < 2 || String(a.type || '').toLowerCase().includes('exam') || String(a.title || '').toLowerCase().includes('exam'),
+      viewsCount: Number(a.views_count || 0),
+    }));
+    res.json(ApiResponse.ok(mapped, 'Student announcements retrieved'));
+  }),
 };

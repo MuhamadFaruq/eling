@@ -75,6 +75,25 @@ const HelpSupportView = lazy(() =>
   })),
 );
 
+const StudentAnnouncementsView = lazy(() =>
+  import('./student/views/announcements/StudentAnnouncementsView').then((m) => ({
+    default: m.StudentAnnouncementsView,
+  })),
+);
+
+// Public Website & Full-Page Login (Mockup Pages 1 & 2)
+const PublicLandingPage = lazy(() =>
+  import('./public/PublicLandingPage').then((m) => ({
+    default: m.PublicLandingPage,
+  })),
+);
+
+const LoginPage = lazy(() =>
+  import('./public/LoginPage').then((m) => ({
+    default: m.LoginPage,
+  })),
+);
+
 // Admin Views
 const AdminDashboardView = lazy(() =>
   import('./admin/views/AdminDashboardView').then((m) => ({
@@ -316,7 +335,15 @@ function AppShell() {
     return null;
   });
 
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(() => !IS_DEMO_MODE && !currentUser);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [appScreen, setAppScreen] = useState<'public' | 'login' | 'portal'>(() => {
+    if (typeof window !== 'undefined') {
+      const view = new URLSearchParams(window.location.search).get('view');
+      if (view === 'public') return 'public';
+      if (view === 'login') return 'login';
+    }
+    return !IS_DEMO_MODE && !currentUser ? 'public' : 'portal';
+  });
 
   // Student Sub-Tab states
   const [learnSpaceSubTab, setLearnSpaceSubTab] = useState<LearnSpaceTab>('watch-explore');
@@ -454,7 +481,7 @@ function AppShell() {
     adminApi.logout();
     localStorage.removeItem('elingway_auth_user');
     setCurrentUser(null);
-    setIsLoginModalOpen(true);
+    setAppScreen('public');
   };
 
   // Render dashboard based on selected role
@@ -579,6 +606,9 @@ function AppShell() {
           />
         );
 
+      case 'announcements':
+        return <StudentAnnouncementsView />;
+
       case 'calendar':
         return (
           <CalendarView
@@ -649,6 +679,31 @@ function AppShell() {
     }
   };
 
+  if (appScreen === 'public') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC]" />}>
+        <PublicLandingPage
+          onOpenLogin={() => setAppScreen('login')}
+          onEnterDemoDashboard={IS_DEMO_MODE ? () => setAppScreen('portal') : undefined}
+        />
+      </Suspense>
+    );
+  }
+
+  if (appScreen === 'login') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC]" />}>
+        <LoginPage
+          onLoginSuccess={(u) => {
+            handleLoginSuccess(u);
+            setAppScreen('portal');
+          }}
+          onBackToPublic={() => setAppScreen('public')}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="h-screen overflow-hidden bg-slate-50 flex flex-col font-sans text-slate-800 antialiased">
       {/* Top Main Navbar */}
@@ -662,7 +717,7 @@ function AppShell() {
         onOpenSearch={() => setCommandPaletteOpen(true)}
         onNavigate={(nav) => setActiveNav(nav)}
         currentUser={currentUser}
-        onOpenLogin={() => setIsLoginModalOpen(true)}
+        onOpenLogin={() => setAppScreen('login')}
         onLogout={handleLogout}
       />
 

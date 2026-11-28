@@ -189,6 +189,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <Calendar className="w-4 h-4 shrink-0" />,
     },
     {
+      key: 'announcements',
+      label: 'Announcements',
+      icon: <Megaphone className="w-4 h-4 shrink-0" />,
+    },
+    {
       key: 'help',
       label: 'Help & Support',
       icon: <HelpCircle className="w-4 h-4 shrink-0" />,

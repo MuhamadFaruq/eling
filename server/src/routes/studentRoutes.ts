@@ -43,6 +43,7 @@ router.post('/exams/:sectionId/submit', validate({ body: saveExamAnswersSchema }
 router.get('/skill-progress', studentController.getSkillProgress);
 
 router.get('/feedbacks', studentController.getFeedbacks);
+router.get('/announcements', studentController.getAnnouncements);
 router.get('/support-tickets', studentController.getSupportTickets);
 router.post('/support-tickets', validate({ body: createStudentTicketSchema }), studentController.createSupportTicket);
 

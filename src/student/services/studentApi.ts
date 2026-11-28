@@ -179,4 +179,10 @@ export const studentApi = {
     if (!res.ok) throw new Error('Failed to fetch 6-skill progress');
     return await res.json();
   },
+
+  async getAnnouncements() {
+    const res = await apiFetch(`${API_STUDENT}/announcements`);
+    if (!res.ok) throw new Error('Failed to fetch student announcements');
+    return await res.json();
+  },
 };
