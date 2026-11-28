@@ -615,6 +615,132 @@ export const adminController = {
   }),
 
   // --- 8. SMF MONITORING ---
+  getSmfLive: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+
+    const [quizRows]: any = await pool.query(
+      'SELECT best_score FROM student_quiz_attempts WHERE institution_id = ?',
+      [institutionId]
+    );
+    const [examRows]: any = await pool.query(
+      "SELECT total_score FROM student_exam_drafts WHERE institution_id = ? AND status = 'submitted'",
+      [institutionId]
+    );
+    const [subRows]: any = await pool.query(
+      'SELECT score FROM student_submissions WHERE institution_id = ? AND score IS NOT NULL',
+      [institutionId]
+    );
+    const [surveyRows]: any = await pool.query(
+      'SELECT id, student_name, student_email, program_code, instrument, scores_json, reflection_note, created_at FROM smf_survey_responses WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
+      [institutionId]
+    );
+    const [learnerRows]: any = await pool.query(
+      'SELECT id, learner_id, name, email, program, class_name, progress, status FROM learners WHERE institution_id = ? ORDER BY progress ASC LIMIT 100',
+      [institutionId]
+    );
+
+    const avg = (nums: number[], fallback: number) =>
+      nums.length > 0 ? Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1)) : fallback;
+
+    const quizPct = avg(quizRows.map((r: any) => Number(r.best_score || 0)).filter((n: number) => n > 0), 84);
+    const testPct = avg(examRows.map((r: any) => Number(r.total_score || 0)).filter((n: number) => n > 0), 80);
+    const assignPct = avg(subRows.map((r: any) => Number(r.score || 0)).filter((n: number) => n > 0), 86);
+    const moelasScore = Number((((quizPct + testPct + assignPct) / 300) * 5).toFixed(1));
+
+    const fuspoelRows = surveyRows.filter((r: any) => r.instrument === 'FUSPOEL');
+    const oselRows = surveyRows.filter((r: any) => r.instrument === 'OSEL_OSE');
+
+    const parseScores = (rows: any[]) =>
+      rows.map((r) => {
+        try {
+          return JSON.parse(r.scores_json || '{}');
+        } catch {
+          return {};
+        }
+      });
+
+    const fusParsed = parseScores(fuspoelRows);
+    const fusFeedbackQuality = avg(fusParsed.map((s) => Number(s.feedbackQuality)).filter(Boolean), 4.4);
+    const fusUsefulness = avg(fusParsed.map((s) => Number(s.usefulness)).filter(Boolean), 4.3);
+    const fusSatisfaction = avg(fusParsed.map((s) => Number(s.satisfaction)).filter(Boolean), 4.2);
+    const fusPerception = avg(fusParsed.map((s) => Number(s.perception)).filter(Boolean), 4.3);
+    const fusOverall = Number(((fusFeedbackQuality + fusUsefulness + fusSatisfaction + fusPerception) / 4).toFixed(1));
+
+    const oselParsed = parseScores(oselRows);
+    const oselGoal = avg(oselParsed.map((s) => Number(s.goalSetting)).filter(Boolean), 4.1);
+    const oselStrategy = avg(oselParsed.map((s) => Number(s.strategyReflection)).filter(Boolean), 4.0);
+    const oselBehavioral = avg(oselParsed.map((s) => Number(s.behavioralEngagement)).filter(Boolean), 4.1);
+    const oselCognitive = avg(oselParsed.map((s) => Number(s.cognitiveEngagement)).filter(Boolean), 4.1);
+    const oselEmotional = avg(oselParsed.map((s) => Number(s.emotionalEngagement)).filter(Boolean), 3.9);
+    const oselSocial = avg(oselParsed.map((s) => Number(s.socialEngagement)).filter(Boolean), 4.1);
+    const oselOverall = Number(
+      ((oselGoal + oselStrategy + oselBehavioral + oselCognitive + oselEmotional + oselSocial) / 6).toFixed(1)
+    );
+
+    const atRiskLearners = learnerRows
+      .filter((l: any) => l.status === 'At Risk' || Number(l.progress || 0) < 55)
+      .slice(0, 10)
+      .map((l: any) => ({
+        id: String(l.id),
+        learnerId: l.learner_id,
+        name: l.name,
+        email: l.email,
+        program: l.program,
+        className: l.class_name,
+        progress: Number(l.progress || 0),
+        status: l.status,
+        aiRecommendation:
+          Number(l.progress || 0) < 40
+            ? 'Jadwalkan sesi 1-on-1 Meet Tutors & aktifkan latihan adaptif Meet Eling AI.'
+            : 'Kirim pengingat deadline unit & review MasterFeedback tugas terakhir.',
+      }));
+
+    res.json(
+      ApiResponse.ok(
+        {
+          moelas: {
+            score: moelasScore,
+            quizAnalytics: quizPct,
+            testAnalytics: testPct,
+            assignmentAnalytics: assignPct,
+            recordsCount: quizRows.length + examRows.length + subRows.length,
+          },
+          fuspoel: {
+            score: fusOverall,
+            feedbackQuality: fusFeedbackQuality,
+            usefulness: fusUsefulness,
+            satisfaction: fusSatisfaction,
+            perception: fusPerception,
+            responseCount: fuspoelRows.length,
+          },
+          oselOse: {
+            score: oselOverall,
+            goalSetting: oselGoal,
+            strategyReflection: oselStrategy,
+            behavioralEngagement: oselBehavioral,
+            cognitiveEngagement: oselCognitive,
+            emotionalEngagement: oselEmotional,
+            socialEngagement: oselSocial,
+            responseCount: oselRows.length,
+          },
+          atRiskLearners,
+          recentReflections: surveyRows
+            .filter((r: any) => r.reflection_note)
+            .slice(0, 6)
+            .map((r: any) => ({
+              id: String(r.id),
+              studentName: r.student_name,
+              programCode: r.program_code,
+              instrument: r.instrument,
+              note: r.reflection_note,
+              createdAt: r.created_at,
+            })),
+        },
+        'Live SMF (MOELAS, FUSPOEL, OSEL-OSE) analytics retrieved'
+      )
+    );
+  }),
+
   getSmfMonitoring: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const [dimensions]: any = await pool.query('SELECT * FROM smf_dimensions WHERE institution_id = ? LIMIT 100', [institutionId]);

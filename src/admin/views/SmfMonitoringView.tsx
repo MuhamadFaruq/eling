@@ -41,6 +41,7 @@ export const SmfMonitoringView: React.FC = () => {
     dataCompleteness,
     alerts,
     interventions,
+    liveSmf,
     isModelModalOpen,
     setIsModelModalOpen,
     isGuideModalOpen,
@@ -114,6 +115,83 @@ export const SmfMonitoringView: React.FC = () => {
                     insights={insights}
                     onViewAllInsights={() => setActiveTab('reports')}
                   />
+                </div>
+              </div>
+
+              {/* Live AI At-Risk Detection & Recent Student SMF Reflections */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="bg-white rounded-2xl border border-rose-100 p-4 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-xs font-extrabold text-slate-800">
+                        AI At-Risk Learners Detection (Live DB)
+                      </h3>
+                      <p className="text-[11px] text-slate-500">
+                        Siswa dengan progres &lt; 55% atau status At Risk beserta rekomendasi intervensi.
+                      </p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 text-[10px] font-bold">
+                      {liveSmf.atRiskLearners.length} Siswa
+                    </span>
+                  </div>
+                  {liveSmf.atRiskLearners.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-3 text-center">
+                      Tidak ada siswa berisiko saat ini.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {liveSmf.atRiskLearners.slice(0, 4).map((lr) => (
+                        <div key={lr.id} className="py-2.5 space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-slate-800">
+                              {lr.name} <span className="text-slate-400 font-normal">({lr.className})</span>
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 text-[10px] font-bold">
+                              {lr.progress}%
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-indigo-700 font-medium">
+                            AI Rec: {lr.aiRecommendation}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-xs font-extrabold text-slate-800">
+                        Recent Student Reflections (FUSPOEL &amp; OSEL–OSE)
+                      </h3>
+                      <p className="text-[11px] text-slate-500">
+                        Masukan langsung dari survei siswa tersimpan di MySQL.
+                      </p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                      {liveSmf.counts.fuspoel + liveSmf.counts.oselOse} Survei
+                    </span>
+                  </div>
+                  {liveSmf.recentReflections.length === 0 ? (
+                    <p className="text-xs text-slate-400 py-3 text-center">
+                      Belum ada refleksi terbaru.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {liveSmf.recentReflections.slice(0, 4).map((ref) => (
+                        <div key={ref.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-slate-800">{ref.studentName}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 text-[9.5px] font-bold">
+                              {ref.instrument === 'OSEL_OSE' ? 'OSEL–OSE' : 'FUSPOEL'} • {ref.programCode}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-600 leading-relaxed">&ldquo;{ref.note}&rdquo;</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

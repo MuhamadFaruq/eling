@@ -928,6 +928,32 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'institution_profile', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'smf_metrics', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'smf_dimensions', 'institution_id', 'INT NOT NULL DEFAULT 1');
+
+    // AI-powered SMF Live Surveys (FUSPOEL & OSEL-OSE)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS smf_survey_responses (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255) NOT NULL,
+        program_code VARCHAR(50) NOT NULL DEFAULT 'SHINE',
+        instrument ENUM('FUSPOEL', 'OSEL_OSE') NOT NULL,
+        scores_json TEXT NOT NULL,
+        reflection_note TEXT DEFAULT NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+    `);
+    const [smfSurveyCount]: any = await conn.query('SELECT COUNT(*) AS cnt FROM smf_survey_responses');
+    if (Number(smfSurveyCount[0]?.cnt || 0) === 0) {
+      await conn.query(
+        `INSERT INTO smf_survey_responses (student_email, student_name, program_code, instrument, scores_json, reflection_note, institution_id)
+         VALUES
+         ('rina@student.ush.ac.id', 'Rina Wijaya', 'SHINE', 'FUSPOEL', '{"feedbackQuality":4.5,"usefulness":4.4,"satisfaction":4.3,"perception":4.4}', 'MasterFeedback dari Tutor dan Eling AI sangat membantu memperbaiki grammar.', 1),
+         ('bima@student.ush.ac.id', 'Bima Pratama', 'TRIUMPH', 'FUSPOEL', '{"feedbackQuality":4.3,"usefulness":4.2,"satisfaction":4.1,"perception":4.2}', 'Penjelasan kunci jawaban quiz sangat jelas.', 1),
+         ('rina@student.ush.ac.id', 'Rina Wijaya', 'SHINE', 'OSEL_OSE', '{"goalSetting":4.2,"strategyReflection":4.1,"behavioralEngagement":4.3,"cognitiveEngagement":4.1,"emotionalEngagement":4.0,"socialEngagement":4.2}', 'Belajar lebih teratur dengan jadwal mingguan dan Meet Eling.', 1),
+         ('citra@student.ush.ac.id', 'Citra Lestari', 'EXCLUSIVE', 'OSEL_OSE', '{"goalSetting":4.0,"strategyReflection":3.9,"behavioralEngagement":4.0,"cognitiveEngagement":4.2,"emotionalEngagement":3.8,"socialEngagement":4.1}', 'Diskusi kelompok membantu saya lebih percaya diri saat speaking.', 1)`
+      );
+    }
     await ensureColumn(conn, 'smf_phases', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'top_classes', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'audit_logs', 'institution_id', 'INT NOT NULL DEFAULT 1');

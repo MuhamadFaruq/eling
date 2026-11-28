@@ -1100,4 +1100,100 @@ export const studentController = {
     }));
     res.json(ApiResponse.ok(mapped, 'Student announcements retrieved'));
   }),
+
+  getSmfSurveys: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const [surveyRows]: any = await pool.query(
+      `SELECT id, program_code, instrument, scores_json, reflection_note, created_at
+       FROM smf_survey_responses
+       WHERE institution_id = ? AND student_email = ?
+       ORDER BY id DESC LIMIT 50`,
+      [institutionId, email]
+    );
+    const [quizRows]: any = await pool.query(
+      'SELECT best_score FROM student_quiz_attempts WHERE institution_id = ? AND student_email = ?',
+      [institutionId, email]
+    );
+    const [examRows]: any = await pool.query(
+      "SELECT total_score FROM student_exam_drafts WHERE institution_id = ? AND student_email = ? AND status = 'submitted'",
+      [institutionId, email]
+    );
+    const [subRows]: any = await pool.query(
+      'SELECT score FROM student_submissions WHERE institution_id = ? AND student_email = ? AND score IS NOT NULL',
+      [institutionId, email]
+    );
+
+    const avgOf = (vals: number[]) =>
+      vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
+
+    const quizAvg = avgOf(quizRows.map((r: any) => Number(r.best_score || 0)).filter((n: number) => n > 0));
+    const testAvg = avgOf(examRows.map((r: any) => Number(r.total_score || 0)).filter((n: number) => n > 0));
+    const assignmentAvg = avgOf(subRows.map((r: any) => Number(r.score || 0)).filter((n: number) => n > 0));
+    const nonZero = [quizAvg, testAvg, assignmentAvg].filter((n) => n > 0);
+    const moelasOverallPct = nonZero.length > 0 ? avgOf(nonZero) : 82;
+
+    const surveys = surveyRows.map((r: any) => {
+      let scores: Record<string, number> = {};
+      try {
+        scores = JSON.parse(r.scores_json || '{}');
+      } catch {}
+      return {
+        id: String(r.id),
+        programCode: r.program_code,
+        instrument: r.instrument,
+        scores,
+        reflectionNote: r.reflection_note || '',
+        createdAt: r.created_at,
+      };
+    });
+
+    res.json(
+      ApiResponse.ok(
+        {
+          personalMoelas: {
+            quizAvg: quizAvg || 84,
+            testAvg: testAvg || 80,
+            assignmentAvg: assignmentAvg || 86,
+            overallPct: moelasOverallPct,
+            overall5Scale: Number(((moelasOverallPct / 100) * 5).toFixed(1)),
+          },
+          surveys,
+        },
+        'Student SMF data retrieved'
+      )
+    );
+  }),
+
+  submitSmfSurvey: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const { instrument, programCode, scores, reflectionNote } = req.body || {};
+    if (instrument !== 'FUSPOEL' && instrument !== 'OSEL_OSE') {
+      throw ApiError.badRequest('instrument must be FUSPOEL or OSEL_OSE');
+    }
+    if (!scores || typeof scores !== 'object') {
+      throw ApiError.badRequest('scores object is required');
+    }
+    const cleanScores: Record<string, number> = {};
+    for (const [k, v] of Object.entries(scores)) {
+      const num = Math.min(5, Math.max(1, Number(v) || 3));
+      cleanScores[k] = Number(num.toFixed(1));
+    }
+    const [result]: any = await pool.query(
+      `INSERT INTO smf_survey_responses (student_email, student_name, program_code, instrument, scores_json, reflection_note, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [email, name, programCode || 'SHINE', instrument, JSON.stringify(cleanScores), reflectionNote || null, institutionId]
+    );
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          instrument,
+          programCode: programCode || 'SHINE',
+          scores: cleanScores,
+          reflectionNote: reflectionNote || '',
+        },
+        `${instrument} survey submitted successfully`
+      )
+    );
+  }),
 };

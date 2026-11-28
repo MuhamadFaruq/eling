@@ -78,8 +78,9 @@ router.post('/feedbacks', adminGuard, validate({ body: createFeedbackSchema }), 
 router.put('/feedbacks/:id', adminGuard, validate({ body: updateFeedbackSchema }), adminController.updateFeedback);
 router.delete('/feedbacks/:id', adminGuard, adminController.deleteFeedback);
 
-// 8. SMF Monitoring
-router.get('/smf', adminGuard, adminController.getSmfMonitoring);
+// 8. SMF Monitoring (Shared read access for staff/tutors; live MOELAS/FUSPOEL/OSEL-OSE aggregator)
+router.get('/smf', staffGuard, adminController.getSmfMonitoring);
+router.get('/smf/live', staffGuard, adminController.getSmfLive);
 router.post('/smf/interventions', adminGuard, validate({ body: createSmfInterventionSchema }), adminController.createSmfIntervention);
 
 // 9. Reports & Analytics

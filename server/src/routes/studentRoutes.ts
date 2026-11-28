@@ -44,6 +44,8 @@ router.get('/skill-progress', studentController.getSkillProgress);
 
 router.get('/feedbacks', studentController.getFeedbacks);
 router.get('/announcements', studentController.getAnnouncements);
+router.get('/smf-surveys', studentController.getSmfSurveys);
+router.post('/smf-surveys', studentController.submitSmfSurvey);
 router.get('/support-tickets', studentController.getSupportTickets);
 router.post('/support-tickets', validate({ body: createStudentTicketSchema }), studentController.createSupportTicket);
 

@@ -9,6 +9,7 @@ import { AssessmentResultsView } from './AssessmentResultsView';
 import { LearningAnalyticsView } from './LearningAnalyticsView';
 import { GoalsPlanView } from './GoalsPlanView';
 import { MyProgressRightSidebar } from './MyProgressRightSidebar';
+import { SmfReflectionSection } from './SmfReflectionSection';
 
 interface MyProgressViewProps {
   currentSubTab?: MyProgressTab;
@@ -116,7 +117,10 @@ export const MyProgressView: React.FC<MyProgressViewProps> = ({
       )}
 
       {activeTab === 'analytics' && (
-        <LearningAnalyticsView timeSpentData={timeSpentData} />
+        <div className="space-y-6">
+          <LearningAnalyticsView timeSpentData={timeSpentData} />
+          <SmfReflectionSection />
+        </div>
       )}
 
       {activeTab === 'goals-plan' && (

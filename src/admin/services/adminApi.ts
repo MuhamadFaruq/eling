@@ -410,6 +410,12 @@ export const adminApi = {
     return await res.json();
   },
 
+  async getSmfLive() {
+    const res = await apiFetch(`${API_ADMIN}/smf/live`);
+    if (!res.ok) throw new Error('Failed to fetch live SMF analytics');
+    return await res.json();
+  },
+
   async createSmfIntervention(data: { title: string; targetGroup: string; phase: string }) {
     const res = await apiFetch(`${API_ADMIN}/smf/interventions`, {
       method: 'POST',

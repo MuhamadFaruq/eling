@@ -524,6 +524,8 @@ function AppShell() {
           return <LearnersView />;
         case 'masterfeedback':
           return <AdminMasterFeedbackView />;
+        case 'smf-monitoring':
+          return <SmfMonitoringView />;
         case 'reports-analytics':
           return <ReportsAnalyticsView />;
         case 'announcements':

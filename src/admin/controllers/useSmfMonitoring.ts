@@ -47,6 +47,30 @@ export function useSmfMonitoring() {
   const [interventions, setInterventions] = useState<SmfInterventionItem[]>(
     initialSmfInterventions
   );
+  const [liveSmf, setLiveSmf] = useState<{
+    atRiskLearners: {
+      id: string;
+      learnerId: string;
+      name: string;
+      program: string;
+      className: string;
+      progress: number;
+      status: string;
+      aiRecommendation: string;
+    }[];
+    recentReflections: {
+      id: string;
+      studentName: string;
+      programCode: string;
+      instrument: string;
+      note: string;
+    }[];
+    counts: { moelas: number; fuspoel: number; oselOse: number };
+  }>({
+    atRiskLearners: [],
+    recentReflections: [],
+    counts: { moelas: 0, fuspoel: 0, oselOse: 0 },
+  });
 
   // Modals & notifications
   const [isModelModalOpen, setIsModelModalOpen] = useState(false);
@@ -122,6 +146,67 @@ export function useSmfMonitoring() {
       .catch(() => {
         // Keep initial seed data gracefully on error
       });
+
+    adminApi
+      .getSmfLive()
+      .then((res) => {
+        if (!active || !res?.success || !res.data) return;
+        const { moelas, fuspoel, oselOse, atRiskLearners, recentReflections } = res.data;
+        setLiveSmf({
+          atRiskLearners: Array.isArray(atRiskLearners) ? atRiskLearners : [],
+          recentReflections: Array.isArray(recentReflections) ? recentReflections : [],
+          counts: {
+            moelas: Number(moelas?.recordsCount || 0),
+            fuspoel: Number(fuspoel?.responseCount || 0),
+            oselOse: Number(oselOse?.responseCount || 0),
+          },
+        });
+        setDimensions([
+          {
+            id: 'live-moelas',
+            code: 'MOELAS',
+            fullTitle: 'Monitoring for Online English Language Assessment Scale (Live DB)',
+            score: Number(moelas?.score ?? 4.2),
+            delta: `${moelas?.recordsCount ?? 0} records`,
+            color: 'blue',
+            subIndicators: [
+              { label: 'Quiz Analytics', score: Number(((Number(moelas?.quizAnalytics ?? 84) / 100) * 5).toFixed(1)) },
+              { label: 'Test Analytics', score: Number(((Number(moelas?.testAnalytics ?? 80) / 100) * 5).toFixed(1)) },
+              { label: 'Assignment Analytics', score: Number(((Number(moelas?.assignmentAnalytics ?? 86) / 100) * 5).toFixed(1)) },
+              { label: 'Overall Assessment', score: Number(moelas?.score ?? 4.2) },
+            ],
+          },
+          {
+            id: 'live-fuspoel',
+            code: 'FUSPOEL',
+            fullTitle: 'Feedback, Usefulness, Satisfaction, and Perception (Live Surveys)',
+            score: Number(fuspoel?.score ?? 4.3),
+            delta: `${fuspoel?.responseCount ?? 0} responses`,
+            color: 'rose',
+            subIndicators: [
+              { label: 'Feedback Quality', score: Number(fuspoel?.feedbackQuality ?? 4.4) },
+              { label: 'Usefulness', score: Number(fuspoel?.usefulness ?? 4.3) },
+              { label: 'Satisfaction', score: Number(fuspoel?.satisfaction ?? 4.2) },
+              { label: 'Perception', score: Number(fuspoel?.perception ?? 4.3) },
+            ],
+          },
+          {
+            id: 'live-osel',
+            code: 'OSEL-OSE',
+            fullTitle: 'Online Self-Regulated English Learning – Student Engagement (Live)',
+            score: Number(oselOse?.score ?? 4.1),
+            delta: `${oselOse?.responseCount ?? 0} responses`,
+            color: 'amber',
+            subIndicators: [
+              { label: 'Goal Setting (OSEL)', score: Number(oselOse?.goalSetting ?? 4.1) },
+              { label: 'Strategy & Reflection', score: Number(oselOse?.strategyReflection ?? 4.0) },
+              { label: 'Behavioral Engagement', score: Number(oselOse?.behavioralEngagement ?? 4.1) },
+              { label: 'Cognitive & Emotional', score: Number((((Number(oselOse?.cognitiveEngagement ?? 4.1) + Number(oselOse?.emotionalEngagement ?? 3.9)) / 2)).toFixed(1)) },
+            ],
+          },
+        ]);
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -192,6 +277,7 @@ export function useSmfMonitoring() {
     dataCompleteness,
     alerts,
     interventions,
+    liveSmf,
     isModelModalOpen,
     setIsModelModalOpen,
     isGuideModalOpen,

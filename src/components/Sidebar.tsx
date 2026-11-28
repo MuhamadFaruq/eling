@@ -269,6 +269,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <MessageSquare className="w-4 h-4 shrink-0" />,
     },
     {
+      key: 'smf-monitoring',
+      label: 'SMF Monitoring',
+      icon: <Activity className="w-4 h-4 shrink-0" />,
+    },
+    {
       key: 'reports-analytics',
       label: 'Reports & Analytics',
       icon: <BarChart3 className="w-4 h-4 shrink-0" />,

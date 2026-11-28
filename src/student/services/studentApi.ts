@@ -185,4 +185,24 @@ export const studentApi = {
     if (!res.ok) throw new Error('Failed to fetch student announcements');
     return await res.json();
   },
+
+  async getSmfSurveys() {
+    const res = await apiFetch(`${API_STUDENT}/smf-surveys`);
+    if (!res.ok) throw new Error('Failed to fetch student SMF surveys');
+    return await res.json();
+  },
+
+  async submitSmfSurvey(payload: {
+    instrument: 'FUSPOEL' | 'OSEL_OSE';
+    programCode?: string;
+    scores: Record<string, number>;
+    reflectionNote?: string;
+  }) {
+    const res = await apiFetch(`${API_STUDENT}/smf-surveys`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to submit SMF survey');
+    return await res.json();
+  },
 };
