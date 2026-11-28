@@ -15,54 +15,61 @@ import {
 
 export const TutorAssignmentTabView: React.FC<{
   classes: ClassListItem[];
-  onAssign: () => void;
-}> = ({ classes, onAssign }) => (
+}> = ({ classes }) => (
   <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-xs space-y-4">
-    <div className="flex items-center justify-between">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <div>
         <h3 className="text-sm font-extrabold text-slate-800">
-          Tutor Assignment
+          Tutor Assignment (Read-Only)
         </h3>
         <p className="text-xs text-slate-500 mt-0.5">
-          Manage assigned instructors across scheduled classes.
+          Penentuan dan penugasan Teacher/Tutor untuk setiap kelas dilakukan oleh Superadmin.
         </p>
       </div>
-      <button
-        type="button"
-        onClick={onAssign}
-        className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer"
-      >
-        Assign Tutor
-      </button>
+      <span className="px-3 py-1.5 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 text-[11px] font-bold">
+        Ditentukan oleh Superadmin
+      </span>
     </div>
 
     <div className="divide-y divide-slate-100">
-      {classes.map((c) => (
-        <div
-          key={c.id}
-          className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-              <UserCheck className="w-4 h-4" />
+      {classes.map((c) => {
+        const isPending =
+          !c.tutorName ||
+          c.tutorName.toLowerCase().includes('pending') ||
+          c.tutorName.toLowerCase().includes('tba');
+        return (
+          <div
+            key={c.id}
+            className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                <UserCheck className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-xs font-bold text-slate-800">
+                  {c.className} ({c.classCode})
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {c.program} &bull; {c.dateLabel} ({c.timeRange})
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-xs font-bold text-slate-800">
-                {c.className} ({c.classCode})
-              </p>
-              <p className="text-[11px] text-slate-500">
-                {c.program} &bull; {c.dateLabel} ({c.timeRange})
-              </p>
-            </div>
-          </div>
 
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold">
-              {c.tutorName}
-            </span>
+            <div className="flex items-center gap-2">
+              <span
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                  isPending
+                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                    : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                {isPending ? 'Menunggu Penentuan Superadmin' : c.tutorName}
+              </span>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   </div>
 );

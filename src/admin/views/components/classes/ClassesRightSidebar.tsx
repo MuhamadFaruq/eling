@@ -69,7 +69,6 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
   onClearAllFilters,
   onOpenScheduleClass,
   onOpenBookRoom,
-  onOpenAssignTutor,
   onOpenRecurringClass,
 }) => {
   return (
@@ -98,14 +97,10 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
             <span>Book Room/Platform</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenAssignTutor}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#F2ECFD] hover:bg-[#E7DCFC] text-[#6B21A8] text-xs font-bold transition-colors cursor-pointer"
-          >
-            <Users className="w-4 h-4 shrink-0" />
-            <span>Assign Tutor</span>
-          </button>
+          <div className="px-3 py-2 rounded-xl bg-purple-50/70 border border-purple-100 text-[11px] text-purple-800 font-semibold flex items-center gap-2">
+            <Users className="w-3.5 h-3.5 shrink-0 text-purple-600" />
+            <span>Penentuan Teacher dilakukan oleh Superadmin</span>
+          </div>
 
           <button
             type="button"

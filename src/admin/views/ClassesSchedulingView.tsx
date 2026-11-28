@@ -127,10 +127,7 @@ export const ClassesSchedulingView: React.FC = () => {
           )}
 
           {activeTab === 'tutor-assignment' && (
-            <TutorAssignmentTabView
-              classes={allClassList}
-              onAssign={() => setIsAssignTutorModalOpen(true)}
-            />
+            <TutorAssignmentTabView classes={allClassList} />
           )}
 
           {activeTab === 'room-platform' && (

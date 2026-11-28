@@ -302,7 +302,15 @@ export const adminController = {
   createClass: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
-    const cls = await classService.createClass(req.body, author, institutionId);
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const payload = {
+      ...req.body,
+      // Teacher/Tutor hanya ditentukan oleh Superadmin
+      tutor: isSuperadmin
+        ? req.body.tutor || 'Pending Superadmin Assignment'
+        : 'Pending Superadmin Assignment',
+    };
+    const cls = await classService.createClass(payload, author, institutionId);
     res.status(201).json(ApiResponse.created(cls, 'Class scheduled successfully'));
   }),
 

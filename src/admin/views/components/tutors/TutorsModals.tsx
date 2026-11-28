@@ -329,11 +329,21 @@ export const AssignTutorClassModal: React.FC<{
               {classes.length === 0 ? (
                 <option value="">Belum ada kelas tersedia</option>
               ) : (
-                classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.program}) — saat ini: {c.tutor || 'Belum ditentukan'}
-                  </option>
-                ))
+                [...classes]
+                  .sort((a, b) => {
+                    const aPend = !a.tutor || a.tutor.toLowerCase().includes('pending') ? 0 : 1;
+                    const bPend = !b.tutor || b.tutor.toLowerCase().includes('pending') ? 0 : 1;
+                    return aPend - bPend;
+                  })
+                  .map((c) => {
+                    const isPending = !c.tutor || c.tutor.toLowerCase().includes('pending');
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {isPending ? '⚠️ [Menunggu Teacher] ' : ''}
+                        {c.name} ({c.program}) — {isPending ? 'Belum ditentukan' : c.tutor}
+                      </option>
+                    );
+                  })
               )}
             </select>
           </div>
