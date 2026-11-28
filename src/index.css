@@ -77,16 +77,18 @@
   }
 }
 
+/* Use `backwards` (not `both`) so the ending `transform` is released after the
+   entrance finishes and never traps `position: fixed` modals/dropdowns inside the page container. */
 .animate-page-enter {
-  animation: pageEnter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pageEnter 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-card-enter {
-  animation: cardEnter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cardEnter 380ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-detail-enter {
-  animation: detailEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: detailEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-donut-spin {
