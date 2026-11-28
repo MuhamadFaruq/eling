@@ -5,7 +5,6 @@ import {
   ArrowRight,
   BarChart3,
   BookOpen,
-  Bot,
   Building2,
   Eye,
   EyeOff,
@@ -64,8 +63,8 @@ const DEMO_ACCOUNTS = [
 ];
 
 const SSO_INSTITUTIONS = [
-  { name: 'Universitas Sugeng Hartono (USH)', domain: 'ush.ac.id', demoEmail: 'rina@student.ush.ac.id', demoPass: 'student123' },
-  { name: 'SMAK Pelita Nusantara Kasih', domain: 'pnk.sch.id', demoEmail: 'karin@ush.ac.id', demoPass: 'password123' },
+  { name: 'Universitas Sugeng Hartono (USH)', domain: 'ush.ac.id', logo: '/image/superadmin/inst-ush.png', demoEmail: 'rina@student.ush.ac.id', demoPass: 'student123' },
+  { name: 'SMAK Pelita Nusantara Kasih', domain: 'pnk.sch.id', logo: '/image/superadmin/inst-smak-pnk.png', demoEmail: 'karin@ush.ac.id', demoPass: 'password123' },
 ];
 
 export const LoginPage: React.FC<LoginPageProps> = ({
@@ -125,7 +124,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     <div className="min-h-screen bg-[#F8FAFC] grid grid-cols-1 lg:grid-cols-12">
       {/* Left Brand Showcase Column */}
       <div className="lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-gradient-to-br from-[#EFF6FF] via-[#F8FAFC] to-[#ECFDF5] p-6 sm:p-10 lg:p-14 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-200/70">
-        <div className="space-y-6">
+        <img
+          src="/image/toefl-campus.webp"
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-15 pointer-events-none"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-white/85 via-[#EFF6FF]/75 to-[#ECFDF5]/85 pointer-events-none" />
+        <div className="relative space-y-6">
           <div className="flex items-center justify-between">
             <button
               type="button"
@@ -139,21 +145,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           <div className="flex items-center gap-3 pt-2">
             <img
-              src="/image/logo.png"
+              src="/image/logo-1-new.png"
               alt="Elingway"
               className="h-11 w-auto object-contain"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = 'none';
-              }}
             />
-            <div>
-              <p className="text-xl font-black tracking-tight text-[#1E3A8A] leading-none">
-                ELINGWAY
-              </p>
-              <p className="text-[10px] font-bold text-emerald-600 tracking-wider uppercase mt-0.5">
-                Learning Any Language Differently
-              </p>
-            </div>
           </div>
 
           <div className="space-y-3 max-w-xl">
@@ -211,10 +206,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           </div>
         </div>
 
-        <div className="pt-8 flex items-center justify-between text-xs text-slate-400">
+        <div className="relative pt-8 flex items-center justify-between text-xs text-slate-400">
           <span className="font-bold italic text-slate-500">Learning Beyond Boundaries</span>
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 font-semibold shadow-2xs">
-            <Bot className="w-4 h-4 text-blue-600" />
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/95 border border-slate-200 text-slate-600 font-semibold shadow-sm">
+            <img src="/image/meet-eling-robot.png" alt="Eling AI" className="w-6 h-6 object-contain" />
             <span>Eling AI is here to support your journey!</span>
           </div>
         </div>
@@ -357,7 +352,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     onClick={() => performLogin(inst.demoEmail, inst.demoPass)}
                     className="w-full text-left px-3 py-2 rounded-lg bg-white hover:bg-blue-50 border border-slate-200/80 text-xs font-bold text-slate-700 flex items-center justify-between cursor-pointer"
                   >
-                    <span>{inst.name}</span>
+                    <span className="inline-flex items-center gap-2">
+                      <img src={inst.logo} alt={inst.name} className="w-5 h-5 rounded-full object-contain" />
+                      <span>{inst.name}</span>
+                    </span>
                     <span className="text-[10px] text-blue-600">@{inst.domain}</span>
                   </button>
                 ))}

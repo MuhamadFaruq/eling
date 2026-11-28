@@ -192,7 +192,7 @@ export const StudentAnnouncementsView: React.FC = () => {
           {/* Hero Banner */}
           <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#EEF2FF] via-[#F5F3FF] to-[#E0F2FE] border border-indigo-100/80 p-5 sm:p-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-start gap-3.5">
+              <div className="flex items-start gap-3.5 relative z-10">
                 <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-200 shrink-0">
                   <Megaphone className="w-6 h-6" />
                 </div>
@@ -200,19 +200,24 @@ export const StudentAnnouncementsView: React.FC = () => {
                   <h1 className="text-lg sm:text-xl font-extrabold text-slate-800 tracking-tight">
                     Announcements
                   </h1>
-                  <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-xl">
+                  <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-lg">
                     Stay informed with the latest updates, important notices, exam schedules, and reminders from your program, tutors, and the Elingway team.
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setReadIds(new Set(items.map((i) => i.id)))}
+                    className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/90 hover:bg-white border border-indigo-200 text-indigo-700 text-xs font-bold shadow-xs cursor-pointer transition-colors"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Mark All Read</span>
+                  </button>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setReadIds(new Set(items.map((i) => i.id)))}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/90 hover:bg-white border border-indigo-200 text-indigo-700 text-xs font-bold shadow-xs cursor-pointer shrink-0 transition-colors"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Mark All Read</span>
-              </button>
+              <img
+                src="/image/hero-alya-clean.webp"
+                alt="Announcements"
+                className="hidden sm:block h-28 w-auto object-contain rounded-xl shrink-0 relative z-10"
+              />
             </div>
           </div>
 
