@@ -88,7 +88,9 @@ export function useLearners() {
         }
       })
       .catch(() => {
-        // Offline fallback
+        if (active) {
+          showToast('Gagal memuat data Learners dari server (pastikan backend port 5001 aktif).');
+        }
       });
     adminApi.getPrograms()
       .then((res) => {

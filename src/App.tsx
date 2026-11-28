@@ -413,14 +413,41 @@ function AppShell() {
     };
   }, []);
 
-  const handleRoleChange = (role: UserRole) => {
+  const DEMO_ROLE_CREDENTIALS: Record<UserRole, { email: string; password: string; name: string; avatar: string }> = {
+    student: { email: 'rina@student.ush.ac.id', password: 'student123', name: 'Rina Wijaya', avatar: '/image/avatar-rina.png' },
+    teacher: { email: 'maya@tutor.ush.ac.id', password: 'tutor123', name: 'Dr. Maya Lin, M.Hum.', avatar: '/image/avatar-tutor-1.png' },
+    admin: { email: 'karin@ush.ac.id', password: 'password123', name: 'Karin Sari Saputra', avatar: '/image/avatar-alya.png' },
+    superadmin: { email: 'superadmin@elingway.id', password: 'admin123', name: 'Super Administrator', avatar: '/image/superadmin/avatar-karin.png' },
+  };
+
+  const handleRoleChange = (role: UserRole, skipDemoLogin = false) => {
     setCurrentRole(role);
     setActiveNav(DEFAULT_NAV_BY_ROLE[role]);
+    if (IS_DEMO_MODE && !skipDemoLogin) {
+      const cred = DEMO_ROLE_CREDENTIALS[role];
+      if (cred) {
+        adminApi
+          .login(cred.email, cred.password)
+          .then((res) => {
+            if (res?.success && res.data?.user) {
+              const profile: AuthUserProfile = {
+                id: res.data.user.id || role,
+                name: res.data.user.name || cred.name,
+                email: res.data.user.email || cred.email,
+                role,
+              };
+              setCurrentUser(profile);
+              localStorage.setItem('elingway_auth_user', JSON.stringify(profile));
+            }
+          })
+          .catch(() => {});
+      }
+    }
   };
 
   const handleLoginSuccess = (user: AuthUserProfile) => {
     setCurrentUser(user);
-    handleRoleChange(user.role);
+    handleRoleChange(user.role, true);
   };
 
   const handleLogout = () => {

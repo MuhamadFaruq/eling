@@ -120,6 +120,9 @@ export function useTutors() {
       })
       .catch((err) => {
         console.error('Failed to load tutors:', err);
+        if (active) {
+          showToast('Gagal memuat data Tutors dari server (pastikan backend port 5001 aktif).');
+        }
       });
 
     adminApi
