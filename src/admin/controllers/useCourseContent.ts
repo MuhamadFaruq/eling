@@ -43,10 +43,10 @@ export function useCourseContent() {
   const [stats] = useState<CourseStatItem[]>(initialCourseStats);
   const [courses, setCourses] = useState<AdminCourseItem[]>([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
-    'General English (USH)',
-    'TOEFL ITP Preparation',
-    'Academic English Readiness',
-    'Digital English Village (DEV)',
+    'SHINE Program',
+    'GLORY Program',
+    'TRIUMPH Program',
+    'EXCLUSIVE Program',
   ]);
   const [courseCategoryOptions, setCourseCategoryOptions] = useState<string[]>(
     DEFAULT_CATALOG_CATEGORIES.courseCategories.map((c) => c.label)
