@@ -27,6 +27,7 @@ interface LearnersTableProps {
   onToggleSelectRow: (id: string) => void;
   onStatusChange: (id: string, status: LearnerStatus) => void;
   onDelete: (id: string) => void;
+  onSelectLearner?: (learner: LearnerItem) => void;
   currentPage: number;
   onPageChange: (page: number) => void;
   perPage: number;
@@ -46,6 +47,7 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
   onToggleSelectRow,
   onStatusChange,
   onDelete,
+  onSelectLearner,
   currentPage,
   onPageChange,
   perPage,
@@ -171,11 +173,12 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
                 return (
                   <tr
                     key={learner.id}
-                    className={`transition-colors ${
+                    onClick={() => onSelectLearner?.(learner)}
+                    className={`transition-colors cursor-pointer ${
                       isSelected ? 'bg-emerald-50/40' : 'hover:bg-slate-50/70'
                     }`}
                   >
-                    <td className="py-3 pr-2">
+                    <td className="py-3 pr-2" onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         checked={isSelected}
@@ -261,7 +264,10 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
                     </td>
 
                     {/* Action Menu */}
-                    <td className="py-2.5 pl-2 text-right relative">
+                    <td
+                      className="py-2.5 pl-2 text-right relative"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         type="button"
                         onClick={() =>
@@ -278,6 +284,18 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
                           onMouseLeave={() => setOpenMenuId(null)}
                           className="absolute right-2 top-9 w-36 bg-white rounded-xl shadow-lg border border-slate-100 py-1.5 z-30 text-left"
                         >
+                          {onSelectLearner && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onSelectLearner(learner);
+                                setOpenMenuId(null);
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                            >
+                              <span>Lihat Detail</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => {

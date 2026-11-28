@@ -1,6 +1,20 @@
 import React, { useState } from 'react';
-import { X, PlusCircle, UploadCloud, Mail, Users } from 'lucide-react';
-import { LearnerStatus } from '../../../models/learnersModel';
+import {
+  X,
+  PlusCircle,
+  UploadCloud,
+  Mail,
+  Users,
+  BookOpen,
+  Calendar,
+  Clock,
+  Award,
+  CheckCircle2,
+  AlertTriangle,
+  UserX,
+  IdCard,
+} from 'lucide-react';
+import { LearnerItem, LearnerStatus } from '../../../models/learnersModel';
 import { NewLearnerInput } from '../../../controllers/useLearners';
 
 interface AddLearnerModalProps {
@@ -457,6 +471,205 @@ export const AssignClassModal: React.FC<{
             className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white cursor-pointer"
           >
             Confirm Assignment
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const LearnerDetailModal: React.FC<{
+  learner: LearnerItem | null;
+  onClose: () => void;
+  onStatusChange: (id: string, status: LearnerStatus) => void;
+  onSendMessage?: () => void;
+}> = ({ learner, onClose, onStatusChange, onSendMessage }) => {
+  if (!learner) return null;
+
+  const statusBadge =
+    learner.status === 'Active'
+      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      : learner.status === 'At Risk'
+        ? 'bg-rose-50 text-rose-600 border-rose-200'
+        : 'bg-slate-100 text-slate-600 border-slate-200';
+
+  const progressColor =
+    learner.progress >= 70
+      ? 'bg-[#10B981]'
+      : learner.progress >= 40
+        ? 'bg-amber-400'
+        : 'bg-rose-500';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 bg-slate-50/60">
+          <div className="flex items-center gap-3 min-w-0">
+            {learner.avatar ? (
+              <img
+                src={learner.avatar}
+                alt={learner.name}
+                className="w-12 h-12 rounded-2xl object-cover border border-slate-200 shrink-0"
+              />
+            ) : (
+              <div
+                className={`w-12 h-12 rounded-2xl flex items-center justify-center text-sm font-extrabold shrink-0 ${learner.initialsBg}`}
+              >
+                {learner.initials}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-extrabold text-slate-800 truncate">
+                  {learner.name}
+                </h3>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusBadge}`}
+                >
+                  {learner.status}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 truncate mt-0.5">{learner.email}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer shrink-0"
+            aria-label="Close student detail"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 space-y-4">
+          {/* Identity & Academic Grid */}
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-400 uppercase">
+                <IdCard className="w-3.5 h-3.5" />
+                <span>Student ID</span>
+              </div>
+              <p className="font-extrabold text-slate-800">{learner.studentId}</p>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-400 uppercase">
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>Program</span>
+              </div>
+              <p className="font-extrabold text-slate-800 truncate">{learner.program}</p>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-400 uppercase">
+                <Users className="w-3.5 h-3.5" />
+                <span>Kelas</span>
+              </div>
+              <p className="font-extrabold text-slate-800">{learner.classCode || '-'}</p>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-400 uppercase">
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Tanggal Daftar</span>
+              </div>
+              <p className="font-extrabold text-slate-800">{learner.enrollmentDate || '-'}</p>
+            </div>
+          </div>
+
+          {/* Learning Progress */}
+          <div className="p-4 rounded-xl border border-slate-200/80 bg-white space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-extrabold text-slate-800">Progres Pembelajaran</span>
+              <span className="font-extrabold text-emerald-700">{learner.progress}%</span>
+            </div>
+            <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+              <div
+                className={`h-2 rounded-full transition-all duration-500 ${progressColor}`}
+                style={{ width: `${learner.progress}%` }}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2 pt-1 text-[11px]">
+              <div className="flex items-center gap-1.5 text-slate-600">
+                <Award className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                <span>
+                  Unit: <strong>{learner.completedUnits}/{learner.totalUnits}</strong>
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 text-slate-600">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span>
+                  Engagement: <strong>{learner.engagementScore}%</strong>
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 text-slate-600">
+                <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span className="truncate">{learner.lastActive}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Quick Status Update */}
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-bold text-slate-500 uppercase">Ubah Status Siswa</p>
+            <div className="grid grid-cols-3 gap-2">
+              {(['Active', 'At Risk', 'Inactive'] as LearnerStatus[]).map((st) => {
+                const isCurrent = learner.status === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => onStatusChange(learner.id, st)}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                      isCurrent
+                        ? st === 'Active'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : st === 'At Risk'
+                            ? 'bg-rose-600 text-white border-rose-600'
+                            : 'bg-slate-700 text-white border-slate-700'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {st === 'Active' && <CheckCircle2 className="w-3.5 h-3.5" />}
+                    {st === 'At Risk' && <AlertTriangle className="w-3.5 h-3.5" />}
+                    {st === 'Inactive' && <UserX className="w-3.5 h-3.5" />}
+                    <span>{st}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2">
+          {onSendMessage ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onSendMessage();
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold cursor-pointer"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              <span>Kirim Pesan</span>
+            </button>
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+          >
+            Tutup
           </button>
         </div>
       </div>

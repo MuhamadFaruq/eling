@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { useLearners } from '../controllers/useLearners';
+import { LearnerItem } from '../models/learnersModel';
 import { LearnersHero } from './components/learners/LearnersHero';
 import { LearnersStats } from './components/learners/LearnersStats';
 import { LearnersTabs } from './components/learners/LearnersTabs';
@@ -15,10 +16,12 @@ import {
   AddLearnerModal,
   AssignClassModal,
   ImportCsvModal,
+  LearnerDetailModal,
   SendMessageModal,
 } from './components/learners/LearnersModals';
 
 export const LearnersView: React.FC = () => {
+  const [detailLearnerId, setDetailLearnerId] = useState<string | null>(null);
   const {
     activeTab,
     setActiveTab,
@@ -104,6 +107,7 @@ export const LearnersView: React.FC = () => {
               onToggleSelectRow={toggleSelectRow}
               onStatusChange={updateLearnerStatus}
               onDelete={deleteLearner}
+              onSelectLearner={(item: LearnerItem) => setDetailLearnerId(item.id)}
               currentPage={currentPage}
               onPageChange={setCurrentPage}
               perPage={perPage}
@@ -182,6 +186,17 @@ export const LearnersView: React.FC = () => {
         classOptions={classOptions}
         selectedCount={selectedIds.length}
         onAssign={assignLearnersToClass}
+      />
+
+      <LearnerDetailModal
+        learner={
+          detailLearnerId
+            ? allLearners.find((l) => l.id === detailLearnerId) ?? null
+            : null
+        }
+        onClose={() => setDetailLearnerId(null)}
+        onStatusChange={updateLearnerStatus}
+        onSendMessage={() => setIsMessageModalOpen(true)}
       />
     </div>
   );
