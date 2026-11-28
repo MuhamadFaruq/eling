@@ -239,7 +239,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ onNavigate }) =>
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-start justify-center pt-16 sm:pt-24 px-4"
+      className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-start justify-center pt-16 sm:pt-24 px-4"
       onMouseDown={() => setCommandPaletteOpen(false)}
     >
       <div

@@ -34,6 +34,7 @@ interface CreateClassModalProps {
   editingClass?: ClassListItem | null;
   prefillSlot?: { date: string; startHour: number } | null;
   existingClasses?: ClassListItem[];
+  learners?: ClassRosterLearner[];
   rooms?: RoomPlatformItem[];
   programOptions: string[];
   tutorOptions: string[];
@@ -56,6 +57,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
   editingClass = null,
   prefillSlot = null,
   existingClasses = [],
+  learners = [],
   rooms = [],
   programOptions,
   tutorOptions,
@@ -63,21 +65,33 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
 }) => {
   const isEditMode = Boolean(editingClass);
   const [className, setClassName] = useState('');
-  const [classCode, setClassCode] = useState('GE-C1');
-  const [program, setProgram] = useState(
-    programOptions.find((p) => p !== 'All Programs') ?? 'General English (USH)'
-  );
-  const [cohort, setCohort] = useState('2025/2026 - Term 1');
+  const [classCode, setClassCode] = useState('');
+  const [program, setProgram] = useState('');
+  const [cohort, setCohort] = useState('');
   const [topic, setTopic] = useState('');
   const [tutor, setTutor] = useState('Pending Superadmin Assignment');
-  const [scheduleDate, setScheduleDate] = useState(getTodayIso);
+  const [scheduleDate, setScheduleDate] = useState('');
   const [startHour, setStartHour] = useState<number>(10);
   const [durationMinutes, setDurationMinutes] = useState<number>(90);
-  const [capacity, setCapacity] = useState<number>(20);
+  const [capacity, setCapacity] = useState<string>('');
   const [mode, setMode] = useState<ClassMode>('Online');
-  const [roomOrPlatform, setRoomOrPlatform] = useState('Elingway Live Room A');
+  const [roomOrPlatform, setRoomOrPlatform] = useState('');
   const [meetingUrl, setMeetingUrl] = useState('');
   const [notes, setNotes] = useState('');
+
+  const matchedStudentCount = useMemo(() => {
+    const cp = program.toLowerCase();
+    const cc = classCode.toLowerCase();
+    const cn = className.toLowerCase();
+    return learners.filter((l) => {
+      const lc = l.classCode.toLowerCase();
+      const lp = l.program.toLowerCase();
+      return (
+        (lc && (lc === cc || (cn && cn.includes(lc)) || (cc && lc.includes(cc)))) ||
+        (lp && cp && (lp === cp || cp.includes(lp) || lp.includes(cp)))
+      );
+    }).length;
+  }, [learners, program, classCode, className]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -91,27 +105,24 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
       setScheduleDate(editingClass.scheduleDate || getTodayIso());
       setStartHour(Math.round(editingClass.startHour ?? 10));
       setDurationMinutes(editingClass.durationMinutes ?? 90);
-      setCapacity(editingClass.capacity ?? 20);
+      setCapacity(String(editingClass.capacity ?? Math.max(matchedStudentCount, 1)));
       setMode(editingClass.mode || 'Online');
-      setRoomOrPlatform(editingClass.roomOrPlatform || 'Elingway Live Room A');
+      setRoomOrPlatform(editingClass.roomOrPlatform || '');
       setMeetingUrl(editingClass.meetingUrl || '');
       setNotes(editingClass.notes || '');
     } else {
       setClassName('');
-      setClassCode(`CLS-${Math.floor(100 + Math.random() * 900)}`);
-      setProgram(programOptions.find((p) => p !== 'All Programs') ?? 'General English (USH)');
-      setCohort('2025/2026 - Term 1');
+      setClassCode('');
+      setProgram('');
+      setCohort('');
       setTopic('');
-      const firstTutor = tutorOptions.find(
-        (t) => t !== 'All Tutors' && !t.toLowerCase().includes('pending')
-      );
-      setTutor(canManageTeachers && firstTutor ? firstTutor : 'Pending Superadmin Assignment');
-      setScheduleDate(prefillSlot?.date || getTodayIso());
+      setTutor('Pending Superadmin Assignment');
+      setScheduleDate(prefillSlot?.date || '');
       setStartHour(prefillSlot?.startHour ?? 10);
       setDurationMinutes(90);
-      setCapacity(20);
+      setCapacity('');
       setMode('Online');
-      setRoomOrPlatform(rooms[0]?.name || 'Elingway Live Room A');
+      setRoomOrPlatform('');
       setMeetingUrl('');
       setNotes('');
     }
@@ -181,10 +192,17 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!className.trim() || !scheduleDate) return;
+    if (!className.trim() || !scheduleDate || !program) return;
+    const parsedCapacity = Number(capacity);
+    const resolvedCapacity =
+      parsedCapacity > 0
+        ? parsedCapacity
+        : matchedStudentCount > 0
+          ? matchedStudentCount
+          : 20;
     const payload: NewClassInput = {
       className: className.trim(),
-      classCode: classCode.trim() || 'CLS-01',
+      classCode: classCode.trim() || `CLS-${Math.floor(100 + Math.random() * 900)}`,
       program,
       tutor: canManageTeachers && tutor ? tutor : 'Pending Superadmin Assignment',
       dayKey: getDayKeyFromDate(scheduleDate),
@@ -192,7 +210,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
       startHour,
       durationMinutes,
       mode,
-      capacity: Math.max(1, capacity),
+      capacity: Math.max(1, resolvedCapacity),
       roomOrPlatform: roomOrPlatform.trim() || 'Elingway Live Room A',
       meetingUrl: mode !== 'Offline' ? meetingUrl.trim() : '',
       topic: topic.trim(),
@@ -208,7 +226,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -277,6 +295,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
                 type="text"
                 value={classCode}
                 onChange={(e) => setClassCode(e.target.value)}
+                placeholder="e.g. GE-C1"
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
               />
             </div>
@@ -285,13 +304,15 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Program
+                Program *
               </label>
               <select
+                required
                 value={program}
                 onChange={(e) => setProgram(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
               >
+                <option value="">Select program...</option>
                 {programOptions
                   .filter((p) => p !== 'All Programs')
                   .map((p) => (
@@ -361,17 +382,34 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Max Seats
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] font-bold text-slate-700">
+                  Max Seats
+                </label>
+                {matchedStudentCount > 0 && Number(capacity) !== matchedStudentCount && (
+                  <button
+                    type="button"
+                    onClick={() => setCapacity(String(matchedStudentCount))}
+                    className="text-[10px] font-bold text-emerald-600 hover:text-emerald-700 cursor-pointer"
+                  >
+                    Sync ({matchedStudentCount})
+                  </button>
+                )}
+              </div>
               <input
                 type="number"
                 min={1}
                 max={200}
                 value={capacity}
-                onChange={(e) => setCapacity(Number(e.target.value) || 20)}
+                onChange={(e) => setCapacity(e.target.value)}
+                placeholder={matchedStudentCount > 0 ? String(matchedStudentCount) : 'e.g. 20'}
                 className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200"
               />
+              {matchedStudentCount > 0 && (
+                <p className="text-[10px] text-slate-400 mt-0.5">
+                  {matchedStudentCount} enrolled
+                </p>
+              )}
             </div>
           </div>
 
@@ -545,7 +583,7 @@ export const ClassDetailModal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -618,7 +656,7 @@ export const ClassDetailModal: React.FC<{
           </div>
 
           {/* Meeting Link */}
-          {classItem.meetingUrl && (
+          {classItem.meetingUrl ? (
             <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200/70 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <Video className="w-4 h-4 text-blue-600 shrink-0" />
@@ -637,6 +675,27 @@ export const ClassDetailModal: React.FC<{
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>
+          ) : (
+            classItem.mode !== 'Offline' && (
+              <div className="p-3 rounded-xl bg-slate-50 border border-dashed border-slate-200 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-slate-500">
+                  <Video className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span className="text-[11px] font-medium">
+                    No Zoom / Meeting URL configured for this {classItem.mode.toLowerCase()} class.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onEdit(classItem);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-700 shrink-0 cursor-pointer"
+                >
+                  Add Link
+                </button>
+              </div>
+            )
           )}
 
           {/* Topic & Notes */}
@@ -794,7 +853,7 @@ export const BookRoomModal: React.FC<{
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-sm p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -873,7 +932,7 @@ export const AssignClassTutorModal: React.FC<{
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -965,26 +1024,30 @@ export const CreateRecurringModal: React.FC<{
   ) => void;
 }> = ({ isOpen, onClose, programOptions, tutorOptions, onCreate }) => {
   const [className, setClassName] = useState('');
-  const [program, setProgram] = useState(
-    programOptions.find((p) => p !== 'All Programs') ?? 'General English'
-  );
-  const [tutor, setTutor] = useState(
-    tutorOptions.find((t) => t !== 'All Tutors') ?? 'Alya Rahma'
-  );
-  const [pattern, setPattern] = useState('Every Monday & Wednesday');
-  const [timeRange, setTimeRange] = useState('10:00 – 11:30');
+  const [program, setProgram] = useState('');
+  const [tutor, setTutor] = useState('');
+  const [pattern, setPattern] = useState('');
+  const [timeRange, setTimeRange] = useState('');
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!className.trim()) return;
-    onCreate(className.trim(), program, tutor, pattern, timeRange);
+    onCreate(
+      className.trim(),
+      program || (programOptions.find((p) => p !== 'All Programs') ?? 'General English'),
+      tutor || (tutorOptions.find((t) => t !== 'All Tutors') ?? 'Pending Assignment'),
+      pattern.trim() || 'Every Monday & Wednesday',
+      timeRange.trim() || '10:00 – 11:30'
+    );
     setClassName('');
+    setPattern('');
+    setTimeRange('');
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -1020,6 +1083,7 @@ export const CreateRecurringModal: React.FC<{
               onChange={(e) => setProgram(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
             >
+              <option value="">Select program...</option>
               {programOptions
                 .filter((p) => p !== 'All Programs')
                 .map((p) => (
@@ -1034,6 +1098,7 @@ export const CreateRecurringModal: React.FC<{
               onChange={(e) => setTutor(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
             >
+              <option value="">Select teacher...</option>
               {tutorOptions
                 .filter((t) => t !== 'All Tutors')
                 .map((t) => (
@@ -1049,12 +1114,14 @@ export const CreateRecurringModal: React.FC<{
               type="text"
               value={pattern}
               onChange={(e) => setPattern(e.target.value)}
+              placeholder="e.g. Every Monday & Wednesday"
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
             />
             <input
               type="text"
               value={timeRange}
               onChange={(e) => setTimeRange(e.target.value)}
+              placeholder="e.g. 10:00 – 11:30"
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
             />
           </div>

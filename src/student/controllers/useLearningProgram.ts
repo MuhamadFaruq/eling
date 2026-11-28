@@ -13,6 +13,8 @@ export type ProgramTabKey =
   | 'modules'
   | 'assessments'
   | 'live-sessions'
+  | 'attendance'
+  | 'discussions'
   | 'resources';
 
 export function useLearningProgram() {

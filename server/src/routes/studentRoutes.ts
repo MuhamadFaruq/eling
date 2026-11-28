@@ -46,6 +46,9 @@ router.get('/feedbacks', studentController.getFeedbacks);
 router.get('/announcements', studentController.getAnnouncements);
 router.get('/smf-surveys', studentController.getSmfSurveys);
 router.post('/smf-surveys', studentController.submitSmfSurvey);
+router.get('/attendance', studentController.getAttendance);
+router.get('/discussions', studentController.getDiscussions);
+router.post('/discussions', studentController.createDiscussion);
 router.get('/support-tickets', studentController.getSupportTickets);
 router.post('/support-tickets', validate({ body: createStudentTicketSchema }), studentController.createSupportTicket);
 

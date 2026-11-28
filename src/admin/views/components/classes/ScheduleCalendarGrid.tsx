@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Video } from 'lucide-react';
 import {
   ScheduleCardColor,
   ScheduleEventItem,
@@ -249,12 +249,22 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
                               e.stopPropagation();
                               onSelectEvent?.(ev);
                             }}
+                            title={
+                              ev.meetingUrl
+                                ? `${ev.title} (${ev.timeLabel}) • Meeting: ${ev.meetingUrl}`
+                                : `${ev.title} (${ev.timeLabel})`
+                            }
                             style={{ top: `${topPx}px`, height: `${heightPx}px` }}
                             className={`absolute left-1 right-1 rounded-xl border-l-[3px] px-2 py-1.5 shadow-2xs hover:shadow-md hover:brightness-95 transition-all overflow-hidden flex flex-col justify-center text-left cursor-pointer ${cardColorMap[ev.color]}`}
                           >
-                            <span className="text-[9px] font-semibold text-slate-500 leading-tight truncate">
-                              {ev.timeLabel}
-                            </span>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[9px] font-semibold text-slate-500 leading-tight truncate">
+                                {ev.timeLabel}
+                              </span>
+                              {ev.meetingUrl && (
+                                <Video className="w-2.5 h-2.5 text-blue-600 shrink-0" />
+                              )}
+                            </div>
                             <p className="text-[10.5px] font-extrabold leading-tight truncate mt-0.5">
                               {ev.title}
                             </p>
@@ -305,9 +315,23 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
                       {ev.code} &bull; Teacher: {ev.tutor} &bull; {ev.mode}
                     </p>
                   </div>
-                  <span className="text-xs font-bold text-slate-700">
-                    {ev.timeLabel}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {ev.meetingUrl && (
+                      <a
+                        href={ev.meetingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10.5px] font-bold"
+                      >
+                        <Video className="w-3 h-3" />
+                        <span>Join</span>
+                      </a>
+                    )}
+                    <span className="text-xs font-bold text-slate-700">
+                      {ev.timeLabel}
+                    </span>
+                  </div>
                 </button>
               ))}
           </div>

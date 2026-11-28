@@ -8,29 +8,62 @@ export const classService = {
       'SELECT * FROM classes WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
       [institutionId]
     );
-    return rows.map((c: any) => ({
-      id: String(c.id),
-      classCode: c.class_code || `CLS-${c.id}`,
-      name: c.name,
-      program: c.program,
-      tutor: c.tutor,
-      tutorAvatar: c.tutor_avatar,
-      scheduleDay: c.schedule_day,
-      scheduleTime: c.schedule_time,
-      scheduleDate: c.schedule_date || '',
-      mode: c.mode,
-      enrolled: c.enrolled,
-      capacity: c.capacity,
-      status: c.status,
-      room: c.room,
-      meetingUrl: c.meeting_url || '',
-      topic: c.topic || '',
-      notes: c.notes || '',
-      cohort: c.cohort || '',
-    }));
+    const [learnerRows]: any = await pool.query(
+      'SELECT id, class_name, program FROM learners WHERE institution_id = ?',
+      [institutionId]
+    );
+
+    return rows.map((c: any) => {
+      const classCode = String(c.class_code || `CLS-${c.id}`);
+      const cc = classCode.toLowerCase();
+      const cn = String(c.name || '').toLowerCase();
+      const cp = String(c.program || '').toLowerCase();
+
+      const matchedCount = (learnerRows || []).filter((l: any) => {
+        const lc = String(l.class_name || '').toLowerCase();
+        const lp = String(l.program || '').toLowerCase();
+        return (
+          (lc && (lc === cc || cn.includes(lc) || lc.includes(cc))) ||
+          (lp && (lp === cp || cp.includes(lp) || lp.includes(cp)))
+        );
+      }).length;
+
+      const configuredCap = Number(c.capacity ?? 0);
+      const effectiveCapacity = configuredCap > 0 ? Math.max(configuredCap, matchedCount) : Math.max(matchedCount, 1);
+
+      return {
+        id: String(c.id),
+        classCode,
+        name: c.name,
+        program: c.program,
+        tutor: c.tutor,
+        tutorAvatar: c.tutor_avatar,
+        scheduleDay: c.schedule_day,
+        scheduleTime: c.schedule_time,
+        scheduleDate: c.schedule_date || '',
+        mode: c.mode,
+        enrolled: matchedCount,
+        capacity: effectiveCapacity,
+        status: c.status,
+        room: c.room,
+        meetingUrl: c.meeting_url || '',
+        topic: c.topic || '',
+        notes: c.notes || '',
+        cohort: c.cohort || '',
+      };
+    });
   },
 
   async createClass(data: any, author = 'Admin', institutionId = 1) {
+    let resolvedCapacity = Number(data.capacity || 0);
+    if (!resolvedCapacity) {
+      const [cntRows]: any = await pool.query(
+        'SELECT COUNT(*) AS cnt FROM learners WHERE institution_id = ? AND LOWER(program) LIKE ?',
+        [institutionId, `%${String(data.program || '').toLowerCase()}%`]
+      );
+      resolvedCapacity = Math.max(Number(cntRows[0]?.cnt || 0), 10);
+    }
+
     const [result]: any = await pool.query(
       `INSERT INTO classes
          (name, class_code, program, tutor, tutor_avatar, schedule_day, schedule_time, schedule_date, mode, enrolled, capacity, status, room, meeting_url, topic, notes, cohort, institution_id)
@@ -45,7 +78,7 @@ export const classService = {
         data.scheduleTime,
         data.scheduleDate || null,
         data.mode || 'Online',
-        data.capacity || 20,
+        resolvedCapacity,
         data.room || 'Elingway Live Room A',
         data.meetingUrl || null,
         data.topic || null,
@@ -83,7 +116,7 @@ export const classService = {
         data.scheduleDay,
         data.scheduleTime,
         data.mode || 'Online',
-        data.capacity || 20,
+        resolvedCapacity,
         institutionId,
       ]
     );

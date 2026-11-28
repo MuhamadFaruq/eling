@@ -45,4 +45,9 @@ router.post('/materials/:id/download', teacherController.trackMaterialDownload);
 router.get('/proposals', teacherController.getProposals);
 router.post('/proposals', validate({ body: createTeacherProposalSchema }), teacherController.createProposal);
 
+router.get('/attendance', teacherController.getAttendance);
+router.post('/attendance', teacherController.saveAttendance);
+router.get('/discussions', teacherController.getDiscussions);
+router.post('/discussions', teacherController.createDiscussion);
+
 export default router;

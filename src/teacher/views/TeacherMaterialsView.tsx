@@ -288,7 +288,7 @@ export const TeacherMaterialsView: React.FC = () => {
 
       {/* Upload Modal */}
       {isUploadModalOpen && (
-        <div className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
           <form
             onSubmit={handleUploadSubmit}
             className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 animate-scale-in"

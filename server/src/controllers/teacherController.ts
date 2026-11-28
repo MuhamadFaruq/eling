@@ -39,6 +39,7 @@ function mapClassRow(c: any) {
     averageScore: c.average_score,
     syllabusProgress: c.syllabus_progress,
     activeModules: c.active_modules,
+    meetingLink: c.meeting_url || c.meeting_link || '',
   };
 }
 
@@ -183,10 +184,10 @@ export const teacherController = {
     const monthlyHours = weeklyHours * 4;
 
     const kpis = [
-      { id: '1', label: 'Kelas Aktif', value: `${totalClasses} Kelas`, change: '+1 semester ini', isPositive: true, iconName: 'calendar' },
-      { id: '2', label: 'Total Mahasiswa Bimbingan', value: `${totalStudents} Siswa`, change: `${avgAttendance}% tingkat keaktifan`, isPositive: true, iconName: 'users' },
-      { id: '3', label: 'Tugas Perlu Dinilai', value: `${pendingCount} Tugas`, change: pendingCount > 0 ? `${Math.min(pendingCount, 4)} mendesak hari ini` : 'Semua sudah dinilai', isPositive: pendingCount === 0, iconName: 'checkSquare' },
-      { id: '4', label: 'Estimasi Jam Mengajar / Bln', value: `${monthlyHours} Jam`, change: `${weeklyHours} jam terjadwal / mgg`, isPositive: true, iconName: 'clock' },
+      { id: '1', label: 'Active Classes', value: `${totalClasses} Classes`, change: '+1 this semester', isPositive: true, iconName: 'calendar' },
+      { id: '2', label: 'Total Assigned Students', value: `${totalStudents} Students`, change: `${avgAttendance}% engagement rate`, isPositive: true, iconName: 'users' },
+      { id: '3', label: 'Pending Grading', value: `${pendingCount} Tasks`, change: pendingCount > 0 ? `${Math.min(pendingCount, 4)} urgent today` : 'All graded', isPositive: pendingCount === 0, iconName: 'checkSquare' },
+      { id: '4', label: 'Teaching Hours / Month', value: `${monthlyHours} Hrs`, change: `${weeklyHours} hrs scheduled / wk`, isPositive: true, iconName: 'clock' },
     ];
 
     res.json(
@@ -206,8 +207,18 @@ export const teacherController = {
     const tutorEmail = getTutorEmailScope(req);
     const [rows]: any = await pool.query(
       tutorEmail
-        ? 'SELECT * FROM teacher_classes WHERE institution_id = ? AND tutor_email = ? ORDER BY id ASC LIMIT 200'
-        : 'SELECT * FROM teacher_classes WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
+        ? `SELECT tc.*, COALESCE(c.meeting_url, ts.meeting_link, '') AS meeting_url
+           FROM teacher_classes tc
+           LEFT JOIN classes c ON c.institution_id = tc.institution_id AND (c.class_code = tc.class_code OR c.name = tc.class_name)
+           LEFT JOIN teaching_schedules ts ON ts.institution_id = tc.institution_id AND ts.class_code = tc.class_code
+           WHERE tc.institution_id = ? AND tc.tutor_email = ?
+           GROUP BY tc.id ORDER BY tc.id ASC LIMIT 200`
+        : `SELECT tc.*, COALESCE(c.meeting_url, ts.meeting_link, '') AS meeting_url
+           FROM teacher_classes tc
+           LEFT JOIN classes c ON c.institution_id = tc.institution_id AND (c.class_code = tc.class_code OR c.name = tc.class_name)
+           LEFT JOIN teaching_schedules ts ON ts.institution_id = tc.institution_id AND ts.class_code = tc.class_code
+           WHERE tc.institution_id = ?
+           GROUP BY tc.id ORDER BY tc.id ASC LIMIT 200`,
       tutorEmail ? [institutionId, tutorEmail] : [institutionId]
     );
     res.json(ApiResponse.ok(rows.map(mapClassRow), 'Teacher classes retrieved successfully'));
@@ -836,5 +847,150 @@ export const teacherController = {
       institutionId,
     ]);
     res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Student group deleted'));
+  }),
+
+  getAttendance: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { classCode, sessionDate } = req.query;
+    const params: any[] = [institutionId];
+    let sql = 'SELECT * FROM attendances WHERE institution_id = ?';
+    if (classCode) {
+      sql += ' AND class_code = ?';
+      params.push(String(classCode));
+    }
+    if (sessionDate) {
+      sql += ' AND session_date = ?';
+      params.push(String(sessionDate));
+    }
+    sql += ' ORDER BY session_date DESC, student_name ASC LIMIT 200';
+    const [rows]: any = await pool.query(sql, params);
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => ({
+          id: String(r.id),
+          classCode: r.class_code,
+          className: r.class_name,
+          sessionDate: r.session_date,
+          studentEmail: r.student_email,
+          studentName: r.student_name,
+          status: r.status,
+          notes: r.notes || '',
+          recordedBy: r.recorded_by || '',
+        })),
+        'Attendance records retrieved'
+      )
+    );
+  }),
+
+  saveAttendance: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const recordedBy = req.user?.name || 'Teacher';
+    const { classCode, className, sessionDate, records } = req.body || {};
+    if (!classCode || !sessionDate || !Array.isArray(records) || records.length === 0) {
+      throw ApiError.badRequest('classCode, sessionDate, and records[] are required');
+    }
+    for (const rec of records) {
+      if (!rec.studentEmail || !rec.studentName) continue;
+      const status = ['Present', 'Absent', 'Late', 'Excused'].includes(rec.status) ? rec.status : 'Present';
+      await pool.query(
+        `INSERT INTO attendances (class_code, class_name, session_date, student_email, student_name, status, notes, recorded_by, institution_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           class_name = VALUES(class_name),
+           student_name = VALUES(student_name),
+           status = VALUES(status),
+           notes = VALUES(notes),
+           recorded_by = VALUES(recorded_by)`,
+        [
+          classCode,
+          className || classCode,
+          sessionDate,
+          rec.studentEmail,
+          rec.studentName,
+          status,
+          rec.notes || null,
+          recordedBy,
+          institutionId,
+        ]
+      );
+    }
+    res.status(201).json(
+      ApiResponse.created({ saved: records.length, classCode, sessionDate }, 'Attendance saved successfully')
+    );
+  }),
+
+  getDiscussions: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { classCode } = req.query;
+    const params: any[] = [institutionId];
+    let sql = 'SELECT * FROM course_discussions WHERE institution_id = ?';
+    if (classCode) {
+      sql += ' AND (class_code = ? OR class_code IS NULL)';
+      params.push(String(classCode));
+    }
+    sql += ' ORDER BY id DESC LIMIT 200';
+    const [rows]: any = await pool.query(sql, params);
+    res.json(
+      ApiResponse.ok(
+        rows.map((d: any) => ({
+          id: String(d.id),
+          program: d.program,
+          classCode: d.class_code || '',
+          unitTitle: d.unit_title || '',
+          authorName: d.author_name,
+          authorRole: d.author_role,
+          authorEmail: d.author_email,
+          title: d.title || '',
+          content: d.content,
+          parentId: d.parent_id ? String(d.parent_id) : null,
+          createdAt: d.created_at,
+        })),
+        'Course discussions retrieved'
+      )
+    );
+  }),
+
+  createDiscussion: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const authorName = req.user?.name || 'Dr. Maya Lin, M.Hum.';
+    const authorEmail = req.user?.email || 'maya@tutor.ush.ac.id';
+    const { program, classCode, unitTitle, title, content, parentId } = req.body || {};
+    if (!content || !String(content).trim()) {
+      throw ApiError.badRequest('Discussion content is required');
+    }
+    const [result]: any = await pool.query(
+      `INSERT INTO course_discussions
+         (program, class_code, unit_title, author_name, author_role, author_email, title, content, parent_id, institution_id)
+       VALUES (?, ?, ?, ?, 'tutor', ?, ?, ?, ?, ?)`,
+      [
+        program || 'General English',
+        classCode || null,
+        unitTitle || null,
+        authorName,
+        authorEmail,
+        title ? String(title).trim() : null,
+        String(content).trim(),
+        parentId ? Number(parentId) : null,
+        institutionId,
+      ]
+    );
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          program: program || 'General English',
+          classCode: classCode || '',
+          unitTitle: unitTitle || '',
+          authorName,
+          authorRole: 'tutor',
+          authorEmail,
+          title: title ? String(title).trim() : '',
+          content: String(content).trim(),
+          parentId: parentId ? String(parentId) : null,
+          createdAt: new Date().toISOString(),
+        },
+        'Discussion post created'
+      )
+    );
   }),
 };

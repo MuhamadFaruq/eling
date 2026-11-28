@@ -15,7 +15,7 @@ export const ProgramLiveSessionsTab: React.FC = () => {
     {
       id: 'live-1',
       title: 'Live Workshop: Advanced Inversion & Subjunctive Mood',
-      date: 'Rabu, 19 Maret 2025',
+      date: 'Wednesday, 19 March 2025',
       time: '19:30 - 21:00 WIB',
       tutor: 'Dr. Maya Lin, M.Hum.',
       avatar: '/image/avatar-tutor-1.png',
@@ -25,7 +25,7 @@ export const ProgramLiveSessionsTab: React.FC = () => {
     {
       id: 'live-2',
       title: 'Listening Drill & Accent Neutralization Clinic',
-      date: 'Sabtu, 22 Maret 2025',
+      date: 'Saturday, 22 March 2025',
       time: '10:00 - 11:30 WIB',
       tutor: 'John Doe, M.Ed.',
       avatar: '/image/avatar-tutor-2.png',
@@ -37,26 +37,29 @@ export const ProgramLiveSessionsTab: React.FC = () => {
   const pastRecordings = [
     {
       id: 'rec-1',
-      title: 'Sesi 1: Orientation & Diagnostic Review',
-      date: '5 Maret 2025',
-      duration: '88 Menit',
+      title: 'Session 1: Orientation & Diagnostic Review',
+      date: '5 March 2025',
+      duration: '88 Min',
       tutor: 'Dr. Maya Lin',
       recordingUrl: '#',
       slideDeckUrl: '#',
     },
     {
       id: 'rec-2',
-      title: 'Sesi 2: Idioms & Colloquialisms in Listening Part A',
-      date: '12 Maret 2025',
-      duration: '94 Menit',
+      title: 'Session 2: Idioms & Colloquialisms in Listening Part A',
+      date: '12 March 2025',
+      duration: '94 Min',
       tutor: 'John Doe, M.Ed.',
       recordingUrl: '#',
       slideDeckUrl: '#',
     },
   ];
 
-  const handleJoin = (title: string) => {
-    setJoinedToast(`Membuka ruang live Zoom untuk: ${title}`);
+  const handleJoin = (title: string, zoomLink?: string) => {
+    if (zoomLink && zoomLink !== '#') {
+      window.open(zoomLink, '_blank', 'noopener,noreferrer');
+    }
+    setJoinedToast(`Opening live Zoom room for: ${title}`);
     setTimeout(() => setJoinedToast(null), 3000);
   };
 
@@ -75,7 +78,7 @@ export const ProgramLiveSessionsTab: React.FC = () => {
           <div className="w-7 h-7 rounded-lg bg-red-50 text-red-600 flex items-center justify-center font-bold">
             <Video className="w-4 h-4" />
           </div>
-          <h3 className="text-sm font-bold text-slate-800">Sesi Tatap Muka Mendatang (Live Zoom)</h3>
+          <h3 className="text-sm font-bold text-slate-800">Upcoming Live Sessions (Zoom)</h3>
         </div>
 
         <div className="grid grid-cols-1 gap-3">
@@ -110,7 +113,7 @@ export const ProgramLiveSessionsTab: React.FC = () => {
               </div>
 
               <button
-                onClick={() => handleJoin(s.title)}
+                onClick={() => handleJoin(s.title, s.zoomLink)}
                 className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-2xs transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
               >
                 <Video className="w-3.5 h-3.5" />

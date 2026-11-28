@@ -8,6 +8,7 @@ import {
   Trash2,
   Eye,
   Pencil,
+  Video,
 } from 'lucide-react';
 import { ClassListItem, ClassStatus } from '../../../models/classesModel';
 
@@ -82,6 +83,7 @@ export const ClassListTable: React.FC<ClassListTableProps> = ({
               <th className="py-2.5 px-2 font-bold">Program</th>
               <th className="py-2.5 px-2 font-bold">Tutor</th>
               <th className="py-2.5 px-2 font-bold">Mode</th>
+              <th className="py-2.5 px-2 font-bold">Meeting</th>
               <th className="py-2.5 px-2 font-bold">Enrolled</th>
               <th className="py-2.5 px-2 font-bold">Status</th>
               <th className="py-2.5 pl-2 text-right font-bold">Action</th>
@@ -144,6 +146,27 @@ export const ClassListTable: React.FC<ClassListTableProps> = ({
                     {/* Mode */}
                     <td className="py-2.5 px-2 text-[11px] font-medium text-slate-600 whitespace-nowrap">
                       {row.mode}
+                    </td>
+
+                    {/* Meeting Link */}
+                    <td
+                      className="py-2.5 px-2 whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {row.meetingUrl ? (
+                        <a
+                          href={row.meetingUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10.5px] font-bold transition-colors"
+                          title={row.meetingUrl}
+                        >
+                          <Video className="w-3 h-3" />
+                          <span>Join</span>
+                        </a>
+                      ) : (
+                        <span className="text-[11px] text-slate-300">—</span>
+                      )}
                     </td>
 
                     {/* Enrolled */}

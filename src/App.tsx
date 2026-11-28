@@ -210,6 +210,18 @@ const TeacherMaterialsView = lazy(() =>
   })),
 );
 
+const TeacherAttendanceView = lazy(() =>
+  import('./teacher/views/TeacherAttendanceView').then((m) => ({
+    default: m.TeacherAttendanceView,
+  })),
+);
+
+const TeacherDiscussionsView = lazy(() =>
+  import('./teacher/views/TeacherDiscussionsView').then((m) => ({
+    default: m.TeacherDiscussionsView,
+  })),
+);
+
 // Superadmin Views
 const SuperadminDashboardView = lazy(() =>
   import('./superadmin/views/SuperadminDashboardView').then((m) => ({
@@ -489,7 +501,15 @@ function AppShell() {
     if (currentRole === 'teacher') {
       switch (activeNav) {
         case 'teacher-classes':
-          return <TeacherClassesView />;
+          return (
+            <TeacherClassesView
+              onNavigate={(nav) => setActiveNav(nav)}
+            />
+          );
+        case 'teacher-attendance':
+          return <TeacherAttendanceView />;
+        case 'teacher-discussions':
+          return <TeacherDiscussionsView />;
         case 'teacher-schedule':
           return <TeacherScheduleView />;
         case 'teacher-grading':

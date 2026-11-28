@@ -475,6 +475,12 @@ export const studentController = {
       category: 'meet-eling',
       categoryLabel: `Live Session (${s.room_platform || 'Zoom'})`,
       unit: `${s.program} • ${s.class_name}`,
+      className: s.class_name,
+      classCode: s.class_code,
+      roomPlatform: s.room_platform || 'Zoom',
+      meetingLink: s.meeting_link || '',
+      timeSlot: s.time_slot || '',
+      dayLabel: s.day_label || '',
       date: `2025-03-${String(15 + (idx % 12)).padStart(2, '0')}`,
       dayNumber: 15 + (idx % 12),
       month: 2,
@@ -1193,6 +1199,112 @@ export const studentController = {
           reflectionNote: reflectionNote || '',
         },
         `${instrument} survey submitted successfully`
+      )
+    );
+  }),
+
+  getAttendance: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const [rows]: any = await pool.query(
+      `SELECT id, class_code, class_name, session_date, status, notes, recorded_by, created_at
+       FROM attendances
+       WHERE institution_id = ? AND student_email = ?
+       ORDER BY session_date DESC, id DESC LIMIT 100`,
+      [institutionId, email]
+    );
+    const total = rows.length;
+    const presentOrLate = rows.filter((r: any) => r.status === 'Present' || r.status === 'Late').length;
+    const rate = total > 0 ? Math.round((presentOrLate / total) * 100) : 100;
+    res.json(
+      ApiResponse.ok(
+        {
+          rate,
+          totalSessions: total,
+          presentCount: rows.filter((r: any) => r.status === 'Present').length,
+          lateCount: rows.filter((r: any) => r.status === 'Late').length,
+          absentCount: rows.filter((r: any) => r.status === 'Absent').length,
+          records: rows.map((r: any) => ({
+            id: String(r.id),
+            classCode: r.class_code,
+            className: r.class_name,
+            sessionDate: r.session_date,
+            status: r.status,
+            notes: r.notes || '',
+            recordedBy: r.recorded_by || '',
+          })),
+        },
+        'Student attendance retrieved'
+      )
+    );
+  }),
+
+  getDiscussions: asyncHandler(async (req: Request, res: Response) => {
+    const { institutionId } = resolveStudentIdentity(req);
+    const [rows]: any = await pool.query(
+      `SELECT id, program, class_code, unit_title, author_name, author_role, author_email, title, content, parent_id, created_at
+       FROM course_discussions
+       WHERE institution_id = ?
+       ORDER BY id DESC LIMIT 200`,
+      [institutionId]
+    );
+    res.json(
+      ApiResponse.ok(
+        rows.map((d: any) => ({
+          id: String(d.id),
+          program: d.program,
+          classCode: d.class_code || '',
+          unitTitle: d.unit_title || '',
+          authorName: d.author_name,
+          authorRole: d.author_role,
+          authorEmail: d.author_email,
+          title: d.title || '',
+          content: d.content,
+          parentId: d.parent_id ? String(d.parent_id) : null,
+          createdAt: d.created_at,
+        })),
+        'Course discussions retrieved'
+      )
+    );
+  }),
+
+  createDiscussion: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const { program, classCode, unitTitle, title, content, parentId } = req.body || {};
+    if (!content || !String(content).trim()) {
+      throw ApiError.badRequest('Discussion content is required');
+    }
+    const [result]: any = await pool.query(
+      `INSERT INTO course_discussions
+         (program, class_code, unit_title, author_name, author_role, author_email, title, content, parent_id, institution_id)
+       VALUES (?, ?, ?, ?, 'student', ?, ?, ?, ?, ?)`,
+      [
+        program || 'General English',
+        classCode || null,
+        unitTitle || null,
+        name,
+        email,
+        title ? String(title).trim() : null,
+        String(content).trim(),
+        parentId ? Number(parentId) : null,
+        institutionId,
+      ]
+    );
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          program: program || 'General English',
+          classCode: classCode || '',
+          unitTitle: unitTitle || '',
+          authorName: name,
+          authorRole: 'student',
+          authorEmail: email,
+          title: title ? String(title).trim() : '',
+          content: String(content).trim(),
+          parentId: parentId ? String(parentId) : null,
+          createdAt: new Date().toISOString(),
+        },
+        'Discussion post created'
       )
     );
   }),

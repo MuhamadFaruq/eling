@@ -47,6 +47,8 @@ const NAV_ITEMS_BY_ROLE: Record<
   teacher: [
     { key: 'teacher-dashboard', label: 'Tutor Dashboard', hint: 'Classes summary & pending grading' },
     { key: 'teacher-classes', label: 'My Classes', hint: 'Class roster & syllabus progress' },
+    { key: 'teacher-attendance', label: 'Session Attendance', hint: 'Mark student attendance & sessions' },
+    { key: 'teacher-discussions', label: 'Course Discussions', hint: 'Class Q&A and forum discussions' },
     { key: 'teacher-schedule', label: 'Teaching Schedule', hint: 'Live & Zoom sessions' },
     { key: 'teacher-grading', label: 'Assessment & Grading', hint: 'Review & grade student submissions' },
     { key: 'teacher-feedback', label: 'Student MasterFeedback', hint: 'Send academic feedback to learners' },

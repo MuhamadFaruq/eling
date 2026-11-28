@@ -226,6 +226,7 @@ export const ClassesSchedulingView: React.FC<{
         editingClass={editingClass}
         prefillSlot={prefillSlot}
         existingClasses={allClassList}
+        learners={learnersRoster}
         rooms={rooms}
         programOptions={programOptions}
         tutorOptions={tutorOptions}

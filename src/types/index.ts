@@ -3,6 +3,8 @@ export type UserRole = 'student' | 'teacher' | 'admin' | 'superadmin';
 export type TeacherNavKey =
   | 'teacher-dashboard'
   | 'teacher-classes'
+  | 'teacher-attendance'
+  | 'teacher-discussions'
   | 'teacher-schedule'
   | 'teacher-grading'
   | 'teacher-feedback'

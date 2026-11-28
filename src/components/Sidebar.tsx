@@ -40,6 +40,7 @@ import {
   LifeBuoy,
   FileQuestion,
   PlayCircle,
+  CalendarCheck,
 } from 'lucide-react';
 
 import { NavItemKey, UserRole } from '../types';
@@ -109,6 +110,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
       key: 'teacher-classes',
       label: 'My Classes & Roster',
       icon: <Layers className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'teacher-attendance',
+      label: 'Session Attendance',
+      icon: <CalendarCheck className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'teacher-discussions',
+      label: 'Course Discussions',
+      icon: <MessageSquare className="w-4 h-4 shrink-0" />,
     },
     {
       key: 'teacher-schedule',
@@ -247,7 +258,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { key: 'faqs' as const, label: 'FAQs', icon: <HelpCircle className="w-3 h-3" /> },
   ];
 
-  // Navigation items for Admin (Operational: Data Siswa, Classes & Scheduling, MasterFeedback, Reports, Announcements, Settings)
+  // Navigation items for Admin (Operational: Learners, Classes & Scheduling, MasterFeedback, Reports, Announcements, Settings)
   const adminNavItems: {
     key: NavItemKey;
     label: string;
@@ -410,7 +421,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div
           aria-hidden
           onClick={onToggleCollapse}
-          className="fixed inset-0 top-14 bg-transparent backdrop-blur-md z-20 md:hidden"
+          className="fixed inset-0 top-14 bg-white/40 backdrop-blur-md z-20 md:hidden"
         />
       )}
 

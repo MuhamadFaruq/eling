@@ -5,7 +5,9 @@ import {
   BookOpen,
   CheckSquare,
   Video,
-  FolderOpen
+  FolderOpen,
+  CalendarCheck,
+  MessageSquare,
 } from 'lucide-react';
 import { ProgramTabKey } from '../../controllers/useLearningProgram';
 
@@ -21,6 +23,8 @@ export const ProgramTabs: React.FC<ProgramTabsProps> = ({ activeTab, onSelect })
     { key: 'modules', label: 'Modules', icon: <BookOpen className="w-3.5 h-3.5" /> },
     { key: 'assessments', label: 'Assessments', icon: <CheckSquare className="w-3.5 h-3.5" /> },
     { key: 'live-sessions', label: 'Live Sessions', icon: <Video className="w-3.5 h-3.5" /> },
+    { key: 'attendance', label: 'Attendance', icon: <CalendarCheck className="w-3.5 h-3.5" /> },
+    { key: 'discussions', label: 'Discussions', icon: <MessageSquare className="w-3.5 h-3.5" /> },
     { key: 'resources', label: 'Resources', icon: <FolderOpen className="w-3.5 h-3.5" /> },
   ];
 

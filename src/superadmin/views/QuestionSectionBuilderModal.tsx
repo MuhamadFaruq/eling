@@ -316,7 +316,7 @@ export const QuestionSectionBuilderModal: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
       onClick={onClose}
     >
       <div

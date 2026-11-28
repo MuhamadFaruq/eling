@@ -195,6 +195,7 @@ export function useClassesScheduling() {
         mode: (c.mode as ClassMode) || 'Online',
         status: (c.status as ClassStatus) || 'Scheduled',
         roomOrPlatform: c.room || 'Zoom Room',
+        meetingUrl: c.meetingUrl || '',
         color: CARD_COLORS[idx % CARD_COLORS.length]!,
       });
     });

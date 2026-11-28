@@ -110,7 +110,7 @@ export const TutorialsGuidesView: React.FC<TutorialsGuidesViewProps> = ({
 
       {/* Video Modal Player */}
       {selectedTutorial && (
-        <div className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl border border-gray-100 relative">
             <button
               onClick={() => setSelectedTutorial(null)}

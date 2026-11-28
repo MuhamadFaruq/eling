@@ -43,6 +43,7 @@ export interface ScheduleEventItem {
   mode: ClassMode;
   status: ClassStatus;
   roomOrPlatform?: string;
+  meetingUrl?: string;
   color: ScheduleCardColor;
 }
 

@@ -173,4 +173,54 @@ export const teacherApi = {
     if (!res.ok) throw new Error('Failed to delete student group');
     return await res.json();
   },
+
+  async getAttendance(params?: { classCode?: string; sessionDate?: string }) {
+    const query = params
+      ? new URLSearchParams(
+          Object.entries(params)
+            .filter(([, v]) => v !== undefined && v !== '')
+            .map(([k, v]) => [k, String(v)])
+        ).toString()
+      : '';
+    const res = await apiFetch(`${API_TEACHER}/attendance${query ? `?${query}` : ''}`);
+    if (!res.ok) throw new Error('Failed to fetch attendance');
+    return await res.json();
+  },
+
+  async saveAttendance(payload: {
+    classCode: string;
+    className: string;
+    sessionDate: string;
+    records: { studentEmail: string; studentName: string; status: 'Present' | 'Absent' | 'Late' | 'Excused'; notes?: string }[];
+  }) {
+    const res = await apiFetch(`${API_TEACHER}/attendance`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to save attendance');
+    return await res.json();
+  },
+
+  async getDiscussions(classCode?: string) {
+    const query = classCode ? `?classCode=${encodeURIComponent(classCode)}` : '';
+    const res = await apiFetch(`${API_TEACHER}/discussions${query}`);
+    if (!res.ok) throw new Error('Failed to fetch discussions');
+    return await res.json();
+  },
+
+  async createDiscussion(payload: {
+    program?: string;
+    classCode?: string;
+    unitTitle?: string;
+    title?: string;
+    content: string;
+    parentId?: string | null;
+  }) {
+    const res = await apiFetch(`${API_TEACHER}/discussions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to post discussion');
+    return await res.json();
+  },
 };

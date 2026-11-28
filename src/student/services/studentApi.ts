@@ -205,4 +205,32 @@ export const studentApi = {
     if (!res.ok) throw new Error('Failed to submit SMF survey');
     return await res.json();
   },
+
+  async getAttendance() {
+    const res = await apiFetch(`${API_STUDENT}/attendance`);
+    if (!res.ok) throw new Error('Failed to fetch attendance');
+    return await res.json();
+  },
+
+  async getDiscussions() {
+    const res = await apiFetch(`${API_STUDENT}/discussions`);
+    if (!res.ok) throw new Error('Failed to fetch discussions');
+    return await res.json();
+  },
+
+  async createDiscussion(payload: {
+    program?: string;
+    classCode?: string;
+    unitTitle?: string;
+    title?: string;
+    content: string;
+    parentId?: string | null;
+  }) {
+    const res = await apiFetch(`${API_STUDENT}/discussions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to post discussion');
+    return await res.json();
+  },
 };

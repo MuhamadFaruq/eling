@@ -778,6 +778,46 @@ export async function initializeDatabase() {
       ) ENGINE=InnoDB;
     `);
 
+    // 15. attendances (Teacher session check-in & Student attendance tracking)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS attendances (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        class_code VARCHAR(80) NOT NULL,
+        class_name VARCHAR(255) NOT NULL,
+        session_date VARCHAR(20) NOT NULL,
+        student_email VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255) NOT NULL,
+        status ENUM('Present', 'Absent', 'Late', 'Excused') DEFAULT 'Present',
+        notes VARCHAR(255) NULL,
+        recorded_by VARCHAR(255) NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_att_session_student (institution_id, class_code, session_date, student_email),
+        INDEX idx_att_inst_class (institution_id, class_code),
+        INDEX idx_att_student (institution_id, student_email)
+      ) ENGINE=InnoDB;
+    `);
+
+    // 16. course_discussions (Course Discussions Forum for Student & Teacher)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS course_discussions (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        program VARCHAR(255) NOT NULL DEFAULT 'General English',
+        class_code VARCHAR(80) NULL,
+        unit_title VARCHAR(255) NULL,
+        author_name VARCHAR(255) NOT NULL,
+        author_role VARCHAR(50) NOT NULL DEFAULT 'student',
+        author_email VARCHAR(255) NOT NULL,
+        title VARCHAR(255) NULL,
+        content TEXT NOT NULL,
+        parent_id INT NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_cd_inst (institution_id),
+        INDEX idx_cd_parent (parent_id)
+      ) ENGINE=InnoDB;
+    `);
+
     await conn.query(`
       CREATE TABLE IF NOT EXISTS student_programs (
         id INT AUTO_INCREMENT PRIMARY KEY,

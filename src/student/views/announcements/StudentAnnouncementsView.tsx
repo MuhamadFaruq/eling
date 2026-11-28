@@ -427,8 +427,8 @@ export const StudentAnnouncementsView: React.FC = () => {
       {/* Smooth Transparent-Blur Announcement Detail Modal */}
       {selectedItem && (
         <div
-          className={`fixed inset-0 z-50 bg-transparent flex items-center justify-center p-4 transition-all duration-300 ease-out ${
-            modalVisible ? 'backdrop-blur-md opacity-100' : 'backdrop-blur-none opacity-0'
+          className={`fixed inset-0 z-50 flex items-center justify-center p-4 transition-all duration-300 ease-out ${
+            modalVisible ? 'bg-white/40 backdrop-blur-md opacity-100' : 'bg-transparent backdrop-blur-none opacity-0'
           }`}
           onClick={() => setSelectedItem(null)}
         >

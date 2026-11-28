@@ -9,6 +9,8 @@ import { ProgramOverviewTab } from './ProgramOverviewTab';
 import { ProgramModulesTab } from './ProgramModulesTab';
 import { ProgramAssessmentsTab } from './ProgramAssessmentsTab';
 import { ProgramLiveSessionsTab } from './ProgramLiveSessionsTab';
+import { ProgramAttendanceTab } from './ProgramAttendanceTab';
+import { ProgramDiscussionsTab } from './ProgramDiscussionsTab';
 import { ProgramResourcesTab } from './ProgramResourcesTab';
 
 import { NavItemKey } from '../../../types';
@@ -67,6 +69,8 @@ export const LearningProgramView: React.FC<LearningProgramViewProps> = ({ onNavi
             />
           )}
           {activeTab === 'live-sessions' && <ProgramLiveSessionsTab />}
+          {activeTab === 'attendance' && <ProgramAttendanceTab />}
+          {activeTab === 'discussions' && <ProgramDiscussionsTab />}
           {activeTab === 'resources' && <ProgramResourcesTab />}
         </div>
 

@@ -51,6 +51,7 @@ export interface TeacherClassItem {
   averageScore: number;
   syllabusProgress: number;
   activeModules: number;
+  meetingLink?: string;
 }
 
 export const initialTeacherKpis: TeacherKpi[] = [
