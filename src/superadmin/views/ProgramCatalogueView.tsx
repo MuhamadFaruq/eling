@@ -12,6 +12,11 @@ import {
   Tag,
   Upload,
   Users,
+  LayoutGrid,
+  List,
+  Edit3,
+  Trash2,
+  GraduationCap,
 } from 'lucide-react';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { useTableControls } from '../controllers/useTableControls';
@@ -36,6 +41,7 @@ import {
 } from './ui';
 import { AssignProgramModal } from './AssignProgramModal';
 import { ProgramManagerModal } from './ProgramManagerModal';
+import { ProgramCourseDetailModal } from './ProgramCourseDetailModal';
 import { CatalogueProgram } from '../models/superadminModel';
 
 type ProgramTab = 'all' | ProgramStatus;
@@ -44,6 +50,48 @@ const statusTone: Record<ProgramStatus, Tone> = {
   Active: 'green',
   Draft: 'amber',
   Archived: 'slate',
+};
+
+const getTierTheme = (title: string) => {
+  const upper = title.toUpperCase();
+  if (upper.includes('SHINE')) {
+    return {
+      border: 'border-emerald-200 hover:border-emerald-400',
+      badgeBg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      accentBar: 'from-emerald-400 to-teal-500',
+      tag: 'SHINE TRACK',
+    };
+  }
+  if (upper.includes('GLORY')) {
+    return {
+      border: 'border-blue-200 hover:border-blue-400',
+      badgeBg: 'bg-blue-50 text-blue-700 border-blue-200',
+      accentBar: 'from-blue-400 to-indigo-500',
+      tag: 'GLORY TRACK',
+    };
+  }
+  if (upper.includes('TRIUMPH')) {
+    return {
+      border: 'border-purple-200 hover:border-purple-400',
+      badgeBg: 'bg-purple-50 text-purple-700 border-purple-200',
+      accentBar: 'from-purple-400 to-fuchsia-500',
+      tag: 'TRIUMPH TRACK',
+    };
+  }
+  if (upper.includes('EXCLUSIVE')) {
+    return {
+      border: 'border-amber-200 hover:border-amber-400',
+      badgeBg: 'bg-amber-50 text-amber-700 border-amber-200',
+      accentBar: 'from-amber-400 to-orange-500',
+      tag: 'EXCLUSIVE TRACK',
+    };
+  }
+  return {
+    border: 'border-slate-200 hover:border-slate-300',
+    badgeBg: 'bg-slate-50 text-slate-700 border-slate-200',
+    accentBar: 'from-slate-400 to-slate-500',
+    tag: 'PROGRAM TRACK',
+  };
 };
 
 export const ProgramCatalogueView: React.FC = () => {
@@ -58,6 +106,8 @@ export const ProgramCatalogueView: React.FC = () => {
   const [programModalMode, setProgramModalMode] = useState<'create' | 'edit'>('create');
   const [selectedProgram, setSelectedProgram] = useState<CatalogueProgram | null>(null);
   const [deleteConfirmProgram, setDeleteConfirmProgram] = useState<CatalogueProgram | null>(null);
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  const [inspectProgram, setInspectProgram] = useState<CatalogueProgram | null>(null);
 
   const kpiCounts = useMemo(() => {
     return {
@@ -266,18 +316,50 @@ export const ProgramCatalogueView: React.FC = () => {
               table.resetPage();
             }}
           />
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedProgram(null);
-              setProgramModalMode('create');
-              setIsProgramModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-xs transition-all cursor-pointer shrink-0 self-start sm:self-auto"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Program</span>
-          </button>
+          <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+            {/* View Switcher Toggle */}
+            <div className="flex items-center p-1 bg-slate-100/90 rounded-xl border border-slate-200/60">
+              <button
+                type="button"
+                onClick={() => setViewMode('grid')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  viewMode === 'grid'
+                    ? 'bg-white text-slate-800 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+                title="Card Grid View"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Cards</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('table')}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  viewMode === 'table'
+                    ? 'bg-white text-slate-800 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+                title="Table View"
+              >
+                <List className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Table</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedProgram(null);
+                setProgramModalMode('create');
+                setIsProgramModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-xs transition-all cursor-pointer shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Program</span>
+            </button>
+          </div>
         </div>
 
         <FilterBar
@@ -343,137 +425,259 @@ export const ProgramCatalogueView: React.FC = () => {
           }}
         />
 
-        <DataTable
-          caption="Learning programs catalogue"
-          rows={table.visibleRows}
-          getRowId={(r) => r.id}
-          getRowLabel={(r) => r.title}
-          selection={table.selection}
-          onResetFilters={() => {
-            table.setSearch('');
-            setActiveTab('all');
-            setTypeFilter('All');
-            setLevelFilter('All');
-            setStatusFilter('All');
-            table.resetPage();
-          }}
-          bulkActions={[
-            {
-              label: 'Activate Selected',
-              icon: <CircleCheck className="w-3.5 h-3.5" />,
-              onClick: (ids) => {
-                const idSet = new Set(ids);
-                setPrograms((prev) =>
-                  prev.map((p) => (idSet.has(p.id) ? { ...p, status: 'Active' } : p)),
-                );
-                table.selection.onClear?.();
-                notify(`Activated ${ids.length} selected program(s).`, 'success');
-              },
-            },
-            {
-              label: 'Archive Selected',
-              icon: <Archive className="w-3.5 h-3.5" />,
-              danger: true,
-              onClick: (ids) => {
-                const idSet = new Set(ids);
-                setPrograms((prev) =>
-                  prev.map((p) => (idSet.has(p.id) ? { ...p, status: 'Archived' } : p)),
-                );
-                table.selection.onClear?.();
-                notify(`Archived ${ids.length} selected program(s).`, 'info');
-              },
-            },
-          ]}
-          columns={[
-            {
-              key: 'program',
-              header: 'Program',
-              render: (r) => (
-                <div className="flex items-center gap-3 min-w-[230px]">
-                  <img
-                    src={r.thumbnail}
-                    alt=""
-                    aria-hidden
-                    className="w-12 h-8 rounded-lg object-cover border border-slate-200/70 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <p className="font-bold text-slate-800 leading-tight">{r.title}</p>
-                    <p className="text-[10.5px] text-slate-500 mt-0.5 line-clamp-2 max-w-[230px]">
-                      {r.description}
-                    </p>
+        {viewMode === 'grid' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 pt-1">
+            {table.visibleRows.length === 0 ? (
+              <div className="col-span-full py-12 text-center bg-slate-50/70 rounded-2xl border border-dashed border-slate-200 space-y-2">
+                <BookOpen className="w-8 h-8 text-slate-300 mx-auto" />
+                <p className="text-xs font-bold text-slate-600">No programs match your filter</p>
+                <p className="text-[11px] text-slate-400">
+                  Try clearing your search query or status filter.
+                </p>
+              </div>
+            ) : (
+              table.visibleRows.map((r) => {
+                const theme = getTierTheme(r.title);
+                return (
+                  <div
+                    key={r.id}
+                    className={`bg-white border rounded-2xl shadow-2xs hover:shadow-md transition-all flex flex-col justify-between overflow-hidden group cursor-pointer ${theme.border}`}
+                    onClick={() => setInspectProgram(r)}
+                  >
+                    <div>
+                      {/* Top Gradient Banner */}
+                      <div className={`h-2 w-full bg-gradient-to-r ${theme.accentBar}`} />
+
+                      <div className="p-4 space-y-3">
+                        {/* Upper Badges */}
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border ${theme.badgeBg}`}
+                          >
+                            {theme.tag}
+                          </span>
+                          <Badge tone={statusTone[r.status]}>{r.status}</Badge>
+                        </div>
+
+                        {/* Title & Level */}
+                        <div>
+                          <h3 className="text-base font-extrabold text-slate-800 group-hover:text-purple-600 transition-colors">
+                            {r.title}
+                          </h3>
+                          <div className="flex items-center gap-1.5 mt-1 text-[11px] text-slate-500">
+                            <GraduationCap className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            <span className="truncate">{r.level}</span>
+                          </div>
+                        </div>
+
+                        {/* Description */}
+                        <p className="text-xs text-slate-600 leading-relaxed line-clamp-2 min-h-[32px]">
+                          {r.description}
+                        </p>
+
+                        {/* Metrics Pills */}
+                        <div className="grid grid-cols-2 gap-2 pt-1">
+                          <div className="p-2 rounded-xl bg-slate-50 border border-slate-100 flex items-center gap-2">
+                            <Users className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-xs font-black text-slate-800 leading-none">
+                                {Number(r.enrolled || 0).toLocaleString('en-US')}
+                              </p>
+                              <p className="text-[9.5px] text-slate-400 mt-0.5 truncate">Students</p>
+                            </div>
+                          </div>
+                          <div className="p-2 rounded-xl bg-slate-50 border border-slate-100 flex items-center gap-2">
+                            <Landmark className="w-3.5 h-3.5 text-purple-500 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-xs font-black text-slate-800 leading-none">
+                                {r.institutions}
+                              </p>
+                              <p className="text-[9.5px] text-slate-400 mt-0.5 truncate">Campuses</p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Footer Actions */}
+                    <div
+                      className="px-4 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-2"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setInspectProgram(r)}
+                        className="px-2.5 py-1.5 text-xs font-bold text-purple-700 bg-purple-50 hover:bg-purple-100 rounded-xl transition-all cursor-pointer flex items-center gap-1"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        <span>Syllabus</span>
+                      </button>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedProgram(r);
+                            setProgramModalMode('edit');
+                            setIsProgramModalOpen(true);
+                          }}
+                          className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-white rounded-lg transition-all cursor-pointer border border-transparent hover:border-slate-200"
+                          title="Edit Program"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteConfirmProgram(r)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all cursor-pointer"
+                          title="Delete Program"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ),
-            },
-            {
-              key: 'type',
-              header: 'Type',
-              render: (r) => <Badge tone={r.typeTone}>{r.type}</Badge>,
-            },
-            {
-              key: 'level',
-              header: 'Level',
-              render: (r) => <Badge tone={r.levelTone}>{r.level}</Badge>,
-            },
-            {
-              key: 'institutions',
-              header: 'Institutions',
-              align: 'center',
-              render: (r) => <span className="font-semibold text-slate-700">{r.institutions}</span>,
-            },
-            {
-              key: 'enrolled',
-              header: 'Enrolled',
-              align: 'center',
-              render: (r) => (
-                <span className="font-semibold text-slate-700">
-                  {Number(r.enrolled || 0).toLocaleString('en-US')}
-                </span>
-              ),
-            },
-            {
-              key: 'status',
-              header: 'Status',
-              align: 'center',
-              render: (r) => <Badge tone={statusTone[r.status]}>{r.status}</Badge>,
-            },
-            {
-              key: 'updated',
-              header: 'Last Updated',
-              render: (r) => (
-                <div className="leading-tight text-slate-600">
-                  <p>{r.lastUpdatedDate}</p>
-                  <p className="text-[10.5px] text-slate-400">{r.lastUpdatedTime}</p>
-                </div>
-              ),
-            },
-          ]}
-          rowActions={(r) => [
-            {
-              label: 'Edit Program',
-              onClick: () => {
-                setSelectedProgram(r);
-                setProgramModalMode('edit');
-                setIsProgramModalOpen(true);
-              },
-            },
-            {
-              label: r.status === 'Archived' ? 'Restore to Active' : 'Archive Program',
-              onClick: () => {
-                const nextStatus: ProgramStatus = r.status === 'Archived' ? 'Active' : 'Archived';
-                setPrograms((prev) =>
-                  prev.map((p) => (p.id === r.id ? { ...p, status: nextStatus } : p)),
                 );
-                notify(`${r.title} marked as ${nextStatus}.`, 'success');
+              })
+            )}
+          </div>
+        ) : (
+          <DataTable
+            caption="Learning programs catalogue"
+            rows={table.visibleRows}
+            getRowId={(r) => r.id}
+            getRowLabel={(r) => r.title}
+            selection={table.selection}
+            onResetFilters={() => {
+              table.setSearch('');
+              setActiveTab('all');
+              setTypeFilter('All');
+              setLevelFilter('All');
+              setStatusFilter('All');
+              table.resetPage();
+            }}
+            bulkActions={[
+              {
+                label: 'Activate Selected',
+                icon: <CircleCheck className="w-3.5 h-3.5" />,
+                onClick: (ids) => {
+                  const idSet = new Set(ids);
+                  setPrograms((prev) =>
+                    prev.map((p) => (idSet.has(p.id) ? { ...p, status: 'Active' } : p)),
+                  );
+                  table.selection.onClear?.();
+                  notify(`Activated ${ids.length} selected program(s).`, 'success');
+                },
               },
-            },
-            {
-              label: 'Delete Program',
-              danger: true,
-              onClick: () => setDeleteConfirmProgram(r),
-            },
-          ]}
-        />
+              {
+                label: 'Archive Selected',
+                icon: <Archive className="w-3.5 h-3.5" />,
+                danger: true,
+                onClick: (ids) => {
+                  const idSet = new Set(ids);
+                  setPrograms((prev) =>
+                    prev.map((p) => (idSet.has(p.id) ? { ...p, status: 'Archived' } : p)),
+                  );
+                  table.selection.onClear?.();
+                  notify(`Archived ${ids.length} selected program(s).`, 'info');
+                },
+              },
+            ]}
+            columns={[
+              {
+                key: 'program',
+                header: 'Program',
+                render: (r) => (
+                  <div className="flex items-center gap-3 min-w-[230px]">
+                    <img
+                      src={r.thumbnail}
+                      alt=""
+                      aria-hidden
+                      className="w-12 h-8 rounded-lg object-cover border border-slate-200/70 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-800 leading-tight">{r.title}</p>
+                      <p className="text-[10.5px] text-slate-500 mt-0.5 line-clamp-2 max-w-[230px]">
+                        {r.description}
+                      </p>
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: 'type',
+                header: 'Type',
+                render: (r) => <Badge tone={r.typeTone}>{r.type}</Badge>,
+              },
+              {
+                key: 'level',
+                header: 'Level',
+                render: (r) => <Badge tone={r.levelTone}>{r.level}</Badge>,
+              },
+              {
+                key: 'institutions',
+                header: 'Institutions',
+                align: 'center',
+                render: (r) => <span className="font-semibold text-slate-700">{r.institutions}</span>,
+              },
+              {
+                key: 'enrolled',
+                header: 'Enrolled',
+                align: 'center',
+                render: (r) => (
+                  <span className="font-semibold text-slate-700">
+                    {Number(r.enrolled || 0).toLocaleString('en-US')}
+                  </span>
+                ),
+              },
+              {
+                key: 'status',
+                header: 'Status',
+                align: 'center',
+                render: (r) => <Badge tone={statusTone[r.status]}>{r.status}</Badge>,
+              },
+              {
+                key: 'updated',
+                header: 'Last Updated',
+                render: (r) => (
+                  <div className="leading-tight text-slate-600">
+                    <p>{r.lastUpdatedDate}</p>
+                    <p className="text-[10.5px] text-slate-400">{r.lastUpdatedTime}</p>
+                  </div>
+                ),
+              },
+            ]}
+            rowActions={(r) => [
+              {
+                label: 'View Syllabus & Courses',
+                onClick: () => setInspectProgram(r),
+              },
+              {
+                label: 'Edit Program',
+                onClick: () => {
+                  setSelectedProgram(r);
+                  setProgramModalMode('edit');
+                  setIsProgramModalOpen(true);
+                },
+              },
+              {
+                label: r.status === 'Archived' ? 'Restore to Active' : 'Archive Program',
+                onClick: () => {
+                  const nextStatus: ProgramStatus = r.status === 'Archived' ? 'Active' : 'Archived';
+                  setPrograms((prev) =>
+                    prev.map((p) => (p.id === r.id ? { ...p, status: nextStatus } : p)),
+                  );
+                  notify(`${r.title} marked as ${nextStatus}.`, 'success');
+                },
+              },
+              {
+                label: 'Delete Program',
+                danger: true,
+                onClick: () => setDeleteConfirmProgram(r),
+              },
+            ]}
+          />
+        )}
 
         <Pagination
           from={table.from}
@@ -493,6 +697,21 @@ export const ProgramCatalogueView: React.FC = () => {
         isOpen={isAssignModalOpen}
         onClose={() => setIsAssignModalOpen(false)}
         onNotify={notify}
+      />
+
+      <ProgramCourseDetailModal
+        program={inspectProgram}
+        isOpen={Boolean(inspectProgram)}
+        onClose={() => setInspectProgram(null)}
+        onEdit={(p) => {
+          setSelectedProgram(p);
+          setProgramModalMode('edit');
+          setIsProgramModalOpen(true);
+        }}
+        onAssignStudents={() => {
+          setInspectProgram(null);
+          setIsAssignModalOpen(true);
+        }}
       />
 
       <ProgramManagerModal
