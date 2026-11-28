@@ -123,14 +123,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   return (
     <div className="min-h-screen bg-[#F8FAFC] grid grid-cols-1 lg:grid-cols-12">
       {/* Left Brand Showcase Column */}
-      <div className="lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-gradient-to-br from-[#EFF6FF] via-[#F8FAFC] to-[#ECFDF5] p-6 sm:p-10 lg:p-14 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-200/70">
+      <div className="lg:col-span-6 xl:col-span-7 relative overflow-hidden bg-[#EFF6FF] p-6 sm:p-10 lg:p-14 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-200/70">
         <img
           src="/image/toefl-campus.webp"
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-15 pointer-events-none"
+          alt="Elingway Campus"
+          className="absolute inset-0 w-full h-full object-cover object-bottom opacity-45 pointer-events-none"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-white/85 via-[#EFF6FF]/75 to-[#ECFDF5]/85 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-b from-white/90 via-white/75 to-white/35 pointer-events-none" />
         <div className="relative space-y-6">
           <div className="flex items-center justify-between">
             <button

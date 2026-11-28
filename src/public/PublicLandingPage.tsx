@@ -147,18 +147,17 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
       </header>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden border-b border-slate-100">
+      <section className="relative overflow-hidden border-b border-slate-100 bg-[#EFF6FF]">
         <img
           src="/image/hero_full.webp"
-          alt=""
-          aria-hidden="true"
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-20 pointer-events-none"
+          alt="Elingway Digital English Village"
+          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#EFF6FF]/95 via-[#F8FAFC]/88 to-[#ECFDF5]/85 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#F8FAFC] via-[#F8FAFC]/85 via-45% to-[#F8FAFC]/15 pointer-events-none" />
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           {/* Left Hero Copy */}
-          <div className="lg:col-span-7 space-y-5">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/70 text-blue-700 text-xs font-bold">
+          <div className="lg:col-span-6 space-y-5">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 border border-blue-200/80 text-blue-700 text-xs font-bold shadow-2xs">
               <Sparkles className="w-3.5 h-3.5" />
               <span>From Indonesia to a Global Learning Community</span>
             </span>
@@ -168,10 +167,10 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               English Village
             </h1>
 
-            <p className="text-sm sm:text-base font-semibold text-slate-700 max-w-xl leading-relaxed">
+            <p className="text-sm sm:text-base font-bold text-slate-800 max-w-lg leading-relaxed">
               Transforming Language Learning Through Technology, Assessment, and Learning Analytics.
             </p>
-            <p className="text-xs sm:text-sm text-slate-500 max-w-xl">
+            <p className="text-xs sm:text-sm text-slate-600 font-medium max-w-lg">
               Menghadirkan pembelajaran bahasa Inggris yang lebih terstruktur, terukur, dan adaptif melalui teknologi AI dan Standardized Monitoring Framework (SMF).
             </p>
 
@@ -189,15 +188,18 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                   setPartnerSubmitted(false);
                   setIsPartnerModalOpen(true);
                 }}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white hover:bg-slate-50 border border-emerald-300 text-emerald-700 text-xs sm:text-sm font-bold cursor-pointer transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/95 hover:bg-white border border-emerald-300 text-emerald-700 text-xs sm:text-sm font-bold shadow-2xs cursor-pointer transition-colors"
               >
                 <span>Partner with Elingway</span>
               </button>
             </div>
           </div>
 
+          {/* Center spacer so hero students image stays clearly visible on desktop */}
+          <div className="hidden lg:block lg:col-span-2" />
+
           {/* Right Public Meet Eling AI Widget */}
-          <div className="lg:col-span-5">
+          <div className="lg:col-span-4">
             <div className="bg-white/95 backdrop-blur-md rounded-3xl border border-slate-200/80 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.12)] p-5 space-y-4">
               <div className="flex items-center gap-3">
                 <img
