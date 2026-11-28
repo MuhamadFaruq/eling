@@ -72,7 +72,10 @@ export const GoalsPlanView: React.FC<GoalsPlanViewProps> = ({
           <div className="flex items-center justify-between border-b border-gray-100 pb-3">
             <div className="flex items-center gap-2">
               <Target className="w-4 h-4 text-teal-600" />
-              <h3 className="text-sm font-bold text-gray-900">My Goals</h3>
+              <div>
+                <h3 className="text-sm font-bold text-gray-900">My Goals</h3>
+                <p className="text-[11px] text-teal-600 font-medium">Sinkron dengan progress submission tugas</p>
+              </div>
             </div>
             <span className="text-xs font-semibold text-gray-500">
               {goals.length} Active Goals

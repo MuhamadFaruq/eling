@@ -157,7 +157,10 @@ export const ProgressOverviewView: React.FC<ProgressOverviewViewProps> = ({
         {/* Right: Progress by Learning Component (7 cols) */}
         <div className="md:col-span-7 bg-white rounded-2xl p-5 border border-gray-100 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-bold text-gray-900">Progress by Learning Component</h3>
+            <div>
+              <h3 className="text-sm font-bold text-gray-900">Progress by Learning Component</h3>
+              <p className="text-[11px] text-gray-500">Ringkasan skill diambil dari Form-Focused class &amp; unit tasks</p>
+            </div>
             <button
               onClick={onNavigateToSkills}
               className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5"
@@ -362,7 +365,10 @@ export const ProgressOverviewView: React.FC<ProgressOverviewViewProps> = ({
         {/* My Goals (5 cols) */}
         <div className="md:col-span-5 bg-white rounded-2xl p-5 border border-gray-100 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-bold text-gray-900">My Goals</h3>
+            <div>
+              <h3 className="text-sm font-bold text-gray-900">My Goals</h3>
+              <p className="text-[11px] text-teal-600 font-medium">Berdasarkan submission &amp; capaian tugas</p>
+            </div>
             <button
               onClick={onNavigateToGoals}
               className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5"

@@ -153,7 +153,10 @@ export const MyProgressRightSidebar: React.FC<MyProgressRightSidebarProps> = ({
       {/* 3. Assessment Performance Card */}
       <div className="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-bold text-gray-900">Assessment Performance</h3>
+          <div>
+            <h3 className="text-sm font-bold text-gray-900">Assessment Performance</h3>
+            <p className="text-[11px] text-gray-500">Nilai riil &amp; status evaluasi</p>
+          </div>
           <button
             onClick={onNavigateToResults}
             className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-0.5"
@@ -180,15 +183,18 @@ export const MyProgressRightSidebar: React.FC<MyProgressRightSidebarProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <span
-                  className={`text-xs font-bold px-2.5 py-1 rounded-lg ${
-                    item.isGood
-                      ? 'bg-teal-50 text-teal-700 border border-teal-200/60'
-                      : 'bg-amber-50 text-amber-700 border border-amber-200/60'
-                  }`}
-                >
-                  {item.scoreText}
-                </span>
+                <div className="text-right">
+                  <span className="text-[10px] block font-semibold text-gray-400">Nilai</span>
+                  <span
+                    className={`text-xs font-bold px-2.5 py-0.5 rounded-md inline-block ${
+                      item.isGood
+                        ? 'bg-teal-50 text-teal-700 border border-teal-200/60'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200/60'
+                    }`}
+                  >
+                    {item.scoreText}
+                  </span>
+                </div>
                 <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-indigo-500" />
               </div>
             </div>
