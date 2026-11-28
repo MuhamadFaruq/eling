@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, PlusCircle, Monitor, Users, RefreshCw } from 'lucide-react';
 import {
+  ClassListItem,
   ClassMode,
   RoomPlatformItem,
   ScheduleEventItem,
@@ -13,6 +14,7 @@ interface CreateClassModalProps {
   onCreate: (input: NewClassInput) => void;
   programOptions: string[];
   tutorOptions: string[];
+  canManageTeachers?: boolean;
 }
 
 export const CreateClassModal: React.FC<CreateClassModalProps> = ({
@@ -21,6 +23,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
   onCreate,
   programOptions,
   tutorOptions,
+  canManageTeachers = false,
 }) => {
   const [className, setClassName] = useState('');
   const [classCode, setClassCode] = useState('GE-C1');
@@ -79,7 +82,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
       className: className.trim(),
       classCode: classCode.trim() || 'CLS-01',
       program,
-      tutor: 'Pending Superadmin Assignment',
+      tutor: canManageTeachers && tutor ? tutor : 'Pending Superadmin Assignment',
       dayKey: getDayKeyFromDate(scheduleDate),
       scheduleDate,
       startHour,
@@ -161,9 +164,26 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
                 Teacher / Tutor
               </label>
-              <div className="w-full px-3 py-2 text-[11px] rounded-xl border border-purple-200 bg-purple-50/70 text-purple-800 font-bold">
-                Assigned by Superadmin
-              </div>
+              {canManageTeachers ? (
+                <select
+                  value={tutor}
+                  onChange={(e) => setTutor(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                >
+                  <option value="Pending Superadmin Assignment">Pending Assignment</option>
+                  {tutorOptions
+                    .filter((t) => t !== 'All Tutors' && !t.toLowerCase().includes('pending'))
+                    .map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                </select>
+              ) : (
+                <div className="w-full px-3 py-2 text-[11px] rounded-xl border border-purple-200 bg-purple-50/70 text-purple-800 font-bold">
+                  Assigned by Superadmin
+                </div>
+              )}
             </div>
           </div>
 
@@ -314,25 +334,38 @@ export const BookRoomModal: React.FC<{
 export const AssignClassTutorModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
+  classes: ClassListItem[];
   tutorOptions: string[];
-  onAssign: (tutor: string) => void;
-}> = ({ isOpen, onClose, tutorOptions, onAssign }) => {
-  const [tutor, setTutor] = useState(
-    tutorOptions.find((t) => t !== 'All Tutors') ?? 'Bima Santoso'
+  onAssign: (classId: string, tutorName: string) => void;
+}> = ({ isOpen, onClose, classes, tutorOptions, onAssign }) => {
+  const selectableTutors = tutorOptions.filter(
+    (t) => t !== 'All Tutors' && !t.toLowerCase().includes('pending') && !t.toLowerCase().includes('tba')
   );
+  const [selectedClassId, setSelectedClassId] = useState(classes[0]?.id ?? '');
+  const [tutor, setTutor] = useState(selectableTutors[0] ?? '');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (classes.length > 0 && !classes.some((c) => c.id === selectedClassId)) {
+      setSelectedClassId(classes[0]!.id);
+    }
+    if (selectableTutors.length > 0 && !selectableTutors.includes(tutor)) {
+      setTutor(selectableTutors[0]!);
+    }
+  }, [isOpen, classes, selectableTutors, selectedClassId, tutor]);
 
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-sm p-5 space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
               <Users className="w-4 h-4" />
             </div>
             <h3 className="text-sm font-extrabold text-slate-800">
-              Assign Tutor to Session
+              Assign Teacher to Class
             </h3>
           </div>
           <button
@@ -344,19 +377,41 @@ export const AssignClassTutorModal: React.FC<{
           </button>
         </div>
 
-        <select
-          value={tutor}
-          onChange={(e) => setTutor(e.target.value)}
-          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-semibold"
-        >
-          {tutorOptions
-            .filter((t) => t !== 'All Tutors')
-            .map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-        </select>
+        <div className="space-y-3">
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              Select Class
+            </label>
+            <select
+              value={selectedClassId}
+              onChange={(e) => setSelectedClassId(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-semibold"
+            >
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.className} ({c.program})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              Select Teacher / Tutor
+            </label>
+            <select
+              value={tutor}
+              onChange={(e) => setTutor(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-semibold"
+            >
+              {selectableTutors.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
         <div className="flex justify-end gap-2">
           <button
@@ -368,10 +423,11 @@ export const AssignClassTutorModal: React.FC<{
           </button>
           <button
             type="button"
-            onClick={() => onAssign(tutor)}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-700 text-white cursor-pointer"
+            disabled={!selectedClassId || !tutor}
+            onClick={() => onAssign(selectedClassId, tutor)}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white cursor-pointer"
           >
-            Assign Tutor
+            Assign Teacher
           </button>
         </div>
       </div>

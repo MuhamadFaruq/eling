@@ -40,6 +40,7 @@ export function useClassesScheduling() {
     'Digital English Village (DEV)',
   ]);
   const [availableTutors, setAvailableTutors] = useState<string[]>([]);
+  const [tutorRecords, setTutorRecords] = useState<{ id: string; name: string }[]>([]);
   const [rooms] = useState<RoomPlatformItem[]>(initialRoomsPlatforms);
   const [recurringRules, setRecurringRules] = useState<RecurringClassRule[]>(
     initialRecurringRules
@@ -185,6 +186,11 @@ export function useClassesScheduling() {
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data)) {
           setAvailableTutors(res.data.map((t: any) => t.name).filter(Boolean));
+          setTutorRecords(
+            res.data
+              .filter((t: any) => t.id && t.name)
+              .map((t: any) => ({ id: String(t.id), name: String(t.name) }))
+          );
         }
       })
       .catch(() => {});
@@ -391,6 +397,41 @@ export function useClassesScheduling() {
       });
   };
 
+  const assignTeacherToClass = async (classId: string, tutorName: string) => {
+    const matchedTutor = tutorRecords.find(
+      (t) => t.name.trim().toLowerCase() === tutorName.trim().toLowerCase()
+    );
+    if (!matchedTutor) {
+      showToast('Selected teacher was not found in the roster.');
+      return;
+    }
+    try {
+      const res = await adminApi.assignTutorToClass(matchedTutor.id, { classId });
+      if (res?.success) {
+        const assignedName = res.data?.tutorName || matchedTutor.name;
+        const parts = assignedName.split(/\s+/);
+        const tutorInitials =
+          parts.length >= 2
+            ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+            : assignedName.slice(0, 2).toUpperCase();
+        setClassList((prev) =>
+          prev.map((c) =>
+            c.id === classId ? { ...c, tutorName: assignedName, tutorInitials } : c
+          )
+        );
+        setEvents((prev) =>
+          prev.map((e) => (e.id === `ev-${classId}` ? { ...e, tutor: assignedName } : e))
+        );
+        setIsAssignTutorModalOpen(false);
+        showToast(`${assignedName} assigned to class successfully.`);
+      } else {
+        showToast(res?.message || 'Failed to assign teacher to class.');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to save teacher assignment to server.');
+    }
+  };
+
   return {
     activeTab,
     setActiveTab,
@@ -435,6 +476,7 @@ export function useClassesScheduling() {
     addClass,
     updateClassStatus,
     deleteClassItem,
+    assignTeacherToClass,
     toggleRecurringRule,
     addRecurringRule,
   };

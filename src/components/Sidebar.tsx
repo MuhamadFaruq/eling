@@ -342,6 +342,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <UserCheck className="w-4 h-4 shrink-0" />,
     },
     {
+      key: 'classes-scheduling',
+      label: 'Classes & Scheduling',
+      icon: <Calendar className="w-4 h-4 shrink-0" />,
+    },
+    {
       key: 'assessment',
       label: 'Assessment',
       icon: <CheckSquare className="w-4 h-4 shrink-0" />,

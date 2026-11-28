@@ -537,7 +537,7 @@ function AppShell() {
         case 'classes-scheduling':
         case 'home':
         default:
-          return <ClassesSchedulingView />;
+          return <ClassesSchedulingView canManageTeachers={false} />;
       }
     }
 
@@ -566,6 +566,9 @@ function AppShell() {
 
         case 'tutors':
           return <TutorsView />;
+
+        case 'classes-scheduling':
+          return <ClassesSchedulingView canManageTeachers={true} />;
 
         case 'assessment':
           return <AssessmentView />;

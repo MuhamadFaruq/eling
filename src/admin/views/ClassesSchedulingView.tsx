@@ -20,7 +20,9 @@ import {
   CreateRecurringModal,
 } from './components/classes/ClassesModals';
 
-export const ClassesSchedulingView: React.FC = () => {
+export const ClassesSchedulingView: React.FC<{
+  canManageTeachers?: boolean;
+}> = ({ canManageTeachers = false }) => {
   const {
     activeTab,
     setActiveTab,
@@ -64,6 +66,7 @@ export const ClassesSchedulingView: React.FC = () => {
     addClass,
     updateClassStatus,
     deleteClassItem,
+    assignTeacherToClass,
     toggleRecurringRule,
     addRecurringRule,
   } = useClassesScheduling();
@@ -127,7 +130,12 @@ export const ClassesSchedulingView: React.FC = () => {
           )}
 
           {activeTab === 'tutor-assignment' && (
-            <TutorAssignmentTabView classes={allClassList} />
+            <TutorAssignmentTabView
+              classes={allClassList}
+              canManageTeachers={canManageTeachers}
+              tutorOptions={tutorOptions}
+              onAssignTeacher={assignTeacherToClass}
+            />
           )}
 
           {activeTab === 'room-platform' && (
@@ -175,6 +183,7 @@ export const ClassesSchedulingView: React.FC = () => {
             onOpenBookRoom={() => setIsRoomModalOpen(true)}
             onOpenAssignTutor={() => setIsAssignTutorModalOpen(true)}
             onOpenRecurringClass={() => setIsRecurringModalOpen(true)}
+            canManageTeachers={canManageTeachers}
           />
         </div>
       </div>
@@ -186,6 +195,7 @@ export const ClassesSchedulingView: React.FC = () => {
         onCreate={addClass}
         programOptions={programOptions}
         tutorOptions={tutorOptions}
+        canManageTeachers={canManageTeachers}
       />
 
       <BookRoomModal
@@ -201,11 +211,9 @@ export const ClassesSchedulingView: React.FC = () => {
       <AssignClassTutorModal
         isOpen={isAssignTutorModalOpen}
         onClose={() => setIsAssignTutorModalOpen(false)}
+        classes={allClassList}
         tutorOptions={tutorOptions}
-        onAssign={(tutor) => {
-          setIsAssignTutorModalOpen(false);
-          showToast(`Tutor "${tutor}" assigned to selected session.`);
-        }}
+        onAssign={assignTeacherToClass}
       />
 
       <CreateRecurringModal

@@ -15,64 +15,96 @@ import {
 
 export const TutorAssignmentTabView: React.FC<{
   classes: ClassListItem[];
-}> = ({ classes }) => (
-  <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-xs space-y-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h3 className="text-sm font-extrabold text-slate-800">
-          Tutor Assignment (Read-Only)
-        </h3>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Teacher/Tutor assignment for each class is managed exclusively by Superadmin.
-        </p>
+  canManageTeachers?: boolean;
+  tutorOptions?: string[];
+  onAssignTeacher?: (classId: string, tutorName: string) => void;
+}> = ({ classes, canManageTeachers = false, tutorOptions = [], onAssignTeacher }) => {
+  const selectableTutors = tutorOptions.filter(
+    (t) => t !== 'All Tutors' && !t.toLowerCase().includes('pending') && !t.toLowerCase().includes('tba')
+  );
+
+  return (
+    <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-xs space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-extrabold text-slate-800">
+            {canManageTeachers ? 'Teacher Assignment' : 'Teacher Assignment (Read-Only)'}
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {canManageTeachers
+              ? 'Assign or reassign a Teacher/Tutor for each scheduled class directly.'
+              : 'Teacher/Tutor assignment for each class is managed exclusively by Superadmin.'}
+          </p>
+        </div>
+        <span className="px-3 py-1.5 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 text-[11px] font-bold">
+          {canManageTeachers ? 'Superadmin Control' : 'Assigned by Superadmin'}
+        </span>
       </div>
-      <span className="px-3 py-1.5 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 text-[11px] font-bold">
-        Assigned by Superadmin
-      </span>
-    </div>
 
-    <div className="divide-y divide-slate-100">
-      {classes.map((c) => {
-        const isPending =
-          !c.tutorName ||
-          c.tutorName.toLowerCase().includes('pending') ||
-          c.tutorName.toLowerCase().includes('tba');
-        return (
-          <div
-            key={c.id}
-            className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-                <UserCheck className="w-4 h-4" />
+      <div className="divide-y divide-slate-100">
+        {classes.map((c) => {
+          const isPending =
+            !c.tutorName ||
+            c.tutorName.toLowerCase().includes('pending') ||
+            c.tutorName.toLowerCase().includes('tba');
+          return (
+            <div
+              key={c.id}
+              className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                  <UserCheck className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-800">
+                    {c.className} ({c.classCode})
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {c.program} &bull; {c.dateLabel} ({c.timeRange})
+                  </p>
+                </div>
               </div>
-              <div>
-                <p className="text-xs font-bold text-slate-800">
-                  {c.className} ({c.classCode})
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  {c.program} &bull; {c.dateLabel} ({c.timeRange})
-                </p>
+
+              <div className="flex items-center gap-2">
+                {canManageTeachers && onAssignTeacher ? (
+                  <select
+                    value={isPending ? '' : c.tutorName}
+                    onChange={(e) => {
+                      if (e.target.value) onAssignTeacher(c.id, e.target.value);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer focus:outline-none focus:border-purple-500 ${
+                      isPending
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-white text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <option value="">Pending Teacher Assignment</option>
+                    {selectableTutors.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                      isPending
+                        ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {isPending ? 'Pending Superadmin Assignment' : c.tutorName}
+                  </span>
+                )}
               </div>
             </div>
-
-            <div className="flex items-center gap-2">
-              <span
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold ${
-                  isPending
-                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                    : 'bg-slate-100 text-slate-700'
-                }`}
-              >
-                {isPending ? 'Pending Superadmin Assignment' : c.tutorName}
-              </span>
-            </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 export const RoomPlatformTabView: React.FC<{
   rooms: RoomPlatformItem[];
