@@ -156,7 +156,7 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
               <th className="py-2.5 pr-3 font-bold">Name</th>
               <th className="py-2.5 px-2 font-bold">Student ID</th>
               <th className="py-2.5 px-2 font-bold">Program</th>
-              <th className="py-2.5 px-2 font-bold">Class</th>
+              <th className="py-2.5 px-2 font-bold">Class &amp; Teacher</th>
               <th className="py-2.5 px-2 font-bold">Progress</th>
               <th className="py-2.5 px-2 font-bold">Status</th>
               <th className="py-2.5 px-2 font-bold">Last Active</th>
@@ -225,9 +225,16 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
                       {learner.program}
                     </td>
 
-                    {/* Class */}
-                    <td className="py-2.5 px-2 text-[11px] font-semibold text-slate-600 whitespace-nowrap">
-                      {learner.classCode}
+                    {/* Class & Teacher */}
+                    <td className="py-2.5 px-2 whitespace-nowrap">
+                      <p className="text-[11px] font-semibold text-slate-700 leading-tight">
+                        {learner.classCode}
+                      </p>
+                      <p className="text-[10px] text-purple-600 font-medium mt-0.5 truncate max-w-[140px]">
+                        {!learner.tutorName || learner.tutorName.toLowerCase().includes('pending')
+                          ? 'Menunggu Teacher'
+                          : learner.tutorName}
+                      </p>
                     </td>
 
                     {/* Progress */}

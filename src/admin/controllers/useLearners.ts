@@ -29,6 +29,9 @@ export function useLearners() {
     'Digital English Village (DEV)',
   ]);
   const [availableClasses, setAvailableClasses] = useState<string[]>([]);
+  const [classRecords, setClassRecords] = useState<
+    { name: string; program: string; tutor: string }[]
+  >([]);
   const [summarySegments] = useState<LearnerSummarySegment[]>(initialSummarySegments);
 
   // Search & applied filters
@@ -103,6 +106,13 @@ export function useLearners() {
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data)) {
           setAvailableClasses(res.data.map((c: any) => c.name).filter(Boolean));
+          setClassRecords(
+            res.data.map((c: any) => ({
+              name: String(c.name || ''),
+              program: String(c.program || ''),
+              tutor: String(c.tutor || ''),
+            }))
+          );
         }
       })
       .catch(() => {});
@@ -128,10 +138,35 @@ export function useLearners() {
     return ['All Classes', ...unique];
   }, [learners, availableClasses]);
 
+  const enrichedLearners = useMemo(() => {
+    if (classRecords.length === 0) return learners;
+    return learners.map((learner) => {
+      const codeLower = String(learner.classCode || '').toLowerCase();
+      const progLower = String(learner.program || '').toLowerCase();
+      const matched =
+        classRecords.find(
+          (c) =>
+            codeLower &&
+            (c.name.toLowerCase() === codeLower || c.name.toLowerCase().includes(codeLower))
+        ) ||
+        classRecords.find(
+          (c) =>
+            progLower &&
+            (c.program.toLowerCase() === progLower ||
+              c.program.toLowerCase().includes(progLower) ||
+              progLower.includes(c.program.toLowerCase()))
+        );
+      return {
+        ...learner,
+        tutorName: matched?.tutor || learner.tutorName || 'Pending Superadmin Assignment',
+      };
+    });
+  }, [learners, classRecords]);
+
   const filteredLearners = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
-    return learners.filter((learner) => {
+    return enrichedLearners.filter((learner) => {
       if (activeTab === 'at-risk' && learner.status !== 'At Risk') return false;
       if (appliedProgram !== 'All Programs' && learner.program !== appliedProgram) {
         return false;
@@ -145,13 +180,13 @@ export function useLearners() {
       if (learner.progress > appliedMaxProgress) return false;
       if (appliedDate && learner.enrollmentDate < appliedDate) return false;
       if (q) {
-        const hay = `${learner.name} ${learner.email} ${learner.studentId} ${learner.program} ${learner.classCode}`.toLowerCase();
+        const hay = `${learner.name} ${learner.email} ${learner.studentId} ${learner.program} ${learner.classCode} ${learner.tutorName || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }, [
-    learners,
+    enrichedLearners,
     activeTab,
     appliedProgram,
     appliedClass,
@@ -361,7 +396,7 @@ export function useLearners() {
     setActiveTab,
     stats,
     learners: filteredLearners,
-    allLearners: learners,
+    allLearners: enrichedLearners,
     summarySegments,
     searchQuery,
     setSearchQuery,

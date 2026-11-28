@@ -26,6 +26,7 @@ export interface LearnerItem {
   initialsBg: string;
   program: string;
   classCode: string;
+  tutorName?: string;
   progress: number;
   status: LearnerStatus;
   lastActive: string;

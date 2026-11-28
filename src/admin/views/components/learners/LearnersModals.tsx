@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   UserX,
+  UserCheck,
   IdCard,
 } from 'lucide-react';
 import { LearnerItem, LearnerStatus } from '../../../models/learnersModel';
@@ -615,6 +616,55 @@ export const LearnerDetailModal: React.FC<{
               <p className="font-extrabold text-slate-800">{activeLearner.enrollmentDate || '-'}</p>
             </div>
           </div>
+
+          {/* Assigned Teacher / Pengampu */}
+          {(() => {
+            const rawTutor = activeLearner.tutorName || '';
+            const isPendingTutor =
+              !rawTutor || rawTutor.toLowerCase().includes('pending') || rawTutor.toLowerCase().includes('tba');
+            return (
+              <div
+                className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs ${
+                  isPendingTutor
+                    ? 'bg-amber-50/70 border-amber-200/80'
+                    : 'bg-purple-50/60 border-purple-200/70'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      isPendingTutor
+                        ? 'bg-amber-100 text-amber-700'
+                        : 'bg-purple-100 text-purple-700'
+                    }`}
+                  >
+                    <UserCheck className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Teacher / Pengampu Kelas
+                    </p>
+                    <p
+                      className={`text-xs font-extrabold truncate mt-0.5 ${
+                        isPendingTutor ? 'text-amber-800' : 'text-[#111C4E]'
+                      }`}
+                    >
+                      {isPendingTutor ? 'Menunggu Penentuan Superadmin' : rawTutor}
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                    isPendingTutor
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-white text-purple-700 border border-purple-200'
+                  }`}
+                >
+                  {isPendingTutor ? 'Pending' : 'By Superadmin'}
+                </span>
+              </div>
+            );
+          })()}
 
           {/* Learning Progress */}
           <div className="p-4 rounded-xl border border-slate-200/80 bg-white space-y-3">
