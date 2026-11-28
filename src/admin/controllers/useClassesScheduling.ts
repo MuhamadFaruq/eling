@@ -60,10 +60,10 @@ export function useClassesScheduling() {
   const [classList, setClassList] = useState<ClassListItem[]>([]);
   const [learnersRoster, setLearnersRoster] = useState<ClassRosterLearner[]>([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
-    'General English (USH)',
-    'TOEFL ITP Prep',
-    'Academic English Readiness',
-    'Digital English Village (DEV)',
+    'SHINE Program',
+    'GLORY Program',
+    'TRIUMPH Program',
+    'EXCLUSIVE Program',
   ]);
   const [availableTutors, setAvailableTutors] = useState<string[]>([]);
   const [tutorRecords, setTutorRecords] = useState<{ id: string; name: string }[]>([]);

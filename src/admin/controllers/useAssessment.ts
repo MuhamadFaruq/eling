@@ -43,10 +43,10 @@ export function useAssessment() {
     DEFAULT_CATALOG_CATEGORIES.assessmentCategories
   );
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
-    'General English (USH)',
-    'TOEFL ITP Preparation',
-    'Academic English Readiness',
-    'Digital English Village (DEV)',
+    'SHINE Program',
+    'GLORY Program',
+    'TRIUMPH Program',
+    'EXCLUSIVE Program',
   ]);
   const [overviewSegments] = useState<AssessmentOverviewSegment[]>(
     initialOverviewSegments

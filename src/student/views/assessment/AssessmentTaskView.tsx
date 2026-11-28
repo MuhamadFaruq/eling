@@ -44,6 +44,12 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
     groupMembers,
     assignmentTab,
     setAssignmentTab,
+    submissionMethod,
+    setSubmissionMethod,
+    directAnswer,
+    setDirectAnswer,
+    submissionNotes,
+    setSubmissionNotes,
     selectedFile,
     setSelectedFile,
     setSelectedRawFile,
@@ -204,12 +210,21 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
               setIsSubmitted={setIsSubmitted}
               assignmentSubmission={assignmentSubmission}
               onSubmitAssignment={handleSubmitAssignment}
+              directAnswer={directAnswer}
+              setDirectAnswer={setDirectAnswer}
+              submissionMethod={submissionMethod}
+              setSubmissionMethod={setSubmissionMethod}
+              submissionNotes={submissionNotes}
+              setSubmissionNotes={setSubmissionNotes}
             />
           )}
 
           {/* 4. Group Assignment Workspace */}
           {activeTab === 'group' && (
-            <GroupAssignmentView members={groupMembers} />
+            <GroupAssignmentView
+              members={groupMembers}
+              onSubmitAssignment={handleSubmitAssignment}
+            />
           )}
 
           {/* 5. Achievement Test Workspace */}

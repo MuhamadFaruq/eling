@@ -740,7 +740,7 @@ export const initialContentRecords: ContentRecord[] = [
     type: 'Video',
     typeTone: 'blue',
     tabGroup: 'Multimedia',
-    program: 'SHINE Program',
+    program: 'General English Program',
     lastUpdatedDate: 'Mar 15, 2025',
     lastUpdatedAuthor: 'by R. Wijaya',
     status: 'Published',
@@ -757,7 +757,7 @@ export const initialContentRecords: ContentRecord[] = [
     type: 'PDF',
     typeTone: 'red',
     tabGroup: 'Learning Materials',
-    program: 'GLORY Program',
+    program: 'Academic English for Lecturers',
     lastUpdatedDate: 'Mar 14, 2025',
     lastUpdatedAuthor: 'by D. Lee',
     status: 'Published',
@@ -774,7 +774,7 @@ export const initialContentRecords: ContentRecord[] = [
     type: 'Interactive',
     typeTone: 'purple',
     tabGroup: 'Learning Materials',
-    program: 'GLORY Program',
+    program: 'SNBT English Literacy',
     lastUpdatedDate: 'Mar 12, 2025',
     lastUpdatedAuthor: 'by A. Pratama',
     status: 'Published',
@@ -790,7 +790,7 @@ export const initialContentRecords: ContentRecord[] = [
     type: 'Audio',
     typeTone: 'green',
     tabGroup: 'Multimedia',
-    program: 'SHINE Program',
+    program: 'General English Program',
     lastUpdatedDate: 'Mar 10, 2025',
     lastUpdatedAuthor: 'by M. Sari',
     status: 'Published',
@@ -806,7 +806,7 @@ export const initialContentRecords: ContentRecord[] = [
     type: 'Quiz',
     typeTone: 'amber',
     tabGroup: 'Assessments',
-    program: 'TRIUMPH Program',
+    program: 'TOEFL ITP Preparation',
     lastUpdatedDate: 'Mar 8, 2025',
     lastUpdatedAuthor: 'by B. Santoso',
     status: 'Published',
@@ -822,7 +822,7 @@ export const initialContentRecords: ContentRecord[] = [
     type: 'Template',
     typeTone: 'blue',
     tabGroup: 'Templates',
-    program: 'EXCLUSIVE Program',
+    program: 'Teacher Training Program',
     lastUpdatedDate: 'Mar 6, 2025',
     lastUpdatedAuthor: 'by Admin',
     status: 'Published',
@@ -839,7 +839,7 @@ export const initialContentRecords: ContentRecord[] = [
     type: 'Reading',
     typeTone: 'purple',
     tabGroup: 'Learning Materials',
-    program: 'EXCLUSIVE Program',
+    program: 'Intercultural Communication',
     lastUpdatedDate: 'Mar 3, 2025',
     lastUpdatedAuthor: 'by I. Lestari',
     status: 'Draft',
@@ -855,7 +855,7 @@ export const initialContentRecords: ContentRecord[] = [
     type: 'Resource',
     typeTone: 'green',
     tabGroup: 'Supporting Resources',
-    program: 'SHINE Program',
+    program: 'English & Mandarin Program',
     lastUpdatedDate: 'Feb 28, 2025',
     lastUpdatedAuthor: 'by Admin',
     status: 'Published',
@@ -1267,14 +1267,14 @@ export interface SupportTicketRecord {
   userRole: string;
   userInstitution: string;
   category:
-    | 'Technical Issue'
-    | 'Account Access'
-    | 'Certification'
-    | 'Content Issue'
-    | 'Institution Setup'
-    | 'Assessment'
-    | 'Feature Request'
-    | 'Data Update';
+  | 'Technical Issue'
+  | 'Account Access'
+  | 'Certification'
+  | 'Content Issue'
+  | 'Institution Setup'
+  | 'Assessment'
+  | 'Feature Request'
+  | 'Data Update';
   categoryTone: Tone;
   priority: TicketPriority;
   priorityTone: Tone;

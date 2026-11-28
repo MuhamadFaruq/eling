@@ -88,7 +88,7 @@ export function useCourseContent() {
           setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     if (typeof adminApi.getCatalogCategories === 'function') {
       adminApi
         .getCatalogCategories()
@@ -102,7 +102,7 @@ export function useCourseContent() {
             setCourseCategoryOptions(res.data.courseCategories.map((c: any) => c.label).filter(Boolean));
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
     return () => {
       active = false;
@@ -200,14 +200,14 @@ export function useCourseContent() {
     );
     adminApi
       .updateCourseStatus(id, status)
-      .catch(() => {});
+      .catch(() => { });
   };
 
   const deleteCourse = (id: string) => {
     setCourses((prev) => prev.filter((c) => c.id !== id));
     adminApi
       .deleteCourse(id)
-      .catch(() => {});
+      .catch(() => { });
   };
 
   const addUpload = (input: NewUploadInput) => {
@@ -221,7 +221,7 @@ export function useCourseContent() {
     setRecentUploads((prev) => [newUpload, ...prev]);
     setIsUploadModalOpen(false);
     if (input.rawFile) {
-      uploadBinaryFile(input.rawFile, 'materials').catch(() => {});
+      uploadBinaryFile(input.rawFile, 'materials').catch(() => { });
     }
   };
 

@@ -36,10 +36,20 @@ export const studentApi = {
   async submitAssignment(payload: {
     taskTitle: string;
     classCode?: string;
-    taskType?: 'Writing Essay' | 'Speaking Audio' | 'Grammar Quiz' | 'Final Project' | 'Individual Assignment';
-    fileAttachment: string;
+    taskType?:
+      | 'Writing Essay'
+      | 'Speaking Audio'
+      | 'Grammar Quiz'
+      | 'Final Project'
+      | 'Individual Assignment'
+      | 'Group Assignment'
+      | 'Assessment Test / Task';
+    fileAttachment?: string;
+    directAnswer?: string;
     notes?: string;
     fileId?: string;
+    groupId?: number;
+    groupName?: string;
   }) {
     const res = await apiFetch(`${API_STUDENT}/submissions`, {
       method: 'POST',
