@@ -20,6 +20,8 @@ import {
   Upload,
   Users,
   X,
+  Shuffle,
+  ListOrdered,
 } from 'lucide-react';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { useTableControls } from '../controllers/useTableControls';
@@ -44,6 +46,7 @@ import {
 } from './ui';
 import { CategoryManagerModal } from './CategoryManagerModal';
 import { QuestionSectionBuilderModal } from './QuestionSectionBuilderModal';
+import { AccAssessmentModal, AccAssessmentConfig } from './AccAssessmentModal';
 
 type AssessmentTab = 'all' | 'Question Bank' | 'Test Package' | 'Rubric' | 'analysis';
 
@@ -160,6 +163,8 @@ export const AssessmentLibraryView: React.FC = () => {
   } = useSuperadminStore();
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isBuilderModalOpen, setIsBuilderModalOpen] = useState(false);
+  const [isAccModalOpen, setIsAccModalOpen] = useState(false);
+  const [accModalRecords, setAccModalRecords] = useState<AssessmentRecord[]>([]);
   const [selectedCategoryCard, setSelectedCategoryCard] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [previewRecord, setPreviewRecord] = useState<AssessmentRecord | null>(null);
@@ -181,6 +186,30 @@ export const AssessmentLibraryView: React.FC = () => {
       else next.add(skill);
       return next;
     });
+  };
+
+  const handleConfirmAcc = (config: AccAssessmentConfig) => {
+    const targetIds = new Set(accModalRecords.map((r) => r.id));
+    setRecords((prev) =>
+      prev.map((a) =>
+        targetIds.has(a.id)
+          ? {
+              ...a,
+              status: 'Published',
+              shuffleQuestions: config.shuffleQuestions,
+              shuffleOptions: config.shuffleOptions,
+              navigationMode: config.navigationMode,
+            }
+          : a,
+      ),
+    );
+    table.selection.onClear?.();
+    notify(
+      `✓ Berhasil di-ACC! ${accModalRecords.length} paket soal diterbitkan dengan urutan: ${
+        config.shuffleQuestions ? '🔀 Acak (Shuffled)' : '🔢 Urut (Sequential)'
+      }.`,
+      'success',
+    );
   };
 
   const table = useTableControls({
@@ -723,15 +752,12 @@ export const AssessmentLibraryView: React.FC = () => {
               }}
               bulkActions={[
                 {
-                  label: 'Publish Selected',
+                  label: 'ACC & Publikasikan Terpilih (Acak/Urut)',
                   icon: <ClipboardCheck className="w-3.5 h-3.5" />,
                   onClick: (ids) => {
-                    const idSet = new Set(ids);
-                    setRecords((prev) =>
-                      prev.map((a) => (idSet.has(a.id) ? { ...a, status: 'Published' } : a)),
-                    );
-                    table.selection.onClear?.();
-                    notify(`Published ${ids.length} assessment item(s).`, 'success');
+                    const selectedList = records.filter((r) => ids.includes(r.id));
+                    setAccModalRecords(selectedList);
+                    setIsAccModalOpen(true);
                   },
                 },
               ]}
@@ -810,6 +836,39 @@ export const AssessmentLibraryView: React.FC = () => {
                   ),
                 },
                 {
+                  key: 'delivery',
+                  header: 'Urutan Soal',
+                  align: 'center',
+                  render: (r) => (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setAccModalRecords([r]);
+                        setIsAccModalOpen(true);
+                      }}
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold cursor-pointer transition-colors shadow-2xs ${
+                        r.shuffleQuestions !== false
+                          ? 'bg-purple-100 text-purple-800 hover:bg-purple-200 border border-purple-200'
+                          : 'bg-indigo-100 text-indigo-800 hover:bg-indigo-200 border border-indigo-200'
+                      }`}
+                      title="Klik untuk mengubah setting urutan acak / urut"
+                    >
+                      {r.shuffleQuestions !== false ? (
+                        <>
+                          <Shuffle className="w-3 h-3 text-purple-600" />
+                          <span>Acak</span>
+                        </>
+                      ) : (
+                        <>
+                          <ListOrdered className="w-3 h-3 text-indigo-600" />
+                          <span>Urut</span>
+                        </>
+                      )}
+                    </button>
+                  ),
+                },
+                {
                   key: 'updated',
                   header: 'Last Updated',
                   render: (r) => (
@@ -837,16 +896,26 @@ export const AssessmentLibraryView: React.FC = () => {
                   onClick: () => setIsBuilderModalOpen(true),
                 },
                 {
-                  label: r.status === 'Published' ? 'Archive Assessment' : 'Publish Assessment',
-                  danger: r.status === 'Published',
+                  label: r.status === 'Published' ? 'Setting Acak / Urut Soal' : 'ACC & Publikasikan Soal',
                   onClick: () => {
-                    const nextStatus = r.status === 'Published' ? 'Archived' : 'Published';
-                    setRecords((prev) =>
-                      prev.map((a) => (a.id === r.id ? { ...a, status: nextStatus } : a)),
-                    );
-                    notify(`${r.title} marked as ${nextStatus}.`, 'success');
+                    setAccModalRecords([r]);
+                    setIsAccModalOpen(true);
                   },
                 },
+                ...(r.status === 'Published'
+                  ? [
+                      {
+                        label: 'Arsipkan Soal',
+                        danger: true,
+                        onClick: () => {
+                          setRecords((prev) =>
+                            prev.map((a) => (a.id === r.id ? { ...a, status: 'Archived' } : a)),
+                          );
+                          notify(`${r.title} diarsipkan.`, 'info');
+                        },
+                      },
+                    ]
+                  : []),
               ]}
             />
 
@@ -1245,6 +1314,16 @@ export const AssessmentLibraryView: React.FC = () => {
         isOpen={isBuilderModalOpen}
         onClose={() => setIsBuilderModalOpen(false)}
         onNotify={notify}
+      />
+
+      <AccAssessmentModal
+        isOpen={isAccModalOpen}
+        records={accModalRecords}
+        onClose={() => {
+          setIsAccModalOpen(false);
+          setAccModalRecords([]);
+        }}
+        onConfirm={handleConfirmAcc}
       />
     </SuperadminPage>
   );

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { CheckCircle2, ClipboardCheck, Lock, Save, Send, Eye } from 'lucide-react';
+import React, { useEffect, useState, useMemo } from 'react';
+import { CheckCircle2, ClipboardCheck, Lock, Save, Send, Eye, Shuffle, ListOrdered } from 'lucide-react';
 import { studentApi } from '../../services/studentApi';
 
 interface ExamQuestion {
@@ -65,7 +65,19 @@ export const InteractiveExamRunner: React.FC = () => {
   if (sections.length === 0) return null;
 
   const activeSection = sections.find((s) => s.id === activeSecId) || sections[0]!;
-  const questions = activeSection.questions;
+  const questions = useMemo(() => {
+    if (!activeSection) return [];
+    const list = [...activeSection.questions];
+    if (activeSection.shuffleQuestions) {
+      // Deterministic shuffle for exam session
+      return list.sort((a, b) => {
+        const hashA = (Number(a.id || 1) * 9301 + 49297) % 233280;
+        const hashB = (Number(b.id || 1) * 9301 + 49297) % 233280;
+        return hashA - hashB;
+      });
+    }
+    return list.sort((a, b) => a.questionOrder - b.questionOrder);
+  }, [activeSection]);
   const activeQ = questions[currentIdx];
 
   const isSectionLocked = (sec: ExamSection, idx: number) => {
@@ -121,11 +133,24 @@ export const InteractiveExamRunner: React.FC = () => {
             </p>
           </div>
         </div>
-        {saveBanner && (
-          <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">
-            {saveBanner}
-          </span>
-        )}
+        <div className="flex items-center gap-2">
+          {activeSection.shuffleQuestions ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 text-[11px] font-bold border border-purple-200">
+              <Shuffle className="w-3 h-3 text-purple-600" />
+              <span>Soal Diacak</span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-bold border border-indigo-200">
+              <ListOrdered className="w-3 h-3 text-indigo-600" />
+              <span>Soal Berurutan</span>
+            </span>
+          )}
+          {saveBanner && (
+            <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">
+              {saveBanner}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* Section Tabs */}

@@ -896,6 +896,9 @@ export interface AssessmentRecord {
   difficulty: DifficultyLevel | null;
   difficultyTone?: Tone;
   status: 'Published' | 'Pending Approval' | 'Draft' | 'Archived';
+  shuffleQuestions?: boolean;
+  shuffleOptions?: boolean;
+  navigationMode?: 'sequential' | 'flexible';
   lastUpdatedDate: string;
   lastUpdatedAuthor: string;
 }
@@ -916,6 +919,9 @@ export const initialAssessmentRecords: AssessmentRecord[] = [
     difficulty: 'Intermediate',
     difficultyTone: 'amber',
     status: 'Published',
+    shuffleQuestions: true,
+    shuffleOptions: true,
+    navigationMode: 'flexible',
     lastUpdatedDate: 'Mar 15, 2025',
     lastUpdatedAuthor: 'by B. Santoso',
   },
