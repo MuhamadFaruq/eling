@@ -1178,6 +1178,12 @@ async function seedTables(conn: any) {
   );
   await conn.query("DELETE FROM superadmin_collections WHERE collection_key = 'programs'");
 
+  // Update existing courses to link to the canonical programs
+  await conn.query("UPDATE courses SET program = 'SHINE Program' WHERE program IN ('General English (USH)', 'General English')");
+  await conn.query("UPDATE courses SET program = 'GLORY Program' WHERE program IN ('Academic English Readiness', 'Academic English')");
+  await conn.query("UPDATE courses SET program = 'TRIUMPH Program' WHERE program IN ('TOEFL ITP Prep', 'TOEFL ITP Preparation')");
+  await conn.query("UPDATE courses SET program = 'EXCLUSIVE Program' WHERE program IN ('Digital English Village (DEV)', 'Digital English Village')");
+
   const [progRows]: any = await conn.query('SELECT COUNT(*) as count FROM programs');
   if (progRows[0].count === 0) {
     logger.info('Seeding canonical programs (SHINE, GLORY, TRIUMPH, EXCLUSIVE)...');

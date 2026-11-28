@@ -21,6 +21,8 @@ import {
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { useTableControls } from '../controllers/useTableControls';
 import {
+  CatalogueProgram,
+  ContentRecord,
   programCategories,
   ProgramStatus,
 } from '../models/superadminModel';
@@ -42,7 +44,6 @@ import {
 import { AssignProgramModal } from './AssignProgramModal';
 import { ProgramManagerModal } from './ProgramManagerModal';
 import { ProgramCourseDetailModal } from './ProgramCourseDetailModal';
-import { CatalogueProgram } from '../models/superadminModel';
 
 type ProgramTab = 'all' | ProgramStatus;
 
@@ -96,7 +97,7 @@ const getTierTheme = (title: string) => {
 
 export const ProgramCatalogueView: React.FC = () => {
   const notify = useToast();
-  const { programs, setPrograms } = useSuperadminStore();
+  const { programs, setPrograms, setContentRecords } = useSuperadminStore();
   const [activeTab, setActiveTab] = useState<ProgramTab>('all');
   const [typeFilter, setTypeFilter] = useState('All');
   const [levelFilter, setLevelFilter] = useState('All');
@@ -722,7 +723,7 @@ export const ProgramCatalogueView: React.FC = () => {
           setIsProgramModalOpen(false);
           setSelectedProgram(null);
         }}
-        onSave={(data) => {
+        onSave={(data, updatedCourses) => {
           if (programModalMode === 'create') {
             const newProg: CatalogueProgram = {
               id: `prog-custom-${Date.now()}`,
@@ -740,6 +741,26 @@ export const ProgramCatalogueView: React.FC = () => {
               lastUpdatedTime: 'Live',
             };
             setPrograms((prev) => [newProg, ...prev]);
+
+            if (updatedCourses && updatedCourses.length > 0) {
+              const newRecords: ContentRecord[] = updatedCourses.map((c, i) => ({
+                id: c.id || `cnt-new-${Date.now()}-${i}`,
+                title: c.title,
+                description: `${data.title} syllabus course`,
+                type: (c.type as any) || 'Learning Materials',
+                typeTone: 'blue',
+                tabGroup: 'Learning Materials',
+                program: data.title,
+                lastUpdatedDate: 'Just now',
+                lastUpdatedAuthor: 'Super Admin',
+                status: c.status || 'Published',
+                views: c.views || 0,
+                level: data.level,
+                duration: c.duration || '8 units',
+                fileSize: '-',
+              }));
+              setContentRecords((prev) => [...newRecords, ...prev]);
+            }
             notify(`Program "${data.title}" added successfully.`, 'success');
           } else if (programModalMode === 'edit' && selectedProgram) {
             setPrograms((prev) =>
@@ -754,7 +775,34 @@ export const ProgramCatalogueView: React.FC = () => {
                   : p
               )
             );
-            notify(`Program "${data.title}" updated successfully.`, 'success');
+
+            if (updatedCourses) {
+              setContentRecords((prev) => {
+                const other = prev.filter(
+                  (c) =>
+                    !c.program.toLowerCase().includes(selectedProgram.title.toLowerCase()) &&
+                    !selectedProgram.title.toLowerCase().includes(c.program.toLowerCase())
+                );
+                const currentUpdated: ContentRecord[] = updatedCourses.map((c, i) => ({
+                  id: c.id || `cnt-upd-${Date.now()}-${i}`,
+                  title: c.title,
+                  description: `${data.title} syllabus course`,
+                  type: (c.type as any) || 'Learning Materials',
+                  typeTone: 'blue',
+                  tabGroup: 'Learning Materials',
+                  program: data.title,
+                  lastUpdatedDate: 'Just now',
+                  lastUpdatedAuthor: 'Super Admin',
+                  status: c.status || 'Published',
+                  views: c.views || 0,
+                  level: data.level,
+                  duration: c.duration || '8 units',
+                  fileSize: '-',
+                }));
+                return [...other, ...currentUpdated];
+              });
+            }
+            notify(`Program "${data.title}" and its syllabus updated successfully.`, 'success');
           }
         }}
       />
