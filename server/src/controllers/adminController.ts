@@ -220,7 +220,7 @@ export const adminController = {
   assignTutorToClass: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const tutorId = Number(req.params.id);
-    const { classId, className } = req.body || {};
+    const { classId, className, note } = req.body || {};
     const author = req.user?.name || 'Superadmin';
 
     if (!tutorId) {
@@ -273,7 +273,7 @@ export const adminController = {
     await auditService.record({
       action: 'UPDATE',
       resource: 'TUTORS',
-      details: `Assigned tutor ${tutor.name} to class ${targetClass.name}`,
+      details: `Assigned tutor ${tutor.name} to class ${targetClass.name}${note ? ` (Note: ${String(note).trim()})` : ''}`,
       userName: author,
       institutionId,
     });

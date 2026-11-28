@@ -1,5 +1,16 @@
-import React, { useState } from 'react';
-import { X, PlusCircle, Megaphone, Users, Calendar } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  X,
+  PlusCircle,
+  Megaphone,
+  Users,
+  Calendar,
+  AlertTriangle,
+  BookOpen,
+  Clock,
+  Monitor,
+  CheckCircle2,
+} from 'lucide-react';
 import { TutorItem, TutorStatus } from '../../../models/tutorsModel';
 import { NewTutorInput } from '../../../controllers/useTutors';
 
@@ -260,112 +271,330 @@ export const SendAnnouncementModal: React.FC<{
   );
 };
 
+export interface AssignableClassItem {
+  id: string;
+  name: string;
+  program: string;
+  tutor: string;
+  scheduleDay?: string;
+  scheduleTime?: string;
+  mode?: string;
+  enrolled?: number;
+  capacity?: number;
+  status?: string;
+}
+
 export const AssignTutorClassModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
   tutors: TutorItem[];
-  classes: { id: string; name: string; program: string; tutor: string }[];
-  onAssign: (tutorId: string, classId: string) => void;
+  classes: AssignableClassItem[];
+  onAssign: (tutorId: string, classId: string, note?: string) => void;
 }> = ({ isOpen, onClose, tutors, classes, onAssign }) => {
-  const [selectedTutorId, setSelectedTutorId] = useState(tutors[0]?.id ?? '');
-  const [selectedClassId, setSelectedClassId] = useState(classes[0]?.id ?? '');
+  const [rendered, setRendered] = useState(isOpen);
+  const [isVisible, setIsVisible] = useState(false);
+  const [programFilter, setProgramFilter] = useState('All');
+  const [selectedClassId, setSelectedClassId] = useState('');
+  const [selectedTutorId, setSelectedTutorId] = useState('');
+  const [note, setNote] = useState('');
 
   React.useEffect(() => {
     if (isOpen) {
-      if (!selectedTutorId && tutors[0]?.id) setSelectedTutorId(tutors[0].id);
-      if (!selectedClassId && classes[0]?.id) setSelectedClassId(classes[0].id);
+      setRendered(true);
+      const raf = requestAnimationFrame(() => {
+        requestAnimationFrame(() => setIsVisible(true));
+      });
+      return () => cancelAnimationFrame(raf);
     }
-  }, [isOpen, tutors, classes]);
+    setIsVisible(false);
+    const timer = setTimeout(() => setRendered(false), 240);
+    return () => clearTimeout(timer);
+  }, [isOpen]);
 
-  if (!isOpen) return null;
+  React.useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
+  const programOptions = useMemo(() => {
+    const progs = Array.from(new Set(classes.map((c) => c.program).filter(Boolean)));
+    return ['All', ...progs];
+  }, [classes]);
+
+  const filteredClasses = useMemo(() => {
+    const list =
+      programFilter === 'All'
+        ? classes
+        : classes.filter((c) => c.program === programFilter);
+    return [...list].sort((a, b) => {
+      const aPend = !a.tutor || a.tutor.toLowerCase().includes('pending') ? 0 : 1;
+      const bPend = !b.tutor || b.tutor.toLowerCase().includes('pending') ? 0 : 1;
+      return aPend - bPend;
+    });
+  }, [classes, programFilter]);
+
+  React.useEffect(() => {
+    if (!isOpen) return;
+    if (filteredClasses.length > 0 && !filteredClasses.some((c) => c.id === selectedClassId)) {
+      setSelectedClassId(filteredClasses[0]!.id);
+    }
+    if (tutors.length > 0 && !tutors.some((t) => t.id === selectedTutorId)) {
+      const firstActive = tutors.find((t) => t.status === 'Active') || tutors[0];
+      if (firstActive) setSelectedTutorId(firstActive.id);
+    }
+  }, [isOpen, filteredClasses, tutors, selectedClassId, selectedTutorId]);
+
+  if (!rendered) return null;
+
+  const selectedClass = filteredClasses.find((c) => c.id === selectedClassId) ?? null;
+  const selectedTutor = tutors.find((t) => t.id === selectedTutorId) ?? null;
+
+  const isClassPending =
+    !selectedClass?.tutor || selectedClass.tutor.toLowerCase().includes('pending');
+  const isSameTutor =
+    Boolean(selectedClass && selectedTutor) &&
+    selectedClass!.tutor.trim().toLowerCase() === selectedTutor!.name.trim().toLowerCase();
+  const isReplacingOther = Boolean(selectedClass && selectedTutor && !isClassPending && !isSameTutor);
+  const isTutorUnavailable = Boolean(selectedTutor && selectedTutor.status !== 'Active');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTutorId || !selectedClassId || isSameTutor) return;
+    onAssign(selectedTutorId, selectedClassId, note.trim() || undefined);
+    setNote('');
+  };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-sm p-5 space-y-4">
-        <div className="flex items-center justify-between">
+    <div
+      className={`fixed inset-0 z-50 bg-transparent flex items-center justify-center p-4 transition-all duration-300 ease-out ${
+        isVisible ? 'backdrop-blur-md opacity-100' : 'backdrop-blur-none opacity-0 pointer-events-none'
+      }`}
+      onClick={onClose}
+    >
+      <div
+        style={{ transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)' }}
+        className={`bg-white rounded-2xl border border-slate-200/90 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.18)] w-full max-w-lg overflow-hidden transition-all duration-300 ${
+          isVisible
+            ? 'opacity-100 scale-100 translate-y-0'
+            : 'opacity-0 scale-95 translate-y-3'
+        }`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/60">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
               <Users className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-extrabold text-slate-800">
-              Assign Tutor to Class
-            </h3>
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-800">
+                Penugasan Teacher ke Kelas
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Tentukan Teacher pengampu untuk kelas yang sudah dijadwalkan.
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer transition-colors"
+            aria-label="Close modal"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="space-y-3">
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Select Tutor
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          {/* 1. Filter Program & 2. Pilih Kelas */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Filter Program
+              </label>
+              <select
+                value={programFilter}
+                onChange={(e) => setProgramFilter(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-purple-500"
+              >
+                {programOptions.map((prog) => (
+                  <option key={prog} value={prog}>
+                    {prog === 'All' ? 'Semua Program' : prog}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Pilih Kelas
+              </label>
+              <select
+                value={selectedClassId}
+                onChange={(e) => setSelectedClassId(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-purple-500"
+              >
+                {filteredClasses.length === 0 ? (
+                  <option value="">Tidak ada kelas pada program ini</option>
+                ) : (
+                  filteredClasses.map((c) => {
+                    const pending = !c.tutor || c.tutor.toLowerCase().includes('pending');
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {pending ? '⚠️ [Menunggu Teacher] ' : ''}
+                        {c.name}
+                      </option>
+                    );
+                  })
+                )}
+              </select>
+            </div>
+          </div>
+
+          {/* Class Summary Card */}
+          {selectedClass && (
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-extrabold text-slate-800 flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-purple-600" />
+                  {selectedClass.program}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    isClassPending
+                      ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  }`}
+                >
+                  {isClassPending ? 'Menunggu Teacher' : `Pengampu: ${selectedClass.tutor}`}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  {selectedClass.scheduleDay || '-'}, {selectedClass.scheduleTime || '-'}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Monitor className="w-3 h-3" />
+                  {selectedClass.mode || 'Online'}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Users className="w-3 h-3" />
+                  {selectedClass.enrolled ?? 0}/{selectedClass.capacity ?? 20} Siswa
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* 3. Pilih Teacher */}
+          <div className="space-y-2">
+            <label className="block text-[11px] font-bold text-slate-700">
+              Pilih Teacher / Tutor
             </label>
             <select
               value={selectedTutorId}
               onChange={(e) => setSelectedTutorId(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-purple-500"
             >
               {tutors.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name}
+                  {t.name} ({t.status}) — {t.classesThisMonth} kelas
                 </option>
               ))}
             </select>
+
+            {/* Tutor Summary Card */}
+            {selectedTutor && (
+              <div className="p-3 rounded-xl bg-white border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-slate-400 font-semibold">Keahlian:</span>
+                  {selectedTutor.expertise.map((ex) => (
+                    <span
+                      key={ex.label}
+                      className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 font-bold"
+                    >
+                      {ex.label}
+                    </span>
+                  ))}
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full font-bold ${
+                    selectedTutor.status === 'Active'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  {selectedTutor.status} • {selectedTutor.classesThisMonth} kelas
+                </span>
+              </div>
+            )}
           </div>
+
+          {/* Warnings / Context Banners */}
+          {isTutorUnavailable && selectedTutor && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2 text-[11px] text-amber-800">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                Status <strong>{selectedTutor.name}</strong> saat ini{' '}
+                <strong>{selectedTutor.status}</strong>. Pastikan yang bersangkutan siap mengajar sebelum menugaskan.
+              </span>
+            </div>
+          )}
+
+          {isReplacingOther && selectedClass && selectedTutor && (
+            <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 flex items-start gap-2 text-[11px] text-indigo-800">
+              <AlertTriangle className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+              <span>
+                Kelas ini saat ini diampu oleh <strong>{selectedClass.tutor}</strong>. Menyimpan akan mengganti pengampu menjadi <strong>{selectedTutor.name}</strong>.
+              </span>
+            </div>
+          )}
+
+          {isSameTutor && selectedTutor && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-[11px] text-emerald-800">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>
+                <strong>{selectedTutor.name}</strong> sudah menjadi pengampu kelas ini.
+              </span>
+            </div>
+          )}
+
+          {/* 4. Catatan Penugasan (Opsional) */}
           <div>
             <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Target Class (Live DB)
+              Catatan Penugasan <span className="text-slate-400 font-normal">(Opsional)</span>
             </label>
-            <select
-              value={selectedClassId}
-              onChange={(e) => setSelectedClassId(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-            >
-              {classes.length === 0 ? (
-                <option value="">Belum ada kelas tersedia</option>
-              ) : (
-                [...classes]
-                  .sort((a, b) => {
-                    const aPend = !a.tutor || a.tutor.toLowerCase().includes('pending') ? 0 : 1;
-                    const bPend = !b.tutor || b.tutor.toLowerCase().includes('pending') ? 0 : 1;
-                    return aPend - bPend;
-                  })
-                  .map((c) => {
-                    const isPending = !c.tutor || c.tutor.toLowerCase().includes('pending');
-                    return (
-                      <option key={c.id} value={c.id}>
-                        {isPending ? '⚠️ [Menunggu Teacher] ' : ''}
-                        {c.name} ({c.program}) — {isPending ? 'Belum ditentukan' : c.tutor}
-                      </option>
-                    );
-                  })
-              )}
-            </select>
+            <input
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="mis. Mulai efektif pekan depan / fokus persiapan Mid-Term"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-purple-500"
+            />
           </div>
-        </div>
 
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={!selectedTutorId || !selectedClassId}
-            onClick={() => onAssign(selectedTutorId, selectedClassId)}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white cursor-pointer"
-          >
-            Assign
-          </button>
-        </div>
+          {/* Actions */}
+          <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={!selectedTutorId || !selectedClassId || isSameTutor}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white cursor-pointer disabled:cursor-not-allowed transition-colors"
+            >
+              {isReplacingOther ? 'Ganti Teacher' : 'Simpan Penugasan'}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

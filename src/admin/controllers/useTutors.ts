@@ -32,7 +32,18 @@ export function useTutors() {
   const [stats] = useState<TutorStatItem[]>(initialTutorStats);
   const [tutors, setTutors] = useState<TutorItem[]>([]);
   const [availableClasses, setAvailableClasses] = useState<
-    { id: string; name: string; program: string; tutor: string }[]
+    {
+      id: string;
+      name: string;
+      program: string;
+      tutor: string;
+      scheduleDay?: string;
+      scheduleTime?: string;
+      mode?: string;
+      enrolled?: number;
+      capacity?: number;
+      status?: string;
+    }[]
   >([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
     'General English (USH)',
@@ -135,6 +146,12 @@ export function useTutors() {
               name: String(c.name || ''),
               program: String(c.program || ''),
               tutor: String(c.tutor || ''),
+              scheduleDay: c.scheduleDay || c.schedule_day || '-',
+              scheduleTime: c.scheduleTime || c.schedule_time || '-',
+              mode: c.mode || 'Online',
+              enrolled: Number(c.enrolled ?? 0),
+              capacity: Number(c.capacity ?? 20),
+              status: c.status || 'Scheduled',
             }))
           );
         }
@@ -303,9 +320,9 @@ export function useTutors() {
       .catch(() => showToast('Gagal menghapus tutor dari server.'));
   };
 
-  const assignTutorToClass = async (tutorId: string, classId: string) => {
+  const assignTutorToClass = async (tutorId: string, classId: string, note?: string) => {
     try {
-      const res = await adminApi.assignTutorToClass(tutorId, { classId });
+      const res = await adminApi.assignTutorToClass(tutorId, { classId, note });
       if (res?.success) {
         const assignedName = res.data?.tutorName || 'Tutor';
         const className = res.data?.className || 'Class';
@@ -321,7 +338,7 @@ export function useTutors() {
           prev.map((c) => (c.id === classId ? { ...c, tutor: assignedName } : c))
         );
         setIsAssignClassModalOpen(false);
-        showToast(`${assignedName} berhasil ditugaskan ke ${className} (tersimpan di MySQL).`);
+        showToast(`${assignedName} berhasil ditugaskan ke ${className}.`);
       } else {
         showToast(res?.message || 'Gagal menugaskan tutor ke kelas.');
       }

@@ -278,7 +278,7 @@ export const adminApi = {
     return await res.json();
   },
 
-  async assignTutorToClass(id: string, payload: { classId?: string; className?: string }) {
+  async assignTutorToClass(id: string, payload: { classId?: string; className?: string; note?: string }) {
     const res = await apiFetch(`${API_ADMIN}/tutors/${id}/assign-class`, {
       method: 'POST',
       body: JSON.stringify(payload),
