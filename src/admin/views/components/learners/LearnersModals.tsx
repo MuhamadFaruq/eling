@@ -210,7 +210,7 @@ export const ImportCsvModal: React.FC<{
         .map((l) => l.trim())
         .filter(Boolean);
       if (lines.length === 0) {
-        setParseError('File CSV kosong.');
+        setParseError('CSV file is empty.');
         setParsedRows([]);
         return;
       }
@@ -231,11 +231,11 @@ export const ImportCsvModal: React.FC<{
         }
       }
       if (rows.length === 0) {
-        setParseError('Tidak ditemukan baris valid (format: Name,Email,Program,Class).');
+        setParseError('No valid rows found (expected format: Name,Email,Program,Class).');
       }
       setParsedRows(rows);
     } catch {
-      setParseError('Gagal membaca file CSV.');
+      setParseError('Failed to read CSV file.');
       setParsedRows([]);
     }
   };
@@ -604,20 +604,20 @@ export const LearnerDetailModal: React.FC<{
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
               <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-400 uppercase">
                 <Users className="w-3.5 h-3.5" />
-                <span>Kelas</span>
+                <span>Class</span>
               </div>
               <p className="font-extrabold text-slate-800">{activeLearner.classCode || '-'}</p>
             </div>
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
               <div className="flex items-center gap-1.5 text-[10.5px] font-bold text-slate-400 uppercase">
                 <Calendar className="w-3.5 h-3.5" />
-                <span>Tanggal Daftar</span>
+                <span>Enrollment Date</span>
               </div>
               <p className="font-extrabold text-slate-800">{activeLearner.enrollmentDate || '-'}</p>
             </div>
           </div>
 
-          {/* Assigned Teacher / Pengampu */}
+          {/* Assigned Teacher */}
           {(() => {
             const rawTutor = activeLearner.tutorName || '';
             const isPendingTutor =
@@ -642,14 +642,14 @@ export const LearnerDetailModal: React.FC<{
                   </div>
                   <div className="min-w-0">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                      Teacher / Pengampu Kelas
+                      Assigned Class Teacher
                     </p>
                     <p
                       className={`text-xs font-extrabold truncate mt-0.5 ${
                         isPendingTutor ? 'text-amber-800' : 'text-[#111C4E]'
                       }`}
                     >
-                      {isPendingTutor ? 'Menunggu Penentuan Superadmin' : rawTutor}
+                      {isPendingTutor ? 'Pending Superadmin Assignment' : rawTutor}
                     </p>
                   </div>
                 </div>
@@ -669,7 +669,7 @@ export const LearnerDetailModal: React.FC<{
           {/* Learning Progress */}
           <div className="p-4 rounded-xl border border-slate-200/80 bg-white space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-extrabold text-slate-800">Progres Pembelajaran</span>
+              <span className="font-extrabold text-slate-800">Learning Progress</span>
               <span className="font-extrabold text-emerald-700">{activeLearner.progress}%</span>
             </div>
             <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
@@ -682,7 +682,7 @@ export const LearnerDetailModal: React.FC<{
               <div className="flex items-center gap-1.5 text-slate-600">
                 <Award className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                 <span>
-                  Unit: <strong>{activeLearner.completedUnits}/{activeLearner.totalUnits}</strong>
+                  Units: <strong>{activeLearner.completedUnits}/{activeLearner.totalUnits}</strong>
                 </span>
               </div>
               <div className="flex items-center gap-1.5 text-slate-600">
@@ -700,7 +700,7 @@ export const LearnerDetailModal: React.FC<{
 
           {/* Quick Status Update */}
           <div className="space-y-1.5">
-            <p className="text-[11px] font-bold text-slate-500 uppercase">Ubah Status Siswa</p>
+            <p className="text-[11px] font-bold text-slate-500 uppercase">Update Learner Status</p>
             <div className="grid grid-cols-3 gap-2">
               {(['Active', 'At Risk', 'Inactive'] as LearnerStatus[]).map((st) => {
                 const isCurrent = activeLearner.status === st;
@@ -742,7 +742,7 @@ export const LearnerDetailModal: React.FC<{
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold cursor-pointer transition-colors"
             >
               <Mail className="w-3.5 h-3.5" />
-              <span>Kirim Pesan</span>
+              <span>Send Message</span>
             </button>
           ) : (
             <span />
@@ -752,7 +752,7 @@ export const LearnerDetailModal: React.FC<{
             onClick={onClose}
             className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer transition-colors"
           >
-            Tutup
+            Close
           </button>
         </div>
       </div>

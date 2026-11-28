@@ -49,7 +49,7 @@ export const CreateCourseModal: React.FC<CreateCourseModalProps> = ({
         status,
       });
       if (result && !result.ok) {
-        setErrorMsg(result.error || 'Gagal menambahkan course');
+        setErrorMsg(result.error || 'Failed to add course');
       } else {
         setTitle('');
         setDescription('');

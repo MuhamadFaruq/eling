@@ -224,14 +224,14 @@ export const QuestionSectionBuilderModal: React.FC<{
         status: secStatus,
       });
       if (res?.success) {
-        onNotify(`Test Section "${secTitle.trim()}" berhasil dibuat.`, 'success');
+        onNotify(`Test Section "${secTitle.trim()}" created successfully.`, 'success');
         setSecTitle('');
         setIsCreatingSection(false);
         setWorkspaceTab('questions');
         load(String(res.data.id));
       }
     } catch {
-      onNotify('Gagal membuat Test Section.', 'info');
+      onNotify('Failed to create Test Section.', 'info');
     }
   };
 
@@ -251,11 +251,11 @@ export const QuestionSectionBuilderModal: React.FC<{
         status: editStatus,
       });
       if (res?.success) {
-        onNotify(`Pengaturan "${activeSection.title}" berhasil disimpan.`, 'success');
+        onNotify(`Settings for "${activeSection.title}" saved successfully.`, 'success');
         load(activeSection.id);
       }
     } catch {
-      onNotify('Gagal menyimpan pengaturan section.', 'info');
+      onNotify('Failed to save section settings.', 'info');
     } finally {
       setSavingSettings(false);
     }
@@ -265,13 +265,13 @@ export const QuestionSectionBuilderModal: React.FC<{
     if (!activeSection) return;
     try {
       await superadminApi.deleteExamSection(activeSection.id);
-      onNotify(`Section "${activeSection.title}" dihapus.`, 'success');
+      onNotify(`Section "${activeSection.title}" deleted.`, 'success');
       setConfirmDeleteSection(false);
       setSelectedSectionId('');
       setWorkspaceTab('questions');
       load();
     } catch {
-      onNotify('Gagal menghapus section.', 'info');
+      onNotify('Failed to delete section.', 'info');
     }
   };
 
@@ -298,7 +298,7 @@ export const QuestionSectionBuilderModal: React.FC<{
         correctAnswer: qAnswer.trim(),
       });
       if (res?.success) {
-        onNotify(`Soal #${qOrder} (${qType} · ${qSkill}) ditambahkan.`, 'success');
+        onNotify(`Question #${qOrder} (${qType} · ${qSkill}) added.`, 'success');
         setQPrompt('');
         setQAnswer('');
         setQOrder((o) => o + 1);
@@ -308,7 +308,7 @@ export const QuestionSectionBuilderModal: React.FC<{
         }
       }
     } catch {
-      onNotify('Gagal menambahkan soal.', 'info');
+      onNotify('Failed to add question.', 'info');
     } finally {
       setSavingQuestion(false);
     }
@@ -334,7 +334,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                 Test Sections & 5-Type / 6-Skill Question Builder
               </h3>
               <p className="text-[11px] text-slate-500 truncate">
-                Kelola banyak section & puluhan soal dengan rapi — filter per skill/tipe, paginasi, & pengaturan quiz terpisah.
+                Manage multiple sections and dozens of questions cleanly — filter by skill/type, paginate, and configure quiz settings.
               </p>
             </div>
           </div>
@@ -359,7 +359,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                 className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Buat Test Section Baru</span>
+                <span>New Test Section</span>
               </button>
 
               <div className="flex items-center gap-1.5">
@@ -369,7 +369,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                     type="text"
                     value={sectionSearch}
                     onChange={(e) => setSectionSearch(e.target.value)}
-                    placeholder="Cari section..."
+                    placeholder="Search sections..."
                     className="w-full pl-8 pr-2.5 py-1.5 text-[11px] rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-purple-400"
                   />
                 </div>
@@ -391,12 +391,12 @@ export const QuestionSectionBuilderModal: React.FC<{
                 Test Sections ({filteredSections.length})
               </p>
               {loading && sections.length === 0 ? (
-                <p className="text-xs text-slate-400 px-2 py-4 text-center">Memuat sections...</p>
+                <p className="text-xs text-slate-400 px-2 py-4 text-center">Loading sections...</p>
               ) : filteredSections.length === 0 ? (
                 <div className="p-4 text-center bg-white rounded-xl border border-dashed border-slate-200">
-                  <p className="text-xs font-semibold text-slate-600">Belum ada section</p>
+                  <p className="text-xs font-semibold text-slate-600">No sections yet</p>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    Klik &ldquo;Buat Test Section Baru&rdquo; untuk memulai.
+                    Click &ldquo;New Test Section&rdquo; to get started.
                   </p>
                 </div>
               ) : (
@@ -437,7 +437,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                           {s.programCode}
                         </span>
                         <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">
-                          {s.questions.length} soal
+                          {s.questions.length} items
                         </span>
                         <span className="inline-flex items-center gap-0.5">
                           <Clock className="w-2.5 h-2.5" />
@@ -460,10 +460,10 @@ export const QuestionSectionBuilderModal: React.FC<{
                   <div className="flex items-center justify-between">
                     <div>
                       <h4 className="text-sm font-extrabold text-[#111C4E]">
-                        Buat Test Section Baru
+                        Create New Test Section
                       </h4>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Atur program, urutan, timer, jumlah attempt, KKM, & kebijakan review sebelum menambahkan soal.
+                        Configure program, order, timer, max attempts, passing score, and review policy before adding questions.
                       </p>
                     </div>
                     {activeSection && (
@@ -472,7 +472,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                         onClick={() => setIsCreatingSection(false)}
                         className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
                       >
-                        Kembali
+                        Back
                       </button>
                     )}
                   </div>
@@ -480,14 +480,14 @@ export const QuestionSectionBuilderModal: React.FC<{
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="sm:col-span-2">
                       <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                        Nama Section
+                        Section Name
                       </label>
                       <input
                         type="text"
                         required
                         value={secTitle}
                         onChange={(e) => setSecTitle(e.target.value)}
-                        placeholder="mis. Unit 3 Quiz: Vocabulary & Reading"
+                        placeholder="e.g. Unit 3 Quiz: Vocabulary & Reading"
                         className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-purple-500"
                       />
                     </div>
@@ -504,21 +504,21 @@ export const QuestionSectionBuilderModal: React.FC<{
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Mode Navigasi</label>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Navigation Mode</label>
                       <select
                         value={secMode}
                         onChange={(e) => setSecMode(e.target.value as 'sequential' | 'flexible')}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
                       >
-                        <option value="flexible">Flexible (Bebas Pilih Nomor Soal)</option>
-                        <option value="sequential">Sequential (Berurutan per Section)</option>
+                        <option value="flexible">Flexible (Jump to any question)</option>
+                        <option value="sequential">Sequential (Strict section order)</option>
                       </select>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Urutan (#)</label>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Order (#)</label>
                       <input
                         type="number"
                         min={1}
@@ -528,7 +528,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Time Limit (mnt)</label>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Time Limit (min)</label>
                       <input
                         type="number"
                         min={0}
@@ -550,7 +550,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">KKM (Passing)</label>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Passing Score (%)</label>
                       <input
                         type="number"
                         min={0}
@@ -570,20 +570,20 @@ export const QuestionSectionBuilderModal: React.FC<{
                         onChange={(e) => setSecReviewPolicy(e.target.value as ExamSection['reviewPolicy'])}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
                       >
-                        <option value="full_review">Tampilkan Skor + Kunci Jawaban</option>
-                        <option value="score_only">Hanya Skor (Kunci Disembunyikan)</option>
-                        <option value="after_deadline">Review Setelah Deadline</option>
+                        <option value="full_review">Show Score + Answer Key</option>
+                        <option value="score_only">Score Only (Hide Answer Key)</option>
+                        <option value="after_deadline">Review After Deadline</option>
                       </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Status Publikasi</label>
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">Publish Status</label>
                       <select
                         value={secStatus}
                         onChange={(e) => setSecStatus(e.target.value as ExamSection['status'])}
                         className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
                       >
-                        <option value="Published">Published (Tampil di Student)</option>
-                        <option value="Draft">Draft (Disembunyikan)</option>
+                        <option value="Published">Published (Visible to Students)</option>
+                        <option value="Draft">Draft (Hidden)</option>
                         <option value="Archived">Archived</option>
                       </select>
                     </div>
@@ -597,7 +597,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                         onChange={(e) => setSecShuffleQ(e.target.checked)}
                         className="w-4 h-4 accent-purple-600"
                       />
-                      <span>Acak Urutan Soal (Shuffle Questions)</span>
+                      <span>Shuffle Questions</span>
                     </label>
                     <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                       <input
@@ -606,7 +606,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                         onChange={(e) => setSecShuffleO(e.target.checked)}
                         className="w-4 h-4 accent-purple-600"
                       />
-                      <span>Acak Opsi Jawaban (Shuffle Options)</span>
+                      <span>Shuffle Options</span>
                     </label>
                   </div>
 
@@ -617,7 +617,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                         onClick={() => setIsCreatingSection(false)}
                         className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
                       >
-                        Batal
+                        Cancel
                       </button>
                     )}
                     <button
@@ -625,7 +625,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Simpan Test Section</span>
+                      <span>Save Test Section</span>
                     </button>
                   </div>
                 </form>
@@ -656,7 +656,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-1">
-                        {activeSection.questions.length} Soal · Total Bobot: <strong>{totalWeight}</strong> · Time Limit: {activeSection.timeLimitMinutes} mnt · Max Attempts: {activeSection.maxAttempts === 0 ? 'Unlimited' : activeSection.maxAttempts} · KKM: {activeSection.passingScore}%
+                        {activeSection.questions.length} Questions · Total Weight: <strong>{totalWeight}</strong> · Time Limit: {activeSection.timeLimitMinutes} min · Max Attempts: {activeSection.maxAttempts === 0 ? 'Unlimited' : activeSection.maxAttempts} · Passing Score: {activeSection.passingScore}%
                       </p>
                     </div>
                     {workspaceTab !== 'add-question' && (
@@ -666,7 +666,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer shrink-0"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>Tambah Soal</span>
+                        <span>Add Question</span>
                       </button>
                     )}
                   </div>
@@ -683,7 +683,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                       }`}
                     >
                       <ListChecks className="w-3.5 h-3.5" />
-                      <span>Daftar Soal ({activeSection.questions.length})</span>
+                      <span>Question List ({activeSection.questions.length})</span>
                     </button>
                     <button
                       type="button"
@@ -695,7 +695,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                       }`}
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Tambah Soal</span>
+                      <span>Add Question</span>
                     </button>
                     <button
                       type="button"
@@ -707,7 +707,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                       }`}
                     >
                       <Settings2 className="w-3.5 h-3.5" />
-                      <span>Pengaturan Quiz & Section</span>
+                      <span>Quiz &amp; Section Settings</span>
                     </button>
                   </div>
                 </div>
@@ -726,7 +726,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                             setQSearch(e.target.value);
                             setQPage(1);
                           }}
-                          placeholder="Cari pertanyaan, skill, atau kunci jawaban..."
+                          placeholder="Search question, skill, or answer key..."
                           className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-purple-400"
                         />
                       </div>
@@ -738,7 +738,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                         }}
                         className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-semibold text-slate-600"
                       >
-                        <option value="All">Semua Skill (6)</option>
+                        <option value="All">All Skills (6)</option>
                         {SIX_SKILLS.map((sk) => (
                           <option key={sk} value={sk}>{sk}</option>
                         ))}
@@ -751,7 +751,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                         }}
                         className="px-2.5 py-1.5 text-xs rounded-xl border border-slate-200 bg-white font-semibold text-slate-600"
                       >
-                        <option value="All">Semua Tipe (5)</option>
+                        <option value="All">All Types (5)</option>
                         {FIVE_TYPES.map((t) => (
                           <option key={t} value={t}>{t}</option>
                         ))}
@@ -779,13 +779,13 @@ export const QuestionSectionBuilderModal: React.FC<{
                           <FileText className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                           <p className="text-xs font-bold text-slate-700">
                             {activeSection.questions.length === 0
-                              ? 'Section ini belum memiliki soal.'
-                              : 'Tidak ada soal yang cocok dengan filter.'}
+                              ? 'This section has no questions yet.'
+                              : 'No questions match your current filters.'}
                           </p>
                           <p className="text-[11px] text-slate-500 mt-1">
                             {activeSection.questions.length === 0
-                              ? 'Klik tombol "Tambah Soal" untuk mulai mengisi bank soal.'
-                              : 'Coba ubah kata kunci pencarian atau reset filter.'}
+                              ? 'Click "Add Question" to start building your question bank.'
+                              : 'Try adjusting your search query or resetting filters.'}
                           </p>
                           {activeSection.questions.length === 0 && (
                             <button
@@ -794,7 +794,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                               className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
                             >
                               <Plus className="w-3.5 h-3.5" />
-                              <span>Tambah Soal Pertama</span>
+                              <span>Add First Question</span>
                             </button>
                           )}
                         </div>
@@ -829,12 +829,12 @@ export const QuestionSectionBuilderModal: React.FC<{
                                         {q.difficulty}
                                       </span>
                                       <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 font-bold">
-                                        Bobot: {q.weight}
+                                        Weight: {q.weight}
                                       </span>
                                       {q.correctAnswer && (
                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50/80 text-emerald-700 font-semibold">
                                           <CheckCircle2 className="w-3 h-3" />
-                                          Kunci: {q.correctAnswer}
+                                          Key: {q.correctAnswer}
                                         </span>
                                       )}
                                     </div>
@@ -845,11 +845,11 @@ export const QuestionSectionBuilderModal: React.FC<{
                                   onClick={async (e) => {
                                     e.stopPropagation();
                                     await superadminApi.deleteExamQuestion(q.id);
-                                    onNotify(`Soal #${q.questionOrder} dihapus.`, 'info');
+                                    onNotify(`Question #${q.questionOrder} deleted.`, 'info');
                                     load(activeSection.id);
                                   }}
                                   className="p-1.5 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer shrink-0"
-                                  title="Hapus soal"
+                                  title="Delete question"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -858,7 +858,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                               {isExpanded && q.options && q.options.length > 0 && (
                                 <div className="px-4 pb-3 pt-2 border-t border-slate-100 bg-slate-50/50 space-y-1">
                                   <p className="text-[10px] font-bold uppercase text-slate-400">
-                                    Opsi Jawaban
+                                    Answer Options
                                   </p>
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                                     {q.options.map((opt, idx) => {
@@ -894,9 +894,9 @@ export const QuestionSectionBuilderModal: React.FC<{
                     {filteredQuestions.length > 0 && (
                       <div className="px-5 py-2.5 border-t border-slate-100 bg-white flex items-center justify-between text-[11px] text-slate-500 shrink-0">
                         <span>
-                          Menampilkan {(safeQPage - 1) * QUESTIONS_PER_PAGE + 1}–
-                          {Math.min(safeQPage * QUESTIONS_PER_PAGE, filteredQuestions.length)} dari{' '}
-                          <strong>{filteredQuestions.length}</strong> soal
+                          Showing {(safeQPage - 1) * QUESTIONS_PER_PAGE + 1}–
+                          {Math.min(safeQPage * QUESTIONS_PER_PAGE, filteredQuestions.length)} of{' '}
+                          <strong>{filteredQuestions.length}</strong> questions
                         </span>
                         <div className="flex items-center gap-1.5">
                           <button
@@ -908,7 +908,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                             <ChevronLeft className="w-3.5 h-3.5" />
                           </button>
                           <span className="px-2 font-bold text-slate-700">
-                            Hal {safeQPage} / {totalQuestionPages}
+                            Page {safeQPage} / {totalQuestionPages}
                           </span>
                           <button
                             type="button"
@@ -936,7 +936,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                     >
                       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                         <div className="col-span-2">
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Tipe Soal (5 Tipe)</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Question Type (5 Types)</label>
                           <select
                             value={qType}
                             onChange={(e) => setQType(e.target.value)}
@@ -948,7 +948,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Skill (6 Wajib)</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Skill (6 Core)</label>
                           <select
                             value={qSkill}
                             onChange={(e) => setQSkill(e.target.value)}
@@ -972,7 +972,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Bobot / No</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Weight / #</label>
                           <div className="flex gap-1">
                             <input
                               type="number"
@@ -980,7 +980,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                               max={100}
                               value={qWeight}
                               onChange={(e) => setQWeight(Number(e.target.value) || 10)}
-                              title="Bobot"
+                              title="Weight"
                               className="w-1/2 px-2 py-2 text-xs rounded-xl border border-slate-200"
                             />
                             <input
@@ -988,7 +988,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                               min={1}
                               value={qOrder}
                               onChange={(e) => setQOrder(Number(e.target.value) || 1)}
-                              title="Nomor Urut"
+                              title="Order Number"
                               className="w-1/2 px-2 py-2 text-xs rounded-xl border border-slate-200"
                             />
                           </div>
@@ -997,14 +997,14 @@ export const QuestionSectionBuilderModal: React.FC<{
 
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Pertanyaan / Instruksi Soal
+                          Question Prompt / Instructions
                         </label>
                         <textarea
                           rows={3}
                           required
                           value={qPrompt}
                           onChange={(e) => setQPrompt(e.target.value)}
-                          placeholder="Tulis pertanyaan, bacaan singkat, atau instruksi soal..."
+                          placeholder="Write the question, short passage, or task instructions..."
                           className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500"
                         />
                       </div>
@@ -1012,7 +1012,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                       {qType === 'Multiple Choice' && (
                         <div>
                           <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                            Opsi Pilihan Ganda (pisahkan dengan koma)
+                            Multiple Choice Options (comma-separated)
                           </label>
                           <input
                             type="text"
@@ -1026,13 +1026,13 @@ export const QuestionSectionBuilderModal: React.FC<{
 
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Kunci Jawaban (untuk Auto-Graded Multiple Choice / Fill in the Blank)
+                          Answer Key (for Auto-Graded Multiple Choice / Fill in the Blank)
                         </label>
                         <input
                           type="text"
                           value={qAnswer}
                           onChange={(e) => setQAnswer(e.target.value)}
-                          placeholder="Tulis teks kunci jawaban yang tepat..."
+                          placeholder="Enter the exact answer key text..."
                           className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500"
                         />
                       </div>
@@ -1044,14 +1044,14 @@ export const QuestionSectionBuilderModal: React.FC<{
                           onClick={() => handleCreateQuestion(true)}
                           className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold cursor-pointer disabled:opacity-50"
                         >
-                          Simpan &amp; Tambah Soal Lagi
+                          Save &amp; Add Another
                         </button>
                         <button
                           type="submit"
                           disabled={savingQuestion || !qPrompt.trim()}
                           className="px-4 py-2 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                         >
-                          {savingQuestion ? 'Menyimpan...' : 'Simpan & Lihat Daftar'}
+                          {savingQuestion ? 'Saving...' : 'Save & View List'}
                         </button>
                       </div>
                     </form>
@@ -1064,13 +1064,13 @@ export const QuestionSectionBuilderModal: React.FC<{
                     <form onSubmit={handleSaveSettings} className="max-w-2xl mx-auto space-y-4">
                       <div className="flex items-center gap-2 text-xs font-extrabold text-[#111C4E]">
                         <SlidersHorizontal className="w-4 h-4 text-indigo-600" />
-                        <span>Pengaturan Aturan Pengerjaan &amp; Quiz ({activeSection.title})</span>
+                        <span>Quiz &amp; Section Rules ({activeSection.title})</span>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                            Time Limit (menit)
+                            Time Limit (minutes)
                           </label>
                           <input
                             type="number"
@@ -1080,7 +1080,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                             onChange={(e) => setEditTimeLimit(Number(e.target.value) || 0)}
                             className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
                           />
-                          <p className="text-[10px] text-slate-400 mt-0.5">0 = tanpa batas waktu</p>
+                          <p className="text-[10px] text-slate-400 mt-0.5">0 = no time limit</p>
                         </div>
                         <div>
                           <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -1098,7 +1098,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                         </div>
                         <div>
                           <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                            KKM / Passing Score (%)
+                            Passing Score (%)
                           </label>
                           <input
                             type="number"
@@ -1114,15 +1114,15 @@ export const QuestionSectionBuilderModal: React.FC<{
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                            Mode Navigasi
+                            Navigation Mode
                           </label>
                           <select
                             value={editMode}
                             onChange={(e) => setEditMode(e.target.value as 'sequential' | 'flexible')}
                             className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
                           >
-                            <option value="flexible">Flexible (Bebas Pilih)</option>
-                            <option value="sequential">Sequential (Berurutan)</option>
+                            <option value="flexible">Flexible (Free Navigation)</option>
+                            <option value="sequential">Sequential (Ordered)</option>
                           </select>
                         </div>
                         <div>
@@ -1134,9 +1134,9 @@ export const QuestionSectionBuilderModal: React.FC<{
                             onChange={(e) => setEditReviewPolicy(e.target.value as ExamSection['reviewPolicy'])}
                             className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
                           >
-                            <option value="full_review">Skor + Kunci Jawaban</option>
-                            <option value="score_only">Hanya Skor</option>
-                            <option value="after_deadline">Setelah Deadline</option>
+                            <option value="full_review">Score + Answer Key</option>
+                            <option value="score_only">Score Only</option>
+                            <option value="after_deadline">After Deadline</option>
                           </select>
                         </div>
                         <div>
@@ -1163,7 +1163,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                             onChange={(e) => setEditShuffleQ(e.target.checked)}
                             className="w-4 h-4 accent-indigo-600"
                           />
-                          <span>Acak Urutan Soal</span>
+                          <span>Shuffle Questions</span>
                         </label>
                         <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                           <input
@@ -1172,7 +1172,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                             onChange={(e) => setEditShuffleO(e.target.checked)}
                             className="w-4 h-4 accent-indigo-600"
                           />
-                          <span>Acak Opsi Jawaban</span>
+                          <span>Shuffle Options</span>
                         </label>
                       </div>
 
@@ -1184,24 +1184,24 @@ export const QuestionSectionBuilderModal: React.FC<{
                             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-bold cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                            <span>Hapus Section Ini</span>
+                            <span>Delete This Section</span>
                           </button>
                         ) : (
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-rose-600">Yakin hapus section &amp; semua soalnya?</span>
+                            <span className="text-xs font-bold text-rose-600">Delete section &amp; all its questions?</span>
                             <button
                               type="button"
                               onClick={handleDeleteSection}
                               className="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-bold cursor-pointer"
                             >
-                              Ya, Hapus
+                              Yes, Delete
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteSection(false)}
                               className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-600 cursor-pointer"
                             >
-                              Batal
+                              Cancel
                             </button>
                           </div>
                         )}
@@ -1211,7 +1211,7 @@ export const QuestionSectionBuilderModal: React.FC<{
                           disabled={savingSettings}
                           className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
                         >
-                          {savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan'}
+                          {savingSettings ? 'Saving...' : 'Save Settings'}
                         </button>
                       </div>
                     </form>

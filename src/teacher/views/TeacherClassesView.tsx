@@ -40,19 +40,19 @@ export const TeacherClassesView: React.FC = () => {
       {/* Hero Banner with Illustration */}
       <TeacherHeroBanner
         icon={<BookOpen className="w-6 h-6 stroke-[2.2]" />}
-        badge="Portal Pendidik • USH"
-        title="Kelas yang Diampu (My Classes)"
-        description={`Total ${totalClassesCount} kelas aktif dengan mahasiswa binaan Anda semester ini. Pantau perkembangan silabus, kehadiran, dan aktivitas pembelajaran tatap muka.`}
+        badge="Educator Portal • USH"
+        title="My Assigned Classes"
+        description={`Total of ${totalClassesCount} active classes with your learners this semester. Track syllabus progress, attendance, and live teaching sessions.`}
         image="/image/video-classes.png"
-        imageAlt="Kelas yang Diampu"
+        imageAlt="Assigned Classes"
         imageStyle="contain"
       />
 
       {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-slate-800">Daftar Rombel & Silabus</h2>
-          <p className="text-xs text-slate-500">Pilih kelas untuk melihat detail silabus atau update pertemuan</p>
+          <h2 className="text-base font-bold text-slate-800">Class Roster &amp; Syllabus</h2>
+          <p className="text-xs text-slate-500">Select a class to inspect syllabus details or update session progress</p>
         </div>
 
         {/* Search & Filter */}
@@ -61,7 +61,7 @@ export const TeacherClassesView: React.FC = () => {
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Cari kode atau nama kelas..."
+              placeholder="Search class code or name..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500 w-52 sm:w-64"
@@ -75,7 +75,7 @@ export const TeacherClassesView: React.FC = () => {
           >
             {programs.map((prog) => (
               <option key={prog} value={prog}>
-                {prog === 'All' ? 'Semua Program' : prog}
+                {prog === 'All' ? 'All Programs' : prog}
               </option>
             ))}
           </select>
@@ -115,18 +115,18 @@ export const TeacherClassesView: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5 text-slate-400" />
-                  <span>{c.enrolledCount} / {c.capacity} Mahasiswa</span>
+                  <span>{c.enrolledCount} / {c.capacity} Students</span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Award className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Rata-rata: {c.averageScore}</span>
+                  <span>Average: {c.averageScore}</span>
                 </div>
               </div>
 
               {/* Syllabus Progress */}
               <div className="pt-2">
                 <div className="flex items-center justify-between text-xs mb-1">
-                  <span className="text-slate-400 font-medium">Progres Silabus Pembelajaran</span>
+                  <span className="text-slate-400 font-medium">Syllabus Progress</span>
                   <span className="font-bold text-slate-800">{c.syllabusProgress}%</span>
                 </div>
                 <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -144,7 +144,7 @@ export const TeacherClassesView: React.FC = () => {
                 onClick={() => setSelectedClass(c)}
                 className="px-3.5 py-2 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-xl transition-all cursor-pointer flex items-center gap-1"
               >
-                <span>Kelola Kelas</span>
+                <span>Manage Class</span>
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
 
@@ -153,7 +153,7 @@ export const TeacherClassesView: React.FC = () => {
                 className="px-3.5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <Video className="w-3.5 h-3.5" />
-                <span>Buka Room Zoom</span>
+                <span>Open Zoom Room</span>
               </button>
             </div>
           </div>
@@ -180,12 +180,12 @@ export const TeacherClassesView: React.FC = () => {
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Kelas ini berfokus pada pelatihan intensif dengan {selectedClass.enrolledCount} mahasiswa terdaftar.
-              Silabus terdiri dari {selectedClass.activeModules} modul interaktif.
+              This class focuses on intensive training with {selectedClass.enrolledCount} enrolled students.
+              The syllabus consists of {selectedClass.activeModules} interactive modules.
             </p>
 
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
-              <span className="text-xs font-bold text-slate-700">Sesuaikan Progres Modul:</span>
+              <span className="text-xs font-bold text-slate-700">Adjust Module Progress:</span>
               <div className="flex items-center gap-3">
                 <input
                   type="range"
@@ -209,7 +209,7 @@ export const TeacherClassesView: React.FC = () => {
                 onClick={() => setSelectedClass(null)}
                 className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
               >
-                Tutup
+                Close
               </button>
               <button
                 onClick={() => {
@@ -218,7 +218,7 @@ export const TeacherClassesView: React.FC = () => {
                 }}
                 className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs"
               >
-                Simpan Perubahan
+                Save Changes
               </button>
             </div>
           </div>

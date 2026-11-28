@@ -210,7 +210,7 @@ export function useAnnouncements() {
     adminApi
       .updateAnnouncementStatus(id, status)
       .then(() => showToast(`Announcement status updated to ${status}.`))
-      .catch(() => showToast('Gagal menyimpan status pengumuman ke server.'));
+      .catch(() => showToast('Failed to save announcement status to server.'));
   };
 
   const deleteAnnouncement = async (id: string) => {

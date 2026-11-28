@@ -65,7 +65,7 @@ export function useMasterFeedback(initialTab: MasterFeedbackTab = 'overview') {
             category: 'Individual Assignment' as const,
             categoryColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
             date: s.date || 'Baru saja',
-            title: `${s.taskTitle} (Skor: ${s.currentScore}/${s.maxScore})`,
+            title: `${s.taskTitle} (Score: ${s.currentScore}/${s.maxScore})`,
             summary: s.notes || 'Penilaian selesai diberikan oleh pengajar.',
             authorName: s.gradedBy || 'Dr. Maya Lin, M.Hum.',
             authorRole: 'English Tutor',

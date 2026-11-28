@@ -41,7 +41,7 @@ const DEFAULT_STUDENTS: StudentRosterItem[] = [
     averageScore: 88,
     completedTasks: 10,
     totalTasks: 12,
-    lastActive: '2 jam yang lalu',
+    lastActive: '2 hours ago',
     status: 'Active',
   },
   {
@@ -55,7 +55,7 @@ const DEFAULT_STUDENTS: StudentRosterItem[] = [
     averageScore: 92,
     completedTasks: 11,
     totalTasks: 12,
-    lastActive: '4 jam yang lalu',
+    lastActive: '4 hours ago',
     status: 'Active',
   },
   {
@@ -69,7 +69,7 @@ const DEFAULT_STUDENTS: StudentRosterItem[] = [
     averageScore: 78,
     completedTasks: 7,
     totalTasks: 10,
-    lastActive: 'Kemarin',
+    lastActive: 'Yesterday',
     status: 'Active',
   },
   {
@@ -83,7 +83,7 @@ const DEFAULT_STUDENTS: StudentRosterItem[] = [
     averageScore: 84,
     completedTasks: 8,
     totalTasks: 9,
-    lastActive: '3 jam yang lalu',
+    lastActive: '3 hours ago',
     status: 'Active',
   },
   {
@@ -97,7 +97,7 @@ const DEFAULT_STUDENTS: StudentRosterItem[] = [
     averageScore: 62,
     completedTasks: 4,
     totalTasks: 12,
-    lastActive: '3 hari yang lalu',
+    lastActive: '3 days ago',
     status: 'At Risk',
   },
 ];
@@ -138,7 +138,7 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
   }, [students, searchQuery, selectedClass]);
 
   const handleSendFeedback = (name: string) => {
-    setToastMessage(`Membuka form MasterFeedback untuk ${name}`);
+    setToastMessage(`Opening MasterFeedback form for ${name}`);
     setTimeout(() => {
       setToastMessage(null);
       if (onNavigate) onNavigate('teacher-feedback');
@@ -157,23 +157,23 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
       {/* Hero Banner with Illustration */}
       <TeacherHeroBanner
         icon={<Users className="w-6 h-6 stroke-[2.2]" />}
-        badge="Portal Pendidik • USH"
-        title="Daftar Mahasiswa Binaan (Student Roster)"
-        description="Direktori lengkap mahasiswa peserta program bimbingan, pantau tingkat kehadiran, rata-rata skor tugas, dan progres keaktifan belajar."
+        badge="Educator Portal • USH"
+        title="Student Roster"
+        description="Complete directory of students in your assigned classes. Monitor attendance rates, average assignment scores, and learning engagement."
         image="/image/superadmin/hero-users.png"
-        imageAlt="Direktori Mahasiswa Binaan"
+        imageAlt="Student Roster Directory"
         imageStyle="contain"
       />
 
-      {/* Fase 4 PRD: Pembagian Grup Siswa */}
+      {/* Student Group Management */}
       <TeacherGroupsSection />
 
       {/* Header & Filter */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-slate-800">Daftar Mahasiswa Aktif</h2>
+          <h2 className="text-base font-bold text-slate-800">Active Students</h2>
           <p className="text-xs text-slate-500">
-            Menampilkan <strong>{filtered.length} mahasiswa</strong> terdaftar dalam bimbingan Anda.
+            Showing <strong>{filtered.length} students</strong> enrolled under your supervision.
           </p>
         </div>
 
@@ -183,7 +183,7 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Cari nama atau NIM..."
+              placeholder="Search name or Student ID..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500 w-52 sm:w-64"
@@ -197,7 +197,7 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
           >
             {classOptions.map((cls) => (
               <option key={cls} value={cls}>
-                {cls === 'All' ? 'Semua Kelas' : `Kelas ${cls}`}
+                {cls === 'All' ? 'All Classes' : `Class ${cls}`}
               </option>
             ))}
           </select>
@@ -210,13 +210,13 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 border-b border-slate-100 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
               <tr>
-                <th className="py-3.5 px-4">Mahasiswa</th>
-                <th className="py-3.5 px-4">Kelas & Program</th>
-                <th className="py-3.5 px-4 text-center">Kehadiran</th>
-                <th className="py-3.5 px-4 text-center">Rata-rata Skor</th>
-                <th className="py-3.5 px-4 text-center">Tugas Selesai</th>
+                <th className="py-3.5 px-4">Student</th>
+                <th className="py-3.5 px-4">Class &amp; Program</th>
+                <th className="py-3.5 px-4 text-center">Attendance</th>
+                <th className="py-3.5 px-4 text-center">Avg Score</th>
+                <th className="py-3.5 px-4 text-center">Tasks Completed</th>
                 <th className="py-3.5 px-4">Status</th>
-                <th className="py-3.5 px-4 text-right">Aksi</th>
+                <th className="py-3.5 px-4 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -280,7 +280,7 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
                           : 'bg-red-50 text-red-700'
                       }`}
                     >
-                      {s.status === 'Active' ? 'Aktif' : 'Perlu Pendampingan'}
+                      {s.status === 'Active' ? 'Active' : 'Needs Support'}
                     </span>
                   </td>
 
@@ -290,7 +290,7 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
                       className="px-3 py-1.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold rounded-lg transition-all cursor-pointer inline-flex items-center gap-1 shadow-2xs"
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
-                      <span>Beri Feedback</span>
+                      <span>Give Feedback</span>
                     </button>
                   </td>
                 </tr>

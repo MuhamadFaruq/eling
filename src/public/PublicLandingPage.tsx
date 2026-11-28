@@ -21,11 +21,11 @@ interface PublicLandingPageProps {
 
 const PUBLIC_AI_ANSWERS: Record<string, string> = {
   education:
-    'Elingway mendukung sekolah & universitas (seperti USH & SMAK PNK) dengan LearnSpace multimodal, bank soal 5 tipe / 6 skill, MasterFeedback AI+Tutor, dan monitoring SMF (MOELAS, FUSPOEL, OSEL-OSE).',
+    'Elingway empowers schools and universities (such as USH & SMAK PNK) with multimodal LearnSpace, 5-type / 6-skill assessments, AI + Tutor MasterFeedback, and SMF monitoring (MOELAS, FUSPOEL, OSEL-OSE).',
   corporate:
-    'Untuk perusahaan, program GLORY & EXCLUSIVE menyediakan pelatihan Business English, Presentation Skills, dan analitik kompetensi karyawan yang terukur per kuartal.',
+    'For enterprises, our GLORY & EXCLUSIVE programs deliver Business English, Presentation Skills, and measurable quarterly workforce proficiency analytics.',
   analytics:
-    'Standardized Monitoring Framework (SMF) Elingway mengintegrasikan MOELAS, FUSPOEL, dan OSEL-OSE untuk mendeteksi siswa berisiko sejak dini dan menyajikan laporan eksekutif otomatis.',
+    'Elingway\'s Standardized Monitoring Framework (SMF) integrates MOELAS, FUSPOEL, and OSEL-OSE to identify at-risk learners early and generate executive reports automatically.',
 };
 
 const PROGRAMS = [
@@ -83,11 +83,11 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
     if (!q) return;
     if (q.includes('toefl') || q.includes('test') || q.includes('triumph')) {
       setAiResponse(
-        'Program TRIUMPH kami dirancang khusus untuk persiapan TOEFL ITP/iBT, IELTS, & TOEIC dengan simulasi berbatas waktu, 6 skill wajib, dan analitik MOELAS.',
+        'Our TRIUMPH program is specifically designed for TOEFL ITP/iBT, IELTS, & TOEIC preparation with timed simulations, 6 core skills, and MOELAS analytics.',
       );
     } else if (q.includes('smf') || q.includes('analytics') || q.includes('monitor')) {
       setAiResponse(PUBLIC_AI_ANSWERS.analytics);
-    } else if (q.includes('corp') || q.includes('bisnis') || q.includes('glory')) {
+    } else if (q.includes('corp') || q.includes('business') || q.includes('glory')) {
       setAiResponse(PUBLIC_AI_ANSWERS.corporate);
     } else {
       setAiResponse(PUBLIC_AI_ANSWERS.education);
@@ -177,7 +177,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                 Transforming Language Learning Through Technology, Assessment, and Learning Analytics.
               </p>
               <p className="text-xs sm:text-[13px] text-slate-600 font-medium leading-relaxed max-w-md">
-                Menghadirkan pembelajaran bahasa Inggris yang lebih terstruktur, terukur, dan adaptif melalui teknologi.
+                Delivering structured, measurable, and adaptive English learning powered by AI and our Standardized Monitoring Framework (SMF).
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -432,7 +432,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
             </span>
             <h3 className="text-xl font-black">Standardized Monitoring Framework</h3>
             <p className="text-xs text-slate-300 leading-relaxed">
-              Pemantauan pembelajaran berbasis data ilmiah yang menyatukan asesmen, persepsi feedback, dan keterlibatan belajar siswa.
+              Evidence-based learning monitoring that unifies assessment performance, feedback perception, and student engagement.
             </p>
           </div>
           <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -495,16 +495,16 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
             {partnerSubmitted ? (
               <div className="p-6 text-center space-y-3">
                 <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
-                <p className="text-sm font-extrabold text-slate-800">Terima kasih!</p>
+                <p className="text-sm font-extrabold text-slate-800">Thank You!</p>
                 <p className="text-xs text-slate-500">
-                  Permintaan kemitraan untuk <strong>{partnerOrg}</strong> telah diterima. Tim Elingway akan menghubungi Anda melalui <strong>{partnerEmail}</strong>.
+                  Your partnership inquiry for <strong>{partnerOrg}</strong> has been received. The Elingway team will reach out to <strong>{partnerEmail}</strong>.
                 </p>
                 <button
                   type="button"
                   onClick={() => setIsPartnerModalOpen(false)}
                   className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
                 >
-                  Tutup
+                  Close
                 </button>
               </div>
             ) : (
@@ -517,20 +517,20 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               >
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Nama Institusi / Perusahaan
+                    Institution / Company Name
                   </label>
                   <input
                     type="text"
                     required
                     value={partnerOrg}
                     onChange={(e) => setPartnerOrg(e.target.value)}
-                    placeholder="mis. Universitas Sugeng Hartono"
+                    placeholder="e.g. Universitas Sugeng Hartono"
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Email Resmi
+                    Official Email
                   </label>
                   <input
                     type="email"
@@ -543,7 +543,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Kategori Organisasi
+                    Organization Category
                   </label>
                   <select
                     value={partnerType}
@@ -551,7 +551,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
                   >
                     <option>University / Higher Education</option>
-                    <option>Secondary School (SMA / SMK)</option>
+                    <option>Secondary School (High School)</option>
                     <option>Corporate / Enterprise</option>
                     <option>Language Center</option>
                   </select>
@@ -562,13 +562,13 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                     onClick={() => setIsPartnerModalOpen(false)}
                     className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
                   >
-                    Batal
+                    Cancel
                   </button>
                   <button
                     type="submit"
                     className="px-4 py-2 rounded-xl bg-[#FACC15] hover:bg-amber-400 text-slate-900 text-xs font-extrabold cursor-pointer"
                   >
-                    Kirim Permintaan
+                    Submit Inquiry
                   </button>
                 </div>
               </form>

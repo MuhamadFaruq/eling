@@ -43,7 +43,7 @@ const getCategoryVisual = (label: string): CategoryVisual => {
   const lower = label.toLowerCase();
   if (lower.includes('form-focused') || lower.includes('grammar')) {
     return {
-      subtitle: 'Latihan terfokus pada grammar, kosakata, dan struktur kalimat per unit.',
+      subtitle: 'Focused exercises on grammar, vocabulary, and sentence structure per unit.',
       accentBg: 'bg-emerald-50',
       accentText: 'text-emerald-700',
       borderHover: 'hover:border-emerald-300',
@@ -52,7 +52,7 @@ const getCategoryVisual = (label: string): CategoryVisual => {
   }
   if (lower.includes('quiz')) {
     return {
-      subtitle: 'Kuis interaktif berbatas waktu dengan penilaian otomatis per unit.',
+      subtitle: 'Timed interactive quizzes with automatic grading per unit.',
       accentBg: 'bg-indigo-50',
       accentText: 'text-indigo-700',
       borderHover: 'hover:border-indigo-300',
@@ -61,7 +61,7 @@ const getCategoryVisual = (label: string): CategoryVisual => {
   }
   if (lower.includes('individual')) {
     return {
-      subtitle: 'Tugas individu berupa jawaban langsung (Direct Answer) atau unggah file.',
+      subtitle: 'Individual assignments via direct answer or file upload.',
       accentBg: 'bg-purple-50',
       accentText: 'text-purple-700',
       borderHover: 'hover:border-purple-300',
@@ -70,7 +70,7 @@ const getCategoryVisual = (label: string): CategoryVisual => {
   }
   if (lower.includes('group')) {
     return {
-      subtitle: 'Proyek kolaborasi kelompok bersama anggota tim kelas yang ditentukan Teacher.',
+      subtitle: 'Collaborative group projects with class teammates assigned by the Teacher.',
       accentBg: 'bg-rose-50',
       accentText: 'text-rose-700',
       borderHover: 'hover:border-rose-300',
@@ -79,7 +79,7 @@ const getCategoryVisual = (label: string): CategoryVisual => {
   }
   if (lower.includes('achievement') || lower.includes('test')) {
     return {
-      subtitle: 'Tes evaluasi kompetensi menyeluruh (6 Skill & Test Sections) di akhir periode.',
+      subtitle: 'Comprehensive competency evaluation tests (6 Skills & Test Sections) at period end.',
       accentBg: 'bg-amber-50',
       accentText: 'text-amber-700',
       borderHover: 'hover:border-amber-300',
@@ -87,7 +87,7 @@ const getCategoryVisual = (label: string): CategoryVisual => {
     };
   }
   return {
-    subtitle: 'Kategori assessment kustom yang dikelola oleh Superadmin.',
+    subtitle: 'Custom assessment category managed by Superadmin.',
     accentBg: 'bg-slate-100',
     accentText: 'text-slate-700',
     borderHover: 'hover:border-slate-300',
@@ -200,10 +200,10 @@ export const AssessmentView: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-slate-100 px-5 py-4 shadow-xs">
                 <div>
                   <h2 className="text-base font-extrabold text-slate-800">
-                    Pilih Kategori Assessment
+                    Select Assessment Category
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Struktur kategori diselaraskan dengan portal Student. Klik salah satu kartu untuk mengelola daftar unit & assessment-nya.
+                    Category structure aligned with the Student portal. Click any card to manage its units and assessments.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -213,7 +213,7 @@ export const AssessmentView: React.FC = () => {
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
                   >
                     <LayoutGrid className="w-3.5 h-3.5" />
-                    <span>Lihat Semua ({allAssessments.length})</span>
+                    <span>View All ({allAssessments.length})</span>
                   </button>
                   <button
                     type="button"
@@ -221,7 +221,7 @@ export const AssessmentView: React.FC = () => {
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer transition-colors"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Buat Assessment</span>
+                    <span>Create Assessment</span>
                   </button>
                 </div>
               </div>
@@ -268,12 +268,12 @@ export const AssessmentView: React.FC = () => {
 
                       <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
                         <span className="font-semibold text-slate-500">
-                          {activeCount} Aktif / Terjadwal
+                          {activeCount} Active / Scheduled
                         </span>
                         <span
                           className={`inline-flex items-center gap-1 font-bold ${visual.accentText} group-hover:translate-x-0.5 transition-transform`}
                         >
-                          <span>Kelola Kategori</span>
+                          <span>Manage Category</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </span>
                       </div>
@@ -295,7 +295,7 @@ export const AssessmentView: React.FC = () => {
                     className="inline-flex items-center gap-1.5 font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Semua Kategori</span>
+                    <span>All Categories</span>
                   </button>
                   <span className="text-slate-300">/</span>
                   <span
@@ -304,7 +304,7 @@ export const AssessmentView: React.FC = () => {
                     }`}
                   >
                     {selectedCategoryCard === '__ALL__'
-                      ? 'Semua Assessment'
+                      ? 'All Assessments'
                       : selectedCategoryCard}
                   </span>
                 </div>
@@ -316,8 +316,8 @@ export const AssessmentView: React.FC = () => {
                   <Plus className="w-3.5 h-3.5" />
                   <span>
                     {selectedCategoryCard === '__ALL__'
-                      ? 'Buat Assessment'
-                      : `Tambah ${selectedCategoryCard}`}
+                      ? 'Create Assessment'
+                      : `Add ${selectedCategoryCard}`}
                   </span>
                 </button>
               </div>

@@ -294,7 +294,7 @@ export const StudentAnnouncementsView: React.FC = () => {
             <div className="divide-y divide-slate-100">
               {filteredItems.length === 0 ? (
                 <div className="py-10 text-center text-xs text-slate-500">
-                  Tidak ada pengumuman yang sesuai dengan filter.
+                  No announcements match your filters.
                 </div>
               ) : (
                 filteredItems.map((item) => {
@@ -466,7 +466,7 @@ export const StudentAnnouncementsView: React.FC = () => {
                 onClick={() => setSelectedItem(null)}
                 className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
               >
-                Tutup
+                Close
               </button>
             </div>
           </div>

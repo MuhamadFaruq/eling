@@ -78,7 +78,7 @@ export function useTeacherGrading() {
             : s
         )
       );
-      showToast(`Nilai ${gradeInput} berhasil disimpan ke MySQL untuk ${current.studentName}.`);
+      showToast(`Score ${gradeInput} saved to MySQL for ${current.studentName}.`);
       setSelectedSubmission(null);
     } catch {
       setSubmissions((prev) =>
@@ -93,7 +93,7 @@ export function useTeacherGrading() {
             : s
         )
       );
-      showToast(`Nilai ${gradeInput} diperbarui secara lokal untuk ${current.studentName}.`);
+      showToast(`Score ${gradeInput} updated locally for ${current.studentName}.`);
       setSelectedSubmission(null);
     }
   };

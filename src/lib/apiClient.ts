@@ -129,7 +129,7 @@ export async function downloadAuthenticatedFile(
     headers: {},
   });
   if (!res.ok) {
-    throw new Error('Gagal mengunduh berkas lampiran');
+    throw new Error('Failed to download attachment file');
   }
 
   const disposition = res.headers.get('content-disposition') || '';

@@ -50,14 +50,14 @@ export const TeacherProposalSection: React.FC<{
         description: description.trim(),
       });
       if (res?.success) {
-        onNotify('Usulan berhasil dikirim ke Superadmin untuk persetujuan (Approval).');
+        onNotify('Proposal submitted to Superadmin for approval.');
         setTitle('');
         setDescription('');
         setIsOpen(false);
         load();
       }
     } catch {
-      onNotify('Gagal mengirim usulan ke Superadmin.');
+      onNotify('Failed to submit proposal to Superadmin.');
     } finally {
       setSubmitting(false);
     }
@@ -72,10 +72,10 @@ export const TeacherProposalSection: React.FC<{
           </div>
           <div>
             <h3 className="text-sm font-extrabold text-slate-800">
-              Pengajuan Materi & Usulan ke Superadmin
+              Submit Material &amp; Course Proposals to Superadmin
             </h3>
             <p className="text-xs text-slate-500">
-              Kirim usulan materi baru, perubahan kursus, atau soal untuk mendapatkan ACC Superadmin.
+              Submit new materials, course updates, or assessment questions for Superadmin approval.
             </p>
           </div>
         </div>
@@ -85,7 +85,7 @@ export const TeacherProposalSection: React.FC<{
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Ajukan Usulan</span>
+          <span>Submit Proposal</span>
         </button>
       </div>
 
@@ -103,7 +103,7 @@ export const TeacherProposalSection: React.FC<{
                 <p className="text-[11px] text-slate-500 mt-0.5 truncate">{p.description}</p>
                 {p.reviewNote && (
                   <p className="text-[10.5px] text-indigo-600 mt-0.5">
-                    Catatan Superadmin: {p.reviewNote}
+                    Superadmin Note: {p.reviewNote}
                   </p>
                 )}
               </div>
@@ -135,7 +135,7 @@ export const TeacherProposalSection: React.FC<{
           <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
               <h3 className="text-sm font-extrabold text-slate-800">
-                Ajukan Usulan ke Superadmin
+                Submit Proposal to Superadmin
               </h3>
               <button
                 type="button"
@@ -147,19 +147,19 @@ export const TeacherProposalSection: React.FC<{
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Judul Usulan</label>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Proposal Title</label>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Contoh: Tambahan Video Speaking Unit 4"
+                  placeholder="e.g. Additional Unit 4 Speaking Video"
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Jenis Usulan</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Proposal Type</label>
                   <select
                     value={proposalType}
                     onChange={(e) => setProposalType(e.target.value as any)}
@@ -185,13 +185,13 @@ export const TeacherProposalSection: React.FC<{
                 </div>
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Deskripsi / Alasan</label>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Description / Rationale</label>
                 <textarea
                   rows={3}
                   required
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Jelaskan detail materi atau perubahan yang diusulkan..."
+                  placeholder="Describe the proposed material or update in detail..."
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
                 />
               </div>
@@ -201,14 +201,14 @@ export const TeacherProposalSection: React.FC<{
                   onClick={() => setIsOpen(false)}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
                 >
-                  Batal
+                  Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
                   className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 cursor-pointer"
                 >
-                  {submitting ? 'Mengirim...' : 'Kirim ke Superadmin'}
+                  {submitting ? 'Submitting...' : 'Submit to Superadmin'}
                 </button>
               </div>
             </form>

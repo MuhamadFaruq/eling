@@ -65,7 +65,7 @@ export const UnitContentSection: React.FC<{
                   : 'Unit Smartbook — Multimodal Content'}
             </h3>
             <p className="text-[11px] text-slate-500">
-              Materi resmi berbasis Unit dari Superadmin ({filtered.length} modul tersedia)
+              Official unit-based learning materials from Superadmin ({filtered.length} modules available)
             </p>
           </div>
         </div>
@@ -121,8 +121,8 @@ export const UnitContentSection: React.FC<{
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>
               {activeItem.progressStatus === 'completed'
-                ? `Selesai${activeItem.quizScore !== null ? ` (Skor ${activeItem.quizScore})` : ''}`
-                : 'Tandai Unit Selesai'}
+                ? `Completed${activeItem.quizScore !== null ? ` (Score ${activeItem.quizScore})` : ''}`
+                : 'Mark Unit Complete'}
             </span>
           </button>
         </div>
@@ -202,7 +202,7 @@ export const UnitContentSection: React.FC<{
               onClick={() => handleQuizSubmit(activeItem)}
               className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
             >
-              Periksa Jawaban & Simpan Progres
+              Check Answer &amp; Save Progress
             </button>
           </div>
         )}

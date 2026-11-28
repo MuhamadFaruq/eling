@@ -20,10 +20,10 @@ interface SmfSurveyRecord {
 }
 
 const FUSPOEL_FIELDS = [
-  { key: 'feedbackQuality', label: 'Feedback Quality (Kejelasan & ketepatan feedback)' },
-  { key: 'usefulness', label: 'Usefulness (Manfaat feedback untuk perbaikan)' },
-  { key: 'satisfaction', label: 'Satisfaction (Kepuasan terhadap MasterFeedback)' },
-  { key: 'perception', label: 'Perception (Persepsi efektivitas pembelajaran online)' },
+  { key: 'feedbackQuality', label: 'Feedback Quality (Clarity & accuracy of feedback)' },
+  { key: 'usefulness', label: 'Usefulness (Helpfulness of feedback for improvement)' },
+  { key: 'satisfaction', label: 'Satisfaction (Satisfaction with MasterFeedback)' },
+  { key: 'perception', label: 'Perception (Perceived effectiveness of online learning)' },
 ];
 
 const OSEL_FIELDS = [
@@ -93,13 +93,13 @@ export const SmfReflectionSection: React.FC = () => {
       });
       if (res?.success) {
         setFeedbackMsg(
-          `Instrumen ${activeForm === 'FUSPOEL' ? 'FUSPOEL' : 'OSEL–OSE'} berhasil dikirim ke SMF Analytics!`,
+          `${activeForm === 'FUSPOEL' ? 'FUSPOEL' : 'OSEL–OSE'} instrument submitted to SMF Analytics!`,
         );
         setReflectionNote('');
         load();
       }
     } catch {
-      setFeedbackMsg('Gagal menyimpan refleksi SMF.');
+      setFeedbackMsg('Failed to save SMF reflection.');
     } finally {
       setSubmitting(false);
     }
@@ -128,12 +128,12 @@ export const SmfReflectionSection: React.FC = () => {
               AI-Powered SMF Check-In (MOELAS · FUSPOEL · OSEL–OSE)
             </h3>
             <p className="text-xs text-slate-500">
-              Pantau skor asesmen MOELAS Anda &amp; kirim refleksi FUSPOEL / OSEL–OSE untuk rekomendasi belajar adaptif.
+              Track your MOELAS assessment scores &amp; submit FUSPOEL / OSEL–OSE reflections for adaptive learning insights.
             </p>
           </div>
         </div>
         <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-bold">
-          {surveys.length} Check-In Tersimpan
+          {surveys.length} Check-Ins Saved
         </span>
       </div>
 
@@ -173,7 +173,7 @@ export const SmfReflectionSection: React.FC = () => {
             }`}
           >
             <HeartHandshake className="w-3.5 h-3.5" />
-            <span>Isi Survei FUSPOEL (Feedback)</span>
+            <span>Complete FUSPOEL Survey (Feedback)</span>
           </button>
           <button
             type="button"
@@ -185,7 +185,7 @@ export const SmfReflectionSection: React.FC = () => {
             }`}
           >
             <Target className="w-3.5 h-3.5" />
-            <span>Isi Refleksi OSEL–OSE (Engagement)</span>
+            <span>Complete OSEL–OSE Reflection (Engagement)</span>
           </button>
         </div>
 
@@ -218,13 +218,13 @@ export const SmfReflectionSection: React.FC = () => {
 
         <div>
           <label className="block text-[11px] font-bold text-slate-700 mb-1">
-            Catatan Refleksi Belajar (Opsional — dibaca oleh Teacher &amp; SMF Analytics)
+            Learning Reflection Note (Optional — shared with Teacher &amp; SMF Analytics)
           </label>
           <textarea
             rows={2}
             value={reflectionNote}
             onChange={(e) => setReflectionNote(e.target.value)}
-            placeholder="Ceritakan pengalaman belajar, kendala, atau strategi yang paling membantu minggu ini..."
+            placeholder="Share your learning experience, challenges, or strategies that helped you most this week..."
             className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-indigo-500"
           />
         </div>
@@ -237,7 +237,7 @@ export const SmfReflectionSection: React.FC = () => {
             </span>
           ) : (
             <span className="text-[11px] text-slate-400">
-              Skala 1 (Sangat Kurang) – 5 (Sangat Baik)
+              Scale: 1 (Poor) – 5 (Excellent)
             </span>
           )}
           <button
@@ -246,7 +246,7 @@ export const SmfReflectionSection: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold cursor-pointer transition-colors"
           >
             <Send className="w-3.5 h-3.5" />
-            <span>{submitting ? 'Menyimpan...' : `Kirim ${activeForm === 'FUSPOEL' ? 'FUSPOEL' : 'OSEL–OSE'}`}</span>
+            <span>{submitting ? 'Saving...' : `Submit ${activeForm === 'FUSPOEL' ? 'FUSPOEL' : 'OSEL–OSE'}`}</span>
           </button>
         </div>
       </form>

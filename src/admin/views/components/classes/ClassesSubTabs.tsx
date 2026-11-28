@@ -23,11 +23,11 @@ export const TutorAssignmentTabView: React.FC<{
           Tutor Assignment (Read-Only)
         </h3>
         <p className="text-xs text-slate-500 mt-0.5">
-          Penentuan dan penugasan Teacher/Tutor untuk setiap kelas dilakukan oleh Superadmin.
+          Teacher/Tutor assignment for each class is managed exclusively by Superadmin.
         </p>
       </div>
       <span className="px-3 py-1.5 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 text-[11px] font-bold">
-        Ditentukan oleh Superadmin
+        Assigned by Superadmin
       </span>
     </div>
 
@@ -64,7 +64,7 @@ export const TutorAssignmentTabView: React.FC<{
                     : 'bg-slate-100 text-slate-700'
                 }`}
               >
-                {isPending ? 'Menunggu Penentuan Superadmin' : c.tutorName}
+                {isPending ? 'Pending Superadmin Assignment' : c.tutorName}
               </span>
             </div>
           </div>

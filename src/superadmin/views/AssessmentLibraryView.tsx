@@ -59,7 +59,7 @@ const getLibraryCategoryMeta = (label: string): LibraryCategoryMeta => {
   const lower = label.toLowerCase();
   if (lower.includes('form-focused') || lower.includes('grammar')) {
     return {
-      subtitle: 'Bank latihan grammar, kosakata, & struktur kalimat per unit.',
+      subtitle: 'Grammar, vocabulary, and sentence structure practice bank per unit.',
       accentBg: 'bg-emerald-50',
       accentText: 'text-emerald-700',
       borderHover: 'hover:border-emerald-300',
@@ -68,7 +68,7 @@ const getLibraryCategoryMeta = (label: string): LibraryCategoryMeta => {
   }
   if (lower.includes('quiz')) {
     return {
-      subtitle: 'Kuis interaktif berbatas waktu, pengaturan timer, attempt, & review policy.',
+      subtitle: 'Timed interactive quizzes with timer, attempt, and review policy settings.',
       accentBg: 'bg-indigo-50',
       accentText: 'text-indigo-700',
       borderHover: 'hover:border-indigo-300',
@@ -77,7 +77,7 @@ const getLibraryCategoryMeta = (label: string): LibraryCategoryMeta => {
   }
   if (lower.includes('individual')) {
     return {
-      subtitle: 'Tugas individu, rubrik penilaian writing/speaking, & panduan Direct Answer.',
+      subtitle: 'Individual assignments, writing/speaking rubrics, and Direct Answer guidelines.',
       accentBg: 'bg-purple-50',
       accentText: 'text-purple-700',
       borderHover: 'hover:border-purple-300',
@@ -86,7 +86,7 @@ const getLibraryCategoryMeta = (label: string): LibraryCategoryMeta => {
   }
   if (lower.includes('group')) {
     return {
-      subtitle: 'Proyek kolaborasi kelompok & rubrik evaluasi tim lintas unit.',
+      subtitle: 'Collaborative group projects and cross-unit team evaluation rubrics.',
       accentBg: 'bg-rose-50',
       accentText: 'text-rose-700',
       borderHover: 'hover:border-rose-300',
@@ -95,7 +95,7 @@ const getLibraryCategoryMeta = (label: string): LibraryCategoryMeta => {
   }
   if (lower.includes('achievement') || lower.includes('test')) {
     return {
-      subtitle: 'Paket ujian Mid-Term / Final (6 Skill, Sequential/Flexible Test Sections).',
+      subtitle: 'Mid-Term / Final exam packages (6 Skills, Sequential/Flexible Test Sections).',
       accentBg: 'bg-amber-50',
       accentText: 'text-amber-700',
       borderHover: 'hover:border-amber-300',
@@ -103,7 +103,7 @@ const getLibraryCategoryMeta = (label: string): LibraryCategoryMeta => {
     };
   }
   return {
-    subtitle: 'Kategori assessment kustom yang dikelola Superadmin.',
+    subtitle: 'Custom assessment category managed by Superadmin.',
     accentBg: 'bg-slate-100',
     accentText: 'text-slate-700',
     borderHover: 'hover:border-slate-300',
@@ -329,7 +329,7 @@ export const AssessmentLibraryView: React.FC = () => {
                 if (selectedRecord) {
                   setPreviewRecord(selectedRecord);
                 } else {
-                  notify('Pilih salah satu assessment terlebih dahulu.');
+                  notify('Please select an assessment item first.');
                 }
               },
             }}
@@ -430,10 +430,10 @@ export const AssessmentLibraryView: React.FC = () => {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-extrabold text-[#111C4E]">
-                  Pilih Kategori Assessment
+                  Select Assessment Category
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Struktur kategori diselaraskan dengan portal Student. Klik salah satu kartu untuk mengelola bank soal, paket tes, rubrik, & pengaturan quiz-nya.
+                  Category structure aligned with the Student portal. Click any card to manage its question banks, test packages, rubrics, and quiz settings.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -443,7 +443,7 @@ export const AssessmentLibraryView: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
                 >
                   <Tag className="w-3.5 h-3.5" />
-                  <span>Atur Kategori</span>
+                  <span>Manage Categories</span>
                 </button>
                 <button
                   type="button"
@@ -451,7 +451,7 @@ export const AssessmentLibraryView: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer transition-colors"
                 >
                   <Settings2 className="w-3.5 h-3.5" />
-                  <span>Soal & Pengaturan Quiz</span>
+                  <span>Questions &amp; Quiz Settings</span>
                 </button>
                 <button
                   type="button"
@@ -462,7 +462,7 @@ export const AssessmentLibraryView: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#111C4E] hover:bg-slate-800 text-white text-xs font-bold cursor-pointer transition-colors"
                 >
                   <LayoutGrid className="w-3.5 h-3.5" />
-                  <span>Lihat Semua ({records.length})</span>
+                  <span>View All ({records.length})</span>
                 </button>
               </div>
             </div>
@@ -498,7 +498,7 @@ export const AssessmentLibraryView: React.FC = () => {
                         <span
                           className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${meta.accentBg} ${meta.accentText}`}
                         >
-                          {matchingItems.length} {matchingItems.length === 1 ? 'Paket' : 'Paket'}
+                          {matchingItems.length} {matchingItems.length === 1 ? 'Package' : 'Packages'}
                         </span>
                       </div>
 
@@ -514,12 +514,12 @@ export const AssessmentLibraryView: React.FC = () => {
 
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
                       <span className="font-semibold text-slate-500">
-                        {publishedCount} Published{totalQuestions > 0 ? ` • ${totalQuestions} Soal` : ''}
+                        {publishedCount} Published{totalQuestions > 0 ? ` • ${totalQuestions} Questions` : ''}
                       </span>
                       <span
                         className={`inline-flex items-center gap-1 font-bold ${meta.accentText} group-hover:translate-x-0.5 transition-transform`}
                       >
-                        <span>Kelola Item</span>
+                        <span>Manage Items</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </span>
                     </div>
@@ -549,7 +549,7 @@ export const AssessmentLibraryView: React.FC = () => {
                   className="inline-flex items-center gap-1.5 font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Semua Kategori</span>
+                  <span>All Categories</span>
                 </button>
                 <span className="text-slate-300">/</span>
                 <span
@@ -560,7 +560,7 @@ export const AssessmentLibraryView: React.FC = () => {
                   }`}
                 >
                   {selectedCategoryCard === '__ALL__'
-                    ? 'Semua Assessment Library'
+                    ? 'All Assessment Library'
                     : selectedCategoryCard}
                 </span>
               </div>
@@ -570,7 +570,7 @@ export const AssessmentLibraryView: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer transition-colors"
               >
                 <Settings2 className="w-3.5 h-3.5" />
-                <span>Kelola Soal & Pengaturan</span>
+                <span>Manage Questions &amp; Settings</span>
               </button>
             </div>
 
@@ -833,7 +833,7 @@ export const AssessmentLibraryView: React.FC = () => {
                   onClick: () => setEditingRecord({ ...r }),
                 },
                 {
-                  label: 'Soal & Pengaturan Quiz',
+                  label: 'Questions & Quiz Settings',
                   onClick: () => setIsBuilderModalOpen(true),
                 },
                 {
@@ -922,13 +922,13 @@ export const AssessmentLibraryView: React.FC = () => {
 
               <div className="grid grid-cols-3 gap-3 text-xs">
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <p className="text-[10.5px] font-bold text-slate-400 uppercase">Total Soal</p>
+                  <p className="text-[10.5px] font-bold text-slate-400 uppercase">Total Questions</p>
                   <p className="text-sm font-extrabold text-slate-800 mt-0.5">
                     {previewRecord.itemsCount ?? '-'} Items
                   </p>
                 </div>
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                  <p className="text-[10.5px] font-bold text-slate-400 uppercase">Terakhir Update</p>
+                  <p className="text-[10.5px] font-bold text-slate-400 uppercase">Last Updated</p>
                   <p className="text-sm font-extrabold text-slate-800 mt-0.5">
                     {previewRecord.lastUpdatedDate}
                   </p>
@@ -942,16 +942,16 @@ export const AssessmentLibraryView: React.FC = () => {
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/70 space-y-2">
-                <p className="text-[11px] font-bold text-slate-500 uppercase">Deskripsi</p>
+                <p className="text-[11px] font-bold text-slate-500 uppercase">Description</p>
                 <p className="text-xs text-slate-700 leading-relaxed">
-                  {previewRecord.description || 'Tidak ada deskripsi tambahan.'}
+                  {previewRecord.description || 'No additional description.'}
                 </p>
               </div>
 
               <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-100 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-extrabold text-[#111C4E]">
-                    Pratinjau Contoh Soal
+                    Sample Question Preview
                   </span>
                   <span className="text-[10.5px] font-semibold text-indigo-600">
                     Interactive Preview
@@ -1012,14 +1012,14 @@ export const AssessmentLibraryView: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
                 >
                   <Settings2 className="w-3.5 h-3.5" />
-                  <span>Kelola Soal & Pengaturan Quiz</span>
+                  <span>Manage Questions &amp; Quiz Settings</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPreviewRecord(null)}
                   className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
                 >
-                  Tutup
+                  Close
                 </button>
               </div>
             </div>
@@ -1041,7 +1041,7 @@ export const AssessmentLibraryView: React.FC = () => {
               <div>
                 <h3 className="text-sm font-extrabold text-[#111C4E]">Edit Assessment</h3>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Perubahan langsung tersimpan ke database MySQL.
+                  Changes are saved directly to the MySQL database.
                 </p>
               </div>
               <button
@@ -1078,13 +1078,13 @@ export const AssessmentLibraryView: React.FC = () => {
                       : a,
                   ),
                 );
-                notify(`Assessment "${editingRecord.title.trim()}" berhasil diperbarui.`, 'success');
+                notify(`Assessment "${editingRecord.title.trim()}" updated successfully.`, 'success');
                 setEditingRecord(null);
               }}
             >
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Judul Assessment
+                  Assessment Title
                 </label>
                 <input
                   type="text"
@@ -1099,7 +1099,7 @@ export const AssessmentLibraryView: React.FC = () => {
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Deskripsi
+                  Description
                 </label>
                 <textarea
                   rows={2}
@@ -1131,7 +1131,7 @@ export const AssessmentLibraryView: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Jumlah Soal (Items)
+                    Question Count (Items)
                   </label>
                   <input
                     type="number"
@@ -1203,7 +1203,7 @@ export const AssessmentLibraryView: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer"
                 >
                   <Settings2 className="w-3.5 h-3.5" />
-                  <span>Edit Soal & Pengaturan Quiz</span>
+                  <span>Edit Questions &amp; Quiz Settings</span>
                 </button>
                 <div className="flex items-center gap-2">
                   <button
@@ -1211,13 +1211,13 @@ export const AssessmentLibraryView: React.FC = () => {
                     onClick={() => setEditingRecord(null)}
                     className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-bold cursor-pointer"
                   >
-                    Batal
+                    Cancel
                   </button>
                   <button
                     type="submit"
                     className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer"
                   >
-                    Simpan Perubahan
+                    Save Changes
                   </button>
                 </div>
               </div>

@@ -99,7 +99,7 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
 
           <div className="px-3 py-2 rounded-xl bg-purple-50/70 border border-purple-100 text-[11px] text-purple-800 font-semibold flex items-center gap-2">
             <Users className="w-3.5 h-3.5 shrink-0 text-purple-600" />
-            <span>Penentuan Teacher dilakukan oleh Superadmin</span>
+            <span>Teacher assignment is managed by Superadmin</span>
           </div>
 
           <button

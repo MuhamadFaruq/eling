@@ -40,16 +40,16 @@ export const TeacherProposalsPanel: React.FC<{
     try {
       const res = await superadminApi.reviewProposal(id, {
         status,
-        reviewNote: status === 'Approved' ? 'Disetujui oleh Superadmin.' : 'Perlu revisi sebelum dipublikasikan.',
+        reviewNote: status === 'Approved' ? 'Approved by Superadmin.' : 'Needs revision before publishing.',
       });
       if (res?.success) {
         setProposals((prev) =>
           prev.map((p) => (p.id === id ? { ...p, status } : p))
         );
-        onNotify(`Usulan Teacher berhasil di-${status}.`, status === 'Approved' ? 'success' : 'info');
+        onNotify(`Teacher proposal marked as ${status}.`, status === 'Approved' ? 'success' : 'info');
       }
     } catch {
-      onNotify('Gagal memproses persetujuan usulan.', 'info');
+      onNotify('Failed to process proposal review.', 'info');
     }
   };
 
@@ -67,7 +67,7 @@ export const TeacherProposalsPanel: React.FC<{
               Teacher Proposals (Approval Queue)
             </h3>
             <p className="text-[11px] text-slate-500">
-              Pengajuan materi, perubahan kursus, atau soal dari Teacher yang menunggu ACC Superadmin.
+              Material, course update, or question proposals from Teachers awaiting Superadmin approval.
             </p>
           </div>
         </div>

@@ -255,7 +255,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }[] = [
     {
       key: 'learners',
-      label: 'Learners (Data Siswa)',
+      label: 'Learners',
       icon: <Users className="w-4 h-4 shrink-0" />,
     },
     {

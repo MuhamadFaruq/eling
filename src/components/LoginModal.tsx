@@ -37,7 +37,7 @@ interface LoginModalProps {
 const DEMO_ACCOUNTS = [
   {
     role: 'student' as UserRole,
-    label: 'Student / Peserta',
+    label: 'Student',
     email: 'rina@student.ush.ac.id',
     password: 'student123',
     name: 'Rina Wijaya',
@@ -59,7 +59,7 @@ const DEMO_ACCOUNTS = [
   },
   {
     role: 'admin' as UserRole,
-    label: 'Admin Institusi',
+    label: 'Institution Admin',
     email: 'karin@ush.ac.id',
     password: 'password123',
     name: 'Karin Sari Saputra',
@@ -70,7 +70,7 @@ const DEMO_ACCOUNTS = [
   },
   {
     role: 'superadmin' as UserRole,
-    label: 'Superadmin Sistem',
+    label: 'Superadmin',
     email: 'superadmin@elingway.id',
     password: 'admin123',
     name: 'Super Administrator',
@@ -102,7 +102,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
   const handleRequestResetToken = async () => {
     if (!email.trim()) {
-      setErrorMessage('Masukkan alamat email Anda terlebih dahulu.');
+      setErrorMessage('Please enter your email address first.');
       return;
     }
     setIsLoading(true);
@@ -112,13 +112,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       const res = await adminApi.forgotPassword(email.trim());
       if (res?.data?.resetToken) {
         setResetTokenInput(res.data.resetToken);
-        setSuccessNotice(`Kode reset dibuat: ${res.data.resetToken} (berlaku 15 menit).`);
+        setSuccessNotice(`Reset token generated: ${res.data.resetToken} (valid for 15 minutes).`);
       } else {
-        setSuccessNotice('Jika email terdaftar, kode reset sandi telah dikirim.');
+        setSuccessNotice('If your email is registered, a password reset code has been sent.');
       }
       setIsResetMode(true);
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Gagal meminta reset kata sandi.');
+      setErrorMessage(err?.message || 'Failed to request password reset.');
     } finally {
       setIsLoading(false);
     }
@@ -127,7 +127,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const handleConfirmResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!resetTokenInput.trim() || newResetPassword.length < 8) {
-      setErrorMessage('Masukkan kode token dan kata sandi baru (minimal 8 karakter).');
+      setErrorMessage('Please enter the reset token and a new password (minimum 8 characters).');
       return;
     }
     setIsLoading(true);
@@ -138,9 +138,9 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       setIsResetMode(false);
       setResetTokenInput('');
       setNewResetPassword('');
-      setSuccessNotice('Kata sandi berhasil direset! Silakan masuk dengan sandi baru.');
+      setSuccessNotice('Password reset successfully! Please sign in with your new password.');
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Token reset tidak valid atau sudah kedaluwarsa.');
+      setErrorMessage(err?.message || 'Reset token is invalid or has expired.');
     } finally {
       setIsLoading(false);
     }
@@ -155,7 +155,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email.trim() || !password.trim()) {
-      setErrorMessage('Harap isi email dan kata sandi.');
+      setErrorMessage('Please enter your email and password.');
       return;
     }
 
@@ -190,7 +190,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           localStorage.setItem('elingway_auth_user', JSON.stringify(userProfile));
         }
 
-        setSuccessNotice(`Selamat datang kembali, ${userProfile.name}!`);
+        setSuccessNotice(`Welcome back, ${userProfile.name}!`);
         setTimeout(() => {
           setIsLoading(false);
           onLoginSuccess(userProfile);
@@ -201,7 +201,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
       // If backend returned error message
       if (response && !response.success) {
-        throw new Error(response.message || 'Email atau kata sandi tidak valid.');
+        throw new Error(response.message || 'Invalid email or password.');
       }
     } catch (err: any) {
       // 2. Offline demo fallback ONLY in local/demo mode (never in production)
@@ -224,7 +224,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             localStorage.setItem('elingway_auth_token', `offline_token_${Date.now()}`);
           }
 
-          setSuccessNotice(`Mode Offline: Masuk sebagai ${userProfile.name}`);
+          setSuccessNotice(`Offline Mode: Signed in as ${userProfile.name}`);
           setTimeout(() => {
             setIsLoading(false);
             onLoginSuccess(userProfile);
@@ -235,7 +235,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       }
 
       setErrorMessage(
-        err.message || 'Email atau kata sandi salah. Silakan periksa kembali.'
+        err.message || 'Invalid email or password. Please try again.'
       );
     } finally {
       setIsLoading(false);
@@ -256,7 +256,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               type="button"
               onClick={onClose}
               className="absolute top-4 right-4 p-1.5 rounded-full text-white/80 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              aria-label="Tutup modal"
+              aria-label="Close modal"
             >
               <X className="w-5 h-5" />
             </button>
@@ -271,7 +271,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </div>
 
           <h2 className="text-lg font-extrabold tracking-tight">
-            Masuk ke Portal Elingways
+            Sign in to Elingway Portal
           </h2>
           <p className="text-xs text-emerald-100/90 font-medium mt-0.5">
             AI-powered Digital English Village
@@ -286,7 +286,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                Pilih Akun Demo (1-Klik Isi)
+                Select Demo Account (1-Click Fill)
               </span>
             </div>
 
@@ -338,7 +338,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           <form onSubmit={handleSubmit} className="space-y-3.5">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Alamat Email
+                Email Address
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -347,7 +347,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="contoh@ush.ac.id"
+                  placeholder="name@institution.edu"
                   className="w-full pl-10 pr-3.5 py-2.5 text-xs bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:bg-white text-slate-800 transition-all"
                 />
               </div>
@@ -356,14 +356,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-semibold text-slate-700">
-                  Kata Sandi
+                  Password
                 </label>
                 <button
                   type="button"
                   onClick={handleRequestResetToken}
                   className="text-[11px] text-emerald-600 font-medium hover:underline cursor-pointer"
                 >
-                  Lupa sandi?
+                  Forgot password?
                 </button>
               </div>
               <div className="relative">
@@ -380,7 +380,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  aria-label={showPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -391,28 +391,28 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-emerald-900">
-                    Reset Kata Sandi dengan Token
+                    Reset Password with Token
                   </span>
                   <button
                     type="button"
                     onClick={() => setIsResetMode(false)}
                     className="text-[10.5px] font-semibold text-slate-500 hover:text-slate-700 cursor-pointer"
                   >
-                    Batal
+                    Cancel
                   </button>
                 </div>
                 <input
                   type="text"
                   value={resetTokenInput}
                   onChange={(e) => setResetTokenInput(e.target.value)}
-                  placeholder="Kode Token Reset (8 karakter)"
+                  placeholder="Reset Token Code (8 characters)"
                   className="w-full px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                 />
                 <input
                   type="password"
                   value={newResetPassword}
                   onChange={(e) => setNewResetPassword(e.target.value)}
-                  placeholder="Kata sandi baru (minimal 8 karakter)"
+                  placeholder="New password (minimum 8 characters)"
                   className="w-full px-3 py-2 text-xs bg-white border border-emerald-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                 />
                 <button
@@ -421,7 +421,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   disabled={isLoading}
                   className="w-full py-2 px-3 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 cursor-pointer"
                 >
-                  Simpan Kata Sandi Baru
+                  Save New Password
                 </button>
               </div>
             )}
@@ -435,7 +435,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
                   className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300"
                 />
                 <span className="text-xs text-slate-600 font-medium">
-                  Ingat saya di perangkat ini
+                  Remember me on this device
                 </span>
               </label>
             </div>
@@ -448,17 +448,17 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               {isLoading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Memverifikasi akun...</span>
+                  <span>Verifying account...</span>
                 </>
               ) : (
-                <span>Masuk Sekarang</span>
+                <span>Sign In Now</span>
               )}
             </button>
           </form>
 
           {/* Footer Info */}
           <div className="pt-2 text-center text-[10.5px] text-slate-400">
-            Terlindungi dengan enkripsi SSL 256-bit dan Audit Trail aktif.
+            Protected with 256-bit SSL encryption and active Audit Trail.
           </div>
         </div>
       </div>

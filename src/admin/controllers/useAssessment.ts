@@ -263,7 +263,7 @@ export function useAssessment() {
     adminApi
       .updateAssessmentStatus(id, status)
       .then(() => showToast(`Assessment status updated to ${status}.`))
-      .catch(() => showToast('Gagal menyimpan status assessment ke server.'));
+      .catch(() => showToast('Failed to save assessment status to server.'));
   };
 
   const deleteAssessment = (id: string) => {
@@ -272,7 +272,7 @@ export function useAssessment() {
     adminApi
       .deleteAssessment(id)
       .then(() => showToast('Assessment deleted from MySQL.'))
-      .catch(() => showToast('Gagal menghapus assessment dari server.'));
+      .catch(() => showToast('Failed to delete assessment from server.'));
   };
 
   const applyBulkSchedule = (targetDate: string) => {

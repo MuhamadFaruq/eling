@@ -59,11 +59,11 @@ export const AssignProgramModal: React.FC<{
         programName: prog?.name || `${programCode} Program`,
       });
       if (res?.success) {
-        onNotify(`Program ${programCode} berhasil di-assign ke ${studentEmail}.`, 'success');
+        onNotify(`Program ${programCode} successfully assigned to ${studentEmail}.`, 'success');
         loadAssignments();
       }
     } catch {
-      onNotify('Gagal melakukan assign program.', 'info');
+      onNotify('Failed to assign program.', 'info');
     } finally {
       setLoading(false);
     }
@@ -73,9 +73,9 @@ export const AssignProgramModal: React.FC<{
     try {
       await superadminApi.removeStudentProgram(id);
       setAssignments((prev) => prev.filter((a) => a.id !== id));
-      onNotify('Assignment program dihapus.', 'info');
+      onNotify('Program assignment removed.', 'info');
     } catch {
-      onNotify('Gagal menghapus assignment.', 'info');
+      onNotify('Failed to remove assignment.', 'info');
     }
   };
 
@@ -90,7 +90,7 @@ export const AssignProgramModal: React.FC<{
             <div>
               <h3 className="text-sm font-extrabold text-slate-800">Assign Program to Student</h3>
               <p className="text-[11px] text-slate-500">
-                4 Program Baku: SHINE, GLORY, TRIUMPH, EXCLUSIVE
+                4 Standard Programs: SHINE, GLORY, TRIUMPH, EXCLUSIVE
               </p>
             </div>
           </div>
@@ -164,7 +164,7 @@ export const AssignProgramModal: React.FC<{
             </h4>
             {assignments.length === 0 ? (
               <p className="text-xs text-slate-400 py-3 text-center">
-                Belum ada program yang di-assign ke siswa.
+                No programs have been assigned to students yet.
               </p>
             ) : (
               <ul className="max-h-48 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-xl">

@@ -92,7 +92,7 @@ export function useLearners() {
       })
       .catch(() => {
         if (active) {
-          showToast('Gagal memuat data Learners dari server (pastikan backend port 5001 aktif).');
+          showToast('Failed to load learners from server (ensure backend port 5001 is running).');
         }
       });
     adminApi.getPrograms()
@@ -356,7 +356,7 @@ export function useLearners() {
     adminApi
       .updateLearner(id, { status })
       .then(() => showToast(`Learner status updated to ${status}.`))
-      .catch(() => showToast('Gagal menyimpan status learner ke server.'));
+      .catch(() => showToast('Failed to save learner status to server.'));
   };
 
   const assignLearnersToClass = (targetClass: string) => {
@@ -372,7 +372,7 @@ export function useLearners() {
     adminApi
       .bulkAssignLearners(targetIds, targetClass)
       .then(() => showToast(`Assigned ${targetIds.length} learner(s) to ${targetClass}.`))
-      .catch(() => showToast('Gagal menyimpan penugasan kelas ke server.'));
+      .catch(() => showToast('Failed to save class assignment to server.'));
   };
 
   const deleteLearner = (id: string) => {
@@ -381,14 +381,14 @@ export function useLearners() {
     adminApi
       .deleteLearner(id)
       .then(() => showToast('Learner deleted from MySQL.'))
-      .catch(() => showToast('Gagal menghapus learner di server.'));
+      .catch(() => showToast('Failed to delete learner on server.'));
   };
 
   const exportLearnersCsv = () => {
     adminApi
       .downloadLearnersCsv()
       .then(() => showToast('Learners CSV exported successfully.'))
-      .catch(() => showToast('Gagal mengunduh CSV learners dari server.'));
+      .catch(() => showToast('Failed to download learners CSV from server.'));
   };
 
   return {

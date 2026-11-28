@@ -72,7 +72,7 @@ export const CourseContentView: React.FC = () => {
           {/* PRD RBAC Notice */}
           <div className="px-4 py-2.5 rounded-xl bg-blue-50/80 border border-blue-200/70 text-[11.5px] text-blue-800 flex items-center justify-between gap-2">
             <span>
-              <strong>Info Hak Akses (PRD):</strong> Struktur utama Program (SHINE, GLORY, TRIUMPH, EXCLUSIVE), Course, Materi, dan Assessment dikelola oleh <strong>Superadmin</strong>. Admin dapat memantau daftar course dan membantu operasional jadwal & kelas.
+              <strong>Access Info:</strong> Core Program structures (SHINE, GLORY, TRIUMPH, EXCLUSIVE), Courses, Materials, and Assessments are managed by <strong>Superadmin</strong>. Admins can monitor the course catalog and assist with scheduling &amp; class operations.
             </span>
           </div>
 

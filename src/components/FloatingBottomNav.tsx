@@ -57,13 +57,13 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({ currentRol
     },
     {
       key: 'teacher-classes',
-      label: 'Kelas',
+      label: 'Classes',
       icon: <LayoutGrid className="w-4 h-4 text-white" />,
       color: 'bg-emerald-600',
     },
     {
       key: 'teacher-schedule',
-      label: 'Jadwal',
+      label: 'Schedule',
       icon: <Calendar className="w-4 h-4 text-white" />,
       color: 'bg-indigo-600',
     },

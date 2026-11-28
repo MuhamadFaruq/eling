@@ -22,14 +22,14 @@ function getCurrentWeekLabel(): string {
   start.setDate(now.getDate() + diffToMonday);
   const end = new Date(start);
   end.setDate(start.getDate() + 5);
-  const startStr = start.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
-  const endStr = end.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  const startStr = start.toLocaleDateString('en-US', { day: 'numeric', month: 'short' });
+  const endStr = end.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
   return `${startStr} – ${endStr}`;
 }
 
 export const TeacherScheduleView: React.FC = () => {
   const [currentWeek] = useState(getCurrentWeekLabel);
-  const [selectedDay, setSelectedDay] = useState('Rabu');
+  const [selectedDay, setSelectedDay] = useState('Wednesday');
   const [schedules, setSchedules] = useState<TeachingScheduleItem[]>([
     ...initialTeachingSchedule,
     {
@@ -39,7 +39,7 @@ export const TeacherScheduleView: React.FC = () => {
       program: 'TOEFL ITP Preparation',
       topic: 'Listening Part B: Longer Conversations & Note-taking',
       time: '08:00 - 09:30 WIB',
-      day: 'Jumat',
+      day: 'Friday',
       roomPlatform: 'Zoom',
       meetingLink: 'https://zoom.us/j/elingways-toefl-01',
       enrolledStudents: 22,
@@ -52,7 +52,7 @@ export const TeacherScheduleView: React.FC = () => {
       program: 'Academic English Readiness',
       topic: 'Peer Review Workshop: Draft Thesis Argumentation',
       time: '13:00 - 14:30 WIB',
-      day: 'Jumat',
+      day: 'Friday',
       roomPlatform: 'Zoom',
       meetingLink: 'https://zoom.us/j/elingways-aer-02',
       enrolledStudents: 24,
@@ -76,12 +76,12 @@ export const TeacherScheduleView: React.FC = () => {
     };
   }, []);
 
-  const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-  const filtered = schedules.filter((s) => s.day.includes(selectedDay));
+  const filtered = schedules.filter((s) => s.day.toLowerCase().includes(selectedDay.toLowerCase()) || s.day.toLowerCase().includes(selectedDay.slice(0, 3).toLowerCase()));
 
   const handleLaunchMeeting = (link?: string, title?: string) => {
-    setToastMessage(`Membuka ruang tatap muka: ${title}`);
+    setToastMessage(`Opening live classroom: ${title}`);
     setTimeout(() => setToastMessage(null), 3000);
     if (link) window.open(link, '_blank', 'noopener,noreferrer');
   };
@@ -98,19 +98,19 @@ export const TeacherScheduleView: React.FC = () => {
       {/* Hero Banner with Illustration */}
       <TeacherHeroBanner
         icon={<CalendarIcon className="w-6 h-6 stroke-[2.2]" />}
-        badge="Portal Pendidik • USH"
-        title="Kalender & Jadwal Mengajar (Teaching Schedule)"
-        description="Pantau seluruh sesi tatap muka langsung via Zoom/Google Meet, sinkronisasi waktu perkuliahan, dan agenda bimbingan akademik pekan ini."
+        badge="Educator Portal • USH"
+        title="Teaching Schedule & Calendar"
+        description="Track all live teaching sessions via Zoom/Google Meet, synchronize class timings, and view this week's academic mentoring agenda."
         image="/image/toefl-campus.webp"
-        imageAlt="Jadwal Perkuliahan dan Kampus"
+        imageAlt="Teaching Schedule and Campus"
         imageStyle="contain"
       />
 
       {/* Week Navigation Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-bold text-slate-800">Agenda Mingguan</h2>
-          <p className="text-xs text-slate-500">Pilih hari untuk meninjau jadwal sesi dan membuka ruang tatap muka</p>
+          <h2 className="text-base font-bold text-slate-800">Weekly Agenda</h2>
+          <p className="text-xs text-slate-500">Select a day to review scheduled sessions and launch the live classroom</p>
         </div>
 
         <div className="flex items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl shadow-2xs">
@@ -141,22 +141,22 @@ export const TeacherScheduleView: React.FC = () => {
         ))}
       </div>
 
-      {/* Sesi List */}
+      {/* Session List */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
             <CalendarIcon className="w-4 h-4 text-teal-600" />
-            <span>Sesi Mengajar Hari {selectedDay}</span>
+            <span>{selectedDay} Teaching Sessions</span>
           </h3>
-          <span className="text-xs text-slate-400">{filtered.length} Sesi Terjadwal</span>
+          <span className="text-xs text-slate-400">{filtered.length} Scheduled Sessions</span>
         </div>
 
         {filtered.length === 0 ? (
           <div className="bg-white border border-slate-100 rounded-2xl p-12 text-center shadow-2xs space-y-2">
             <CalendarIcon className="w-8 h-8 text-slate-300 mx-auto" />
-            <h4 className="text-sm font-bold text-slate-700">Tidak ada jadwal mengajar pada hari ini</h4>
+            <h4 className="text-sm font-bold text-slate-700">No teaching sessions scheduled for this day</h4>
             <p className="text-xs text-slate-400">
-              Silakan pilih hari lain untuk melihat agenda kelas aktif Anda.
+              Select another day to view your active class schedule.
             </p>
           </div>
         ) : (
@@ -183,7 +183,7 @@ export const TeacherScheduleView: React.FC = () => {
                   <div className="flex items-center gap-4 text-xs text-slate-400 pt-1">
                     <span className="flex items-center gap-1">
                       <Users className="w-3.5 h-3.5" />
-                      {item.enrolledStudents} Mahasiswa
+                      {item.enrolledStudents} Students
                     </span>
                     <span className="flex items-center gap-1">
                       <MapPin className="w-3.5 h-3.5 text-emerald-600" />
@@ -208,7 +208,7 @@ export const TeacherScheduleView: React.FC = () => {
                     className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-1"
                   >
                     <Video className="w-3.5 h-3.5" />
-                    <span>Masuk Sesi Mengajar</span>
+                    <span>Join Teaching Session</span>
                   </button>
                 </div>
               </div>

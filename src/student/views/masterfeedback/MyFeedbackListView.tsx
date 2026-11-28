@@ -209,7 +209,7 @@ export const MyFeedbackListView: React.FC<MyFeedbackListViewProps> = ({ feedback
           <div className="space-y-2.5">
             {filtered.length === 0 ? (
               <div className="bg-white rounded-2xl border border-slate-150 p-6 text-center text-xs text-slate-500">
-                Belum ada feedback untuk filter yang dipilih.
+                No feedback found for the selected filter.
               </div>
             ) : (
               filtered.map((item) => (

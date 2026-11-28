@@ -27,9 +27,9 @@ export const TeacherFeedbackView: React.FC = () => {
       avatar: '/image/avatar-rina.png',
       class: 'TOEFL-01',
       category: 'Grammar & Structure',
-      text: 'Struktur inversion sudah tepat pada clause kedua, namun perhatikan kesesuaian subject-verb agreement pada frasa nominal jamak.',
-      date: 'Hari ini, 10:30',
-      status: 'Terkirim',
+      text: 'Your inversion structure in the second clause is accurate, but watch your subject-verb agreement with plural noun phrases.',
+      date: 'Today, 10:30',
+      status: 'Sent',
     },
     {
       id: 'f-2',
@@ -37,9 +37,9 @@ export const TeacherFeedbackView: React.FC = () => {
       avatar: '/image/avatar-alya.png',
       class: 'TOEFL-01',
       category: 'Pronunciation & Speaking',
-      text: 'Pelafalan fonem vokal panjang sudah jelas. Latih penekanan suku kata (syllable stress) pada kata akademik berakhiran -tion dan -ity.',
-      date: 'Kemarin, 14:15',
-      status: 'Terkirim',
+      text: 'Your long vowel pronunciation is clear. Practice syllable stress on academic words ending in -tion and -ity.',
+      date: 'Yesterday, 14:15',
+      status: 'Sent',
     },
     {
       id: 'f-3',
@@ -47,9 +47,9 @@ export const TeacherFeedbackView: React.FC = () => {
       avatar: '/image/avatar-student-1.png',
       class: 'AER-02',
       category: 'Academic Vocabulary',
-      text: 'Pemilihan istilah akademik sangat variatif. Pertahankan konsistensi gaya penulisan formal dan hindari kontraksi kata.',
-      date: '2 hari yang lalu',
-      status: 'Terkirim',
+      text: 'Great variety of academic vocabulary. Maintain a consistent formal writing tone and avoid contractions.',
+      date: '2 days ago',
+      status: 'Sent',
     },
   ]);
 
@@ -69,10 +69,10 @@ export const TeacherFeedbackView: React.FC = () => {
   }, []);
 
   const quickTemplates = [
-    'Pola inversion dan kalimat pengandaian sudah dikuasai dengan baik.',
-    'Perhatikan kesesuaian subjek dan kata kerja (subject-verb agreement).',
-    'Tingkatkan transisi kohesi antar paragraf menggunakan conjunctive adverbs.',
-    'Pelafalan vokal dan konsonan klaster sudah sangat jelas dan natural.',
+    'Inversion and conditional sentence structures are well mastered.',
+    'Pay close attention to subject-verb agreement across complex clauses.',
+    'Improve cohesion transitions between paragraphs using conjunctive adverbs.',
+    'Vowel and consonant cluster pronunciation is very clear and natural.',
   ];
 
   const handleSendFeedback = async () => {
@@ -99,7 +99,7 @@ export const TeacherFeedbackView: React.FC = () => {
         setFeedbackHistory([created, ...feedbackHistory]);
       }
       setFeedbackText('');
-      setToastMessage(`Umpan balik berhasil dikirim dan tersimpan di database untuk ${studentName}.`);
+      setToastMessage(`Feedback sent and saved to the database for ${studentName}.`);
       setTimeout(() => setToastMessage(null), 3000);
     } catch {
       const newFeedback = {
@@ -109,12 +109,12 @@ export const TeacherFeedbackView: React.FC = () => {
         class: meta.classCode,
         category: feedbackCategory,
         text: feedbackText.trim(),
-        date: 'Baru saja',
-        status: 'Terkirim',
+        date: 'Just now',
+        status: 'Sent',
       };
       setFeedbackHistory([newFeedback, ...feedbackHistory]);
       setFeedbackText('');
-      setToastMessage(`Umpan balik dikirim secara lokal ke ${studentName}.`);
+      setToastMessage(`Feedback sent locally to ${studentName}.`);
       setTimeout(() => setToastMessage(null), 3000);
     }
   };
@@ -131,9 +131,9 @@ export const TeacherFeedbackView: React.FC = () => {
       {/* Hero Banner with Illustration */}
       <TeacherHeroBanner
         icon={<MessageSquare className="w-6 h-6 stroke-[2.2]" />}
-        badge="Portal Pendidik • USH"
-        title="MasterFeedback Pendidik (Tutor Feedback Hub)"
-        description="Kirim evaluasi personal, bimbingan penguasaan grammar, pelafalan, dan leksikogramatika langsung kepada mahasiswa binaan."
+        badge="Educator Portal • USH"
+        title="Educator MasterFeedback (Tutor Feedback Hub)"
+        description="Send personalized evaluations and guidance on grammar, pronunciation, and lexicogrammar directly to your students."
         image="/image/masterfeedback-hero-art.png"
         imageAlt="MasterFeedback - Reflect Understand Improve Grow"
         imageStyle="contain"
@@ -146,13 +146,13 @@ export const TeacherFeedbackView: React.FC = () => {
             <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center font-bold">
               <MessageSquare className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-bold text-slate-800">Kirim Feedback Baru</h3>
+            <h3 className="text-sm font-bold text-slate-800">Send New Feedback</h3>
           </div>
 
           <div className="space-y-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Pilih Mahasiswa:
+                Select Student:
               </label>
               <select
                 value={selectedStudent}
@@ -168,7 +168,7 @@ export const TeacherFeedbackView: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Kategori Keahlian (Skill):
+                Skill Category:
               </label>
               <select
                 value={feedbackCategory}
@@ -185,7 +185,7 @@ export const TeacherFeedbackView: React.FC = () => {
             {/* Quick Templates */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Templat Umpan Balik Cepat:
+                Quick Feedback Templates:
               </label>
               <div className="space-y-1.5">
                 {quickTemplates.map((t, idx) => (
@@ -203,13 +203,13 @@ export const TeacherFeedbackView: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Pesan Umpan Balik:
+                Feedback Message:
               </label>
               <textarea
                 rows={4}
                 value={feedbackText}
                 onChange={(e) => setFeedbackText(e.target.value)}
-                placeholder="Tuliskan catatan detail untuk mahasiswa bersangkutan..."
+                placeholder="Write detailed feedback notes for this student..."
                 className="w-full p-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-teal-500"
               />
             </div>
@@ -219,7 +219,7 @@ export const TeacherFeedbackView: React.FC = () => {
               className="w-full py-2.5 bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-1.5"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Kirim MasterFeedback</span>
+              <span>Send MasterFeedback</span>
             </button>
           </div>
         </div>
@@ -227,8 +227,8 @@ export const TeacherFeedbackView: React.FC = () => {
         {/* Right Column: Feedback History List */}
         <div className="lg:col-span-7 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-800">Riwayat Umpan Balik Terkirim</h3>
-            <span className="text-xs text-slate-400">{feedbackHistory.length} Catatan</span>
+            <h3 className="text-sm font-bold text-slate-800">Sent Feedback History</h3>
+            <span className="text-xs text-slate-400">{feedbackHistory.length} Notes</span>
           </div>
 
           <div className="space-y-3">

@@ -232,7 +232,7 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
                       </p>
                       <p className="text-[10px] text-purple-600 font-medium mt-0.5 truncate max-w-[140px]">
                         {!learner.tutorName || learner.tutorName.toLowerCase().includes('pending')
-                          ? 'Menunggu Teacher'
+                          ? 'Pending Teacher'
                           : learner.tutorName}
                       </p>
                     </td>
@@ -300,7 +300,7 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
                               }}
                               className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 cursor-pointer"
                             >
-                              <span>Lihat Detail</span>
+                              <span>View Details</span>
                             </button>
                           )}
                           <button

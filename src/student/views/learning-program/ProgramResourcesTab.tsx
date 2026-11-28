@@ -70,8 +70,8 @@ export const ProgramResourcesTab: React.FC = () => {
             <FolderOpen className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-slate-800">Materi & Berkas Tambahan (Resources)</h3>
-            <p className="text-xs text-slate-400">Unduh materi bacaan, daftar kosakata, ringkasan rumus, dan berkas audio</p>
+            <h3 className="text-sm font-bold text-slate-800">Additional Materials &amp; Resources</h3>
+            <p className="text-xs text-slate-400">Download reading materials, vocabulary lists, grammar summaries, and audio files</p>
           </div>
         </div>
 
@@ -104,7 +104,7 @@ export const ProgramResourcesTab: React.FC = () => {
                 className="px-3.5 py-1.5 bg-white border border-slate-200 hover:border-emerald-500 hover:text-emerald-700 hover:bg-emerald-50 text-slate-700 font-semibold text-xs rounded-xl shadow-2xs transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 self-end sm:self-center"
               >
                 <Download className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-600" />
-                <span>Unduh</span>
+                <span>Download</span>
               </button>
             </div>
           ))}

@@ -132,7 +132,7 @@ export function useTutors() {
       .catch((err) => {
         console.error('Failed to load tutors:', err);
         if (active) {
-          showToast('Gagal memuat data Tutors dari server (pastikan backend port 5001 aktif).');
+          showToast('Failed to load tutors from server (ensure backend port 5001 is running).');
         }
       });
 
@@ -309,7 +309,7 @@ export function useTutors() {
     adminApi
       .updateTutorStatus(id, status)
       .then(() => showToast(`Tutor status updated to ${status}.`))
-      .catch(() => showToast('Gagal menyimpan status tutor ke server.'));
+      .catch(() => showToast('Failed to save tutor status to server.'));
   };
 
   const deleteTutor = (id: string) => {
@@ -317,7 +317,7 @@ export function useTutors() {
     adminApi
       .deleteTutor(id)
       .then(() => showToast('Tutor deleted from MySQL.'))
-      .catch(() => showToast('Gagal menghapus tutor dari server.'));
+      .catch(() => showToast('Failed to delete tutor from server.'));
   };
 
   const assignTutorToClass = async (tutorId: string, classId: string, note?: string) => {
@@ -338,12 +338,12 @@ export function useTutors() {
           prev.map((c) => (c.id === classId ? { ...c, tutor: assignedName } : c))
         );
         setIsAssignClassModalOpen(false);
-        showToast(`${assignedName} berhasil ditugaskan ke ${className}.`);
+        showToast(`${assignedName} successfully assigned to ${className}.`);
       } else {
-        showToast(res?.message || 'Gagal menugaskan tutor ke kelas.');
+        showToast(res?.message || 'Failed to assign tutor to class.');
       }
     } catch (err: any) {
-      showToast(err?.message || 'Gagal menghubungi server.');
+      showToast(err?.message || 'Failed to connect to server.');
     }
   };
 

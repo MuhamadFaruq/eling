@@ -333,7 +333,7 @@ export function useClassesScheduling() {
     adminApi
       .updateClassStatus(id, status)
       .then(() => showToast(`Class status updated to ${status}.`))
-      .catch(() => showToast('Gagal menyimpan status kelas ke server.'));
+      .catch(() => showToast('Failed to save class status to server.'));
   };
 
   const deleteClassItem = async (id: string) => {

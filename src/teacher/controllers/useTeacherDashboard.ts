@@ -41,7 +41,7 @@ export function useTeacherDashboard() {
   }, []);
 
   const handleStartSession = (schedule: TeachingScheduleItem) => {
-    showToast(`Membuka ruang live mengajar: ${schedule.className}`);
+    showToast(`Opening live teaching room: ${schedule.className}`);
     if (schedule.meetingLink) {
       window.open(schedule.meetingLink, '_blank', 'noopener,noreferrer');
     }
@@ -56,12 +56,12 @@ export function useTeacherDashboard() {
           s.id === subId ? (updated || { ...s, status: 'Graded', currentScore: score, notes }) : s
         )
       );
-      showToast('Nilai berhasil disimpan ke database dan dikirim ke mahasiswa.');
+      showToast('Score saved to database and sent to the student.');
     } catch {
       setSubmissions((prev) =>
         prev.map((s) => (s.id === subId ? { ...s, status: 'Graded', currentScore: score, notes } : s))
       );
-      showToast('Nilai diperbarui secara lokal.');
+      showToast('Score updated locally.');
     }
   };
 

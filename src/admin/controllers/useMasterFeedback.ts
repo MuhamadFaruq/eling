@@ -268,7 +268,7 @@ export function useMasterFeedback() {
         feedbackText: existing?.comment ?? '',
       })
       .then(() => showToast(`Feedback status updated to ${status}.`))
-      .catch(() => showToast('Gagal menyimpan status feedback ke server.'));
+      .catch(() => showToast('Failed to save feedback status to server.'));
   };
 
   const deleteRecord = (id: string) => {
@@ -277,7 +277,7 @@ export function useMasterFeedback() {
     adminApi
       .deleteFeedback(id)
       .then(() => showToast('Feedback record deleted from MySQL.'))
-      .catch(() => showToast('Gagal menghapus feedback dari server.'));
+      .catch(() => showToast('Failed to delete feedback from server.'));
   };
 
   return {

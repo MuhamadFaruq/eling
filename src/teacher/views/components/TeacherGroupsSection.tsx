@@ -69,10 +69,10 @@ export const TeacherGroupsSection: React.FC = () => {
         </div>
         <div>
           <h3 className="text-sm font-extrabold text-slate-800">
-            Pembagian Grup Siswa (Group Assignment)
+            Student Group Allocation (Group Assignment)
           </h3>
           <p className="text-xs text-slate-500">
-            Kelola kelompok belajar per kelas untuk pengumpulan Group Assignment.
+            Organize study groups per class for collaborative Group Assignment submissions.
           </p>
         </div>
       </div>
@@ -82,7 +82,7 @@ export const TeacherGroupsSection: React.FC = () => {
           type="text"
           value={classCode}
           onChange={(e) => setClassCode(e.target.value)}
-          placeholder="Kelas (TOEFL-01)"
+          placeholder="Class (TOEFL-01)"
           className="md:col-span-2 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
         />
         <input
@@ -90,7 +90,7 @@ export const TeacherGroupsSection: React.FC = () => {
           required
           value={groupName}
           onChange={(e) => setGroupName(e.target.value)}
-          placeholder="Nama Grup (mis. Group Alpha)"
+          placeholder="Group Name (e.g. Group Alpha)"
           className="md:col-span-3 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
         />
         <input
@@ -98,7 +98,7 @@ export const TeacherGroupsSection: React.FC = () => {
           required
           value={membersRaw}
           onChange={(e) => setMembersRaw(e.target.value)}
-          placeholder="Anggota: Nama <email>, ..."
+          placeholder="Members: Name <email>, ..."
           className="md:col-span-5 px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
         />
         <button
@@ -107,7 +107,7 @@ export const TeacherGroupsSection: React.FC = () => {
           className="md:col-span-2 inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>{saving ? 'Menyimpan...' : 'Buat Grup'}</span>
+          <span>{saving ? 'Saving...' : 'Create Group'}</span>
         </button>
       </form>
 
@@ -136,7 +136,7 @@ export const TeacherGroupsSection: React.FC = () => {
                   load();
                 }}
                 className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                title="Hapus grup"
+                title="Delete group"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>

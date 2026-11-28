@@ -162,7 +162,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
                 Teacher / Tutor
               </label>
               <div className="w-full px-3 py-2 text-[11px] rounded-xl border border-purple-200 bg-purple-50/70 text-purple-800 font-bold">
-                Ditentukan oleh Superadmin
+                Assigned by Superadmin
               </div>
             </div>
           </div>

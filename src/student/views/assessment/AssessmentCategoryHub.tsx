@@ -41,7 +41,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
   {
     key: 'form-focused',
     title: 'Form-focused Task',
-    subtitle: 'Latihan terfokus pada grammar, kosakata, dan struktur kalimat per unit.',
+    subtitle: 'Focused practice on grammar, vocabulary, and sentence structure per unit.',
     badgeText: '3 Units',
     accentBg: 'bg-emerald-50',
     accentText: 'text-emerald-700',
@@ -53,7 +53,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 1,
         unitTitle: 'Unit 1: Getting to Know Each Other',
         taskTitle: 'Grammar Drill: Present Simple & Introductions',
-        description: 'Latihan dasar penggunaan to-be, pronouns, dan perkenalan akademik.',
+        description: 'Foundational practice on to-be, pronouns, and academic introductions.',
         skills: ['Grammar', 'Vocabulary'],
         durationOrDue: '15 mins',
         status: 'completed',
@@ -64,7 +64,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 2,
         unitTitle: 'Unit 2: Daily Routines',
         taskTitle: 'Sentence Structure & Adverbs of Frequency',
-        description: 'Menyusun kalimat rutinitas harian kampus dengan tepat.',
+        description: 'Building accurate sentences describing daily campus routines.',
         skills: ['Grammar', 'Writing'],
         durationOrDue: '20 mins',
         status: 'completed',
@@ -75,7 +75,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 3,
         unitTitle: 'Unit 3: Campus Life & Facilities',
         taskTitle: 'Form-focused Task: Prepositions & Campus Vocabulary',
-        description: 'Latihan mendeskripsikan lokasi dan fasilitas kampus secara akurat.',
+        description: 'Practice describing campus locations and facilities accurately.',
         skills: ['Grammar', 'Vocabulary', 'Reading'],
         durationOrDue: 'Due: Mar 22',
         status: 'in-progress',
@@ -85,7 +85,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
   {
     key: 'quiz',
     title: 'Quiz',
-    subtitle: 'Kuis interaktif berbatas waktu dengan penilaian otomatis per unit.',
+    subtitle: 'Timed interactive quizzes with automatic grading per unit.',
     badgeText: '4 Units',
     accentBg: 'bg-indigo-50',
     accentText: 'text-indigo-700',
@@ -97,7 +97,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 1,
         unitTitle: 'Unit 1: Academic Greetings',
         taskTitle: 'Quiz 1: Everyday Expressions',
-        description: '10 soal pilihan ganda seputar salam dan etika komunikasi kampus.',
+        description: '10 multiple-choice questions on campus greetings and communication etiquette.',
         skills: ['Vocabulary', 'Listening'],
         durationOrDue: '10 mins',
         status: 'completed',
@@ -108,7 +108,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 2,
         unitTitle: 'Unit 2: Schedule & Time',
         taskTitle: 'Quiz 2: Tenses & Time Expressions',
-        description: 'Evaluasi singkat penggunaan kata keterangan waktu dan tenses.',
+        description: 'Quick evaluation of time expressions and verb tenses.',
         skills: ['Grammar'],
         durationOrDue: '15 mins',
         status: 'completed',
@@ -119,7 +119,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 3,
         unitTitle: 'Unit 3: Campus Life',
         taskTitle: 'Quiz 3: Vocabulary in Context',
-        description: 'Uji pemahaman kosakata fasilitas kampus (10 soal • Auto-graded).',
+        description: 'Test your understanding of campus facility vocabulary (10 items • Auto-graded).',
         skills: ['Vocabulary', 'Reading'],
         durationOrDue: '15 mins • Attempts 1/3',
         status: 'in-progress',
@@ -130,7 +130,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 4,
         unitTitle: 'Unit 4: Academic Discussion',
         taskTitle: 'Quiz 4: Expressing Opinions',
-        description: 'Terbuka setelah menyelesaikan Unit 3.',
+        description: 'Unlocks after completing Unit 3.',
         skills: ['Speaking', 'Vocabulary'],
         durationOrDue: '15 mins',
         status: 'locked',
@@ -140,7 +140,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
   {
     key: 'individual',
     title: 'Individual Assignment',
-    subtitle: 'Tugas individu berupa jawaban langsung (Direct Answer) atau unggah file.',
+    subtitle: 'Individual tasks submitted via Direct Answer or file upload.',
     badgeText: '3 Units',
     accentBg: 'bg-purple-50',
     accentText: 'text-purple-700',
@@ -152,7 +152,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 1,
         unitTitle: 'Unit 1: Self Introduction',
         taskTitle: 'Personal Profile Essay',
-        description: 'Menulis paragraf perkenalan diri dan tujuan studi di kampus.',
+        description: 'Write a self-introduction paragraph and your academic goals on campus.',
         skills: ['Writing', 'Grammar'],
         durationOrDue: 'Submitted',
         status: 'completed',
@@ -163,7 +163,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 3,
         unitTitle: 'Unit 3: Campus Life',
         taskTitle: 'Campus Observation Report',
-        description: 'Laporan observasi fasilitas kampus (Direct Answer / Upload PDF).',
+        description: 'Campus facilities observation report (Direct Answer / Upload PDF).',
         skills: ['Writing', 'Reading'],
         durationOrDue: 'Due: Mar 25',
         status: 'in-progress',
@@ -173,7 +173,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 4,
         unitTitle: 'Unit 4: Academic Presentation',
         taskTitle: 'Individual Speaking Reflection',
-        description: 'Rekaman audio/teks refleksi topik diskusi kelas.',
+        description: 'Audio or text reflection on the class discussion topic.',
         skills: ['Speaking', 'Writing'],
         durationOrDue: 'Due: Apr 2',
         status: 'not-started',
@@ -183,7 +183,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
   {
     key: 'group',
     title: 'Group Assignment',
-    subtitle: 'Proyek kolaborasi kelompok bersama anggota tim kelas yang ditentukan Teacher.',
+    subtitle: 'Collaborative group projects with class teammates assigned by your Teacher.',
     badgeText: '2 Units',
     accentBg: 'bg-rose-50',
     accentText: 'text-rose-700',
@@ -195,7 +195,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 3,
         unitTitle: 'Unit 3: Campus Life',
         taskTitle: 'Group Project: Campus Life Presentation',
-        description: 'Presentasi kelompok bersama Group 3 (4 anggota) — Direct Answer / Upload.',
+        description: 'Group presentation with Group 3 (4 members) — Direct Answer / Upload.',
         skills: ['Speaking', 'Writing', 'Vocabulary'],
         durationOrDue: 'Due: Mar 28',
         status: 'in-progress',
@@ -205,7 +205,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 5,
         unitTitle: 'Unit 5: Cross-Cultural Project',
         taskTitle: 'Mini Research & Group Report',
-        description: 'Kolaborasi analisis studi kasus lintas budaya.',
+        description: 'Collaborative cross-cultural case study analysis.',
         skills: ['Reading', 'Writing'],
         durationOrDue: 'Due: Apr 15',
         status: 'not-started',
@@ -215,7 +215,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
   {
     key: 'achievement',
     title: 'Achievement Test',
-    subtitle: 'Tes evaluasi kompetensi menyeluruh (6 Skill & Test Sections) di akhir periode.',
+    subtitle: 'Comprehensive competency evaluation tests (6 Skills & Test Sections) at period end.',
     badgeText: '2 Units',
     accentBg: 'bg-amber-50',
     accentText: 'text-amber-700',
@@ -227,7 +227,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 3,
         unitTitle: 'Mid-Term Evaluation (Units 1–3)',
         taskTitle: 'Mid-Term Achievement Test',
-        description: 'Evaluasi 6 skill: Listening, Reading, Grammar, Vocabulary, Writing, Speaking.',
+        description: '6-skill evaluation: Listening, Reading, Grammar, Vocabulary, Writing, Speaking.',
         skills: ['Listening', 'Reading', 'Grammar', 'Vocabulary'],
         durationOrDue: '60 mins',
         status: 'in-progress',
@@ -237,7 +237,7 @@ export const ASSESSMENT_CATEGORIES: AssessmentCategoryMeta[] = [
         unitNumber: 6,
         unitTitle: 'Final Evaluation (Units 1–6)',
         taskTitle: 'Final Competency & Certification Test',
-        description: 'Ujian akhir kelulusan program untuk sertifikasi kompetensi.',
+        description: 'Final program graduation exam for competency certification.',
         skills: ['Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar'],
         durationOrDue: '90 mins',
         status: 'locked',
@@ -252,9 +252,9 @@ export const AssessmentCategoryCards: React.FC<{
   <div className="space-y-3">
     <div className="flex items-center justify-between">
       <div>
-        <h2 className="text-base font-extrabold text-slate-800">Pilih Kategori Assessment</h2>
+        <h2 className="text-base font-extrabold text-slate-800">Select Assessment Category</h2>
         <p className="text-xs text-slate-500">
-          Klik salah satu kategori di bawah ini untuk melihat daftar unit yang tersedia.
+          Choose a category below to view the available units.
         </p>
       </div>
     </div>
@@ -291,10 +291,10 @@ export const AssessmentCategoryCards: React.FC<{
 
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
               <span className="font-semibold text-slate-500">
-                {completedCount}/{cat.units.length} Unit Selesai
+                {completedCount}/{cat.units.length} Units Completed
               </span>
               <span className={`inline-flex items-center gap-1 font-bold ${cat.accentText} group-hover:translate-x-0.5 transition-transform`}>
-                <span>Lihat Unit</span>
+                <span>View Units</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </span>
             </div>
@@ -326,7 +326,7 @@ export const AssessmentUnitsGrid: React.FC<{
         <span className={`font-extrabold ${category.accentText}`}>{category.title}</span>
       </div>
       <span className="text-[11px] font-semibold text-slate-500">
-        Pilih unit untuk mulai mengerjakan
+        Select a unit to get started
       </span>
     </div>
 
@@ -414,7 +414,7 @@ export const AssessmentUnitsGrid: React.FC<{
                 onClick={() => onSelectUnit(unit)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold cursor-pointer disabled:cursor-not-allowed transition-colors"
               >
-                <span>{unit.status === 'completed' ? 'Review Unit' : 'Mulai Kerjakan'}</span>
+                <span>{unit.status === 'completed' ? 'Review Unit' : 'Start Task'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

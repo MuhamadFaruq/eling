@@ -49,15 +49,15 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
           <div className="relative z-10 max-w-xl space-y-2.5">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-100/70 border border-teal-200/80 text-[11px] font-bold text-teal-800">
               <Sparkles className="w-3.5 h-3.5 text-teal-600" />
-              <span>Portal Pendidik • Universitas Sanata Harma</span>
+              <span>Educator Portal • Universitas Sugeng Hartono</span>
             </div>
             <h1 className="text-xl sm:text-2xl lg:text-[27px] font-black text-slate-900 tracking-tight leading-snug flex items-center gap-2">
-              <span>Selamat Datang, Dr. Maya Lin, M.Hum.</span>
+              <span>Welcome Back, Dr. Maya Lin, M.Hum.</span>
               <span className="text-amber-500 text-xl animate-pulse">✦</span>
             </h1>
             <p className="text-xs sm:text-[13px] text-slate-600 font-medium leading-relaxed max-w-lg">
-              Anda memiliki <strong className="text-teal-800 font-bold">2 sesi mengajar</strong> aktif hari ini dan{' '}
-              <strong className="text-teal-800 font-bold">12 tugas mahasiswa</strong> yang menunggu evaluasi umpan balik MasterFeedback.
+              You have <strong className="text-teal-800 font-bold">2 active teaching sessions</strong> today and{' '}
+              <strong className="text-teal-800 font-bold">12 student assignments</strong> awaiting MasterFeedback evaluation.
             </p>
 
             <div className="flex flex-wrap items-center gap-2.5 pt-1.5">
@@ -66,20 +66,20 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
                 className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white font-bold text-xs rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <CheckSquare className="w-3.5 h-3.5" />
-                <span>Periksa Tugas ({submissions.filter((s) => s.status === 'Pending').length})</span>
+                <span>Review Submissions ({submissions.filter((s) => s.status === 'Pending').length})</span>
               </button>
               <button
                 onClick={() => onNavigate && onNavigate('teacher-schedule')}
                 className="px-3.5 py-2 bg-white/80 hover:bg-white text-teal-800 border border-teal-200/80 font-bold text-xs rounded-xl shadow-2xs transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <Calendar className="w-3.5 h-3.5 text-teal-600" />
-                <span>Jadwal Mengajar</span>
+                <span>Teaching Schedule</span>
               </button>
               <button
                 onClick={() => onNavigate && onNavigate('teacher-classes')}
                 className="px-3.5 py-2 bg-teal-50/70 hover:bg-teal-100/70 text-teal-700 border border-teal-200/60 font-semibold text-xs rounded-xl transition-all cursor-pointer"
               >
-                Lihat Semua Kelas
+                View All Classes
               </button>
             </div>
           </div>
@@ -88,7 +88,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
           <div className="hidden md:block absolute right-0 top-0 bottom-0 w-[38%] lg:w-[35%] overflow-hidden pointer-events-none select-none">
             <img
               src="/image/video-classes.png"
-              alt="Interaksi Kelas dan Pengajaran"
+              alt="Classroom Interaction and Teaching"
               className="w-full h-full object-cover object-right"
             />
             <div className="absolute inset-y-0 left-0 w-24 sm:w-36 bg-gradient-to-r from-[#EEF8F5] via-[#EEF8F5]/85 to-transparent pointer-events-none" />
@@ -102,7 +102,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
               &ldquo;
             </div>
             <p className="text-xs sm:text-[12.5px] font-semibold text-slate-700 leading-snug">
-              Mengajar bukan hanya mentransfer materi, tetapi membimbing mahasiswa menemukan kepercayaan diri berbahasa global.
+              Teaching is not just transferring knowledge, but guiding students to discover their confidence in global communication.
             </p>
           </div>
           <div className="pt-3 border-t border-slate-100 mt-2">
@@ -110,7 +110,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
               Dr. Maya Lin, M.Hum.
             </span>
             <span className="text-[11px] text-teal-700 font-medium">
-              Koordinator Tutor USH
+              USH Lead Tutor Coordinator
             </span>
           </div>
         </div>
@@ -146,9 +146,9 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
               <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center font-bold">
                 <Video className="w-4 h-4" />
               </div>
-              <h3 className="text-sm font-bold text-slate-800">Jadwal Mengajar Hari Ini</h3>
+              <h3 className="text-sm font-bold text-slate-800">Today&apos;s Teaching Schedule</h3>
             </div>
-            <span className="text-xs font-medium text-slate-400">{schedules.length} Sesi Terjadwal</span>
+            <span className="text-xs font-medium text-slate-400">{schedules.length} Scheduled Sessions</span>
           </div>
 
           <div className="space-y-3">
@@ -166,7 +166,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
                     {sc.status === 'Live Now' && (
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 animate-pulse">
                         <span className="w-1.5 h-1.5 rounded-full bg-red-600" />
-                        Sedang Berlangsung
+                        Live Now
                       </span>
                     )}
                   </div>
@@ -174,7 +174,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
                   <h4 className="text-sm font-bold text-slate-800">{sc.className}</h4>
                   <p className="text-xs text-slate-500 line-clamp-1">{sc.topic}</p>
                   <p className="text-[11px] text-slate-400 flex items-center gap-2 pt-0.5">
-                    <span>{sc.enrolledStudents} Mahasiswa Terdaftar</span>
+                    <span>{sc.enrolledStudents} Enrolled Students</span>
                     <span>•</span>
                     <span className="text-teal-600 font-semibold">{sc.roomPlatform}</span>
                   </p>
@@ -189,7 +189,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
                   }`}
                 >
                   <Video className="w-3.5 h-3.5" />
-                  <span>{sc.status === 'Live Now' ? 'Gabung Sesi Live' : 'Mulai Sesi'}</span>
+                  <span>{sc.status === 'Live Now' ? 'Join Live Session' : 'Start Session'}</span>
                 </button>
               </div>
             ))}
@@ -203,13 +203,13 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
               <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
                 <CheckSquare className="w-4 h-4" />
               </div>
-              <h3 className="text-sm font-bold text-slate-800">Antrean Penilaian Cepat</h3>
+              <h3 className="text-sm font-bold text-slate-800">Quick Grading Queue</h3>
             </div>
             <button
               onClick={() => onNavigate && onNavigate('teacher-grading')}
               className="text-xs font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1 cursor-pointer"
             >
-              <span>Semua</span>
+              <span>View All</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -245,7 +245,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
                         : 'bg-amber-50 text-amber-700'
                     }`}
                   >
-                    {sub.status === 'Graded' ? `Skor: ${sub.currentScore}` : 'Belum Dinilai'}
+                    {sub.status === 'Graded' ? `Score: ${sub.currentScore}` : 'Pending'}
                   </span>
                 </div>
 
@@ -261,7 +261,7 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
                     onClick={() => onNavigate && onNavigate('teacher-grading')}
                     className="px-3 py-1.5 bg-teal-50 text-teal-700 hover:bg-teal-100 text-xs font-bold rounded-lg transition-all cursor-pointer flex items-center gap-1"
                   >
-                    <span>{sub.status === 'Graded' ? 'Ubah Nilai' : 'Beri Nilai & Feedback'}</span>
+                    <span>{sub.status === 'Graded' ? 'Edit Grade' : 'Grade & Give Feedback'}</span>
                     <ArrowRight className="w-3 h-3" />
                   </button>
                 </div>
@@ -273,11 +273,10 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
           <div className="bg-gradient-to-br from-teal-50 via-emerald-50 to-teal-50/50 border border-teal-100 rounded-2xl p-4.5 space-y-2">
             <div className="flex items-center gap-2 text-teal-800 font-bold text-xs">
               <BookOpen className="w-4 h-4 text-teal-600" />
-              <span>Panduan Penilaian SFL & SMF</span>
+              <span>SFL &amp; SMF Grading Guide</span>
             </div>
             <p className="text-[11px] text-slate-600 leading-relaxed">
-              Gunakan rubrik penilaian berbasis <em>Systemic Functional Linguistics</em> untuk menganalisis 
-              struktur teks dan pola leksikogramatika mahasiswa.
+              Use the <em>Systemic Functional Linguistics</em> rubric to evaluate student text structure and lexicogrammatical patterns.
             </p>
           </div>
         </div>

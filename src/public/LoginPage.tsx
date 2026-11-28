@@ -105,10 +105,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         localStorage.setItem('elingway_auth_user', JSON.stringify(profile));
         onLoginSuccess(profile);
       } else {
-        setError(res?.message || 'Email atau password tidak valid.');
+        setError(res?.message || 'Invalid email or password.');
       }
     } catch (err: any) {
-      setError(err?.message || 'Gagal terhubung ke server. Pastikan backend (port 5001) aktif.');
+      setError(err?.message || 'Failed to connect to the server. Make sure the backend (port 5001) is running.');
     } finally {
       setLoading(false);
     }
@@ -301,7 +301,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               </label>
               <button
                 type="button"
-                onClick={() => setError('Hubungi Administrator Institusi Anda untuk reset password.')}
+                onClick={() => setError('Please contact your Institution Administrator to reset your password.')}
                 className="font-bold text-blue-600 hover:underline cursor-pointer"
               >
                 Forgot password?
@@ -342,7 +342,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             {showSsoList && (
               <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
                 <p className="text-[10.5px] font-bold text-slate-500 px-1">
-                  Pilih Institusi SSO:
+                  Select SSO Institution:
                 </p>
                 {SSO_INSTITUTIONS.map((inst) => (
                   <button

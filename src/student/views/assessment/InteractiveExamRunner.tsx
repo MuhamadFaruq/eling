@@ -84,7 +84,7 @@ export const InteractiveExamRunner: React.FC = () => {
   const handleSaveDraft = async () => {
     try {
       await studentApi.saveExamDraft(activeSection.id, answers);
-      setSaveBanner('Jawaban sementara tersimpan otomatis.');
+      setSaveBanner('Draft answers auto-saved.');
       setTimeout(() => setSaveBanner(null), 2500);
     } catch {}
   };
@@ -95,7 +95,7 @@ export const InteractiveExamRunner: React.FC = () => {
       const res = await studentApi.submitExam(activeSection.id, answers);
       if (res?.success) {
         setReviewMode(false);
-        setSaveBanner(`Ujian berhasil dikumpulkan! Skor: ${res.data.totalScore}/100`);
+        setSaveBanner(`Exam submitted successfully! Score: ${res.data.totalScore}/100`);
         load();
       }
     } finally {
@@ -117,7 +117,7 @@ export const InteractiveExamRunner: React.FC = () => {
               Interactive Assessment & Test Sections (6-Skill Evaluated)
             </h3>
             <p className="text-[11px] text-slate-500">
-              Navigasi soal terjawab/belum, simpan jawaban sementara, dan review sebelum submit.
+              Navigate answered/unanswered items, save drafts, and review before submitting.
             </p>
           </div>
         </div>
@@ -156,12 +156,12 @@ export const InteractiveExamRunner: React.FC = () => {
       </div>
 
       {questions.length === 0 ? (
-        <p className="text-xs text-slate-400 py-4 text-center">Belum ada soal di section ini.</p>
+        <p className="text-xs text-slate-400 py-4 text-center">No questions in this section yet.</p>
       ) : activeSection.draftStatus === 'submitted' ? (
         <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/70 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-extrabold text-emerald-900">
-              Section Selesai — Skor Akhir: {activeSection.totalScore ?? 0}/100
+              Section Completed — Final Score: {activeSection.totalScore ?? 0}/100
             </p>
             <span
               className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
@@ -171,8 +171,8 @@ export const InteractiveExamRunner: React.FC = () => {
               }`}
             >
               {(activeSection.totalScore ?? 0) >= (activeSection.passingScore ?? 70)
-                ? `LULUS (KKM ${activeSection.passingScore ?? 70})`
-                : `BELUM LULUS (KKM ${activeSection.passingScore ?? 70})`}
+                ? `PASSED (Min ${activeSection.passingScore ?? 70})`
+                : `NOT PASSED (Min ${activeSection.passingScore ?? 70})`}
             </span>
           </div>
           <p className="text-[11px] text-slate-600">
@@ -190,7 +190,7 @@ export const InteractiveExamRunner: React.FC = () => {
       ) : reviewMode ? (
         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
           <h4 className="text-xs font-extrabold text-slate-800">
-            Pre-Submit Review ({answeredCount}/{questions.length} Soal Terjawab)
+            Pre-Submit Review ({answeredCount}/{questions.length} Answered)
           </h4>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {questions.map((q, idx) => {
@@ -211,7 +211,7 @@ export const InteractiveExamRunner: React.FC = () => {
                     #{idx + 1}. {q.prompt}
                   </span>
                   <span className="text-[10px] font-bold shrink-0 ml-2">
-                    {hasAns ? 'Terjawab' : 'Belum'}
+                    {hasAns ? 'Answered' : 'Unanswered'}
                   </span>
                 </button>
               );
@@ -223,7 +223,7 @@ export const InteractiveExamRunner: React.FC = () => {
               onClick={() => setReviewMode(false)}
               className="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-200 cursor-pointer"
             >
-              Kembali Periksa
+              Back to Review
             </button>
             <button
               type="button"
@@ -232,7 +232,7 @@ export const InteractiveExamRunner: React.FC = () => {
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>{submitting ? 'Mengirim...' : 'Submit Final'}</span>
+              <span>{submitting ? 'Submitting...' : 'Submit Final'}</span>
             </button>
           </div>
         </div>
@@ -241,7 +241,7 @@ export const InteractiveExamRunner: React.FC = () => {
           {/* Question Navigator */}
           <div className="lg:col-span-3 p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
             <p className="text-[11px] font-bold text-slate-600">
-              Navigasi Soal ({answeredCount}/{questions.length})
+              Question Navigator ({answeredCount}/{questions.length})
             </p>
             <div className="flex flex-wrap gap-1.5">
               {questions.map((q, idx) => {
@@ -272,10 +272,10 @@ export const InteractiveExamRunner: React.FC = () => {
             <div className="lg:col-span-9 p-4 rounded-xl bg-slate-50/70 border border-slate-100 space-y-3">
               <div className="flex items-center justify-between gap-2 text-[11px]">
                 <span className="font-bold text-indigo-700">
-                  Soal {currentIdx + 1} dari {questions.length} · {activeQ.questionType}
+                  Question {currentIdx + 1} of {questions.length} · {activeQ.questionType}
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-bold text-slate-600">
-                  Skill: {activeQ.skillCategory} · Bobot {activeQ.weight}
+                  Skill: {activeQ.skillCategory} · Weight {activeQ.weight}
                 </span>
               </div>
 
@@ -303,7 +303,7 @@ export const InteractiveExamRunner: React.FC = () => {
                   type="text"
                   value={answers[activeQ.id] || ''}
                   onChange={(e) => setAnswers((prev) => ({ ...prev, [activeQ.id]: e.target.value }))}
-                  placeholder="Ketik kata/frasa untuk melengkapi..."
+                  placeholder="Type the missing word or phrase..."
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
                 />
               ) : (
@@ -311,7 +311,7 @@ export const InteractiveExamRunner: React.FC = () => {
                   rows={3}
                   value={answers[activeQ.id] || ''}
                   onChange={(e) => setAnswers((prev) => ({ ...prev, [activeQ.id]: e.target.value }))}
-                  placeholder="Tulis jawaban langsung Anda di sini..."
+                  placeholder="Write your direct answer here..."
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
                 />
               )}
@@ -323,7 +323,7 @@ export const InteractiveExamRunner: React.FC = () => {
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>Simpan Sementara</span>
+                  <span>Save Draft</span>
                 </button>
                 <div className="flex items-center gap-2">
                   {currentIdx > 0 && (
@@ -332,7 +332,7 @@ export const InteractiveExamRunner: React.FC = () => {
                       onClick={() => setCurrentIdx((i) => i - 1)}
                       className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
                     >
-                      Sebelumnya
+                      Previous
                     </button>
                   )}
                   {currentIdx < questions.length - 1 ? (
@@ -341,7 +341,7 @@ export const InteractiveExamRunner: React.FC = () => {
                       onClick={() => setCurrentIdx((i) => i + 1)}
                       className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold cursor-pointer"
                     >
-                      Berikutnya
+                      Next
                     </button>
                   ) : (
                     <button

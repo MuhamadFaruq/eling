@@ -50,7 +50,7 @@ export const ProgramOverviewTab: React.FC = () => {
           </div>
           <div>
             <h3 className="text-base font-bold text-slate-800">Tentang Program Ini</h3>
-            <p className="text-xs text-slate-400">Deskripsi lengkap, tujuan pembelajaran, dan metode evaluasi</p>
+            <p className="text-xs text-slate-400">Complete description, learning objectives, and evaluation methods</p>
           </div>
         </div>
 

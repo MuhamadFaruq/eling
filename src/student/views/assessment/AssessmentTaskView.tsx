@@ -151,7 +151,7 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
               className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Kembali ke Daftar Unit</span>
+              <span>Back to Unit List</span>
             </button>
           </div>
 

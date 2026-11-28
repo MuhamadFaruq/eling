@@ -114,7 +114,7 @@ export const ProgramLiveSessionsTab: React.FC = () => {
                 className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-2xs transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0"
               >
                 <Video className="w-3.5 h-3.5" />
-                <span>Masuk Sesi Zoom</span>
+                <span>Join Zoom Session</span>
               </button>
             </div>
           ))}
@@ -127,7 +127,7 @@ export const ProgramLiveSessionsTab: React.FC = () => {
           <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
             <PlayCircle className="w-4 h-4" />
           </div>
-          <h3 className="text-sm font-bold text-slate-800">Rekaman Sesi Sebelumnya (Replay Archive)</h3>
+          <h3 className="text-sm font-bold text-slate-800">Previous Session Recordings (Replay Archive)</h3>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

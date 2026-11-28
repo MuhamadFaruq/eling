@@ -77,7 +77,7 @@ export const UnitContentManagerModal: React.FC<{
         status: 'Published',
       });
       if (res?.success) {
-        onNotify(`Konten Unit "${title.trim()}" berhasil dipublikasikan ke Student LearnSpace.`, 'success');
+        onNotify(`Unit content "${title.trim()}" published to Student LearnSpace.`, 'success');
         setTitle('');
         setDescription('');
         setBodyText('');
@@ -90,7 +90,7 @@ export const UnitContentManagerModal: React.FC<{
         load();
       }
     } catch {
-      onNotify('Gagal menyimpan konten unit.', 'info');
+      onNotify('Failed to save unit content.', 'info');
     } finally {
       setSaving(false);
     }
@@ -100,9 +100,9 @@ export const UnitContentManagerModal: React.FC<{
     try {
       await superadminApi.deleteLearningContent(id);
       setItems((prev) => prev.filter((i) => i.id !== id));
-      onNotify('Konten unit dihapus.', 'info');
+      onNotify('Unit content removed.', 'info');
     } catch {
-      onNotify('Gagal menghapus konten.', 'info');
+      onNotify('Failed to delete content.', 'info');
     }
   };
 
@@ -119,7 +119,7 @@ export const UnitContentManagerModal: React.FC<{
                 Unit Learning Content CMS (Watch & Explore, Gamified, Smartbook)
               </h3>
               <p className="text-[11px] text-slate-500">
-                Semua konten disusun berdasarkan Program & Unit agar navigasi siswa konsisten.
+                All content is structured by Program &amp; Unit for consistent student navigation.
               </p>
             </div>
           </div>
@@ -160,7 +160,7 @@ export const UnitContentManagerModal: React.FC<{
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Jenis Konten</label>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Content Type</label>
                 <select
                   value={contentType}
                   onChange={(e) => setContentType(e.target.value as any)}
@@ -175,7 +175,7 @@ export const UnitContentManagerModal: React.FC<{
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Nama Unit</label>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Unit Name</label>
                 <input
                   type="text"
                   required
@@ -186,25 +186,25 @@ export const UnitContentManagerModal: React.FC<{
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Judul Konten</label>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Content Title</label>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Contoh: Video Dialog Kampus"
+                  placeholder="e.g. Campus Dialogue Video"
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">Deskripsi Singkat</label>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">Short Description</label>
               <input
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Ringkasan capaian pembelajaran unit ini..."
+                placeholder="Summary of learning outcomes for this unit..."
                 className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
               />
             </div>
@@ -218,7 +218,7 @@ export const UnitContentManagerModal: React.FC<{
                   type="text"
                   value={videoUrl}
                   onChange={(e) => setVideoUrl(e.target.value)}
-                  placeholder="https://... atau /media/unit1.mp4"
+                  placeholder="https://... or /media/unit1.mp4"
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
                 />
               </div>
@@ -227,7 +227,7 @@ export const UnitContentManagerModal: React.FC<{
             {contentType === 'gamified' && (
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Presentasi / PPT URL
+                  Presentation / PPT URL
                 </label>
                 <input
                   type="text"
@@ -247,17 +247,17 @@ export const UnitContentManagerModal: React.FC<{
                     type="text"
                     value={audioUrl}
                     onChange={(e) => setAudioUrl(e.target.value)}
-                    placeholder="https://... (MP3 / Narasi Audio)"
+                    placeholder="https://... (MP3 / Audio Narration)"
                     className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Teks Smartbook</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Smartbook Text</label>
                   <input
                     type="text"
                     value={bodyText}
                     onChange={(e) => setBodyText(e.target.value)}
-                    placeholder="Konten bacaan multimodal internal..."
+                    placeholder="Internal multimodal reading content..."
                     className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
                   />
                 </div>
@@ -267,13 +267,13 @@ export const UnitContentManagerModal: React.FC<{
             {(contentType === 'gamified' || contentType === 'smartbook') && (
               <div className="p-3 rounded-lg bg-white border border-slate-200/80 space-y-2">
                 <p className="text-[11px] font-bold text-indigo-700">
-                  {contentType === 'gamified' ? 'Embedded Quiz di Tengah Materi (Opsional)' : 'Uji Kompetensi Smartbook (Opsional)'}
+                  {contentType === 'gamified' ? 'Embedded Mid-Lesson Quiz (Optional)' : 'Smartbook Competency Check (Optional)'}
                 </p>
                 <input
                   type="text"
                   value={quizQuestion}
                   onChange={(e) => setQuizQuestion(e.target.value)}
-                  placeholder="Pertanyaan kuis singkat..."
+                  placeholder="Short quiz question..."
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
                 />
                 <div className="grid grid-cols-3 gap-2">
@@ -281,14 +281,14 @@ export const UnitContentManagerModal: React.FC<{
                     type="text"
                     value={quizOptA}
                     onChange={(e) => setQuizOptA(e.target.value)}
-                    placeholder="Opsi A"
+                    placeholder="Option A"
                     className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
                   />
                   <input
                     type="text"
                     value={quizOptB}
                     onChange={(e) => setQuizOptB(e.target.value)}
-                    placeholder="Opsi B"
+                    placeholder="Option B"
                     className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
                   />
                   <select
@@ -296,8 +296,8 @@ export const UnitContentManagerModal: React.FC<{
                     onChange={(e) => setQuizAnswerIdx(Number(e.target.value))}
                     className="px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
                   >
-                    <option value={0}>Jawaban: A</option>
-                    <option value={1}>Jawaban: B</option>
+                    <option value={0}>Answer: A</option>
+                    <option value={1}>Answer: B</option>
                   </select>
                 </div>
               </div>
@@ -310,18 +310,18 @@ export const UnitContentManagerModal: React.FC<{
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>{saving ? 'Menyimpan...' : 'Publikasikan Konten Unit'}</span>
+                <span>{saving ? 'Saving...' : 'Publish Unit Content'}</span>
               </button>
             </div>
           </form>
 
           <div>
             <h4 className="text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-2">
-              Konten Unit Tersimpan ({items.length})
+              Saved Unit Content ({items.length})
             </h4>
             {items.length === 0 ? (
               <p className="text-xs text-slate-400 text-center py-4">
-                Belum ada konten unit di database. Tambahkan di form atas.
+                No unit content in the database yet. Add one using the form above.
               </p>
             ) : (
               <ul className="divide-y divide-slate-100 border border-slate-100 rounded-xl">

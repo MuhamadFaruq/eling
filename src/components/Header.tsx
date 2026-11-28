@@ -33,49 +33,50 @@ const NAV_ITEMS_BY_ROLE: Record<
   Array<{ key: NavItemKey; label: string; hint: string }>
 > = {
   student: [
-    { key: 'home', label: 'Beranda Mahasiswa', hint: 'Ringkasan progres & jadwal' },
-    { key: 'learning-program', label: 'My Learning Program', hint: 'Kurikulum & modul aktif' },
-    { key: 'learnspace', label: 'LearnSpace', hint: 'Video pembelajaran & SmartBook' },
-    { key: 'assessment', label: 'Assessment & Tasks', hint: 'Tugas, kuis, & pengumpulan file' },
-    { key: 'masterfeedback', label: 'MasterFeedback', hint: 'Umpan balik tutor & nilai' },
-    { key: 'meet-eling', label: 'Meet Eling AI', hint: 'Latihan speaking & writing' },
-    { key: 'progress', label: 'My Progress', hint: 'Analitik capaian & target' },
-    { key: 'calendar', label: 'Calendar', hint: 'Jadwal kelas & E-Talks' },
-    { key: 'help', label: 'Help & Support', hint: 'FAQ & tiket bantuan' },
+    { key: 'home', label: 'Student Home', hint: 'Progress summary & schedule' },
+    { key: 'learning-program', label: 'My Learning Program', hint: 'Active curriculum & modules' },
+    { key: 'learnspace', label: 'LearnSpace', hint: 'Learning videos & SmartBook' },
+    { key: 'assessment', label: 'Assessment & Tasks', hint: 'Quizzes, assignments & tests' },
+    { key: 'masterfeedback', label: 'MasterFeedback', hint: 'Tutor feedback & scores' },
+    { key: 'meet-eling', label: 'Meet Eling AI', hint: 'Speaking & writing practice' },
+    { key: 'progress', label: 'My Progress', hint: 'Achievement analytics & goals' },
+    { key: 'calendar', label: 'Calendar', hint: 'Class schedule & E-Talks' },
+    { key: 'announcements', label: 'Announcements', hint: 'Campus notices & reminders' },
+    { key: 'help', label: 'Help & Support', hint: 'FAQs & support tickets' },
   ],
   teacher: [
-    { key: 'teacher-dashboard', label: 'Dashboard Tutor', hint: 'Ringkasan kelas & tugas pending' },
-    { key: 'teacher-classes', label: 'Kelas Saya', hint: 'Daftar kelas & progres silabus' },
-    { key: 'teacher-schedule', label: 'Jadwal Mengajar', hint: 'Sesi tatap muka & Zoom' },
-    { key: 'teacher-grading', label: 'Penilaian & Tugas', hint: 'Review & nilai submisi mahasiswa' },
-    { key: 'teacher-feedback', label: 'MasterFeedback Mahasiswa', hint: 'Kirim catatan akademik ke mahasiswa' },
-    { key: 'teacher-students', label: 'Daftar Mahasiswa Aktif', hint: 'Monitoring kehadiran & nilai' },
-    { key: 'teacher-materials', label: 'Materi Ajar & Modul', hint: 'Unggah & kelola PDF/audio' },
-    { key: 'announcements', label: 'Pengumuman', hint: 'Informasi kampus & pengingat' },
-    { key: 'help', label: 'Pusat Bantuan', hint: 'FAQ & tiket bantuan' },
+    { key: 'teacher-dashboard', label: 'Tutor Dashboard', hint: 'Classes summary & pending grading' },
+    { key: 'teacher-classes', label: 'My Classes', hint: 'Class roster & syllabus progress' },
+    { key: 'teacher-schedule', label: 'Teaching Schedule', hint: 'Live & Zoom sessions' },
+    { key: 'teacher-grading', label: 'Assessment & Grading', hint: 'Review & grade student submissions' },
+    { key: 'teacher-feedback', label: 'Student MasterFeedback', hint: 'Send academic feedback to learners' },
+    { key: 'teacher-students', label: 'Active Students', hint: 'Monitor progress & scores' },
+    { key: 'teacher-materials', label: 'Teaching Materials', hint: 'Upload & manage PDFs/audio' },
+    { key: 'announcements', label: 'Announcements', hint: 'Campus updates & reminders' },
+    { key: 'help', label: 'Help & Support', hint: 'FAQs & support tickets' },
   ],
   admin: [
-    { key: 'home', label: 'Program Management', hint: 'Ringkasan institusi & KPI' },
-    { key: 'course-content', label: 'Course & Content', hint: 'Katalog mata ajar' },
-    { key: 'learners', label: 'Learners Roster', hint: 'Data mahasiswa & ekspor CSV' },
-    { key: 'tutors', label: 'Tutors Management', hint: 'Daftar dosen & spesialisasi' },
-    { key: 'classes-scheduling', label: 'Classes & Scheduling', hint: 'Jadwal & kapasitas kelas' },
-    { key: 'assessment', label: 'Assessments', hint: 'Evaluasi & ujian program' },
-    { key: 'masterfeedback', label: 'MasterFeedback', hint: 'Rekap umpan balik program' },
-    { key: 'smf-monitoring', label: 'SMF Monitoring', hint: 'MOELAS, FUSPOEL, & OSEL-OSE' },
-    { key: 'reports-analytics', label: 'Reports & Analytics', hint: 'Laporan performa kelas' },
-    { key: 'announcements', label: 'Announcements', hint: 'Siaran pengumuman' },
-    { key: 'settings', label: 'Settings', hint: 'Profil & branding institusi' },
-    { key: 'help', label: 'Help & Support', hint: 'Helpdesk & status layanan' },
+    { key: 'home', label: 'Program Management', hint: 'Institution summary & KPIs' },
+    { key: 'course-content', label: 'Course & Content', hint: 'Course catalogue' },
+    { key: 'learners', label: 'Learners', hint: 'Student roster & CSV export' },
+    { key: 'tutors', label: 'Tutors Management', hint: 'Instructor list & specializations' },
+    { key: 'classes-scheduling', label: 'Classes & Scheduling', hint: 'Schedules & room capacity' },
+    { key: 'assessment', label: 'Assessments', hint: 'Evaluations & exams' },
+    { key: 'masterfeedback', label: 'MasterFeedback', hint: 'Program feedback summary' },
+    { key: 'smf-monitoring', label: 'SMF Monitoring', hint: 'MOELAS, FUSPOEL & OSEL-OSE' },
+    { key: 'reports-analytics', label: 'Reports & Analytics', hint: 'Class performance reports' },
+    { key: 'announcements', label: 'Announcements', hint: 'Broadcast notices' },
+    { key: 'settings', label: 'Settings', hint: 'Institution profile & branding' },
+    { key: 'help', label: 'Help & Support', hint: 'Helpdesk & service status' },
   ],
   superadmin: [
-    { key: 'dashboard', label: 'Global Overview', hint: 'Metrik lintas institusi' },
-    { key: 'institutions', label: 'Institutions', hint: 'Tenant kampus & mitra' },
-    { key: 'user-management', label: 'User Management', hint: 'Akun & sinkronisasi akses' },
-    { key: 'program-catalogue', label: 'Program Catalogue', hint: 'Standar kurikulum global' },
-    { key: 'support-helpdesk', label: 'Support Helpdesk', hint: 'Tiket dukungan global' },
-    { key: 'logs-security', label: 'Logs & Security', hint: 'Audit log & keamanan' },
-    { key: 'system-settings', label: 'System Settings', hint: 'Konfigurasi sistem' },
+    { key: 'dashboard', label: 'Global Overview', hint: 'Cross-institution metrics' },
+    { key: 'institutions', label: 'Institutions', hint: 'Partner campuses & tenants' },
+    { key: 'user-management', label: 'User Management', hint: 'Accounts & access control' },
+    { key: 'program-catalogue', label: 'Program Catalogue', hint: 'Global curriculum standards' },
+    { key: 'support-helpdesk', label: 'Support Helpdesk', hint: 'Global support tickets' },
+    { key: 'logs-security', label: 'Logs & Security', hint: 'Audit logs & security' },
+    { key: 'system-settings', label: 'System Settings', hint: 'Platform configuration' },
   ],
 };
 
@@ -84,24 +85,24 @@ const NOTIFICATIONS_BY_ROLE: Record<
   Array<{ id: string; title: string; subtitle: string; time: string; target: NavItemKey }>
 > = {
   student: [
-    { id: 'n1', title: 'Tugas & Penilaian', subtitle: 'Periksa status pengumpulan tugas terbaru Anda.', time: 'Baru saja', target: 'assessment' },
-    { id: 'n2', title: 'MasterFeedback Tersedia', subtitle: 'Lihat catatan evaluasi langsung dari tutor.', time: 'Hari ini', target: 'masterfeedback' },
-    { id: 'n3', title: 'Jadwal Kelas Mendatang', subtitle: 'Cek jadwal sesi live di kalender pembelajaran.', time: 'Minggu ini', target: 'calendar' },
+    { id: 'n1', title: 'Assessment & Tasks', subtitle: 'Check the status of your latest task submissions.', time: 'Just now', target: 'assessment' },
+    { id: 'n2', title: 'MasterFeedback Available', subtitle: 'View evaluation notes directly from your tutor.', time: 'Today', target: 'masterfeedback' },
+    { id: 'n3', title: 'Upcoming Class Schedule', subtitle: 'Check live session times in your learning calendar.', time: 'This week', target: 'calendar' },
   ],
   teacher: [
-    { id: 'n1', title: 'Submisi Tugas Mahasiswa', subtitle: 'Buka menu Penilaian untuk mereview tugas masuk.', time: 'Baru saja', target: 'teacher-grading' },
-    { id: 'n2', title: 'Jadwal Mengajar Hari Ini', subtitle: 'Periksa tautan sesi dan topik pertemuan.', time: 'Hari ini', target: 'teacher-schedule' },
-    { id: 'n3', title: 'Pengumuman Akademik', subtitle: 'Lihat pembaruan koordinasi dari admin program.', time: 'Terbaru', target: 'announcements' },
+    { id: 'n1', title: 'Student Submissions', subtitle: 'Open Assessment & Grading to review incoming work.', time: 'Just now', target: 'teacher-grading' },
+    { id: 'n2', title: 'Today\'s Teaching Schedule', subtitle: 'Verify session links and class topics.', time: 'Today', target: 'teacher-schedule' },
+    { id: 'n3', title: 'Academic Announcements', subtitle: 'View coordination updates from program admin.', time: 'Recent', target: 'announcements' },
   ],
   admin: [
-    { id: 'n1', title: 'Tiket Bantuan Mahasiswa', subtitle: 'Pantau dan tangani tiket di Help & Support.', time: 'Terbaru', target: 'help' },
-    { id: 'n2', title: 'Pemantauan SMF', subtitle: 'Tinjau skor MOELAS & progres fase semester.', time: 'Hari ini', target: 'smf-monitoring' },
-    { id: 'n3', title: 'Laporan Analitik Kelas', subtitle: 'Cek peringkat kelas & tingkat penyelesaian.', time: 'Minggu ini', target: 'reports-analytics' },
+    { id: 'n1', title: 'Student Support Tickets', subtitle: 'Monitor and resolve tickets in Help & Support.', time: 'Recent', target: 'help' },
+    { id: 'n2', title: 'SMF Monitoring', subtitle: 'Review MOELAS, FUSPOEL, and OSEL-OSE scores.', time: 'Today', target: 'smf-monitoring' },
+    { id: 'n3', title: 'Class Analytics Report', subtitle: 'Check class rankings and completion rates.', time: 'This week', target: 'reports-analytics' },
   ],
   superadmin: [
-    { id: 'n1', title: 'Kesehatan Sistem & DB', subtitle: 'Semua layanan API & MySQL beroperasi normal.', time: 'Real-time', target: 'logs-security' },
-    { id: 'n2', title: 'Tiket Helpdesk Institusi', subtitle: 'Tinjau antrean dukungan lintas kampus.', time: 'Terbaru', target: 'support-helpdesk' },
-    { id: 'n3', title: 'Audit Akses Pengguna', subtitle: 'Sinkronisasi hak akses dengan tabel MySQL aktif.', time: 'Hari ini', target: 'user-management' },
+    { id: 'n1', title: 'System & DB Health', subtitle: 'All API & MySQL services are operating normally.', time: 'Real-time', target: 'logs-security' },
+    { id: 'n2', title: 'Institution Helpdesk Tickets', subtitle: 'Review cross-campus support queue.', time: 'Recent', target: 'support-helpdesk' },
+    { id: 'n3', title: 'User Access Audit', subtitle: 'Role permissions are synced with MySQL.', time: 'Today', target: 'user-management' },
   ],
 };
 
@@ -158,7 +159,7 @@ export const Header: React.FC<HeaderProps> = ({
           id: `ann-${a.id}`,
           title: a.title,
           subtitle: a.content,
-          time: a.publishDate || 'Terbaru',
+          time: a.publishDate || 'Recent',
           target: targetNav,
         }));
         setLiveNotifications(mapped);
@@ -232,9 +233,9 @@ export const Header: React.FC<HeaderProps> = ({
   const displayName = currentUser?.name || roleLabels[currentRole].name;
   const displayTitle = currentUser
     ? currentUser.role === 'student'
-      ? 'Learner (Mahasiswa)'
+      ? 'Learner'
       : currentUser.role === 'teacher'
-      ? 'Pendidik / Tutor TOEFL'
+      ? 'Certified TOEFL Tutor'
       : currentUser.role === 'admin'
       ? 'Program Coordinator'
       : 'System Administrator'
@@ -273,7 +274,7 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onToggleSidebar}
             className="p-1.5 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
-            title={isSidebarCollapsed ? 'Buka Sidebar' : 'Tutup Sidebar'}
+            title={isSidebarCollapsed ? 'Open Sidebar' : 'Close Sidebar'}
             aria-label="Toggle Sidebar"
           >
             <Menu className="w-5 h-5" />
@@ -302,7 +303,7 @@ export const Header: React.FC<HeaderProps> = ({
             currentRole === 'teacher' ? (
               <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 bg-teal-50 border border-teal-200 rounded-full text-[11px] font-bold text-teal-800 ml-2 shadow-2xs">
                 <span className="w-1.5 h-1.5 rounded-full bg-teal-600" />
-                <span>Portal Pendidik • USH</span>
+                <span>Educator Portal • USH</span>
               </div>
             ) : (
               <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 bg-emerald-50/70 border border-emerald-100/80 rounded-full text-[11px] font-semibold text-emerald-800 ml-2">
@@ -345,8 +346,8 @@ export const Header: React.FC<HeaderProps> = ({
                     handleSelectNav(filteredNavItems[0].key);
                   }
                 }}
-                placeholder="Cari menu, materi, kelas, atau bantuan..."
-                aria-label="Cari navigasi portal"
+                placeholder="Search menus, materials, classes, or help..."
+                aria-label="Search portal navigation"
                 className="w-full pl-9 pr-4 py-2 text-xs bg-slate-50/80 border border-slate-200/70 rounded-full focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:bg-white text-slate-700 placeholder:text-slate-400 transition-all"
               />
             </div>
@@ -354,11 +355,11 @@ export const Header: React.FC<HeaderProps> = ({
             {searchOpen && (
               <div className="absolute left-0 right-0 top-11 bg-white rounded-2xl shadow-xl border border-slate-100 py-1.5 z-50">
                 <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                  Navigasi Cepat
+                  Quick Navigation
                 </div>
                 {filteredNavItems.length === 0 ? (
                   <div className="px-3.5 py-2.5 text-xs text-slate-400">
-                    Tidak ada menu yang cocok dengan &ldquo;{searchQuery}&rdquo;.
+                    No menus match &ldquo;{searchQuery}&rdquo;.
                   </div>
                 ) : (
                   filteredNavItems.map((item) => (
@@ -426,14 +427,14 @@ export const Header: React.FC<HeaderProps> = ({
             {notificationsOpen && (
               <div className="absolute right-0 top-11 w-72 sm:w-80 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50">
                 <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between">
-                  <span className="text-xs font-black text-slate-800">Notifikasi</span>
+                  <span className="text-xs font-black text-slate-800">Notifications</span>
                   {unreadCount > 0 && (
                     <button
                       type="button"
                       onClick={() => setNotificationsRead(true)}
                       className="text-[10.5px] font-bold text-emerald-600 hover:text-emerald-700 cursor-pointer"
                     >
-                      Tandai semua dibaca
+                      Mark all as read
                     </button>
                   )}
                 </div>
@@ -469,8 +470,8 @@ export const Header: React.FC<HeaderProps> = ({
             aria-label="Messages"
             title={
               currentRole === 'superadmin'
-                ? 'Buka Support Helpdesk'
-                : 'Buka Feedback & Pesan'
+                ? 'Open Support Helpdesk'
+                : 'Open Feedback & Messages'
             }
             onClick={() =>
               onNavigate?.(
@@ -546,7 +547,7 @@ export const Header: React.FC<HeaderProps> = ({
                   className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer text-left"
                 >
                   <LogIn className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Masuk / Ganti Akun</span>
+                  <span>Sign In / Switch Account</span>
                 </button>
 
                 {/* Change Password (Authenticated Users) */}
@@ -560,7 +561,7 @@ export const Header: React.FC<HeaderProps> = ({
                     className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer text-left"
                   >
                     <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Ganti Password</span>
+                    <span>Change Password</span>
                   </button>
                 )}
 
@@ -574,14 +575,14 @@ export const Header: React.FC<HeaderProps> = ({
                   className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer text-left"
                 >
                   <LogOut className="w-3.5 h-3.5 text-rose-500" />
-                  <span>Keluar (Sign Out)</span>
+                  <span>Sign Out</span>
                 </button>
 
                 {/* Quick Role Switcher Preview (Active locally when IS_DEMO_MODE=true) */}
                 {IS_DEMO_MODE && (
                   <div className="border-t border-slate-100 mt-1 pt-1.5">
                     <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      Mode Preview Cepat
+                      Quick Role Preview
                     </div>
 
                     <button
@@ -596,7 +597,7 @@ export const Header: React.FC<HeaderProps> = ({
                           : 'text-slate-700 hover:bg-slate-50'
                       }`}
                     >
-                      <span>Student (Peserta)</span>
+                      <span>Student (Learner)</span>
                       {currentRole === 'student' && (
                         <Check className="w-3.5 h-3.5 text-emerald-600" />
                       )}
@@ -614,7 +615,7 @@ export const Header: React.FC<HeaderProps> = ({
                           : 'text-slate-700 hover:bg-slate-50'
                       }`}
                     >
-                      <span>Teacher (Pendidik / Tutor)</span>
+                      <span>Teacher / Tutor</span>
                       {currentRole === 'teacher' && (
                         <Check className="w-3.5 h-3.5 text-teal-600" />
                       )}
@@ -632,7 +633,7 @@ export const Header: React.FC<HeaderProps> = ({
                           : 'text-slate-700 hover:bg-slate-50'
                       }`}
                     >
-                      <span>Admin (Program Institusi)</span>
+                      <span>Admin (Institution)</span>
                       {currentRole === 'admin' && (
                         <Check className="w-3.5 h-3.5 text-blue-600" />
                       )}
@@ -650,7 +651,7 @@ export const Header: React.FC<HeaderProps> = ({
                           : 'text-slate-700 hover:bg-slate-50'
                       }`}
                     >
-                      <span>Superadmin (Sistem)</span>
+                      <span>Superadmin (System)</span>
                       {currentRole === 'superadmin' && (
                         <Check className="w-3.5 h-3.5 text-purple-600" />
                       )}

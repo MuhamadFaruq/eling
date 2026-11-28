@@ -392,10 +392,10 @@ export const AssignTutorClassModal: React.FC<{
             </div>
             <div>
               <h3 className="text-sm font-extrabold text-slate-800">
-                Penugasan Teacher ke Kelas
+                Assign Teacher to Class
               </h3>
               <p className="text-[11px] text-slate-500">
-                Tentukan Teacher pengampu untuk kelas yang sudah dijadwalkan.
+                Assign a Teacher to lead a scheduled class.
               </p>
             </div>
           </div>
@@ -410,7 +410,7 @@ export const AssignTutorClassModal: React.FC<{
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          {/* 1. Filter Program & 2. Pilih Kelas */}
+          {/* 1. Filter Program & 2. Select Class */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -423,7 +423,7 @@ export const AssignTutorClassModal: React.FC<{
               >
                 {programOptions.map((prog) => (
                   <option key={prog} value={prog}>
-                    {prog === 'All' ? 'Semua Program' : prog}
+                    {prog === 'All' ? 'All Programs' : prog}
                   </option>
                 ))}
               </select>
@@ -431,7 +431,7 @@ export const AssignTutorClassModal: React.FC<{
 
             <div className="sm:col-span-2">
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Pilih Kelas
+                Select Class
               </label>
               <select
                 value={selectedClassId}
@@ -439,13 +439,13 @@ export const AssignTutorClassModal: React.FC<{
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-purple-500"
               >
                 {filteredClasses.length === 0 ? (
-                  <option value="">Tidak ada kelas pada program ini</option>
+                  <option value="">No classes in this program</option>
                 ) : (
                   filteredClasses.map((c) => {
                     const pending = !c.tutor || c.tutor.toLowerCase().includes('pending');
                     return (
                       <option key={c.id} value={c.id}>
-                        {pending ? '⚠️ [Menunggu Teacher] ' : ''}
+                        {pending ? '⚠️ [Pending Teacher] ' : ''}
                         {c.name}
                       </option>
                     );
@@ -470,7 +470,7 @@ export const AssignTutorClassModal: React.FC<{
                       : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                   }`}
                 >
-                  {isClassPending ? 'Menunggu Teacher' : `Pengampu: ${selectedClass.tutor}`}
+                  {isClassPending ? 'Pending Teacher' : `Teacher: ${selectedClass.tutor}`}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
@@ -484,16 +484,16 @@ export const AssignTutorClassModal: React.FC<{
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <Users className="w-3 h-3" />
-                  {selectedClass.enrolled ?? 0}/{selectedClass.capacity ?? 20} Siswa
+                  {selectedClass.enrolled ?? 0}/{selectedClass.capacity ?? 20} Students
                 </span>
               </div>
             </div>
           )}
 
-          {/* 3. Pilih Teacher */}
+          {/* 3. Select Teacher */}
           <div className="space-y-2">
             <label className="block text-[11px] font-bold text-slate-700">
-              Pilih Teacher / Tutor
+              Select Teacher / Tutor
             </label>
             <select
               value={selectedTutorId}
@@ -502,7 +502,7 @@ export const AssignTutorClassModal: React.FC<{
             >
               {tutors.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.name} ({t.status}) — {t.classesThisMonth} kelas
+                  {t.name} ({t.status}) — {t.classesThisMonth} classes
                 </option>
               ))}
             </select>
@@ -511,7 +511,7 @@ export const AssignTutorClassModal: React.FC<{
             {selectedTutor && (
               <div className="p-3 rounded-xl bg-white border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-slate-400 font-semibold">Keahlian:</span>
+                  <span className="text-slate-400 font-semibold">Expertise:</span>
                   {selectedTutor.expertise.map((ex) => (
                     <span
                       key={ex.label}
@@ -528,7 +528,7 @@ export const AssignTutorClassModal: React.FC<{
                       : 'bg-amber-50 text-amber-700'
                   }`}
                 >
-                  {selectedTutor.status} • {selectedTutor.classesThisMonth} kelas
+                  {selectedTutor.status} • {selectedTutor.classesThisMonth} classes
                 </span>
               </div>
             )}
@@ -539,8 +539,8 @@ export const AssignTutorClassModal: React.FC<{
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2 text-[11px] text-amber-800">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <span>
-                Status <strong>{selectedTutor.name}</strong> saat ini{' '}
-                <strong>{selectedTutor.status}</strong>. Pastikan yang bersangkutan siap mengajar sebelum menugaskan.
+                <strong>{selectedTutor.name}</strong> is currently marked as{' '}
+                <strong>{selectedTutor.status}</strong>. Please confirm availability before assigning.
               </span>
             </div>
           )}
@@ -549,7 +549,7 @@ export const AssignTutorClassModal: React.FC<{
             <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 flex items-start gap-2 text-[11px] text-indigo-800">
               <AlertTriangle className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
               <span>
-                Kelas ini saat ini diampu oleh <strong>{selectedClass.tutor}</strong>. Menyimpan akan mengganti pengampu menjadi <strong>{selectedTutor.name}</strong>.
+                This class is currently led by <strong>{selectedClass.tutor}</strong>. Saving will reassign the class to <strong>{selectedTutor.name}</strong>.
               </span>
             </div>
           )}
@@ -558,21 +558,21 @@ export const AssignTutorClassModal: React.FC<{
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-[11px] text-emerald-800">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>
-                <strong>{selectedTutor.name}</strong> sudah menjadi pengampu kelas ini.
+                <strong>{selectedTutor.name}</strong> is already assigned to this class.
               </span>
             </div>
           )}
 
-          {/* 4. Catatan Penugasan (Opsional) */}
+          {/* 4. Assignment Note (Optional) */}
           <div>
             <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Catatan Penugasan <span className="text-slate-400 font-normal">(Opsional)</span>
+              Assignment Note <span className="text-slate-400 font-normal">(Optional)</span>
             </label>
             <input
               type="text"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="mis. Mulai efektif pekan depan / fokus persiapan Mid-Term"
+              placeholder="e.g. Effective next week / focus on Mid-Term preparation"
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-purple-500"
             />
           </div>
@@ -584,14 +584,14 @@ export const AssignTutorClassModal: React.FC<{
               onClick={onClose}
               className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
             >
-              Batal
+              Cancel
             </button>
             <button
               type="submit"
               disabled={!selectedTutorId || !selectedClassId || isSameTutor}
               className="px-4 py-2 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white cursor-pointer disabled:cursor-not-allowed transition-colors"
             >
-              {isReplacingOther ? 'Ganti Teacher' : 'Simpan Penugasan'}
+              {isReplacingOther ? 'Replace Teacher' : 'Save Assignment'}
             </button>
           </div>
         </form>

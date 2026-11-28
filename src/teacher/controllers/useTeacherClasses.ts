@@ -53,12 +53,12 @@ export function useTeacherClasses() {
       setClasses((prev) =>
         prev.map((c) => (c.id === classId ? updated || { ...c, syllabusProgress: newProgress } : c))
       );
-      showToast('Progres kurikulum kelas berhasil disimpan ke database.');
+      showToast('Class curriculum progress saved to database.');
     } catch {
       setClasses((prev) =>
         prev.map((c) => (c.id === classId ? { ...c, syllabusProgress: newProgress } : c))
       );
-      showToast('Progres kurikulum kelas diperbarui secara lokal.');
+      showToast('Class curriculum progress updated locally.');
     }
   };
 

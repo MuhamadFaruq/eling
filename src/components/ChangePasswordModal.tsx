@@ -35,11 +35,11 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
     setSuccessMsg(null);
 
     if (newPassword.length < 8) {
-      setError('Kata sandi baru minimal 8 karakter.');
+      setError('New password must be at least 8 characters.');
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError('Konfirmasi kata sandi baru tidak cocok.');
+      setError('New password confirmation does not match.');
       return;
     }
 
@@ -47,7 +47,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
     try {
       const res = await adminApi.changePassword(currentPassword, newPassword);
       if (res.success) {
-        setSuccessMsg('Kata sandi berhasil diperbarui. Sesi lain telah dicabut.');
+        setSuccessMsg('Password updated successfully. Other sessions have been revoked.');
         setCurrentPassword('');
         setNewPassword('');
         setConfirmPassword('');
@@ -56,13 +56,13 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
           onClose();
         }, 1400);
       } else {
-        setError(res.message || 'Gagal memperbarui kata sandi.');
+        setError(res.message || 'Failed to update password.');
       }
     } catch (err: unknown) {
       setError(
         err instanceof Error && err.message
           ? err.message
-          : 'Gagal terhubung ke server.'
+          : 'Failed to connect to the server.'
       );
     } finally {
       setIsLoading(false);
@@ -87,10 +87,10 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
             </div>
             <div>
               <h3 id="change-password-title" className="text-sm font-black text-slate-900">
-                Ganti Kata Sandi
+                Change Password
               </h3>
               <p className="text-[11px] text-slate-500">
-                Memperbarui kata sandi mencabut semua sesi perangkat lain
+                Updating your password revokes all other active device sessions
               </p>
             </div>
           </div>
@@ -98,7 +98,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup modal ganti kata sandi"
+            aria-label="Close change password modal"
             className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -122,7 +122,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Kata Sandi Saat Ini
+              Current Password
             </label>
             <input
               type="password"
@@ -130,14 +130,14 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               minLength={6}
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Masukkan kata sandi saat ini"
+              placeholder="Enter current password"
               className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:bg-white"
             />
           </div>
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Kata Sandi Baru (min. 8 karakter)
+              New Password (min. 8 characters)
             </label>
             <input
               type="password"
@@ -145,14 +145,14 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               minLength={8}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimal 8 karakter"
+              placeholder="At least 8 characters"
               className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:bg-white"
             />
           </div>
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">
-              Konfirmasi Kata Sandi Baru
+              Confirm New Password
             </label>
             <input
               type="password"
@@ -160,7 +160,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               minLength={8}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Ulangi kata sandi baru"
+              placeholder="Re-enter new password"
               className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 focus:bg-white"
             />
           </div>
@@ -171,14 +171,14 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               onClick={onClose}
               className="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
             >
-              Batal
+              Cancel
             </button>
             <button
               type="submit"
               disabled={isLoading}
               className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 rounded-xl shadow-xs transition-colors cursor-pointer"
             >
-              {isLoading ? 'Menyimpan...' : 'Simpan Kata Sandi'}
+              {isLoading ? 'Saving...' : 'Save Password'}
             </button>
           </div>
         </form>

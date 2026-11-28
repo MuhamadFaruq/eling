@@ -127,16 +127,16 @@ export const SmfMonitoringView: React.FC = () => {
                         AI At-Risk Learners Detection (Live DB)
                       </h3>
                       <p className="text-[11px] text-slate-500">
-                        Siswa dengan progres &lt; 55% atau status At Risk beserta rekomendasi intervensi.
+                        Learners with progress &lt; 55% or At Risk status with AI intervention recommendations.
                       </p>
                     </div>
                     <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 text-[10px] font-bold">
-                      {liveSmf.atRiskLearners.length} Siswa
+                      {liveSmf.atRiskLearners.length} Learners
                     </span>
                   </div>
                   {liveSmf.atRiskLearners.length === 0 ? (
                     <p className="text-xs text-slate-400 py-3 text-center">
-                      Tidak ada siswa berisiko saat ini.
+                      No at-risk learners at the moment.
                     </p>
                   ) : (
                     <div className="divide-y divide-slate-100">
@@ -166,16 +166,16 @@ export const SmfMonitoringView: React.FC = () => {
                         Recent Student Reflections (FUSPOEL &amp; OSEL–OSE)
                       </h3>
                       <p className="text-[11px] text-slate-500">
-                        Masukan langsung dari survei siswa tersimpan di MySQL.
+                        Direct feedback from student surveys stored in MySQL.
                       </p>
                     </div>
                     <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">
-                      {liveSmf.counts.fuspoel + liveSmf.counts.oselOse} Survei
+                      {liveSmf.counts.fuspoel + liveSmf.counts.oselOse} Surveys
                     </span>
                   </div>
                   {liveSmf.recentReflections.length === 0 ? (
                     <p className="text-xs text-slate-400 py-3 text-center">
-                      Belum ada refleksi terbaru.
+                      No recent reflections yet.
                     </p>
                   ) : (
                     <div className="space-y-2">

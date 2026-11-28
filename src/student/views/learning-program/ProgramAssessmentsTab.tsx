@@ -19,7 +19,7 @@ export const ProgramAssessmentsTab: React.FC<ProgramAssessmentsTabProps> = ({
       type: 'Diagnostic Test',
       score: '490 / 677',
       status: 'Completed',
-      dueDate: 'Selesai pada 12 Feb 2025',
+      dueDate: 'Completed on Feb 12, 2025',
       badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     },
     {
@@ -28,7 +28,7 @@ export const ProgramAssessmentsTab: React.FC<ProgramAssessmentsTabProps> = ({
       type: 'Form-Focused Task',
       score: '85 / 100',
       status: 'Completed',
-      dueDate: 'Selesai pada 24 Feb 2025',
+      dueDate: 'Completed on Feb 24, 2025',
       badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     },
     {
@@ -44,7 +44,7 @@ export const ProgramAssessmentsTab: React.FC<ProgramAssessmentsTabProps> = ({
       id: 'as-4',
       title: 'Mid-Program Simulated TOEFL ITP (Sections 1-3)',
       type: 'Full Simulation',
-      score: 'Belum Dimulai',
+      score: 'Not Started',
       status: 'Locked until Week 5',
       dueDate: 'Dibuka: 28 Mar 2025',
       badgeColor: 'bg-slate-100 text-slate-600 border-slate-200',
@@ -59,7 +59,7 @@ export const ProgramAssessmentsTab: React.FC<ProgramAssessmentsTabProps> = ({
           <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-200">
             Status Penilaian Kursus
           </span>
-          <h3 className="text-lg font-bold mt-0.5">2 dari 4 Penilaian Selesai</h3>
+          <h3 className="text-lg font-bold mt-0.5">2 of 4 Assessments Completed</h3>
           <p className="text-xs text-emerald-100 mt-1">
             Rata-rata akurasi tes Anda saat ini adalah <strong className="text-white">82%</strong>.
           </p>
@@ -98,7 +98,7 @@ export const ProgramAssessmentsTab: React.FC<ProgramAssessmentsTabProps> = ({
 
             <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0 border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-100">
               <div className="text-left sm:text-right">
-                <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Skor</span>
+                <span className="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Score</span>
                 <p className="text-sm font-bold text-slate-800">{item.score}</p>
               </div>
 
