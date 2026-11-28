@@ -1147,7 +1147,7 @@ export const studentController = {
       [institutionId, email]
     );
     const [quizRows]: any = await pool.query(
-      'SELECT best_score FROM student_quiz_attempts WHERE institution_id = ? AND student_email = ?',
+      'SELECT score FROM student_quiz_attempts WHERE institution_id = ? AND student_email = ?',
       [institutionId, email]
     );
     const [examRows]: any = await pool.query(
@@ -1155,16 +1155,16 @@ export const studentController = {
       [institutionId, email]
     );
     const [subRows]: any = await pool.query(
-      'SELECT score FROM student_submissions WHERE institution_id = ? AND student_email = ? AND score IS NOT NULL',
+      'SELECT current_score FROM student_submissions WHERE institution_id = ? AND student_email = ? AND current_score IS NOT NULL',
       [institutionId, email]
     );
 
     const avgOf = (vals: number[]) =>
       vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
 
-    const quizAvg = avgOf(quizRows.map((r: any) => Number(r.best_score || 0)).filter((n: number) => n > 0));
+    const quizAvg = avgOf(quizRows.map((r: any) => Number(r.score || 0)).filter((n: number) => n > 0));
     const testAvg = avgOf(examRows.map((r: any) => Number(r.total_score || 0)).filter((n: number) => n > 0));
-    const assignmentAvg = avgOf(subRows.map((r: any) => Number(r.score || 0)).filter((n: number) => n > 0));
+    const assignmentAvg = avgOf(subRows.map((r: any) => Number(r.current_score || 0)).filter((n: number) => n > 0));
     const nonZero = [quizAvg, testAvg, assignmentAvg].filter((n) => n > 0);
     const moelasOverallPct = nonZero.length > 0 ? avgOf(nonZero) : 82;
 

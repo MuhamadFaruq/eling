@@ -682,7 +682,7 @@ export const adminController = {
     const institutionId = resolveInstitutionId(req);
 
     const [quizRows]: any = await pool.query(
-      'SELECT best_score FROM student_quiz_attempts WHERE institution_id = ?',
+      'SELECT score FROM student_quiz_attempts WHERE institution_id = ?',
       [institutionId]
     );
     const [examRows]: any = await pool.query(
@@ -690,7 +690,7 @@ export const adminController = {
       [institutionId]
     );
     const [subRows]: any = await pool.query(
-      'SELECT score FROM student_submissions WHERE institution_id = ? AND score IS NOT NULL',
+      'SELECT current_score FROM student_submissions WHERE institution_id = ? AND current_score IS NOT NULL',
       [institutionId]
     );
     const [surveyRows]: any = await pool.query(
@@ -705,9 +705,9 @@ export const adminController = {
     const avg = (nums: number[], fallback: number) =>
       nums.length > 0 ? Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1)) : fallback;
 
-    const quizPct = avg(quizRows.map((r: any) => Number(r.best_score || 0)).filter((n: number) => n > 0), 84);
+    const quizPct = avg(quizRows.map((r: any) => Number(r.score || 0)).filter((n: number) => n > 0), 84);
     const testPct = avg(examRows.map((r: any) => Number(r.total_score || 0)).filter((n: number) => n > 0), 80);
-    const assignPct = avg(subRows.map((r: any) => Number(r.score || 0)).filter((n: number) => n > 0), 86);
+    const assignPct = avg(subRows.map((r: any) => Number(r.current_score || 0)).filter((n: number) => n > 0), 86);
     const moelasScore = Number((((quizPct + testPct + assignPct) / 300) * 5).toFixed(1));
 
     const fuspoelRows = surveyRows.filter((r: any) => r.instrument === 'FUSPOEL');
