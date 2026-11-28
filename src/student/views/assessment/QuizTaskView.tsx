@@ -760,7 +760,7 @@ export const QuizTaskView: React.FC<QuizTaskViewProps> = ({
 
       {/* PRE-SUBMIT CONFIRMATION MODAL (Handles Unanswered / Flagged Warnings) */}
       {showSubmitModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md overflow-hidden p-5 space-y-4">
             <div className="flex items-start gap-3">
               <div

@@ -162,7 +162,7 @@ export const TeacherClassesView: React.FC = () => {
 
       {/* Class Details Modal */}
       {selectedClass && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 animate-scale-in">
             <div className="flex items-center justify-between">
               <div>

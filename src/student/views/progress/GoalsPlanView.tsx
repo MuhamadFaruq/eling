@@ -246,7 +246,7 @@ export const GoalsPlanView: React.FC<GoalsPlanViewProps> = ({
 
       {/* Add New Goal Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-gray-100">
             <h3 className="text-base font-bold text-gray-900 mb-1">Add New Learning Goal</h3>
             <p className="text-xs text-gray-500 mb-4">

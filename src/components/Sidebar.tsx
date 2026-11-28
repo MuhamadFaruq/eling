@@ -405,7 +405,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div
           aria-hidden
           onClick={onToggleCollapse}
-          className="fixed inset-0 top-14 bg-slate-900/25 backdrop-blur-[1px] z-20 md:hidden"
+          className="fixed inset-0 top-14 bg-transparent backdrop-blur-md z-20 md:hidden"
         />
       )}
 

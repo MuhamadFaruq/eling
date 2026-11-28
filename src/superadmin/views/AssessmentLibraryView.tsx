@@ -869,7 +869,7 @@ export const AssessmentLibraryView: React.FC = () => {
       {/* Full Preview Modal */}
       {previewRecord && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setPreviewRecord(null)}
         >
           <div
@@ -1030,7 +1030,7 @@ export const AssessmentLibraryView: React.FC = () => {
       {/* Edit Assessment Modal */}
       {editingRecord && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4"
           onClick={() => setEditingRecord(null)}
         >
           <div
