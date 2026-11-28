@@ -39,6 +39,7 @@ const NAV_ITEMS_BY_ROLE: Record<
     { key: 'assessment', label: 'Assessment & Tasks', hint: 'Quizzes, assignments & tests' },
     { key: 'masterfeedback', label: 'MasterFeedback', hint: 'Tutor feedback & scores' },
     { key: 'meet-eling', label: 'Meet Eling AI', hint: 'Speaking & writing practice' },
+    { key: 'e-talks', label: 'Student ETalks', hint: 'Live speaking sessions & webinars' },
     { key: 'progress', label: 'My Progress', hint: 'Achievement analytics & goals' },
     { key: 'calendar', label: 'Calendar', hint: 'Class schedule & E-Talks' },
     { key: 'announcements', label: 'Announcements', hint: 'Campus notices & reminders' },

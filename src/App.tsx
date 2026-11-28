@@ -57,6 +57,12 @@ const MeetElingView = lazy(() =>
   })),
 );
 
+const StudentETalksView = lazy(() =>
+  import('./student/views/StudentETalksView').then((m) => ({
+    default: m.StudentETalksView,
+  })),
+);
+
 const MyProgressView = lazy(() =>
   import('./student/views/MyProgressView').then((m) => ({
     default: m.MyProgressView,
@@ -311,9 +317,13 @@ function readInitialRoute(): { role: UserRole; nav: NavItemKey } {
     }
   }
 
-  const navParam =
+  let navParam =
     (params.get('nav') as NavItemKey | null) ||
     DEFAULT_NAV_BY_ROLE[validRole];
+
+  if ((navParam as string) === 'etalks' || (navParam as string) === 'student-etalks') {
+    navParam = 'e-talks';
+  }
 
   return {
     role: validRole,
@@ -666,6 +676,9 @@ function AppShell() {
             onSubTabChange={setMeetElingSubTab}
           />
         );
+
+      case 'e-talks':
+        return <StudentETalksView />;
 
       case 'masterfeedback':
         return (

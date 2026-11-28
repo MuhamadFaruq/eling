@@ -41,6 +41,7 @@ import {
   FileQuestion,
   PlayCircle,
   CalendarCheck,
+  Radio,
 } from 'lucide-react';
 
 import { NavItemKey, UserRole } from '../types';
@@ -188,6 +189,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       key: 'meet-eling',
       label: 'Meet Eling',
       icon: <Bot className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'e-talks',
+      label: 'Student ETalks',
+      icon: <Radio className="w-4 h-4 shrink-0" />,
     },
     {
       key: 'progress',
