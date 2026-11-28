@@ -8,6 +8,7 @@ import {
   learnerQuerySchema,
   createCourseSchema,
   createClassSchema,
+  updateClassSchema,
   createAssessmentSchema,
   createAnnouncementSchema,
   createProgramSchema,
@@ -60,6 +61,7 @@ router.delete('/tutors/:id', superadminOnlyGuard, adminController.deleteTutor);
 // 5. Classes & Scheduling
 router.get('/classes', adminGuard, adminController.getClasses);
 router.post('/classes', adminGuard, validate({ body: createClassSchema }), adminController.createClass);
+router.put('/classes/:id', adminGuard, validate({ body: updateClassSchema }), adminController.updateClass);
 router.patch('/classes/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateClassStatus);
 router.delete('/classes/:id', adminGuard, adminController.deleteClass);
 router.get('/classes/recurring', adminGuard, adminController.getRecurringRules);

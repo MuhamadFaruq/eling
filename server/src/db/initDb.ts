@@ -272,9 +272,29 @@ export async function initializeDatabase() {
         capacity INT DEFAULT 20,
         status ENUM('Ongoing', 'Scheduled', 'Completed') DEFAULT 'Ongoing',
         room VARCHAR(100),
+        class_code VARCHAR(60),
+        meeting_url VARCHAR(500),
+        topic VARCHAR(255),
+        notes TEXT,
+        cohort VARCHAR(100),
+        schedule_date VARCHAR(20),
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB;
     `);
+    for (const colDef of [
+      'ADD COLUMN class_code VARCHAR(60) NULL',
+      'ADD COLUMN meeting_url VARCHAR(500) NULL',
+      'ADD COLUMN topic VARCHAR(255) NULL',
+      'ADD COLUMN notes TEXT NULL',
+      'ADD COLUMN cohort VARCHAR(100) NULL',
+      'ADD COLUMN schedule_date VARCHAR(20) NULL',
+    ]) {
+      try {
+        await conn.query(`ALTER TABLE classes ${colDef}`);
+      } catch {
+        // Column already exists
+      }
+    }
 
     // assessments
     await conn.query(`

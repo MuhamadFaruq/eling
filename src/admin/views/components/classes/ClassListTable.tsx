@@ -6,6 +6,8 @@ import {
   Clock,
   PlayCircle,
   Trash2,
+  Eye,
+  Pencil,
 } from 'lucide-react';
 import { ClassListItem, ClassStatus } from '../../../models/classesModel';
 
@@ -14,6 +16,8 @@ interface ClassListTableProps {
   titleSuffix?: string;
   showViewAll?: boolean;
   onViewAll?: () => void;
+  onSelectClass?: (cls: ClassListItem) => void;
+  onEditClass?: (cls: ClassListItem) => void;
   onStatusChange: (id: string, status: ClassStatus) => void;
   onDelete: (id: string) => void;
 }
@@ -23,6 +27,8 @@ export const ClassListTable: React.FC<ClassListTableProps> = ({
   titleSuffix = '(This Week)',
   showViewAll = true,
   onViewAll,
+  onSelectClass,
+  onEditClass,
   onStatusChange,
   onDelete,
 }) => {
@@ -90,7 +96,8 @@ export const ClassListTable: React.FC<ClassListTableProps> = ({
                 return (
                   <tr
                     key={row.id}
-                    className="hover:bg-slate-50/70 transition-colors"
+                    onClick={() => onSelectClass?.(row)}
+                    className="hover:bg-slate-50/70 transition-colors cursor-pointer"
                   >
                     {/* Date & Time */}
                     <td className="py-2.5 pr-3 whitespace-nowrap">
@@ -156,7 +163,10 @@ export const ClassListTable: React.FC<ClassListTableProps> = ({
                     </td>
 
                     {/* Action */}
-                    <td className="py-2.5 pl-2 text-right relative">
+                    <td
+                      className="py-2.5 pl-2 text-right relative"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <button
                         type="button"
                         onClick={() =>
@@ -171,8 +181,35 @@ export const ClassListTable: React.FC<ClassListTableProps> = ({
                       {isMenuOpen && (
                         <div
                           onMouseLeave={() => setOpenMenuId(null)}
-                          className="absolute right-2 top-8 w-36 bg-white rounded-xl shadow-lg border border-slate-100 py-1.5 z-30 text-left"
+                          className="absolute right-2 top-8 w-40 bg-white rounded-xl shadow-lg border border-slate-100 py-1.5 z-30 text-left"
                         >
+                          {onSelectClass && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onSelectClass(row);
+                                setOpenMenuId(null);
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>View Details</span>
+                            </button>
+                          )}
+                          {onEditClass && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onEditClass(row);
+                                setOpenMenuId(null);
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              <span>Edit / Reschedule</span>
+                            </button>
+                          )}
+                          <div className="my-1 border-t border-slate-100" />
                           <button
                             type="button"
                             onClick={() => {

@@ -30,7 +30,9 @@ export interface ClassStatItem {
 
 export interface ScheduleEventItem {
   id: string;
+  classId?: string;
   dayKey: 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat';
+  scheduleDate?: string;
   startHour: number; // e.g., 8 = 08:00, 10 = 10:00
   durationHours: number; // e.g., 1.5
   timeLabel: string;
@@ -40,13 +42,17 @@ export interface ScheduleEventItem {
   program: string;
   mode: ClassMode;
   status: ClassStatus;
+  roomOrPlatform?: string;
   color: ScheduleCardColor;
 }
 
 export interface ClassListItem {
   id: string;
   dateLabel: string;
+  scheduleDate?: string;
   timeRange: string;
+  startHour?: number;
+  durationMinutes?: number;
   className: string;
   classCode: string;
   program: string;
@@ -56,8 +62,25 @@ export interface ClassListItem {
   tutorBg: string;
   mode: ClassMode;
   enrolled: string;
+  enrolledCount?: number;
+  capacity?: number;
   status: ClassStatus;
   roomOrPlatform: string;
+  meetingUrl?: string;
+  topic?: string;
+  notes?: string;
+  cohort?: string;
+}
+
+export interface ClassRosterLearner {
+  id: string;
+  name: string;
+  email: string;
+  studentId: string;
+  classCode: string;
+  program: string;
+  progress: number;
+  status: string;
 }
 
 export interface RoomPlatformItem {

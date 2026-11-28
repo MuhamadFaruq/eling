@@ -54,15 +54,23 @@ export const createCourseSchema = z.object({
 // Class Validators
 export const createClassSchema = z.object({
   name: z.string().min(2, 'Class name is required'),
+  classCode: z.string().max(60).optional(),
   program: z.string().min(2, 'Program is required'),
   tutor: z.string().min(2, 'Tutor name is required'),
   tutorAvatar: z.string().optional(),
   scheduleDay: z.string().min(2, 'Schedule day is required'),
   scheduleTime: z.string().min(2, 'Schedule time is required'),
+  scheduleDate: z.string().max(20).optional(),
   mode: z.enum(['Online', 'Hybrid', 'Offline']).default('Online'),
-  capacity: z.number().int().min(1).default(20),
+  capacity: z.number().int().min(1).max(500).default(20),
   room: z.string().optional(),
+  meetingUrl: z.string().max(500).optional(),
+  topic: z.string().max(255).optional(),
+  notes: z.string().max(2000).optional(),
+  cohort: z.string().max(100).optional(),
 });
+
+export const updateClassSchema = createClassSchema.partial();
 
 // Assessment Validators
 export const createAssessmentSchema = z.object({

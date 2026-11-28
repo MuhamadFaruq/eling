@@ -301,6 +301,14 @@ export const adminApi = {
     return await res.json();
   },
 
+  async updateClass(id: string, data: any) {
+    const res = await apiFetch(`${API_ADMIN}/classes/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+    return await res.json();
+  },
+
   async updateClassStatus(id: string, status: string) {
     const res = await apiFetch(`${API_ADMIN}/classes/${id}/status`, {
       method: 'PATCH',

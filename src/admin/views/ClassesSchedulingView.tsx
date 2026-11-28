@@ -16,6 +16,7 @@ import {
 import {
   AssignClassTutorModal,
   BookRoomModal,
+  ClassDetailModal,
   CreateClassModal,
   CreateRecurringModal,
 } from './components/classes/ClassesModals';
@@ -55,6 +56,13 @@ export const ClassesSchedulingView: React.FC<{
     clearAllFilters,
     isCreateModalOpen,
     setIsCreateModalOpen,
+    editingClass,
+    setEditingClass,
+    detailClass,
+    setDetailClassId,
+    prefillSlot,
+    setPrefillSlot,
+    learnersRoster,
     isRoomModalOpen,
     setIsRoomModalOpen,
     isAssignTutorModalOpen,
@@ -64,6 +72,7 @@ export const ClassesSchedulingView: React.FC<{
     toastMessage,
     showToast,
     addClass,
+    updateClass,
     updateClassStatus,
     deleteClassItem,
     assignTeacherToClass,
@@ -105,7 +114,19 @@ export const ClassesSchedulingView: React.FC<{
                 onSelectDate={setSelectedDate}
                 onShiftDays={shiftDays}
                 onGoToToday={goToToday}
-                onOpenCreateClass={() => setIsCreateModalOpen(true)}
+                onOpenCreateClass={() => {
+                  setEditingClass(null);
+                  setPrefillSlot(null);
+                  setIsCreateModalOpen(true);
+                }}
+                onSelectEvent={(ev) => {
+                  if (ev.classId) setDetailClassId(ev.classId);
+                }}
+                onClickEmptySlot={(dateIso, startHour) => {
+                  setEditingClass(null);
+                  setPrefillSlot({ date: dateIso, startHour });
+                  setIsCreateModalOpen(true);
+                }}
               />
 
               <ClassListTable
@@ -113,6 +134,8 @@ export const ClassesSchedulingView: React.FC<{
                 titleSuffix="(This Week)"
                 showViewAll={true}
                 onViewAll={() => setActiveTab('class-list')}
+                onSelectClass={(cls) => setDetailClassId(cls.id)}
+                onEditClass={(cls) => setEditingClass(cls)}
                 onStatusChange={updateClassStatus}
                 onDelete={deleteClassItem}
               />
@@ -124,6 +147,8 @@ export const ClassesSchedulingView: React.FC<{
               items={classList}
               titleSuffix="(All Scheduled Sessions)"
               showViewAll={false}
+              onSelectClass={(cls) => setDetailClassId(cls.id)}
+              onEditClass={(cls) => setEditingClass(cls)}
               onStatusChange={updateClassStatus}
               onDelete={deleteClassItem}
             />
@@ -190,12 +215,32 @@ export const ClassesSchedulingView: React.FC<{
 
       {/* Modals */}
       <CreateClassModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        isOpen={isCreateModalOpen || Boolean(editingClass)}
+        onClose={() => {
+          setIsCreateModalOpen(false);
+          setEditingClass(null);
+          setPrefillSlot(null);
+        }}
         onCreate={addClass}
+        onUpdate={updateClass}
+        editingClass={editingClass}
+        prefillSlot={prefillSlot}
+        existingClasses={allClassList}
+        rooms={rooms}
         programOptions={programOptions}
         tutorOptions={tutorOptions}
         canManageTeachers={canManageTeachers}
+      />
+
+      <ClassDetailModal
+        classItem={detailClass}
+        learners={learnersRoster}
+        tutorOptions={tutorOptions}
+        canManageTeachers={canManageTeachers}
+        onClose={() => setDetailClassId(null)}
+        onEdit={(cls) => setEditingClass(cls)}
+        onStatusChange={updateClassStatus}
+        onAssignTeacher={assignTeacherToClass}
       />
 
       <BookRoomModal

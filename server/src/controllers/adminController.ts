@@ -314,6 +314,20 @@ export const adminController = {
     res.status(201).json(ApiResponse.created(cls, 'Class scheduled successfully'));
   }),
 
+  updateClass: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const updated = await classService.updateClass(
+      req.params.id,
+      req.body,
+      author,
+      institutionId,
+      isSuperadmin
+    );
+    res.json(ApiResponse.ok(updated, 'Class updated successfully'));
+  }),
+
   updateClassStatus: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';

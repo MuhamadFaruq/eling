@@ -1,8 +1,26 @@
-import React, { useEffect, useState } from 'react';
-import { X, PlusCircle, Monitor, Users, RefreshCw } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  X,
+  PlusCircle,
+  Monitor,
+  Users,
+  RefreshCw,
+  AlertTriangle,
+  Calendar,
+  Clock,
+  Video,
+  ExternalLink,
+  Pencil,
+  UserCheck,
+  BookOpen,
+  CheckCircle2,
+  PlayCircle,
+} from 'lucide-react';
 import {
   ClassListItem,
   ClassMode,
+  ClassRosterLearner,
+  ClassStatus,
   RoomPlatformItem,
   ScheduleEventItem,
 } from '../../../models/classesModel';
@@ -12,57 +30,96 @@ interface CreateClassModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreate: (input: NewClassInput) => void;
+  onUpdate?: (id: string, input: NewClassInput) => void;
+  editingClass?: ClassListItem | null;
+  prefillSlot?: { date: string; startHour: number } | null;
+  existingClasses?: ClassListItem[];
+  rooms?: RoomPlatformItem[];
   programOptions: string[];
   tutorOptions: string[];
   canManageTeachers?: boolean;
+}
+
+function getTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 export const CreateClassModal: React.FC<CreateClassModalProps> = ({
   isOpen,
   onClose,
   onCreate,
+  onUpdate,
+  editingClass = null,
+  prefillSlot = null,
+  existingClasses = [],
+  rooms = [],
   programOptions,
   tutorOptions,
   canManageTeachers = false,
 }) => {
+  const isEditMode = Boolean(editingClass);
   const [className, setClassName] = useState('');
   const [classCode, setClassCode] = useState('GE-C1');
   const [program, setProgram] = useState(
     programOptions.find((p) => p !== 'All Programs') ?? 'General English (USH)'
   );
-  const [tutor, setTutor] = useState(
-    tutorOptions.find((t) => t !== 'All Tutors') ?? ''
-  );
-  const [scheduleDate, setScheduleDate] = useState(() => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  });
+  const [cohort, setCohort] = useState('2025/2026 - Term 1');
+  const [topic, setTopic] = useState('');
+  const [tutor, setTutor] = useState('Pending Superadmin Assignment');
+  const [scheduleDate, setScheduleDate] = useState(getTodayIso);
   const [startHour, setStartHour] = useState<number>(10);
+  const [durationMinutes, setDurationMinutes] = useState<number>(90);
+  const [capacity, setCapacity] = useState<number>(20);
   const [mode, setMode] = useState<ClassMode>('Online');
   const [roomOrPlatform, setRoomOrPlatform] = useState('Elingway Live Room A');
+  const [meetingUrl, setMeetingUrl] = useState('');
+  const [notes, setNotes] = useState('');
 
   useEffect(() => {
-    const firstProg = programOptions.find((p) => p !== 'All Programs');
-    if (firstProg && (!program || !programOptions.includes(program))) {
-      setProgram(firstProg);
+    if (!isOpen) return;
+    if (editingClass) {
+      setClassName(editingClass.className);
+      setClassCode(editingClass.classCode || 'CLS-01');
+      setProgram(editingClass.program || programOptions.find((p) => p !== 'All Programs') || 'General English (USH)');
+      setCohort(editingClass.cohort || '2025/2026 - Term 1');
+      setTopic(editingClass.topic || '');
+      setTutor(editingClass.tutorName || 'Pending Superadmin Assignment');
+      setScheduleDate(editingClass.scheduleDate || getTodayIso());
+      setStartHour(Math.round(editingClass.startHour ?? 10));
+      setDurationMinutes(editingClass.durationMinutes ?? 90);
+      setCapacity(editingClass.capacity ?? 20);
+      setMode(editingClass.mode || 'Online');
+      setRoomOrPlatform(editingClass.roomOrPlatform || 'Elingway Live Room A');
+      setMeetingUrl(editingClass.meetingUrl || '');
+      setNotes(editingClass.notes || '');
+    } else {
+      setClassName('');
+      setClassCode(`CLS-${Math.floor(100 + Math.random() * 900)}`);
+      setProgram(programOptions.find((p) => p !== 'All Programs') ?? 'General English (USH)');
+      setCohort('2025/2026 - Term 1');
+      setTopic('');
+      const firstTutor = tutorOptions.find(
+        (t) => t !== 'All Tutors' && !t.toLowerCase().includes('pending')
+      );
+      setTutor(canManageTeachers && firstTutor ? firstTutor : 'Pending Superadmin Assignment');
+      setScheduleDate(prefillSlot?.date || getTodayIso());
+      setStartHour(prefillSlot?.startHour ?? 10);
+      setDurationMinutes(90);
+      setCapacity(20);
+      setMode('Online');
+      setRoomOrPlatform(rooms[0]?.name || 'Elingway Live Room A');
+      setMeetingUrl('');
+      setNotes('');
     }
-  }, [programOptions, program]);
-
-  useEffect(() => {
-    const firstTutor = tutorOptions.find((t) => t !== 'All Tutors');
-    if (firstTutor && (!tutor || !tutorOptions.includes(tutor))) {
-      setTutor(firstTutor);
-    }
-  }, [tutorOptions, tutor]);
-
-  if (!isOpen) return null;
+  }, [isOpen, editingClass, prefillSlot, canManageTeachers]);
 
   const getDayKeyFromDate = (dateStr: string): ScheduleEventItem['dayKey'] => {
     const dt = new Date(`${dateStr}T00:00:00`);
-    const dayIdx = dt.getDay(); // 0=Sun..6=Sat
+    const dayIdx = dt.getDay();
     const map: Record<number, ScheduleEventItem['dayKey']> = {
       0: 'Mon',
       1: 'Mon',
@@ -75,10 +132,57 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
     return map[dayIdx] ?? 'Mon';
   };
 
+  // Real-time Conflict Detection (Teacher & Room/Platform)
+  const conflicts = useMemo(() => {
+    if (!isOpen || !scheduleDate) return [];
+    const dayKey = getDayKeyFromDate(scheduleDate);
+    const newStart = startHour * 60;
+    const newEnd = newStart + durationMinutes;
+    const found: string[] = [];
+
+    for (const c of existingClasses) {
+      if (editingClass && c.id === editingClass.id) continue;
+      if (c.status === 'Completed') continue;
+
+      const sameDay =
+        (c.scheduleDate && c.scheduleDate === scheduleDate) ||
+        c.dateLabel.toLowerCase().includes(dayKey.toLowerCase());
+      if (!sameDay) continue;
+
+      const cStart = Math.round((c.startHour ?? 8) * 60);
+      const cEnd = cStart + (c.durationMinutes ?? 90);
+      const overlaps = newStart < cEnd && newEnd > cStart;
+      if (!overlaps) continue;
+
+      if (
+        canManageTeachers &&
+        tutor &&
+        !tutor.toLowerCase().includes('pending') &&
+        c.tutorName.trim().toLowerCase() === tutor.trim().toLowerCase()
+      ) {
+        found.push(
+          `Teacher conflict: ${tutor} is already scheduled for "${c.className}" (${c.timeRange}).`
+        );
+      }
+
+      if (
+        roomOrPlatform.trim() &&
+        c.roomOrPlatform.trim().toLowerCase() === roomOrPlatform.trim().toLowerCase()
+      ) {
+        found.push(
+          `Room/Platform conflict: "${roomOrPlatform}" is already booked for "${c.className}" (${c.timeRange}).`
+        );
+      }
+    }
+    return found;
+  }, [isOpen, scheduleDate, startHour, durationMinutes, tutor, roomOrPlatform, existingClasses, editingClass, canManageTeachers]);
+
+  if (!isOpen) return null;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!className.trim() || !scheduleDate) return;
-    onCreate({
+    const payload: NewClassInput = {
       className: className.trim(),
       classCode: classCode.trim() || 'CLS-01',
       program,
@@ -86,23 +190,44 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
       dayKey: getDayKeyFromDate(scheduleDate),
       scheduleDate,
       startHour,
+      durationMinutes,
       mode,
-      roomOrPlatform,
-    });
-    setClassName('');
+      capacity: Math.max(1, capacity),
+      roomOrPlatform: roomOrPlatform.trim() || 'Elingway Live Room A',
+      meetingUrl: mode !== 'Offline' ? meetingUrl.trim() : '',
+      topic: topic.trim(),
+      notes: notes.trim(),
+      cohort: cohort.trim(),
+    };
+    if (isEditMode && editingClass && onUpdate) {
+      onUpdate(editingClass.id, payload);
+    } else {
+      onCreate(payload);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+    <div
+      className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 shrink-0 bg-slate-50/60">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <PlusCircle className="w-4 h-4" />
+              {isEditMode ? <Pencil className="w-4 h-4" /> : <PlusCircle className="w-4 h-4" />}
             </div>
-            <h3 className="text-sm font-extrabold text-slate-800">
-              Schedule New Class
-            </h3>
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-800">
+                {isEditMode ? 'Edit / Reschedule Class' : 'Schedule New Class'}
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Configure schedule, room/meeting link, capacity, and teacher assignment.
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -113,24 +238,40 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto">
+          {/* Conflict Detection Alert */}
+          {conflicts.length > 0 && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-1">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold text-amber-800">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                <span>Schedule Conflict Detected ({conflicts.length})</span>
+              </div>
+              {conflicts.map((msg, idx) => (
+                <p key={idx} className="text-[11px] text-amber-700 pl-5">
+                  • {msg}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {/* Block 1: Identity & Academic */}
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Class Title
+                Class Title *
               </label>
               <input
                 type="text"
                 required
                 value={className}
                 onChange={(e) => setClassName(e.target.value)}
-                placeholder="e.g. Speaking Practice Lab"
+                placeholder="e.g. TOEFL ITP Intensive A"
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
               />
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Code
+                Class Code
               </label>
               <input
                 type="text"
@@ -162,6 +303,133 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Term / Cohort
+              </label>
+              <input
+                type="text"
+                value={cohort}
+                onChange={(e) => setCohort(e.target.value)}
+                placeholder="e.g. 2025/2026 - Term 1"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+            </div>
+          </div>
+
+          {/* Block 2: Schedule & Capacity */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="col-span-2 sm:col-span-1">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Date *
+              </label>
+              <input
+                type="date"
+                required
+                value={scheduleDate}
+                onChange={(e) => setScheduleDate(e.target.value)}
+                className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Start Time
+              </label>
+              <select
+                value={startHour}
+                onChange={(e) => setStartHour(Number(e.target.value))}
+                className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              >
+                {[7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map((h) => (
+                  <option key={h} value={h}>
+                    {String(h).padStart(2, '0')}:00
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Duration
+              </label>
+              <select
+                value={durationMinutes}
+                onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              >
+                <option value={45}>45 min</option>
+                <option value={60}>60 min</option>
+                <option value={90}>90 min</option>
+                <option value={120}>120 min</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Max Seats
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={200}
+                value={capacity}
+                onChange={(e) => setCapacity(Number(e.target.value) || 20)}
+                className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200"
+              />
+            </div>
+          </div>
+
+          {/* Block 3: Delivery Mode, Room & Meeting URL */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Delivery Mode
+              </label>
+              <select
+                value={mode}
+                onChange={(e) => setMode(e.target.value as ClassMode)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="Online">Online</option>
+                <option value="Hybrid">Hybrid</option>
+                <option value="Offline">Offline</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Room / Virtual Platform
+              </label>
+              <input
+                type="text"
+                list="elingway-rooms-datalist"
+                value={roomOrPlatform}
+                onChange={(e) => setRoomOrPlatform(e.target.value)}
+                placeholder="e.g. Elingway Live Room A or Room 204"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+              <datalist id="elingway-rooms-datalist">
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.name} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          {mode !== 'Offline' && (
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Meeting URL (Zoom / Google Meet / Elingway Live)
+              </label>
+              <input
+                type="url"
+                value={meetingUrl}
+                onChange={(e) => setMeetingUrl(e.target.value)}
+                placeholder="https://zoom.us/j/..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              />
+            </div>
+          )}
+
+          {/* Block 4: Teacher, Topic & Notes */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
                 Teacher / Tutor
               </label>
               {canManageTeachers ? (
@@ -185,66 +453,34 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
                 </div>
               )}
             </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Date
+                Session Topic / Linked Unit
               </label>
               <input
-                type="date"
-                required
-                value={scheduleDate}
-                onChange={(e) => setScheduleDate(e.target.value)}
-                className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                type="text"
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder="e.g. Unit 3: Campus Life & Facilities"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
               />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Start Hour
-              </label>
-              <select
-                value={startHour}
-                onChange={(e) => setStartHour(Number(e.target.value))}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-              >
-                {[8, 9, 10, 11, 12, 13, 14, 15].map((h) => (
-                  <option key={h} value={h}>
-                    {String(h).padStart(2, '0')}:00
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Mode
-              </label>
-              <select
-                value={mode}
-                onChange={(e) => setMode(e.target.value as ClassMode)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-              >
-                <option value="Online">Online</option>
-                <option value="Hybrid">Hybrid</option>
-                <option value="Offline">Offline</option>
-              </select>
             </div>
           </div>
 
           <div>
             <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Room / Virtual Platform
+              Class Notes <span className="text-slate-400 font-normal">(Optional)</span>
             </label>
-            <input
-              type="text"
-              value={roomOrPlatform}
-              onChange={(e) => setRoomOrPlatform(e.target.value)}
+            <textarea
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Preparation instructions, required materials, or room notes..."
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
             <button
               type="button"
               onClick={onClose}
@@ -256,10 +492,290 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
               type="submit"
               className="px-4 py-2 rounded-xl text-xs font-bold bg-[#10B981] hover:bg-emerald-600 text-white cursor-pointer"
             >
-              Schedule Class
+              {isEditMode ? 'Save Changes' : 'Schedule Class'}
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+};
+
+export const ClassDetailModal: React.FC<{
+  classItem: ClassListItem | null;
+  learners: ClassRosterLearner[];
+  tutorOptions: string[];
+  canManageTeachers?: boolean;
+  onClose: () => void;
+  onEdit: (cls: ClassListItem) => void;
+  onStatusChange: (id: string, status: ClassStatus) => void;
+  onAssignTeacher: (classId: string, tutorName: string) => void;
+}> = ({
+  classItem,
+  learners,
+  tutorOptions,
+  canManageTeachers = false,
+  onClose,
+  onEdit,
+  onStatusChange,
+  onAssignTeacher,
+}) => {
+  if (!classItem) return null;
+
+  const isPendingTutor =
+    !classItem.tutorName ||
+    classItem.tutorName.toLowerCase().includes('pending') ||
+    classItem.tutorName.toLowerCase().includes('tba');
+
+  const selectableTutors = tutorOptions.filter(
+    (t) => t !== 'All Tutors' && !t.toLowerCase().includes('pending') && !t.toLowerCase().includes('tba')
+  );
+
+  const matchedLearners = learners.filter((l) => {
+    const lc = l.classCode.toLowerCase();
+    const lp = l.program.toLowerCase();
+    const cc = classItem.classCode.toLowerCase();
+    const cn = classItem.className.toLowerCase();
+    const cp = classItem.program.toLowerCase();
+    return (
+      (lc && (lc === cc || cn.includes(lc) || lc.includes(cc))) ||
+      (lp && (lp === cp || cp.includes(lp) || lp.includes(cp)))
+    );
+  });
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-transparent backdrop-blur-md flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/70 flex items-start justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 text-[10px] font-extrabold">
+                {classItem.classCode}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  classItem.status === 'Ongoing'
+                    ? 'bg-emerald-50 text-emerald-700'
+                    : classItem.status === 'Scheduled'
+                      ? 'bg-blue-50 text-blue-700'
+                      : 'bg-slate-100 text-slate-600'
+                }`}
+              >
+                {classItem.status}
+              </span>
+              {classItem.cohort && (
+                <span className="text-[10.5px] font-semibold text-slate-400">
+                  • {classItem.cohort}
+                </span>
+              )}
+            </div>
+            <h3 className="text-base font-extrabold text-slate-800 mt-1 truncate">
+              {classItem.className}
+            </h3>
+            <p className="text-xs text-slate-500">{classItem.program}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 space-y-4 overflow-y-auto text-xs">
+          {/* Schedule & Venue Grid */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-slate-400">
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Schedule</span>
+              </div>
+              <p className="font-extrabold text-slate-800">{classItem.dateLabel}</p>
+              <p className="text-[11px] text-slate-500 flex items-center gap-1">
+                <Clock className="w-3 h-3" /> {classItem.timeRange}
+              </p>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase text-slate-400">
+                <Monitor className="w-3.5 h-3.5" />
+                <span>Venue &amp; Mode</span>
+              </div>
+              <p className="font-extrabold text-slate-800 truncate">{classItem.roomOrPlatform}</p>
+              <p className="text-[11px] text-slate-500">
+                {classItem.mode} • {classItem.enrolled} seats
+              </p>
+            </div>
+          </div>
+
+          {/* Meeting Link */}
+          {classItem.meetingUrl && (
+            <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200/70 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <Video className="w-4 h-4 text-blue-600 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase text-blue-600">Virtual Classroom Link</p>
+                  <p className="text-xs font-semibold text-blue-900 truncate">{classItem.meetingUrl}</p>
+                </div>
+              </div>
+              <a
+                href={classItem.meetingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold shrink-0"
+              >
+                <span>Launch</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          )}
+
+          {/* Topic & Notes */}
+          {(classItem.topic || classItem.notes) && (
+            <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-1.5">
+              {classItem.topic && (
+                <p className="font-bold text-slate-800 flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Topic: {classItem.topic}</span>
+                </p>
+              )}
+              {classItem.notes && (
+                <p className="text-[11px] text-slate-600 leading-relaxed">{classItem.notes}</p>
+              )}
+            </div>
+          )}
+
+          {/* Assigned Teacher */}
+          <div className="p-3.5 rounded-xl border border-purple-200/70 bg-purple-50/50 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                <UserCheck className="w-4 h-4" />
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase text-slate-500">Assigned Teacher</p>
+                <p className="text-xs font-extrabold text-slate-800">
+                  {isPendingTutor ? 'Pending Superadmin Assignment' : classItem.tutorName}
+                </p>
+              </div>
+            </div>
+            {canManageTeachers ? (
+              <select
+                value={isPendingTutor ? '' : classItem.tutorName}
+                onChange={(e) => {
+                  if (e.target.value) onAssignTeacher(classItem.id, e.target.value);
+                }}
+                className="px-2.5 py-1.5 rounded-xl border border-purple-200 bg-white text-[11px] font-bold text-slate-700 cursor-pointer"
+              >
+                <option value="">Assign Teacher...</option>
+                {selectableTutors.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="px-2.5 py-1 rounded-full bg-white border border-purple-200 text-purple-700 text-[10px] font-bold">
+                By Superadmin
+              </span>
+            )}
+          </div>
+
+          {/* Enrolled Student Roster */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-extrabold uppercase text-slate-500 flex items-center gap-1.5">
+                <Users className="w-3.5 h-3.5" />
+                <span>Enrolled Students ({matchedLearners.length})</span>
+              </p>
+              <span className="text-[11px] font-semibold text-slate-400">
+                Capacity: {classItem.enrolled}
+              </span>
+            </div>
+            {matchedLearners.length === 0 ? (
+              <p className="text-xs text-slate-400 text-center py-4 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                No learners assigned to this class yet.
+              </p>
+            ) : (
+              <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 border border-slate-100 rounded-xl">
+                {matchedLearners.slice(0, 12).map((st) => (
+                  <div key={st.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-800 truncate">{st.name}</p>
+                      <p className="text-[10.5px] text-slate-400 truncate">
+                        {st.studentId} • {st.email}
+                      </p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold shrink-0">
+                      {st.progress}%
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Quick Status Switch */}
+          <div className="space-y-1.5">
+            <p className="text-[10.5px] font-bold uppercase text-slate-400">Session Status</p>
+            <div className="grid grid-cols-3 gap-2">
+              {(['Scheduled', 'Ongoing', 'Completed'] as ClassStatus[]).map((st) => {
+                const active = classItem.status === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => onStatusChange(classItem.id, st)}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                      active
+                        ? st === 'Ongoing'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : st === 'Scheduled'
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-slate-700 text-white border-slate-700'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {st === 'Ongoing' && <PlayCircle className="w-3.5 h-3.5" />}
+                    {st === 'Scheduled' && <Clock className="w-3.5 h-3.5" />}
+                    {st === 'Completed' && <CheckCircle2 className="w-3.5 h-3.5" />}
+                    <span>{st}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onEdit(classItem);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold cursor-pointer"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+            <span>Edit / Reschedule</span>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+          >
+            Close
+          </button>
+        </div>
       </div>
     </div>
   );

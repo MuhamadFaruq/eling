@@ -16,9 +16,18 @@ interface ScheduleCalendarGridProps {
   onShiftDays: (delta: number) => void;
   onGoToToday: () => void;
   onOpenCreateClass: () => void;
+  onSelectEvent?: (ev: ScheduleEventItem) => void;
+  onClickEmptySlot?: (dateIso: string, startHour: number) => void;
 }
 
 const WEEK_DAY_KEYS: ScheduleEventItem['dayKey'][] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function formatDateIso(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 function buildWeekColumns(selectedDate: Date) {
   const d = new Date(selectedDate);
@@ -26,21 +35,25 @@ function buildWeekColumns(selectedDate: Date) {
   const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   const mon = new Date(d);
   mon.setDate(d.getDate() + diffToMon);
+  const todayIso = formatDateIso(new Date());
 
   return WEEK_DAY_KEYS.map((key, idx) => {
     const cur = new Date(mon);
     cur.setDate(mon.getDate() + idx);
+    const iso = formatDateIso(cur);
     return {
       key,
       label: key,
       dateText: cur.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
       dayNum: cur.getDate(),
       fullDate: cur,
+      iso,
+      isToday: iso === todayIso,
     };
   });
 }
 
-const hours = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+const hours = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 const HOUR_HEIGHT = 44;
 
 const cardColorMap: Record<ScheduleCardColor, string> = {
@@ -62,6 +75,8 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
   onShiftDays,
   onGoToToday,
   onOpenCreateClass,
+  onSelectEvent,
+  onClickEmptySlot,
 }) => {
   const daysColumns = buildWeekColumns(selectedDate);
   const selectedDay = selectedDate.getDate();
@@ -150,25 +165,25 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
             <div className="grid grid-cols-[54px_repeat(6,minmax(0,1fr))] border-b border-slate-100 pb-2">
               <div />
               {daysColumns.map((day) => {
-                const isWed = day.key === 'Wed';
+                const isHighlighted = day.isToday;
                 return (
                   <div
                     key={day.key}
                     onClick={() => onSelectDate(day.fullDate)}
                     className={`text-center py-1.5 rounded-t-xl cursor-pointer transition-colors ${
-                      isWed ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                      isHighlighted ? 'bg-blue-50/70' : 'hover:bg-slate-50'
                     }`}
                   >
                     <p
                       className={`text-xs font-extrabold ${
-                        isWed ? 'text-blue-700' : 'text-slate-700'
+                        isHighlighted ? 'text-blue-700' : 'text-slate-700'
                       }`}
                     >
                       {day.label}
                     </p>
                     <p
                       className={`text-[10px] font-semibold ${
-                        isWed ? 'text-blue-500' : 'text-slate-400'
+                        isHighlighted ? 'text-blue-500' : 'text-slate-400'
                       }`}
                     >
                       {day.dateText}
@@ -179,73 +194,83 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
             </div>
 
             {/* Hourly Timeline & Events */}
-            <div
-              className="grid grid-cols-[54px_repeat(6,minmax(0,1fr))] relative"
-              style={{ height: `${hours.length * HOUR_HEIGHT}px` }}
-            >
-              {/* Left Hour Axis */}
-              <div className="relative">
-                {hours.map((hr, idx) => (
-                  <div
-                    key={hr}
-                    style={{ height: `${HOUR_HEIGHT}px` }}
-                    className="text-[10px] font-semibold text-slate-400 pr-2 text-right leading-none pt-1"
-                  >
-                    {idx >= 0 ? `${String(hr).padStart(2, '0')}:00` : ''}
-                  </div>
-                ))}
-              </div>
+            <div className="max-h-[460px] overflow-y-auto">
+              <div
+                className="grid grid-cols-[54px_repeat(6,minmax(0,1fr))] relative"
+                style={{ height: `${hours.length * HOUR_HEIGHT}px` }}
+              >
+                {/* Left Hour Axis */}
+                <div className="relative">
+                  {hours.map((hr, idx) => (
+                    <div
+                      key={hr}
+                      style={{ height: `${HOUR_HEIGHT}px` }}
+                      className="text-[10px] font-semibold text-slate-400 pr-2 text-right leading-none pt-1"
+                    >
+                      {idx >= 0 ? `${String(hr).padStart(2, '0')}:00` : ''}
+                    </div>
+                  ))}
+                </div>
 
-              {/* 6 Day Columns */}
-              {daysColumns.map((day) => {
-                const dayEvents = events.filter((ev) => ev.dayKey === day.key);
-                const isWed = day.key === 'Wed';
+                {/* 6 Day Columns */}
+                {daysColumns.map((day) => {
+                  const dayEvents = events.filter((ev) => ev.dayKey === day.key);
+                  const isHighlighted = day.isToday;
 
-                return (
-                  <div
-                    key={day.key}
-                    className={`relative border-l border-slate-100 ${
-                      isWed ? 'bg-blue-50/35' : ''
-                    }`}
-                  >
-                    {/* Horizontal hour lines */}
-                    {hours.map((hr) => (
-                      <div
-                        key={hr}
-                        style={{ height: `${HOUR_HEIGHT}px` }}
-                        className="border-b border-slate-100/70"
-                      />
-                    ))}
-
-                    {/* Positioned Event Blocks */}
-                    {dayEvents.map((ev) => {
-                      const topPx = (ev.startHour - 8) * HOUR_HEIGHT + 2;
-                      const heightPx = ev.durationHours * HOUR_HEIGHT - 4;
-
-                      return (
+                  return (
+                    <div
+                      key={day.key}
+                      className={`relative border-l border-slate-100 ${
+                        isHighlighted ? 'bg-blue-50/35' : ''
+                      }`}
+                    >
+                      {/* Clickable empty hour slots */}
+                      {hours.map((hr) => (
                         <div
-                          key={ev.id}
-                          style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                          className={`absolute left-1 right-1 rounded-xl border-l-[3px] px-2 py-1.5 shadow-2xs overflow-hidden flex flex-col justify-center ${cardColorMap[ev.color]}`}
-                        >
-                          <span className="text-[9px] font-semibold text-slate-500 leading-tight truncate">
-                            {ev.timeLabel}
-                          </span>
-                          <p className="text-[10.5px] font-extrabold leading-tight truncate mt-0.5">
-                            {ev.title}
-                          </p>
-                          <p className="text-[9.5px] font-semibold text-slate-600 leading-tight truncate">
-                            {ev.code}
-                          </p>
-                          <p className="text-[9.5px] font-medium text-slate-500 leading-tight truncate">
-                            {ev.tutor}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
+                          key={hr}
+                          onClick={() => onClickEmptySlot?.(day.iso, hr)}
+                          title={`Click to schedule class on ${day.dateText} at ${String(hr).padStart(2, '0')}:00`}
+                          style={{ height: `${HOUR_HEIGHT}px` }}
+                          className="border-b border-slate-100/70 hover:bg-emerald-50/40 cursor-pointer transition-colors"
+                        />
+                      ))}
+
+                      {/* Positioned Event Blocks */}
+                      {dayEvents.map((ev) => {
+                        const clampedStart = Math.max(7, Math.min(20, ev.startHour));
+                        const topPx = (clampedStart - 7) * HOUR_HEIGHT + 2;
+                        const heightPx = Math.max(40, ev.durationHours * HOUR_HEIGHT - 4);
+
+                        return (
+                          <button
+                            key={ev.id}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectEvent?.(ev);
+                            }}
+                            style={{ top: `${topPx}px`, height: `${heightPx}px` }}
+                            className={`absolute left-1 right-1 rounded-xl border-l-[3px] px-2 py-1.5 shadow-2xs hover:shadow-md hover:brightness-95 transition-all overflow-hidden flex flex-col justify-center text-left cursor-pointer ${cardColorMap[ev.color]}`}
+                          >
+                            <span className="text-[9px] font-semibold text-slate-500 leading-tight truncate">
+                              {ev.timeLabel}
+                            </span>
+                            <p className="text-[10.5px] font-extrabold leading-tight truncate mt-0.5">
+                              {ev.title}
+                            </p>
+                            <p className="text-[9.5px] font-semibold text-slate-600 leading-tight truncate">
+                              {ev.code}
+                            </p>
+                            <p className="text-[9.5px] font-medium text-slate-500 leading-tight truncate">
+                              {ev.tutor}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -256,7 +281,7 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
         <div className="space-y-3">
           <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-blue-50/60 border border-blue-100">
             <span className="text-xs font-extrabold text-blue-800">
-              {activeDayCol.label}, {activeDayCol.dateText}, 2025
+              {activeDayCol.label}, {activeDayCol.dateText}, {selectedDate.getFullYear()}
             </span>
             <span className="text-[11px] font-semibold text-blue-600">
               {events.filter((e) => e.dayKey === activeDayCol.key).length}{' '}
@@ -268,20 +293,22 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
             {events
               .filter((e) => e.dayKey === activeDayCol.key)
               .map((ev) => (
-                <div
+                <button
                   key={ev.id}
-                  className={`p-3.5 rounded-xl border-l-4 flex items-center justify-between ${cardColorMap[ev.color]}`}
+                  type="button"
+                  onClick={() => onSelectEvent?.(ev)}
+                  className={`w-full text-left p-3.5 rounded-xl border-l-4 flex items-center justify-between cursor-pointer hover:brightness-95 transition-all ${cardColorMap[ev.color]}`}
                 >
                   <div>
                     <p className="text-xs font-extrabold">{ev.title}</p>
                     <p className="text-[11px] text-slate-600 mt-0.5">
-                      {ev.code} &bull; Tutor: {ev.tutor} &bull; {ev.mode}
+                      {ev.code} &bull; Teacher: {ev.tutor} &bull; {ev.mode}
                     </p>
                   </div>
                   <span className="text-xs font-bold text-slate-700">
                     {ev.timeLabel}
                   </span>
-                </div>
+                </button>
               ))}
           </div>
         </div>
@@ -303,7 +330,25 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
             (_, i) => i + 1
           ).map((day) => {
             const cellDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), day);
-            const hasSession = events.length > 0 && cellDate.getDay() !== 0;
+            const dayNames: Array<'Sun' | ScheduleEventItem['dayKey']> = [
+              'Sun',
+              'Mon',
+              'Tue',
+              'Wed',
+              'Thu',
+              'Fri',
+              'Sat',
+            ];
+            const cellDayKey = dayNames[cellDate.getDay()];
+            const cellIso = formatDateIso(cellDate);
+            const dayCount =
+              cellDayKey === 'Sun'
+                ? 0
+                : events.filter(
+                    (ev) =>
+                      (ev.scheduleDate && ev.scheduleDate === cellIso) ||
+                      (!ev.scheduleDate && ev.dayKey === cellDayKey)
+                  ).length;
             const isSelected = day === selectedDay;
             return (
               <div
@@ -321,9 +366,9 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
                 <span className="text-[11px] font-bold text-slate-700 block">
                   {day}
                 </span>
-                {hasSession && (
+                {dayCount > 0 && (
                   <span className="mt-1 inline-block px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[9px] font-bold">
-                    2–3 classes
+                    {dayCount} {dayCount === 1 ? 'class' : 'classes'}
                   </span>
                 )}
               </div>
