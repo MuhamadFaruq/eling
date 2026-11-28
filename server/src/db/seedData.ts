@@ -8,70 +8,48 @@ export const seedData = {
 
   programs: [
     {
-      code: 'GE-01',
-      name: 'General English (USH)',
-      period: 'Semester Genap 2024/2025',
-      learners: 142,
+      code: 'SHINE',
+      name: 'SHINE Program',
+      period: '2026 Academic Year',
+      learners: 120,
       status: 'Active',
-      progress: 82,
-      tag: 'Undergraduate',
+      progress: 72,
+      tag: 'Language Program',
       badge_bg: 'emerald',
-      description: 'Foundational communicative English focusing on speaking fluency and real-world conversation.'
+      description: 'Foundational English fluency and confidence building (SHINE track).'
     },
     {
-      code: 'TOEFL-01',
-      name: 'TOEFL ITP Preparation',
-      period: 'Intensive Batch 3',
-      learners: 86,
-      status: 'Active',
-      progress: 68,
-      tag: 'Certification',
-      badge_bg: 'purple',
-      description: 'Structured drills in Listening, Structure & Written Expression, and Reading.'
-    },
-    {
-      code: 'AE-01',
-      name: 'Academic English Readiness',
-      period: 'Semester Genap 2024/2025',
+      code: 'GLORY',
+      name: 'GLORY Program',
+      period: '2026 Academic Year',
       learners: 95,
       status: 'Active',
-      progress: 74,
-      tag: 'Academic',
+      progress: 68,
+      tag: 'Language Program',
       badge_bg: 'blue',
-      description: 'Academic writing, literature review structuring, and conference presentation strategies.'
+      description: 'Intermediate academic communication and skill mastery (GLORY track).'
     },
     {
-      code: 'DEV-01',
-      name: 'Digital English Village (DEV)',
-      period: 'Community Cohort 2',
-      learners: 55,
+      code: 'TRIUMPH',
+      name: 'TRIUMPH Program',
+      period: '2026 Academic Year',
+      learners: 80,
       status: 'Active',
-      progress: 58,
-      tag: 'Community',
-      badge_bg: 'pink',
-      description: 'Community-driven digital village program empowering young learners and educators.'
+      progress: 78,
+      tag: 'Test Preparation',
+      badge_bg: 'purple',
+      description: 'Advanced English mastery and standardized test preparation (TRIUMPH track).'
     },
     {
-      code: 'EFT-01',
-      name: 'English for Teachers & Lecturers',
-      period: 'Cohort Spring 2025',
-      learners: 32,
-      status: 'Planning',
-      progress: 25,
-      tag: 'Professional',
+      code: 'EXCLUSIVE',
+      name: 'EXCLUSIVE Program',
+      period: '2026 Academic Year',
+      learners: 45,
+      status: 'Active',
+      progress: 85,
+      tag: 'Professional Development',
       badge_bg: 'amber',
-      description: 'Classroom instructional English and pedagogical delivery for university lecturers.'
-    },
-    {
-      code: 'BE-01',
-      name: 'Business English & Workplace Comm',
-      period: 'Batch Winter 2024',
-      learners: 18,
-      status: 'Completed',
-      progress: 100,
-      tag: 'Corporate',
-      badge_bg: 'violet',
-      description: 'Professional email etiquette, boardroom negotiation, and corporate pitch mastering.'
+      description: 'Intensive personalized coaching and executive fluency track (EXCLUSIVE).'
     }
   ],
 

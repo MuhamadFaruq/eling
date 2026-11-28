@@ -1172,13 +1172,19 @@ async function seedTables(conn: any) {
   }
 
   // Programs
+  // Clean up legacy non-canonical programs so only SHINE, GLORY, TRIUMPH, EXCLUSIVE exist
+  await conn.query(
+    "DELETE FROM programs WHERE code IN ('GE-01', 'TOEFL-01', 'AE-01', 'DEV-01', 'EFT-01', 'BE-01')"
+  );
+  await conn.query("DELETE FROM superadmin_collections WHERE collection_key = 'programs'");
+
   const [progRows]: any = await conn.query('SELECT COUNT(*) as count FROM programs');
   if (progRows[0].count === 0) {
-    logger.info('Seeding programs...');
+    logger.info('Seeding canonical programs (SHINE, GLORY, TRIUMPH, EXCLUSIVE)...');
     for (const p of seedData.programs) {
       await conn.query(
-        `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description, institution_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
         [p.code, p.name, p.period, p.learners, p.status, p.progress, p.tag, p.badge_bg, p.description]
       );
     }

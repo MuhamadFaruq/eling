@@ -596,14 +596,29 @@ export const initialManagedUsers: ManagedUserRecord[] = [
 
 export type ProgramStatus = 'Active' | 'Draft' | 'Archived';
 
+export type ProgramType =
+  | 'Language Program'
+  | 'Test Preparation'
+  | 'Professional Development'
+  | 'Community Program'
+  | 'School Program';
+
+export type ProgramLevel =
+  | 'Beginner - Advanced'
+  | 'Intermediate - Advanced'
+  | 'Beginner - Intermediate'
+  | 'Intermediate'
+  | 'Advanced'
+  | 'All Levels';
+
 export interface CatalogueProgram {
   id: string;
   title: string;
   description: string;
   thumbnail: string;
-  type: 'Language Program' | 'Test Preparation' | 'Professional Development' | 'Community Program';
+  type: ProgramType;
   typeTone: Tone;
-  level: 'Beginner - Advanced' | 'Intermediate - Advanced' | 'Beginner - Intermediate';
+  level: ProgramLevel;
   levelTone: Tone;
   institutions: number;
   enrolled: number;
@@ -614,124 +629,64 @@ export interface CatalogueProgram {
 
 export const initialCataloguePrograms: CatalogueProgram[] = [
   {
-    id: 'prog-1',
-    title: 'General English Program',
-    description: 'Comprehensive English learning for academic and professional needs.',
+    id: 'prog-shine',
+    title: 'SHINE Program',
+    description: 'Foundational English fluency and confidence building (SHINE track).',
     thumbnail: '/image/superadmin/prog-general-english.png',
     type: 'Language Program',
-    typeTone: 'blue',
-    level: 'Beginner - Advanced',
+    typeTone: 'green',
+    level: 'Beginner - Intermediate',
     levelTone: 'green',
     institutions: 12,
-    enrolled: 1248,
+    enrolled: 120,
     status: 'Active',
     lastUpdatedDate: 'Mar 15, 2025',
     lastUpdatedTime: '10:42',
   },
   {
-    id: 'prog-2',
-    title: 'TOEFL ITP Preparation',
-    description: 'Structured preparation for TOEFL ITP test with practice tests and feedback.',
+    id: 'prog-glory',
+    title: 'GLORY Program',
+    description: 'Intermediate academic communication and skill mastery (GLORY track).',
     thumbnail: '/image/superadmin/prog-toefl-itp.png',
-    type: 'Test Preparation',
-    typeTone: 'purple',
-    level: 'Intermediate - Advanced',
-    levelTone: 'amber',
-    institutions: 8,
-    enrolled: 632,
+    type: 'Language Program',
+    typeTone: 'blue',
+    level: 'Intermediate',
+    levelTone: 'blue',
+    institutions: 10,
+    enrolled: 95,
     status: 'Active',
     lastUpdatedDate: 'Mar 14, 2025',
     lastUpdatedTime: '16:21',
   },
   {
-    id: 'prog-3',
-    title: 'TOEFL iBT Home-based',
-    description: 'Online preparation for TOEFL iBT with real test simulations.',
+    id: 'prog-triumph',
+    title: 'TRIUMPH Program',
+    description: 'Advanced English mastery and standardized test preparation (TRIUMPH track).',
     thumbnail: '/image/superadmin/prog-toefl-ibt.png',
     type: 'Test Preparation',
     typeTone: 'purple',
     level: 'Intermediate - Advanced',
     levelTone: 'amber',
-    institutions: 6,
-    enrolled: 421,
+    institutions: 8,
+    enrolled: 80,
     status: 'Active',
     lastUpdatedDate: 'Mar 12, 2025',
     lastUpdatedTime: '09:15',
   },
   {
-    id: 'prog-4',
-    title: 'SNBT English Literacy',
-    description: 'English literacy preparation for Indonesian university entrance test.',
-    thumbnail: '/image/superadmin/prog-snbt.png',
-    type: 'Test Preparation',
-    typeTone: 'purple',
-    level: 'Beginner - Intermediate',
-    levelTone: 'blue',
-    institutions: 10,
-    enrolled: 586,
-    status: 'Active',
-    lastUpdatedDate: 'Mar 10, 2025',
-    lastUpdatedTime: '14:30',
-  },
-  {
-    id: 'prog-5',
-    title: 'Academic English for Lecturers',
-    description: 'English for academic purposes and EMI readiness.',
+    id: 'prog-exclusive',
+    title: 'EXCLUSIVE Program',
+    description: 'Intensive personalized coaching and executive fluency track (EXCLUSIVE).',
     thumbnail: '/image/superadmin/prog-academic-lecturers.png',
     type: 'Professional Development',
     typeTone: 'red',
-    level: 'Intermediate - Advanced',
-    levelTone: 'amber',
-    institutions: 4,
-    enrolled: 210,
+    level: 'Advanced',
+    levelTone: 'red',
+    institutions: 5,
+    enrolled: 45,
     status: 'Active',
-    lastUpdatedDate: 'Mar 8, 2025',
-    lastUpdatedTime: '11:12',
-  },
-  {
-    id: 'prog-6',
-    title: 'English for High School',
-    description: 'Communicative English program for senior high school students.',
-    thumbnail: '/image/superadmin/prog-high-school.png',
-    type: 'Language Program',
-    typeTone: 'blue',
-    level: 'Beginner - Intermediate',
-    levelTone: 'green',
-    institutions: 7,
-    enrolled: 398,
-    status: 'Draft',
-    lastUpdatedDate: 'Mar 8, 2025',
-    lastUpdatedTime: '09:45',
-  },
-  {
-    id: 'prog-7',
-    title: 'English & Mandarin Program',
-    description: 'Integrated English and Mandarin language learning.',
-    thumbnail: '/image/superadmin/prog-english-mandarin.png',
-    type: 'Language Program',
-    typeTone: 'blue',
-    level: 'Beginner - Advanced',
-    levelTone: 'green',
-    institutions: 3,
-    enrolled: 167,
-    status: 'Active',
-    lastUpdatedDate: 'Mar 1, 2025',
-    lastUpdatedTime: '13:20',
-  },
-  {
-    id: 'prog-8',
-    title: 'Digital English Village',
-    description: 'Community-based English learning with local cultural context.',
-    thumbnail: '/image/superadmin/prog-digital-village.png',
-    type: 'Community Program',
-    typeTone: 'teal',
-    level: 'Beginner - Intermediate',
-    levelTone: 'green',
-    institutions: 2,
-    enrolled: 95,
-    status: 'Active',
-    lastUpdatedDate: 'Feb 28, 2025',
-    lastUpdatedTime: '16:10',
+    lastUpdatedDate: 'Mar 10, 2025',
+    lastUpdatedTime: '14:30',
   },
 ];
 

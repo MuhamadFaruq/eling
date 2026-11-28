@@ -102,6 +102,76 @@ async function syncContentRecordsToMySql(contentList: any[]) {
   }
 }
 
+async function syncProgramsCollectionToMySql(programsList: any[]) {
+  if (!Array.isArray(programsList)) return;
+  const [dbProgs]: any = await pool.query('SELECT id, code, name FROM programs WHERE institution_id = 1');
+  const incomingIds = new Set<number>();
+  const incomingTitles = new Set<string>();
+
+  for (const p of programsList) {
+    const rawId = String(p?.id || '');
+    const title = String(p?.title || p?.name || '').trim();
+    if (!title) continue;
+    incomingTitles.add(title.toLowerCase());
+
+    const code =
+      p?.code ||
+      (title.toUpperCase().includes('SHINE')
+        ? 'SHINE'
+        : title.toUpperCase().includes('GLORY')
+        ? 'GLORY'
+        : title.toUpperCase().includes('TRIUMPH')
+        ? 'TRIUMPH'
+        : title.toUpperCase().includes('EXCLUSIVE')
+        ? 'EXCLUSIVE'
+        : title.slice(0, 8).toUpperCase().replace(/[^A-Z0-9]/g, ''));
+    const description = p?.description || '';
+    const status = p?.status === 'Draft' ? 'Planning' : p?.status === 'Archived' ? 'Completed' : 'Active';
+    const learners = Number(p?.enrolled || p?.learners || 0);
+    const tag = p?.type || 'Language Program';
+
+    if (rawId.startsWith('db-prog-')) {
+      const dbId = Number(rawId.replace('db-prog-', ''));
+      if (Number.isFinite(dbId) && dbId > 0) {
+        incomingIds.add(dbId);
+        await pool.query(
+          'UPDATE programs SET name = ?, code = ?, description = ?, status = ?, learners = ?, tag = ? WHERE id = ?',
+          [title, code, description, status, learners, tag, dbId]
+        );
+        continue;
+      }
+    }
+
+    const existing = dbProgs.find(
+      (dp: any) =>
+        dp.name.toLowerCase() === title.toLowerCase() ||
+        (code && dp.code.toUpperCase() === code.toUpperCase())
+    );
+    if (existing) {
+      incomingIds.add(existing.id);
+      await pool.query(
+        'UPDATE programs SET name = ?, code = ?, description = ?, status = ?, learners = ?, tag = ? WHERE id = ?',
+        [title, code, description, status, learners, tag, existing.id]
+      );
+    } else {
+      const [insertRes]: any = await pool.query(
+        `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description, institution_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [code, title, '2026 Academic Year', learners, status, 70, tag, 'emerald', description]
+      );
+      incomingIds.add(insertRes.insertId);
+    }
+  }
+
+  if (programsList.length > 0) {
+    for (const dp of dbProgs) {
+      if (!incomingIds.has(dp.id) && !incomingTitles.has(dp.name.toLowerCase())) {
+        await pool.query('DELETE FROM programs WHERE id = ?', [dp.id]);
+      }
+    }
+  }
+}
+
 export const superadminController = {
   getState: asyncHandler(async (req: Request, res: Response) => {
     const [rows]: any = await pool.query(
@@ -436,6 +506,8 @@ export const superadminController = {
       await syncTicketsCollectionToMySql(data);
     } else if (key === 'contentRecords' && Array.isArray(data)) {
       await syncContentRecordsToMySql(data);
+    } else if (key === 'programs' && Array.isArray(data)) {
+      await syncProgramsCollectionToMySql(data);
     }
 
     await auditService.record({

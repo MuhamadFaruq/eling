@@ -16,7 +16,6 @@ import {
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { useTableControls } from '../controllers/useTableControls';
 import {
-  initialCataloguePrograms,
   programCategories,
   ProgramStatus,
 } from '../models/superadminModel';
@@ -36,6 +35,8 @@ import {
   useToast,
 } from './ui';
 import { AssignProgramModal } from './AssignProgramModal';
+import { ProgramManagerModal } from './ProgramManagerModal';
+import { CatalogueProgram } from '../models/superadminModel';
 
 type ProgramTab = 'all' | ProgramStatus;
 
@@ -45,16 +46,6 @@ const statusTone: Record<ProgramStatus, Tone> = {
   Archived: 'slate',
 };
 
-const initialActiveProgramsBaseline = initialCataloguePrograms.filter(
-  (p) => p.status === 'Active',
-).length;
-const initialDraftProgramsBaseline = initialCataloguePrograms.filter(
-  (p) => p.status === 'Draft',
-).length;
-const initialArchivedProgramsBaseline = initialCataloguePrograms.filter(
-  (p) => p.status === 'Archived',
-).length;
-
 export const ProgramCatalogueView: React.FC = () => {
   const notify = useToast();
   const { programs, setPrograms } = useSuperadminStore();
@@ -63,23 +54,24 @@ export const ProgramCatalogueView: React.FC = () => {
   const [levelFilter, setLevelFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [isProgramModalOpen, setIsProgramModalOpen] = useState(false);
+  const [programModalMode, setProgramModalMode] = useState<'create' | 'edit'>('create');
+  const [selectedProgram, setSelectedProgram] = useState<CatalogueProgram | null>(null);
+  const [deleteConfirmProgram, setDeleteConfirmProgram] = useState<CatalogueProgram | null>(null);
 
   const kpiCounts = useMemo(() => {
-    const activeNow = programs.filter((p) => p.status === 'Active').length;
-    const draftNow = programs.filter((p) => p.status === 'Draft').length;
-    const archivedNow = programs.filter((p) => p.status === 'Archived').length;
     return {
-      total: 48 + (programs.length - initialCataloguePrograms.length),
-      active: Math.max(0, 36 + (activeNow - initialActiveProgramsBaseline)),
-      draft: Math.max(0, 6 + (draftNow - initialDraftProgramsBaseline)),
-      archived: Math.max(0, 6 + (archivedNow - initialArchivedProgramsBaseline)),
+      total: programs.length,
+      active: programs.filter((p) => p.status === 'Active').length,
+      draft: programs.filter((p) => p.status === 'Draft').length,
+      archived: programs.filter((p) => p.status === 'Archived').length,
     };
   }, [programs]);
 
   const table = useTableControls({
     rows: programs,
     getRowId: (r) => r.id,
-    virtualTotal: 48,
+    virtualTotal: programs.length,
     initialPageSize: 10,
     matches: (row, q) => {
       if (activeTab !== 'all' && row.status !== activeTab) return false;
@@ -183,7 +175,11 @@ export const ProgramCatalogueView: React.FC = () => {
                   label: 'Add New Program',
                   icon: <Plus />,
                   tone: 'blue',
-                  onClick: () => notify('Opening New Program wizard...'),
+                  onClick: () => {
+                    setSelectedProgram(null);
+                    setProgramModalMode('create');
+                    setIsProgramModalOpen(true);
+                  },
                 },
                 {
                   label: 'Manage Categories',
@@ -255,20 +251,34 @@ export const ProgramCatalogueView: React.FC = () => {
 
       {/* Main Table Panel */}
       <Panel className="space-y-4">
-        <TabBar
-          ariaLabel="Filter programs by status"
-          tabs={[
-            { key: 'all', label: 'All Programs', icon: <BookOpen /> },
-            { key: 'Active', label: 'Active', icon: <CircleCheck /> },
-            { key: 'Draft', label: 'Draft', icon: <FileText /> },
-            { key: 'Archived', label: 'Archived', icon: <Archive /> },
-          ]}
-          active={activeTab}
-          onChange={(k) => {
-            setActiveTab(k);
-            table.resetPage();
-          }}
-        />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <TabBar
+            ariaLabel="Filter programs by status"
+            tabs={[
+              { key: 'all', label: 'All Programs', icon: <BookOpen /> },
+              { key: 'Active', label: 'Active', icon: <CircleCheck /> },
+              { key: 'Draft', label: 'Draft', icon: <FileText /> },
+              { key: 'Archived', label: 'Archived', icon: <Archive /> },
+            ]}
+            active={activeTab}
+            onChange={(k) => {
+              setActiveTab(k);
+              table.resetPage();
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedProgram(null);
+              setProgramModalMode('create');
+              setIsProgramModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-xs transition-all cursor-pointer shrink-0 self-start sm:self-auto"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Program</span>
+          </button>
+        </div>
 
         <FilterBar
           search={{
@@ -439,11 +449,16 @@ export const ProgramCatalogueView: React.FC = () => {
             },
           ]}
           rowActions={(r) => [
-            { label: 'View Program', onClick: () => notify(`Opening ${r.title}...`) },
-            { label: 'Edit Curriculum', onClick: () => notify(`Editing ${r.title}...`) },
+            {
+              label: 'Edit Program',
+              onClick: () => {
+                setSelectedProgram(r);
+                setProgramModalMode('edit');
+                setIsProgramModalOpen(true);
+              },
+            },
             {
               label: r.status === 'Archived' ? 'Restore to Active' : 'Archive Program',
-              danger: r.status !== 'Archived',
               onClick: () => {
                 const nextStatus: ProgramStatus = r.status === 'Archived' ? 'Active' : 'Archived';
                 setPrograms((prev) =>
@@ -451,6 +466,11 @@ export const ProgramCatalogueView: React.FC = () => {
                 );
                 notify(`${r.title} marked as ${nextStatus}.`, 'success');
               },
+            },
+            {
+              label: 'Delete Program',
+              danger: true,
+              onClick: () => setDeleteConfirmProgram(r),
             },
           ]}
         />
@@ -474,6 +494,84 @@ export const ProgramCatalogueView: React.FC = () => {
         onClose={() => setIsAssignModalOpen(false)}
         onNotify={notify}
       />
+
+      <ProgramManagerModal
+        isOpen={isProgramModalOpen}
+        mode={programModalMode}
+        program={selectedProgram}
+        onClose={() => {
+          setIsProgramModalOpen(false);
+          setSelectedProgram(null);
+        }}
+        onSave={(data) => {
+          if (programModalMode === 'create') {
+            const newProg: CatalogueProgram = {
+              id: `prog-custom-${Date.now()}`,
+              title: data.title,
+              description: data.description,
+              thumbnail: '/image/superadmin/prog-general-english.png',
+              type: data.type,
+              typeTone: data.typeTone,
+              level: data.level,
+              levelTone: data.levelTone,
+              institutions: data.institutions,
+              enrolled: data.enrolled,
+              status: data.status,
+              lastUpdatedDate: 'Just now',
+              lastUpdatedTime: 'Live',
+            };
+            setPrograms((prev) => [newProg, ...prev]);
+            notify(`Program "${data.title}" added successfully.`, 'success');
+          } else if (programModalMode === 'edit' && selectedProgram) {
+            setPrograms((prev) =>
+              prev.map((p) =>
+                p.id === selectedProgram.id
+                  ? {
+                      ...p,
+                      ...data,
+                      lastUpdatedDate: 'Just now',
+                      lastUpdatedTime: 'Live',
+                    }
+                  : p
+              )
+            );
+            notify(`Program "${data.title}" updated successfully.`, 'success');
+          }
+        }}
+      />
+
+      {deleteConfirmProgram && (
+        <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 animate-scale-in border border-slate-100">
+            <h3 className="text-base font-bold text-slate-800">Delete Learning Program</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Are you sure you want to permanently delete{' '}
+              <span className="font-bold text-slate-900">{deleteConfirmProgram.title}</span>?
+              This action will remove the program from the catalogue and database.
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmProgram(null)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrograms((prev) => prev.filter((p) => p.id !== deleteConfirmProgram.id));
+                  notify(`Program "${deleteConfirmProgram.title}" deleted successfully.`, 'info');
+                  setDeleteConfirmProgram(null);
+                }}
+                className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs cursor-pointer"
+              >
+                Delete Program
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </SuperadminPage>
   );
 };

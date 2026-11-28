@@ -53,6 +53,55 @@ export const adminController = {
     res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Program created successfully'));
   }),
 
+  updateProgram: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { id } = req.params;
+    const { code, name, period, learners, status, progress, tag, badgeBg, description } = req.body;
+    const author = req.user?.name || 'Admin';
+
+    const [existing]: any = await pool.query('SELECT * FROM programs WHERE id = ? AND institution_id = ?', [id, institutionId]);
+    if (existing.length === 0) throw ApiError.notFound('Program not found');
+
+    await pool.query(
+      `UPDATE programs SET code = COALESCE(?, code), name = COALESCE(?, name), period = COALESCE(?, period),
+       learners = COALESCE(?, learners), status = COALESCE(?, status), progress = COALESCE(?, progress),
+       tag = COALESCE(?, tag), badge_bg = COALESCE(?, badge_bg), description = COALESCE(?, description)
+       WHERE id = ? AND institution_id = ?`,
+      [code, name, period, learners, status, progress, tag, badgeBg, description, id, institutionId]
+    );
+
+    await auditService.record({
+      action: 'UPDATE',
+      resource: 'PROGRAMS',
+      details: `Updated program '${name || existing[0].name}' (${id})`,
+      userName: author,
+      institutionId,
+    });
+
+    res.json(ApiResponse.ok({ id, ...req.body }, 'Program updated successfully'));
+  }),
+
+  deleteProgram: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { id } = req.params;
+    const author = req.user?.name || 'Admin';
+
+    const [existing]: any = await pool.query('SELECT * FROM programs WHERE id = ? AND institution_id = ?', [id, institutionId]);
+    if (existing.length === 0) throw ApiError.notFound('Program not found');
+
+    await pool.query('DELETE FROM programs WHERE id = ? AND institution_id = ?', [id, institutionId]);
+
+    await auditService.record({
+      action: 'DELETE',
+      resource: 'PROGRAMS',
+      details: `Deleted program '${existing[0].name}' (${id})`,
+      userName: author,
+      institutionId,
+    });
+
+    res.json(ApiResponse.ok({ id }, 'Program deleted successfully'));
+  }),
+
   // --- 2. COURSES & CONTENT ---
   getCourses: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);

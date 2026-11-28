@@ -36,6 +36,8 @@ router.use(optionalAuth);
 router.get('/overview', adminGuard, adminController.getOverview);
 router.get('/programs', adminGuard, adminController.getPrograms);
 router.post('/programs', superadminOnlyGuard, validate({ body: createProgramSchema }), adminController.createProgram);
+router.put('/programs/:id', superadminOnlyGuard, adminController.updateProgram);
+router.delete('/programs/:id', superadminOnlyGuard, adminController.deleteProgram);
 
 // 2. Courses (Admin can view; only Superadmin creates/modifies/deletes main course structure per PRD)
 router.get('/courses', adminGuard, adminController.getCourses);
