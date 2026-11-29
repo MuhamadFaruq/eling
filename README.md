@@ -6,6 +6,8 @@ Learning management app for one institution, with four portals: student, teacher
 
 Stack: React 19, TypeScript, Vite, Tailwind CSS v4, Express, MySQL. Frontend and API use Model-View-Controller folders.
 
+**Product plan:** see [`docs/PRD.md`](docs/PRD.md) (portals, Fase 1–4, RBAC, SMF, honesty rules).
+
 ---
 
 ## What works in the local demo
@@ -78,6 +80,8 @@ Express, TypeScript, Zod, and MySQL database `elingways`.
 
 ```text
 Elingways_New_Template/
+├── docs/
+│   └── PRD.md                   # Product requirements / system plan
 ├── server/
 │   ├── src/
 │   │   ├── config/
