@@ -1427,9 +1427,15 @@ export const adminController = {
       'SELECT id, name, program, tutor FROM classes WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
       [institutionId]
     );
+    const [instRows]: any = await pool.query(
+      'SELECT name FROM institution_profile WHERE id = ? OR id = 1 ORDER BY id DESC LIMIT 1',
+      [institutionId]
+    );
+    const defaultInstitutionName = instRows[0]?.name || 'Universitas Sugeng Hartono (USH)';
 
     res.json(
       ApiResponse.ok({
+        defaultInstitutionName,
         payments: paymentRows.map((r: any) => ({
           id: String(r.id),
           studentEmail: r.student_email,
@@ -1437,11 +1443,13 @@ export const adminController = {
           programCode: r.program_code,
           programName: r.program_name,
           className: r.class_name || '',
+          institutionName: r.institution_name || defaultInstitutionName,
           studentCount: Number(r.student_count || 1),
           amount: Number(r.amount || 0),
           currency: r.currency || 'IDR',
           paymentMethod: r.payment_method || 'Bank Transfer',
           paymentProofNote: r.payment_proof_note || '',
+          proofFileId: r.proof_file_id || null,
           status: r.status || 'Pending',
           reviewedBy: r.reviewed_by || null,
           reviewedAt: r.reviewed_at || null,
@@ -1481,11 +1489,13 @@ export const adminController = {
     const {
       programCode,
       className,
+      institutionName,
       studentCount,
       studentName,
       studentEmail,
       paymentMethod,
       paymentProofNote,
+      proofFileId,
     } = req.body || {};
 
     if (!programCode || !String(className || '').trim()) {
@@ -1523,19 +1533,21 @@ export const adminController = {
 
     const [result]: any = await pool.query(
       `INSERT INTO program_payments
-       (student_email, student_name, program_code, program_name, class_name, student_count, amount, currency, payment_method, payment_proof_note, status, institution_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)`,
+       (student_email, student_name, program_code, program_name, class_name, institution_name, student_count, amount, currency, payment_method, payment_proof_note, proof_file_id, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)`,
       [
         resolvedStudentEmail,
         resolvedStudentName,
         resolvedCode,
         resolvedName,
         cleanClass,
+        String(institutionName || '').trim(),
         count,
         totalAmount,
         currency,
         String(paymentMethod || 'Bank Transfer').trim(),
         String(paymentProofNote || `Submitted by ${actor}`).trim(),
+        proofFileId ? String(proofFileId) : null,
         institutionId,
       ]
     );
@@ -1559,5 +1571,362 @@ export const adminController = {
         'Payment submitted for Superadmin ACC'
       )
     );
+  }),
+
+  updatePaymentProof: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ success: false, message: 'Invalid payment ID' });
+      return;
+    }
+    const { className, institutionName, paymentMethod, paymentProofNote, proofFileId } = req.body || {};
+    await pool.query(
+      `UPDATE program_payments
+       SET class_name = COALESCE(NULLIF(?, ''), class_name),
+           institution_name = COALESCE(NULLIF(?, ''), institution_name),
+           payment_method = COALESCE(NULLIF(?, ''), payment_method),
+           payment_proof_note = COALESCE(NULLIF(?, ''), payment_proof_note),
+           proof_file_id = COALESCE(?, proof_file_id)
+       WHERE id = ? AND institution_id = ?`,
+      [
+        String(className || '').trim(),
+        String(institutionName || '').trim(),
+        String(paymentMethod || '').trim(),
+        String(paymentProofNote || '').trim(),
+        proofFileId ? String(proofFileId) : null,
+        id,
+        institutionId,
+      ]
+    );
+    res.json(ApiResponse.ok({ id: String(id) }, 'Transfer proof updated'));
+  }),
+
+  // 15. Bulk Import Learners (Excel/CSV) with Aggregate Class Payment + Reset Password
+  bulkImportLearners: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { batchClassName, rows } = req.body || {};
+    const actor = req.user?.name || 'Admin';
+
+    if (!Array.isArray(rows) || rows.length === 0) {
+      res.status(400).json({ success: false, message: 'rows array is required' });
+      return;
+    }
+
+    const defaultPasswordHash = await bcrypt.hash('student123', 10);
+    const createdLearners: any[] = [];
+    let skipped = 0;
+
+    // Group counts by (programCode, className) for 1 aggregate payment per class
+    const batchGroups = new Map<
+      string,
+      { programCode: string; programName: string; className: string; count: number; unitPrice: number; currency: string }
+    >();
+
+    for (let i = 0; i < rows.length && i < 500; i++) {
+      const r = rows[i] || {};
+      const name = String(r.name || '').trim();
+      const email = String(r.email || '').trim().toLowerCase();
+      if (!name || !email || !email.includes('@')) {
+        skipped++;
+        continue;
+      }
+
+      const programRaw = String(r.program || 'GLORY Program').trim();
+      const resolvedClass =
+        String(r.batchClassName || batchClassName || r.classCode || 'Unassigned').trim() || 'Unassigned';
+      const statusVal = ['Active', 'At Risk', 'Inactive'].includes(String(r.status || ''))
+        ? String(r.status)
+        : 'Active';
+      const learnerId =
+        String(r.learnerId || '').trim() ||
+        `USH24-${Math.floor(100 + Math.random() * 900)}${i}`;
+
+      const [existingLearner]: any = await pool.query(
+        'SELECT id, learner_id FROM learners WHERE institution_id = ? AND LOWER(email) = LOWER(?) LIMIT 1',
+        [institutionId, email]
+      );
+
+      let dbId: number;
+      let finalLearnerId = learnerId;
+      if (existingLearner.length > 0) {
+        dbId = existingLearner[0].id;
+        finalLearnerId = existingLearner[0].learner_id || learnerId;
+        await pool.query(
+          'UPDATE learners SET name = ?, program = ?, class_name = ?, status = ? WHERE id = ?',
+          [name, programRaw, resolvedClass, statusVal, dbId]
+        );
+      } else {
+        const [ins]: any = await pool.query(
+          `INSERT INTO learners (learner_id, name, email, avatar, program, class_name, progress, attendance, avg_score, status, join_date, institution_id)
+           VALUES (?, ?, ?, '/image/avatar-rina.png', ?, ?, 0, 100, 0, ?, CURDATE(), ?)`,
+          [finalLearnerId, name, email, programRaw, resolvedClass, statusVal, institutionId]
+        );
+        dbId = ins.insertId;
+      }
+
+      await pool.query(
+        `INSERT INTO teacher_students
+         (student_id_code, name, email, avatar, class_code, program, attendance_rate, average_score, completed_tasks, total_tasks, last_active, status, institution_id)
+         VALUES (?, ?, ?, '/image/avatar-rina.png', ?, ?, 100, 0, 0, 12, 'Baru saja', ?, ?)
+         ON DUPLICATE KEY UPDATE
+           name = VALUES(name),
+           class_code = VALUES(class_code),
+           program = VALUES(program),
+           status = VALUES(status)`,
+        [
+          finalLearnerId,
+          name,
+          email,
+          resolvedClass,
+          programRaw,
+          statusVal === 'At Risk' ? 'At Risk' : 'Active',
+          institutionId,
+        ]
+      );
+
+      // Ensure student user account exists for login & password reset
+      await pool.query(
+        `INSERT IGNORE INTO users (name, email, password_hash, role, avatar_url, institution_id, is_active)
+         VALUES (?, ?, ?, 'student', '/image/avatar-rina.png', ?, 1)`,
+        [name, email, defaultPasswordHash, institutionId]
+      );
+
+      createdLearners.push({
+        id: String(dbId),
+        learnerId: finalLearnerId,
+        name,
+        email,
+        program: programRaw,
+        className: resolvedClass,
+        status: statusVal,
+      });
+
+      // Aggregate payment group
+      const [progRows]: any = await pool.query(
+        `SELECT code, name, price, discount_price, currency FROM programs
+         WHERE institution_id = ? AND (LOWER(name) = LOWER(?) OR UPPER(code) = UPPER(?) OR LOWER(?) LIKE CONCAT('%', LOWER(code), '%'))
+         LIMIT 1`,
+        [institutionId, programRaw, programRaw, programRaw]
+      );
+      const matchedProg = progRows[0];
+      const pCode =
+        matchedProg?.code ||
+        (programRaw.toUpperCase().includes('GLORY')
+          ? 'GLORY'
+          : programRaw.toUpperCase().includes('TRIUMPH')
+            ? 'TRIUMPH'
+            : programRaw.toUpperCase().includes('EXCLUSIVE')
+              ? 'EXCLUSIVE'
+              : programRaw.toUpperCase().includes('SHINE')
+                ? 'SHINE'
+                : programRaw.slice(0, 16).toUpperCase().replace(/[^A-Z0-9]/g, ''));
+      const pName = matchedProg?.name || programRaw;
+      const unitPrice =
+        matchedProg?.discount_price !== null && matchedProg?.discount_price !== undefined
+          ? Number(matchedProg.discount_price)
+          : Number(matchedProg?.price ?? 0);
+      const currency = matchedProg?.currency || 'IDR';
+      const groupKey = `${pCode}::${resolvedClass.toLowerCase()}`;
+      const existingGroup = batchGroups.get(groupKey);
+      if (existingGroup) {
+        existingGroup.count += 1;
+      } else {
+        batchGroups.set(groupKey, {
+          programCode: pCode,
+          programName: pName,
+          className: resolvedClass,
+          count: 1,
+          unitPrice,
+          currency,
+        });
+      }
+    }
+
+    // Create or update 1 aggregate Pending payment per (programCode, className)
+    for (const grp of batchGroups.values()) {
+      const [existingPending]: any = await pool.query(
+        `SELECT id, student_count, amount FROM program_payments
+         WHERE institution_id = ? AND program_code = ? AND LOWER(class_name) = LOWER(?) AND status = 'Pending'
+         LIMIT 1`,
+        [institutionId, grp.programCode, grp.className]
+      );
+      if (existingPending.length > 0) {
+        const nextCount = Number(existingPending[0].student_count || 0) + grp.count;
+        const nextAmount = grp.unitPrice * nextCount;
+        await pool.query(
+          `UPDATE program_payments
+           SET student_count = ?, amount = ?, student_name = ?
+           WHERE id = ?`,
+          [
+            nextCount,
+            nextAmount,
+            `Batch ${grp.className} (${nextCount} siswa)`,
+            existingPending[0].id,
+          ]
+        );
+      } else {
+        const totalAmount = grp.unitPrice * grp.count;
+        await pool.query(
+          `INSERT INTO program_payments
+           (student_email, student_name, program_code, program_name, class_name, student_count, amount, currency, payment_method, payment_proof_note, status, institution_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Bank Transfer', ?, 'Pending', ?)`,
+          [
+            `batch-${grp.className.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@campus.local`,
+            `Batch ${grp.className} (${grp.count} siswa)`,
+            grp.programCode,
+            grp.programName,
+            grp.className,
+            grp.count,
+            totalAmount,
+            grp.currency,
+            `Imported by ${actor} (${grp.count} siswa)`,
+            institutionId,
+          ]
+        );
+      }
+    }
+
+    await auditService.record({
+      action: 'CREATE',
+      resource: 'LEARNERS',
+      details: `Bulk imported ${createdLearners.length} learners across ${batchGroups.size} class batch(es)`,
+      userName: actor,
+      institutionId,
+    });
+
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          imported: createdLearners.length,
+          skipped,
+          batches: batchGroups.size,
+          learners: createdLearners,
+        },
+        `Imported ${createdLearners.length} learners`
+      )
+    );
+  }),
+
+  resetLearnerPassword: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { email, name, newPassword } = req.body || {};
+    if (!email || !String(email).includes('@')) {
+      res.status(400).json({ success: false, message: 'Valid learner email is required' });
+      return;
+    }
+
+    const cleanEmail = String(email).trim().toLowerCase();
+    const tempPassword = String(newPassword || 'student123').trim() || 'student123';
+    const hash = await bcrypt.hash(tempPassword, 10);
+    const actor = req.user?.name || 'Admin';
+
+    const [existing]: any = await pool.query(
+      'SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1',
+      [cleanEmail]
+    );
+    if (existing.length > 0) {
+      await pool.query(
+        'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?',
+        [hash, existing[0].id]
+      );
+    } else {
+      await pool.query(
+        `INSERT INTO users (name, email, password_hash, role, avatar_url, institution_id, is_active)
+         VALUES (?, ?, ?, 'student', '/image/avatar-rina.png', ?, 1)`,
+        [String(name || cleanEmail.split('@')[0]), cleanEmail, hash, institutionId]
+      );
+    }
+
+    await auditService.record({
+      action: 'UPDATE',
+      resource: 'LEARNERS',
+      details: `Reset password for learner ${cleanEmail}`,
+      userName: actor,
+      institutionId,
+    });
+
+    res.json(
+      ApiResponse.ok(
+        { email: cleanEmail, tempPassword },
+        `Password reset for ${cleanEmail}`
+      )
+    );
+  }),
+
+  // 16. Institution Class Names CRUD (for grouping learners & Excel dropdowns)
+  getInstitutionClasses: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM institution_classes WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
+      [institutionId]
+    );
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => ({
+          id: String(r.id),
+          name: r.name,
+          program: r.program || '',
+          description: r.description || '',
+          createdAt: r.created_at,
+        }))
+      )
+    );
+  }),
+
+  createInstitutionClass: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const { name, program, description } = req.body || {};
+    if (!name || !String(name).trim()) {
+      res.status(400).json({ success: false, message: 'Class name is required' });
+      return;
+    }
+    const cleanName = String(name).trim();
+    const [result]: any = await pool.query(
+      `INSERT INTO institution_classes (name, program, description, institution_id)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE program = VALUES(program), description = VALUES(description)`,
+      [cleanName, String(program || '').trim(), String(description || '').trim(), institutionId]
+    );
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId || Date.now()),
+          name: cleanName,
+          program: String(program || '').trim(),
+          description: String(description || '').trim(),
+        },
+        'Institution class saved'
+      )
+    );
+  }),
+
+  updateInstitutionClass: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const id = Number(req.params.id);
+    const { name, program, description } = req.body || {};
+    if (!Number.isFinite(id) || id <= 0 || !name || !String(name).trim()) {
+      res.status(400).json({ success: false, message: 'Valid id and class name are required' });
+      return;
+    }
+    await pool.query(
+      'UPDATE institution_classes SET name = ?, program = ?, description = ? WHERE id = ? AND institution_id = ?',
+      [String(name).trim(), String(program || '').trim(), String(description || '').trim(), id, institutionId]
+    );
+    res.json(ApiResponse.ok({ id: String(id), name: String(name).trim() }, 'Institution class updated'));
+  }),
+
+  deleteInstitutionClass: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ success: false, message: 'Invalid class id' });
+      return;
+    }
+    await pool.query('DELETE FROM institution_classes WHERE id = ? AND institution_id = ?', [
+      id,
+      institutionId,
+    ]);
+    res.json(ApiResponse.ok({ id: String(id) }, 'Institution class deleted'));
   }),
 };

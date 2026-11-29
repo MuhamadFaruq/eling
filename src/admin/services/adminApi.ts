@@ -627,17 +627,98 @@ export const adminApi = {
   async submitPayment(payload: {
     programCode: string;
     className: string;
+    institutionName?: string;
     studentCount: number;
     studentName?: string;
     studentEmail?: string;
     paymentMethod?: string;
     paymentProofNote?: string;
+    proofFileId?: string;
   }) {
     const res = await apiFetch(`${API_ADMIN}/payments`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to submit payment');
+    return await res.json();
+  },
+
+  async updatePaymentProof(
+    id: string,
+    payload: {
+      className?: string;
+      institutionName?: string;
+      paymentMethod?: string;
+      paymentProofNote?: string;
+      proofFileId?: string;
+    }
+  ) {
+    const res = await apiFetch(`${API_ADMIN}/payments/${encodeURIComponent(id)}/proof`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to update payment proof');
+    return await res.json();
+  },
+
+  async bulkImportLearners(payload: {
+    batchClassName?: string;
+    rows: Array<{
+      name: string;
+      email: string;
+      program: string;
+      classCode: string;
+      status?: string;
+      batchClassName?: string;
+    }>;
+  }) {
+    const res = await apiFetch(`${API_ADMIN}/learners/bulk-import`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to import learners');
+    return await res.json();
+  },
+
+  async resetLearnerPassword(payload: { email: string; name?: string; newPassword?: string }) {
+    const res = await apiFetch(`${API_ADMIN}/learners/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to reset learner password');
+    return await res.json();
+  },
+
+  // --- 16. INSTITUTION CLASS NAMES CRUD ---
+  async getInstitutionClasses() {
+    const res = await apiFetch(`${API_ADMIN}/institution-classes`);
+    if (!res.ok) throw new Error('Failed to load institution classes');
+    return await res.json();
+  },
+
+  async createInstitutionClass(payload: { name: string; program?: string; description?: string }) {
+    const res = await apiFetch(`${API_ADMIN}/institution-classes`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to create institution class');
+    return await res.json();
+  },
+
+  async updateInstitutionClass(id: string, payload: { name: string; program?: string; description?: string }) {
+    const res = await apiFetch(`${API_ADMIN}/institution-classes/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to update institution class');
+    return await res.json();
+  },
+
+  async deleteInstitutionClass(id: string) {
+    const res = await apiFetch(`${API_ADMIN}/institution-classes/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) throw new Error('Failed to delete institution class');
     return await res.json();
   },
 };

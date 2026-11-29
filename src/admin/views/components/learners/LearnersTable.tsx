@@ -20,6 +20,7 @@ interface LearnersTableProps {
   onSearchChange: (q: string) => void;
   onResetFilters: () => void;
   onOpenAddLearner: () => void;
+  onOpenImport?: () => void;
   onExportCsv?: () => void;
   selectedIds: string[];
   onToggleSelectAll: () => void;
@@ -39,6 +40,7 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
   onSearchChange,
   onResetFilters,
   onOpenAddLearner,
+  onOpenImport,
   onExportCsv,
   selectedIds,
   onToggleSelectAll,
@@ -126,6 +128,16 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
             <Download className="w-3.5 h-3.5 text-slate-500" />
             <span>Export CSV</span>
           </button>
+
+          {onOpenImport && (
+            <button
+              type="button"
+              onClick={onOpenImport}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-bold text-blue-700 cursor-pointer transition-colors"
+            >
+              <span>Import Excel</span>
+            </button>
+          )}
 
           {/* Add Learner CTA */}
           <button

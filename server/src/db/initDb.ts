@@ -774,6 +774,8 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'programs', 'billing_cycle', "VARCHAR(50) NOT NULL DEFAULT 'Per Program'");
     await ensureColumn(conn, 'program_payments', 'class_name', "VARCHAR(255) NOT NULL DEFAULT ''");
     await ensureColumn(conn, 'program_payments', 'student_count', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'program_payments', 'institution_name', "VARCHAR(255) NOT NULL DEFAULT ''");
+    await ensureColumn(conn, 'program_payments', 'proof_file_id', 'VARCHAR(100) DEFAULT NULL');
     await ensureColumn(conn, 'courses', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'courses', 'program_code', "VARCHAR(50) DEFAULT 'SHINE'");
     await ensureColumn(conn, 'courses', 'assigned_teacher', 'VARCHAR(255) DEFAULT NULL');
@@ -818,6 +820,18 @@ export async function initializeDatabase() {
         institution_id INT NOT NULL DEFAULT 1,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_pm_inst (institution_id)
+      ) ENGINE=InnoDB;
+    `);
+
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS institution_classes (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(150) NOT NULL,
+        program VARCHAR(150) DEFAULT '',
+        description VARCHAR(255) DEFAULT '',
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_ic_inst_name (institution_id, name)
       ) ENGINE=InnoDB;
     `);
     await conn.query(`

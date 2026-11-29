@@ -131,5 +131,16 @@ router.post('/support/tickets', staffGuard, validate({ body: createAdminTicketSc
 // 14. Payment Status & Class/Cohort Payment Submission
 router.get('/payments', adminGuard, adminController.getPayments);
 router.post('/payments', adminGuard, adminController.submitPayment);
+router.patch('/payments/:id/proof', adminGuard, adminController.updatePaymentProof);
+
+// 15. Bulk Import Learners (Excel/CSV) & Reset Password
+router.post('/learners/bulk-import', adminGuard, adminController.bulkImportLearners);
+router.post('/learners/reset-password', adminGuard, adminController.resetLearnerPassword);
+
+// 16. Institution Class Names CRUD
+router.get('/institution-classes', adminGuard, adminController.getInstitutionClasses);
+router.post('/institution-classes', adminGuard, adminController.createInstitutionClass);
+router.put('/institution-classes/:id', adminGuard, adminController.updateInstitutionClass);
+router.delete('/institution-classes/:id', adminGuard, adminController.deleteInstitutionClass);
 
 export default router;

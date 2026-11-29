@@ -1,8 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import ExcelJS from 'exceljs';
 import {
   X,
   PlusCircle,
   UploadCloud,
+  Download,
+  FileSpreadsheet,
   Mail,
   Users,
   BookOpen,
@@ -28,6 +31,7 @@ interface AddLearnerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAdd: (input: NewLearnerInput) => void;
+  onOpenImport?: () => void;
   programOptions: string[];
   classOptions: string[];
   classRecords?: ClassRecordOption[];
@@ -37,6 +41,7 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
   isOpen,
   onClose,
   onAdd,
+  onOpenImport,
   programOptions,
   classOptions,
   classRecords = [],
@@ -64,6 +69,7 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
   const [classCode, setClassCode] = useState(
     matchingClasses[0]?.name ?? 'Unassigned'
   );
+  const [customClassName, setCustomClassName] = useState('');
   const [status, setStatus] = useState<LearnerStatus>('Active');
 
   useEffect(() => {
@@ -81,9 +87,11 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim()) return;
-    onAdd({ name, email, program, classCode, status });
+    const finalClass = customClassName.trim() || classCode;
+    onAdd({ name, email, program, classCode: finalClass, status });
     setName('');
     setEmail('');
+    setCustomClassName('');
   };
 
   return (
@@ -98,13 +106,28 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
               Add New Learner
             </h3>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {onOpenImport && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenImport();
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Import Excel</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-3.5">
@@ -179,6 +202,19 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
 
           <div>
             <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              Nama Kelas / Angkatan (Opsional jika ingin beri nama kelas baru)
+            </label>
+            <input
+              type="text"
+              value={customClassName}
+              onChange={(e) => setCustomClassName(e.target.value)}
+              placeholder="Contoh: Angkatan 2026 - Kelas A (kosongkan jika pakai pilihan di atas)"
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">
               Initial Status
             </label>
             <select
@@ -213,21 +249,104 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
   );
 };
 
+interface ImportedLearnerRow {
+  name: string;
+  email: string;
+  program: string;
+  classCode: string;
+  status: string;
+  batchClassName: string;
+}
+
 export const ImportCsvModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
   onConfirm: (
-    rows: Array<{ name: string; email: string; program: string; classCode: string }>
+    rows: ImportedLearnerRow[],
+    batchClassName?: string
   ) => Promise<void> | void;
-}> = ({ isOpen, onClose, onConfirm }) => {
-  const [parsedRows, setParsedRows] = useState<
-    Array<{ name: string; email: string; program: string; classCode: string }>
-  >([]);
+  programOptions?: string[];
+  classOptions?: string[];
+}> = ({ isOpen, onClose, onConfirm, programOptions = [], classOptions = [] }) => {
+  const [parsedRows, setParsedRows] = useState<ImportedLearnerRow[]>([]);
+  const [batchClassName, setBatchClassName] = useState('');
   const [fileName, setFileName] = useState<string>('');
   const [parseError, setParseError] = useState<string | null>(null);
   const [isImporting, setIsImporting] = useState(false);
 
   if (!isOpen) return null;
+
+  const cleanPrograms = programOptions.filter((p) => p && p !== 'All Programs');
+  const cleanClasses = classOptions.filter((c) => c && c !== 'All Classes');
+
+  const handleDownloadTemplate = async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Learners');
+    const lists = wb.addWorksheet('_Lists');
+    lists.state = 'veryHidden';
+
+    const progs = cleanPrograms.length > 0 ? cleanPrograms : ['GLORY Program', 'SHINE Program', 'TRIUMPH Program', 'EXCLUSIVE Program'];
+    const classes = cleanClasses.length > 0 ? cleanClasses : ['Unassigned'];
+    const statuses = ['Active', 'At Risk', 'Inactive'];
+
+    progs.forEach((p, idx) => {
+      lists.getCell(`A${idx + 1}`).value = p;
+    });
+    classes.forEach((c, idx) => {
+      lists.getCell(`B${idx + 1}`).value = c;
+    });
+    statuses.forEach((s, idx) => {
+      lists.getCell(`C${idx + 1}`).value = s;
+    });
+
+    ws.columns = [
+      { header: 'Full Name', key: 'name', width: 26 },
+      { header: 'Email Address', key: 'email', width: 30 },
+      { header: 'Program', key: 'program', width: 22 },
+      { header: 'Class', key: 'classCode', width: 22 },
+      { header: 'Initial Status', key: 'status', width: 16 },
+      { header: 'Batch Class Name', key: 'batchClassName', width: 26 },
+    ];
+    ws.getRow(1).font = { bold: true };
+
+    ws.addRow({
+      name: 'Nadia Kusuma',
+      email: 'nadia.kusuma@student.ush.ac.id',
+      program: progs[0],
+      classCode: classes[0],
+      status: 'Active',
+      batchClassName: 'Angkatan 2026 - A',
+    });
+
+    for (let r = 2; r <= 200; r++) {
+      ws.getCell(`C${r}`).dataValidation = {
+        type: 'list',
+        allowBlank: true,
+        formulae: [`_Lists!$A$1:$A$${progs.length}`],
+      };
+      ws.getCell(`D${r}`).dataValidation = {
+        type: 'list',
+        allowBlank: true,
+        formulae: [`_Lists!$B$1:$B$${classes.length}`],
+      };
+      ws.getCell(`E${r}`).dataValidation = {
+        type: 'list',
+        allowBlank: true,
+        formulae: [`_Lists!$C$1:$C$${statuses.length}`],
+      };
+    }
+
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'elingway-learners-template.xlsx';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -239,38 +358,74 @@ export const ImportCsvModal: React.FC<{
     }
     setFileName(file.name);
     try {
-      const text = await file.text();
-      const lines = text
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
-      if (lines.length === 0) {
-        setParseError('CSV file is empty.');
-        setParsedRows([]);
-        return;
-      }
-      const rows: Array<{ name: string; email: string; program: string; classCode: string }> = [];
-      for (let i = 0; i < lines.length && rows.length < 500; i++) {
-        const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
-        if (i === 0 && /^(name|nama|learner)/i.test(cols[0] || '')) {
-          continue;
+      const rows: ImportedLearnerRow[] = [];
+      if (/\.xlsx?$/i.test(file.name)) {
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(await file.arrayBuffer());
+        const ws = wb.worksheets[0];
+        if (!ws) {
+          setParseError('Excel worksheet is empty.');
+          setParsedRows([]);
+          return;
         }
-        const [name, email, program, classCode] = cols;
-        if (name && email && email.includes('@')) {
-          rows.push({
-            name,
-            email,
-            program: program || 'General English (USH)',
-            classCode: classCode || 'GE-03',
+        ws.eachRow((row, rowNumber) => {
+          if (rows.length >= 500) return;
+          const vals = [1, 2, 3, 4, 5, 6].map((idx) => {
+            const v = row.getCell(idx).text ?? row.getCell(idx).value ?? '';
+            return String(v).trim();
           });
+          if (rowNumber === 1 && /^(full name|name|nama|learner)/i.test(vals[0] || '')) {
+            return;
+          }
+          const [name, email, program, classCode, status, batchCol] = vals;
+          if (name && email && email.includes('@')) {
+            rows.push({
+              name,
+              email,
+              program: program || cleanPrograms[0] || 'GLORY Program',
+              classCode: classCode || cleanClasses[0] || 'Unassigned',
+              status: status || 'Active',
+              batchClassName: batchCol || '',
+            });
+          }
+        });
+      } else {
+        const text = await file.text();
+        const lines = text
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        if (lines.length === 0) {
+          setParseError('File is empty.');
+          setParsedRows([]);
+          return;
+        }
+        for (let i = 0; i < lines.length && rows.length < 500; i++) {
+          const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+          if (i === 0 && /^(full name|name|nama|learner)/i.test(cols[0] || '')) {
+            continue;
+          }
+          const [name, email, program, classCode, status, batchCol] = cols;
+          if (name && email && email.includes('@')) {
+            rows.push({
+              name,
+              email,
+              program: program || cleanPrograms[0] || 'GLORY Program',
+              classCode: classCode || cleanClasses[0] || 'Unassigned',
+              status: status || 'Active',
+              batchClassName: batchCol || '',
+            });
+          }
         }
       }
       if (rows.length === 0) {
-        setParseError('No valid rows found (expected format: Name,Email,Program,Class).');
+        setParseError(
+          'No valid rows found (expected columns: Full Name, Email Address, Program, Class, Initial Status, Batch Class Name).'
+        );
       }
       setParsedRows(rows);
     } catch {
-      setParseError('Failed to read CSV file.');
+      setParseError('Failed to read Excel / CSV file.');
       setParsedRows([]);
     }
   };
@@ -279,9 +434,10 @@ export const ImportCsvModal: React.FC<{
     if (parsedRows.length === 0 || isImporting) return;
     setIsImporting(true);
     try {
-      await onConfirm(parsedRows);
+      await onConfirm(parsedRows, batchClassName.trim() || undefined);
       setFileName('');
       setParsedRows([]);
+      setBatchClassName('');
       setParseError(null);
     } finally {
       setIsImporting(false);
@@ -290,15 +446,20 @@ export const ImportCsvModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-lg p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <UploadCloud className="w-4 h-4" />
+              <FileSpreadsheet className="w-4 h-4" />
             </div>
-            <h3 className="text-sm font-extrabold text-slate-800">
-              Import Learners (CSV)
-            </h3>
+            <div>
+              <h3 className="text-sm font-extrabold text-slate-800">
+                Import Learners (Excel / CSV)
+              </h3>
+              <p className="text-[11px] text-slate-400">
+                Template Excel sudah dilengkapi dropdown &amp; kolom nama kelas/angkatan.
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -309,21 +470,51 @@ export const ImportCsvModal: React.FC<{
           </button>
         </div>
 
-        <label className="block border-2 border-dashed border-slate-200 rounded-2xl p-6 text-center bg-slate-50/60 hover:border-blue-400 transition-colors cursor-pointer">
+        <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-50/70 border border-emerald-100">
+          <div className="text-xs">
+            <p className="font-bold text-emerald-900">Download Template Excel (.xlsx)</p>
+            <p className="text-[11px] text-emerald-700">
+              Berisi dropdown Program, Class, Status &amp; kolom Batch Class Name.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleDownloadTemplate}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Template .xlsx</span>
+          </button>
+        </div>
+
+        <div>
+          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+            Nama Kelas / Angkatan (Opsional Override untuk Semua Baris)
+          </label>
+          <input
+            type="text"
+            value={batchClassName}
+            onChange={(e) => setBatchClassName(e.target.value)}
+            placeholder="Contoh: Angkatan 2026 - Kelas A (kosongkan jika pakai kolom Excel)"
+            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+          />
+        </div>
+
+        <label className="block border-2 border-dashed border-slate-200 rounded-2xl p-5 text-center bg-slate-50/60 hover:border-blue-400 transition-colors cursor-pointer">
           <input
             type="file"
-            accept=".csv,text/csv"
+            accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={handleFileChange}
             className="sr-only"
           />
-          <UploadCloud className="w-8 h-8 text-blue-500 mx-auto mb-2" />
+          <UploadCloud className="w-7 h-7 text-blue-500 mx-auto mb-2" />
           <p className="text-xs font-bold text-slate-700">
-            {fileName || 'Select a CSV file with Name, Email, Program & Class columns'}
+            {fileName || 'Pilih file Excel (.xlsx) atau CSV hasil pengisian'}
           </p>
           <p className="text-[11px] text-slate-400 mt-1">
             {parsedRows.length > 0
-              ? `${parsedRows.length} valid learner row(s) ready to import`
-              : 'Maximum 500 learners per batch upload'}
+              ? `${parsedRows.length} siswa siap diimport (digabung jadi 1 tagihan per kelas)`
+              : 'Maksimal 500 siswa per upload'}
           </p>
         </label>
 

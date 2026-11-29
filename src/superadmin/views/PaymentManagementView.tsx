@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  ExternalLink,
   Plus,
   RefreshCw,
   Trash2,
@@ -33,11 +34,13 @@ interface PaymentRecord {
   programCode: string;
   programName: string;
   className?: string;
+  institutionName?: string;
   studentCount?: number;
   amount: number;
   currency: string;
   paymentMethod: string;
   paymentProofNote: string;
+  proofFileId?: string | null;
   status: 'Pending' | 'Approved' | 'Rejected';
   reviewedBy: string | null;
   reviewedAt: string | null;
@@ -447,14 +450,17 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                 },
                 {
                   key: 'program',
-                  header: 'Program & Class',
+                  header: 'Program, Class & Institution',
                   render: (r) => (
                     <div className="leading-tight">
                       <Badge tone="blue">{r.programCode}</Badge>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
+                      <p className="text-[11px] font-semibold text-slate-700 mt-0.5">
                         {r.className ? `${r.className} · ` : ''}
                         {r.studentCount ?? 1} siswa
                       </p>
+                      {r.institutionName && (
+                        <p className="text-[10.5px] text-slate-400">{r.institutionName}</p>
+                      )}
                     </div>
                   ),
                 },
@@ -470,12 +476,23 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                 },
                 {
                   key: 'method',
-                  header: 'Method & Note',
+                  header: 'Method & Proof',
                   render: (r) => (
-                    <div className="leading-tight max-w-[220px]">
+                    <div className="leading-tight max-w-[220px] space-y-0.5">
                       <p className="text-xs font-semibold text-slate-700">{r.paymentMethod}</p>
                       {r.paymentProofNote && (
                         <p className="text-[11px] text-slate-400 truncate">{r.paymentProofNote}</p>
+                      )}
+                      {r.proofFileId && (
+                        <a
+                          href={`/api/files/${encodeURIComponent(r.proofFileId)}/download`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline"
+                        >
+                          <span>Lihat Bukti</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
                       )}
                     </div>
                   ),

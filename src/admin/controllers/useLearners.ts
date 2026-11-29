@@ -101,14 +101,36 @@ export function useLearners() {
     adminApi.getClasses()
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data)) {
-          setAvailableClasses(res.data.map((c: any) => c.name).filter(Boolean));
-          setClassRecords(
-            res.data.map((c: any) => ({
+          const schedNames = res.data.map((c: any) => c.name).filter(Boolean);
+          setAvailableClasses((prev) => Array.from(new Set([...prev, ...schedNames])));
+          setClassRecords((prev) => {
+            const mapped = res.data.map((c: any) => ({
               name: String(c.name || ''),
               program: String(c.program || ''),
               tutor: String(c.tutor || ''),
-            }))
-          );
+            }));
+            const seen = new Set(mapped.map((m: any) => m.name));
+            return [...mapped, ...prev.filter((p) => !seen.has(p.name))];
+          });
+        }
+      })
+      .catch(() => {});
+    adminApi.getInstitutionClasses()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          const instNames = res.data.map((c: any) => c.name).filter(Boolean);
+          setAvailableClasses((prev) => Array.from(new Set([...instNames, ...prev])));
+          setClassRecords((prev) => {
+            const seen = new Set(prev.map((p) => p.name));
+            const extras = res.data
+              .filter((c: any) => c.name && !seen.has(c.name))
+              .map((c: any) => ({
+                name: String(c.name),
+                program: String(c.program || ''),
+                tutor: 'Institution Class',
+              }));
+            return [...extras, ...prev];
+          });
         }
       })
       .catch(() => {});
@@ -360,65 +382,73 @@ export function useLearners() {
   };
 
   const importLearnersCsv = async (
-    rows: Array<{ name: string; email: string; program: string; classCode: string }>
+    rows: Array<{
+      name: string;
+      email: string;
+      program: string;
+      classCode: string;
+      status?: string;
+      batchClassName?: string;
+    }>,
+    batchClassName?: string
   ) => {
-    let imported = 0;
-    let failed = 0;
-    const createdItems: LearnerItem[] = [];
-
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      const parts = r.name.trim().split(/\s+/);
-      const initials =
-        parts.length >= 2
-          ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-          : r.name.slice(0, 2).toUpperCase();
-      const lid = `USH24-${String(learners.length + i + 1).padStart(3, '0')}`;
-      try {
-        const res = await adminApi.createLearner({
-          learnerId: lid,
-          name: r.name,
-          email: r.email,
-          program: r.program,
-          className: r.classCode,
-          status: 'Active',
-        });
-        if (res?.success) {
-          imported++;
-          createdItems.push({
-            id: String(res.data?.id || `lr-${Date.now()}-${i}`),
-            name: r.name,
-            email: r.email,
-            studentId: res.data?.learnerId || lid,
+    try {
+      const res = await adminApi.bulkImportLearners({ batchClassName, rows });
+      if (res?.success && res.data) {
+        const importedList: any[] = res.data.learners || [];
+        const mappedNew: LearnerItem[] = importedList.map((item: any, idx: number) => {
+          const parts = String(item.name || '').trim().split(/\s+/);
+          const initials =
+            parts.length >= 2
+              ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+              : String(item.name || 'ST').slice(0, 2).toUpperCase();
+          return {
+            id: String(item.id || `lr-${Date.now()}-${idx}`),
+            name: item.name,
+            email: item.email,
+            studentId: item.learnerId,
             initials,
             initialsBg: 'bg-emerald-100 text-emerald-700',
-            program: r.program,
-            classCode: r.classCode,
+            program: item.program,
+            classCode: item.className,
             progress: 0,
-            status: 'Active',
+            status: (item.status as LearnerStatus) || 'Active',
             lastActive: 'Just now',
             enrollmentDate: new Date().toISOString().slice(0, 10),
             engagementScore: 80,
             completedUnits: 0,
             totalUnits: 10,
+          };
+        });
+        if (mappedNew.length > 0) {
+          setLearners((prev) => {
+            const existingEmails = new Set(mappedNew.map((m) => m.email.toLowerCase()));
+            return [...mappedNew, ...prev.filter((p) => !existingEmails.has(p.email.toLowerCase()))];
           });
-        } else {
-          failed++;
         }
-      } catch {
-        failed++;
+        setIsImportModalOpen(false);
+        showToast(
+          `Berhasil import ${res.data.imported} siswa (${res.data.batches} tagihan kelas dibuat di Payment Status).`
+        );
+      } else {
+        showToast('Gagal mengimport siswa.');
       }
+    } catch {
+      showToast('Gagal mengimport siswa ke server.');
     }
+  };
 
-    if (createdItems.length > 0) {
-      setLearners((prev) => [...createdItems, ...prev]);
+  const resetLearnerPassword = async (email: string, name?: string, newPassword?: string) => {
+    try {
+      const res = await adminApi.resetLearnerPassword({ email, name, newPassword });
+      if (res?.success) {
+        showToast(`Password ${email} direset ke: ${res.data?.tempPassword || 'student123'}`);
+        return true;
+      }
+    } catch {
+      showToast('Gagal mereset password siswa.');
     }
-    setIsImportModalOpen(false);
-    showToast(
-      failed > 0
-        ? `Imported ${imported} learners (${failed} skipped/failed).`
-        : `Successfully imported ${imported} learners to MySQL.`
-    );
+    return false;
   };
 
   const updateLearnerStatus = (id: string, status: LearnerStatus) => {
@@ -506,6 +536,7 @@ export function useLearners() {
     showToast,
     addLearner,
     importLearnersCsv,
+    resetLearnerPassword,
     updateLearnerStatus,
     assignLearnersToClass,
     deleteLearner,

@@ -3,14 +3,17 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  ExternalLink,
   Plus,
   RefreshCw,
   Search,
+  UploadCloud,
   Users,
   X,
   XCircle,
 } from 'lucide-react';
 import { adminApi } from '../services/adminApi';
+import { uploadBinaryFile } from '../../lib/apiClient';
 
 interface AdminPaymentRow {
   id: string;
@@ -19,11 +22,13 @@ interface AdminPaymentRow {
   programCode: string;
   programName: string;
   className: string;
+  institutionName: string;
   studentCount: number;
   amount: number;
   currency: string;
   paymentMethod: string;
   paymentProofNote: string;
+  proofFileId: string | null;
   status: 'Pending' | 'Approved' | 'Rejected';
   reviewedBy: string | null;
   createdAt: string;
@@ -64,20 +69,32 @@ export const PaymentStatusView: React.FC = () => {
   const [programs, setPrograms] = useState<AdminProgramOption[]>([]);
   const [methods, setMethods] = useState<AdminPaymentMethod[]>([]);
   const [classes, setClasses] = useState<AdminClassOption[]>([]);
+  const [defaultInstName, setDefaultInstName] = useState('Universitas Sugeng Hartono (USH)');
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'all' | 'Pending' | 'Approved' | 'Rejected'>('all');
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Form state
+  // Proof upload modal for existing Pending row
+  const [proofTarget, setProofTarget] = useState<AdminPaymentRow | null>(null);
+  const [proofClassName, setProofClassName] = useState('');
+  const [proofInstName, setProofInstName] = useState('');
+  const [proofMethod, setProofMethod] = useState('');
+  const [proofNote, setProofNote] = useState('');
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [uploadingProof, setUploadingProof] = useState(false);
+
+  // New class/cohort payment form state
   const [programCode, setProgramCode] = useState('GLORY');
   const [className, setClassName] = useState('');
+  const [institutionName, setInstitutionName] = useState('');
   const [studentCount, setStudentCount] = useState(1);
   const [studentName, setStudentName] = useState('');
   const [studentEmail, setStudentEmail] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [paymentProofNote, setPaymentProofNote] = useState('');
+  const [newProofFile, setNewProofFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const notify = (msg: string) => {
@@ -92,6 +109,9 @@ export const PaymentStatusView: React.FC = () => {
       .then((res) => {
         if (res?.success && res.data) {
           setPayments(res.data.payments || []);
+          const instName = res.data.defaultInstitutionName || 'Universitas Sugeng Hartono (USH)';
+          setDefaultInstName(instName);
+          if (!institutionName) setInstitutionName(instName);
           const progs: AdminProgramOption[] = res.data.programs || [];
           setPrograms(progs);
           if (progs.length > 0 && !progs.some((p) => p.code === programCode)) {
@@ -132,6 +152,7 @@ export const PaymentStatusView: React.FC = () => {
         p.studentName.toLowerCase().includes(q) ||
         p.studentEmail.toLowerCase().includes(q) ||
         p.className.toLowerCase().includes(q) ||
+        p.institutionName.toLowerCase().includes(q) ||
         p.programCode.toLowerCase().includes(q) ||
         p.programName.toLowerCase().includes(q)
       );
@@ -150,27 +171,75 @@ export const PaymentStatusView: React.FC = () => {
     if (!className.trim()) return;
     setSubmitting(true);
     try {
+      let proofFileId: string | undefined;
+      if (newProofFile) {
+        const uploaded = await uploadBinaryFile(newProofFile, 'submissions');
+        if (uploaded?.id) {
+          proofFileId = String(uploaded.id);
+        }
+      }
       await adminApi.submitPayment({
         programCode,
         className: className.trim(),
+        institutionName: institutionName.trim() || defaultInstName,
         studentCount: Math.max(1, Number(studentCount) || 1),
         studentName: studentName.trim() || undefined,
         studentEmail: studentEmail.trim() || undefined,
         paymentMethod: paymentMethod || 'Bank Transfer',
         paymentProofNote: paymentProofNote.trim() || undefined,
+        proofFileId,
       });
-      notify('Pengajuan pembayaran berhasil dikirim. Menunggu ACC Superadmin.');
+      notify('Pengajuan pembayaran & bukti transfer berhasil dikirim. Menunggu ACC Superadmin.');
       setClassName('');
       setStudentCount(1);
       setStudentName('');
       setStudentEmail('');
       setPaymentProofNote('');
+      setNewProofFile(null);
       setIsModalOpen(false);
       loadData();
     } catch {
       notify('Gagal mengirim pengajuan pembayaran.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const openProofModal = (row: AdminPaymentRow) => {
+    setProofTarget(row);
+    setProofClassName(row.className || '');
+    setProofInstName(row.institutionName || defaultInstName);
+    setProofMethod(row.paymentMethod || methods[0]?.name || 'Bank Transfer');
+    setProofNote(row.paymentProofNote || '');
+    setProofFile(null);
+  };
+
+  const handleSaveProof = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!proofTarget) return;
+    setUploadingProof(true);
+    try {
+      let proofFileId: string | undefined;
+      if (proofFile) {
+        const uploaded = await uploadBinaryFile(proofFile, 'submissions');
+        if (uploaded?.id) {
+          proofFileId = String(uploaded.id);
+        }
+      }
+      await adminApi.updatePaymentProof(proofTarget.id, {
+        className: proofClassName.trim(),
+        institutionName: proofInstName.trim(),
+        paymentMethod: proofMethod,
+        paymentProofNote: proofNote.trim(),
+        proofFileId,
+      });
+      notify('Bukti transfer berhasil diunggah untuk verifikasi Superadmin.');
+      setProofTarget(null);
+      loadData();
+    } catch {
+      notify('Gagal mengunggah bukti transfer.');
+    } finally {
+      setUploadingProof(false);
     }
   };
 
@@ -193,7 +262,7 @@ export const PaymentStatusView: React.FC = () => {
               Payment Status &amp; Class Enrollment
             </h2>
             <p className="text-xs text-slate-500">
-              Pantau status pembayaran per siswa, per kelas, atau per angkatan yang menunggu ACC Superadmin.
+              Upload bukti transfer atas nama kelas &amp; institusi, lalu pantau status ACC Superadmin.
             </p>
           </div>
         </div>
@@ -263,7 +332,7 @@ export const PaymentStatusView: React.FC = () => {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari kelas, siswa, program..."
+              placeholder="Cari kelas, institusi, program..."
               className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200"
             />
           </div>
@@ -273,34 +342,36 @@ export const PaymentStatusView: React.FC = () => {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase">
-                <th className="py-2.5 px-3">Class / Cohort</th>
+                <th className="py-2.5 px-3">Class &amp; Institution</th>
                 <th className="py-2.5 px-3">Student / Batch</th>
                 <th className="py-2.5 px-3">Program</th>
                 <th className="py-2.5 px-3 text-center">Students</th>
                 <th className="py-2.5 px-3 text-right">Total Amount</th>
-                <th className="py-2.5 px-3">Method &amp; Note</th>
+                <th className="py-2.5 px-3">Bukti Transfer</th>
                 <th className="py-2.5 px-3 text-center">Status</th>
+                <th className="py-2.5 px-3 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-400">
+                  <td colSpan={8} className="py-8 text-center text-slate-400">
                     Loading payment status...
                   </td>
                 </tr>
               ) : filteredPayments.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-400">
-                    Belum ada data pembayaran. Daftarkan siswa di menu Learners atau klik{' '}
+                  <td colSpan={8} className="py-8 text-center text-slate-400">
+                    Belum ada data pembayaran. Import siswa di menu Learners atau klik{' '}
                     <strong>Submit Class / Cohort Payment</strong>.
                   </td>
                 </tr>
               ) : (
                 filteredPayments.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-3 font-bold text-slate-800">
-                      {p.className || '-'}
+                    <td className="py-3 px-3">
+                      <p className="font-bold text-slate-800">{p.className || '-'}</p>
+                      <p className="text-[11px] text-slate-400">{p.institutionName}</p>
                     </td>
                     <td className="py-3 px-3">
                       <p className="font-semibold text-slate-800">{p.studentName}</p>
@@ -323,9 +394,20 @@ export const PaymentStatusView: React.FC = () => {
                     <td className="py-3 px-3">
                       <p className="font-semibold text-slate-700">{p.paymentMethod}</p>
                       {p.paymentProofNote && (
-                        <p className="text-[11px] text-slate-400 truncate max-w-[180px]">
+                        <p className="text-[11px] text-slate-400 truncate max-w-[160px]">
                           {p.paymentProofNote}
                         </p>
+                      )}
+                      {p.proofFileId && (
+                        <a
+                          href={`/api/files/${encodeURIComponent(p.proofFileId)}/download`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline mt-0.5"
+                        >
+                          <span>Lihat Bukti</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
                       )}
                     </td>
                     <td className="py-3 px-3 text-center">
@@ -348,6 +430,18 @@ export const PaymentStatusView: React.FC = () => {
                         {p.status === 'Pending' ? 'Pending ACC' : p.status}
                       </span>
                     </td>
+                    <td className="py-3 px-3 text-right">
+                      {p.status === 'Pending' && (
+                        <button
+                          type="button"
+                          onClick={() => openProofModal(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold cursor-pointer"
+                        >
+                          <UploadCloud className="w-3 h-3" />
+                          <span>{p.proofFileId ? 'Update Bukti' : 'Upload Bukti'}</span>
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))
               )}
@@ -356,12 +450,131 @@ export const PaymentStatusView: React.FC = () => {
         </div>
       </div>
 
+      {/* Upload / Update Transfer Proof Modal */}
+      {proofTarget && (
+        <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveProof}
+            className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3.5"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-800">
+                  Input Bukti Transfer
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Tagihan: {formatMoney(proofTarget.amount, proofTarget.currency)} ({proofTarget.studentCount} siswa)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProofTarget(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Atas Nama Institusi *
+              </label>
+              <input
+                type="text"
+                required
+                value={proofInstName}
+                onChange={(e) => setProofInstName(e.target.value)}
+                placeholder="e.g. Universitas Sugeng Hartono (USH)"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Atas Nama Kelas *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={proofClassName}
+                  onChange={(e) => setProofClassName(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Jenis Payment
+                </label>
+                <select
+                  value={proofMethod}
+                  onChange={(e) => setProofMethod(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                >
+                  {methods.length > 0 ? (
+                    methods.map((m) => (
+                      <option key={m.id} value={m.name}>
+                        {m.name} {m.accountNumber ? `(${m.accountNumber})` : ''}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="Bank Transfer">Bank Transfer</option>
+                  )}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Catatan / No. Referensi Transfer
+              </label>
+              <input
+                type="text"
+                value={proofNote}
+                onChange={(e) => setProofNote(e.target.value)}
+                placeholder="e.g. Transfer BCA #889911 a.n. Kampus USH"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                File Bukti Transfer (JPG / PNG / PDF)
+              </label>
+              <input
+                type="file"
+                accept=".jpg,.jpeg,.png,.pdf"
+                onChange={(e) => setProofFile(e.target.files?.[0] || null)}
+                className="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-bold"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setProofTarget(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={uploadingProof}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer disabled:opacity-50"
+              >
+                {uploadingProof ? 'Uploading...' : 'Simpan Bukti Transfer'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Submit Class / Cohort Payment Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
           <form
             onSubmit={handleSubmit}
-            className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-lg p-5 space-y-3.5"
+            className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-lg p-5 space-y-3.5 max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between">
               <div>
@@ -369,7 +582,7 @@ export const PaymentStatusView: React.FC = () => {
                   Submit Class / Cohort Payment
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  Ajukan pembayaran untuk 1 kelas atau 1 angkatan sekaligus.
+                  Ajukan pembayaran beserta bukti transfer atas nama kelas &amp; institusi.
                 </p>
               </div>
               <button
@@ -379,6 +592,20 @@ export const PaymentStatusView: React.FC = () => {
               >
                 <X className="w-4 h-4" />
               </button>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Atas Nama Institusi *
+              </label>
+              <input
+                type="text"
+                required
+                value={institutionName}
+                onChange={(e) => setInstitutionName(e.target.value)}
+                placeholder="e.g. Universitas Sugeng Hartono (USH)"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -400,7 +627,7 @@ export const PaymentStatusView: React.FC = () => {
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Class / Cohort Name *
+                  Atas Nama Kelas / Angkatan *
                 </label>
                 <input
                   type="text"
@@ -408,7 +635,7 @@ export const PaymentStatusView: React.FC = () => {
                   list="admin-class-suggestions"
                   value={className}
                   onChange={(e) => setClassName(e.target.value)}
-                  placeholder="e.g. GE-A1 atau Angkatan 2026"
+                  placeholder="e.g. Angkatan 2026 - A"
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
                 />
                 <datalist id="admin-class-suggestions">
@@ -497,7 +724,7 @@ export const PaymentStatusView: React.FC = () => {
 
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Bukti / Catatan Pembayaran (Opsional)
+                Catatan / No. Referensi Transfer
               </label>
               <input
                 type="text"
@@ -505,6 +732,18 @@ export const PaymentStatusView: React.FC = () => {
                 onChange={(e) => setPaymentProofNote(e.target.value)}
                 placeholder="e.g. Transfer BCA #889911 a.n. Kampus USH"
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                File Bukti Transfer (JPG / PNG / PDF)
+              </label>
+              <input
+                type="file"
+                accept=".jpg,.jpeg,.png,.pdf"
+                onChange={(e) => setNewProofFile(e.target.files?.[0] || null)}
+                className="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-bold"
               />
             </div>
 
