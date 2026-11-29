@@ -1428,10 +1428,10 @@ export const adminController = {
       [institutionId]
     );
     const [instRows]: any = await pool.query(
-      'SELECT name FROM institution_profile WHERE id = ? OR id = 1 ORDER BY id DESC LIMIT 1',
+      'SELECT institution_name FROM institution_profile WHERE institution_id = ? OR id = 1 ORDER BY id DESC LIMIT 1',
       [institutionId]
     );
-    const defaultInstitutionName = instRows[0]?.name || 'Universitas Sugeng Hartono (USH)';
+    const defaultInstitutionName = instRows[0]?.institution_name || 'Universitas Sugeng Hartono (USH)';
 
     res.json(
       ApiResponse.ok({

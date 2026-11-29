@@ -26,6 +26,7 @@ import {
 } from './ui';
 import { useTableControls } from '../controllers/useTableControls';
 import { superadminApi } from '../services/superadminApi';
+import { TransferProofPreviewModal } from '../../components/TransferProofPreviewModal';
 
 interface PaymentRecord {
   id: string;
@@ -74,6 +75,7 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
   const [activeTab, setActiveTab] = useState<PaymentTab>('all');
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isMethodOpen, setIsMethodOpen] = useState(false);
+  const [previewProofFileId, setPreviewProofFileId] = useState<string | null>(null);
 
   // Add payment form state
   const [studentName, setStudentName] = useState('');
@@ -484,15 +486,14 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                         <p className="text-[11px] text-slate-400 truncate">{r.paymentProofNote}</p>
                       )}
                       {r.proofFileId && (
-                        <a
-                          href={`/api/files/${encodeURIComponent(r.proofFileId)}/download`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline"
+                        <button
+                          type="button"
+                          onClick={() => setPreviewProofFileId(r.proofFileId || null)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
                         >
                           <span>Lihat Bukti</span>
                           <ExternalLink className="w-3 h-3" />
-                        </a>
+                        </button>
                       )}
                     </div>
                   ),
@@ -748,6 +749,11 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
           </form>
         </div>
       )}
+
+      <TransferProofPreviewModal
+        fileId={previewProofFileId}
+        onClose={() => setPreviewProofFileId(null)}
+      />
     </SuperadminPage>
   );
 };

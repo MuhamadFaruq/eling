@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { adminApi } from '../services/adminApi';
 import { uploadBinaryFile } from '../../lib/apiClient';
+import { TransferProofPreviewModal } from '../../components/TransferProofPreviewModal';
 
 interface AdminPaymentRow {
   id: string;
@@ -75,6 +76,7 @@ export const PaymentStatusView: React.FC = () => {
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [previewProofFileId, setPreviewProofFileId] = useState<string | null>(null);
 
   // Proof upload modal for existing Pending row
   const [proofTarget, setProofTarget] = useState<AdminPaymentRow | null>(null);
@@ -399,15 +401,14 @@ export const PaymentStatusView: React.FC = () => {
                         </p>
                       )}
                       {p.proofFileId && (
-                        <a
-                          href={`/api/files/${encodeURIComponent(p.proofFileId)}/download`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline mt-0.5"
+                        <button
+                          type="button"
+                          onClick={() => setPreviewProofFileId(p.proofFileId)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline mt-0.5 cursor-pointer"
                         >
                           <span>Lihat Bukti</span>
                           <ExternalLink className="w-3 h-3" />
-                        </a>
+                        </button>
                       )}
                     </td>
                     <td className="py-3 px-3 text-center">
@@ -766,6 +767,11 @@ export const PaymentStatusView: React.FC = () => {
           </form>
         </div>
       )}
+
+      <TransferProofPreviewModal
+        fileId={previewProofFileId}
+        onClose={() => setPreviewProofFileId(null)}
+      />
     </div>
   );
 };
