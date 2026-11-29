@@ -388,6 +388,7 @@ export interface ManagedUserRecord {
   phone: string;
   dob: string;
   gender: string;
+  institutionId?: number;
   institutionName: string;
   institutionSubName?: string;
   institutionTypeLabel: string;
@@ -625,6 +626,7 @@ export interface CatalogueProgram {
   status: ProgramStatus;
   price?: number;
   discountPrice?: number | null;
+  discountPercent?: number | null;
   currency?: string;
   billingCycle?: string;
   lastUpdatedDate: string;

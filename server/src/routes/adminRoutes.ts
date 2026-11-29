@@ -38,6 +38,7 @@ router.use(optionalAuth);
 // 1. Overview & Programs (Admin can view; only Superadmin mutates curriculum structure per PRD)
 router.get('/overview', adminGuard, adminController.getOverview);
 router.get('/programs', adminGuard, adminController.getPrograms);
+router.get('/currencies', adminGuard, adminController.getCurrencies);
 router.post('/programs', superadminOnlyGuard, validate({ body: createProgramSchema }), adminController.createProgram);
 router.put('/programs/:id', superadminOnlyGuard, adminController.updateProgram);
 router.delete('/programs/:id', superadminOnlyGuard, adminController.deleteProgram);
@@ -65,6 +66,7 @@ router.delete('/tutors/:id', superadminOnlyGuard, adminController.deleteTutor);
 
 // 5. Classes & Scheduling
 router.get('/classes', adminGuard, adminController.getClasses);
+router.get('/classes/options', adminGuard, adminController.getClassSchedulingOptions);
 router.post('/classes', adminGuard, validate({ body: createClassSchema }), adminController.createClass);
 router.put('/classes/:id', adminGuard, validate({ body: updateClassSchema }), adminController.updateClass);
 router.patch('/classes/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateClassStatus);

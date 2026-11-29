@@ -44,6 +44,9 @@ export const ClassesSchedulingView: React.FC<{
     goToToday,
     programOptions,
     tutorOptions,
+    startHourOptions,
+    durationOptions,
+    skillOptions,
     draftProgram,
     setDraftProgram,
     draftStatus,
@@ -226,6 +229,9 @@ export const ClassesSchedulingView: React.FC<{
         rooms={rooms}
         programOptions={programOptions}
         tutorOptions={tutorOptions}
+        startHourOptions={startHourOptions}
+        durationOptions={durationOptions}
+        skillOptions={skillOptions}
         canManageTeachers={canManageTeachers}
       />
 

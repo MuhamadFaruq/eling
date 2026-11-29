@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Camera,
   CheckCircle2,
   Clock,
   Download,
+  Eye,
+  EyeOff,
   GraduationCap,
   KeyRound,
   Landmark,
@@ -12,6 +15,7 @@ import {
   Power,
   Settings,
   ShieldCheck,
+  Trash2,
   UserCheck,
   UserCog,
   UserPlus,
@@ -19,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { downloadCsv } from '../../lib/downloadCsv';
+import { uploadBinaryFile } from '../../lib/apiClient';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { superadminApi } from '../services/superadminApi';
 import { useTableControls } from '../controllers/useTableControls';
@@ -418,19 +423,26 @@ export const UserManagementView: React.FC = () => {
                 <ul className="space-y-2">
                   {[
                     {
-                      action: 'Authenticated session started',
-                      detail: `${selected.lastActiveDate} at ${selected.lastActiveTime}`,
-                      tone: 'green' as const,
+                      action: 'Account created',
+                      detail: selected.accountCreated,
                     },
                     {
-                      action: 'Program enrollment verified',
-                      detail: `${selected.programEnrollment} (${selected.batchInfo})`,
-                      tone: 'blue' as const,
+                      action: 'Last login',
+                      detail:
+                        selected.lastActiveDate && selected.lastActiveDate !== 'Not yet'
+                          ? `${selected.lastActiveDate}${selected.lastActiveTime ? ` · ${selected.lastActiveTime}` : ''}`
+                          : 'No login recorded yet',
                     },
                     {
-                      action: 'Account provisioned',
-                      detail: `Created on ${selected.accountCreated}`,
-                      tone: 'slate' as const,
+                      action: 'Program enrollment',
+                      detail:
+                        selected.programEnrollment && selected.programEnrollment !== 'Not enrolled'
+                          ? `${selected.programEnrollment}${
+                              selected.batchInfo && selected.batchInfo !== 'Not enrolled'
+                                ? ` · ${selected.batchInfo}`
+                                : ''
+                            }`
+                          : 'Not enrolled — assign from Programs / Learners when ready',
                     },
                   ].map((item) => (
                     <li
@@ -777,10 +789,11 @@ export const UserManagementView: React.FC = () => {
           user={editUser}
           onClose={() => setEditUser(null)}
           onSave={(next) => {
-            setUsers((prev) => prev.map((row) => (row.id === next.id ? next : row)));
+            setUsers((prev) => prev.map((row) => (row.id === next.id ? { ...row, ...next } : row)));
             setEditUser(null);
             notify(`${next.name} was saved.`, 'success');
           }}
+          onError={(message) => notify(message, 'info')}
         />
       ) : null}
       {addOpen ? (
@@ -804,30 +817,198 @@ export const UserManagementView: React.FC = () => {
   );
 };
 
+function toDateInputValue(dob: string): string {
+  if (!dob || dob === 'Not set') return '';
+  const parsed = new Date(dob);
+  if (Number.isNaN(parsed.getTime())) return '';
+  const yyyy = parsed.getFullYear();
+  const mm = String(parsed.getMonth() + 1).padStart(2, '0');
+  const dd = String(parsed.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function formatDobDisplay(iso: string): string {
+  if (!iso) return 'Not set';
+  const parsed = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return 'Not set';
+  return parsed.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function institutionNumericId(id: string): number {
+  const n = Number(String(id).replace(/\D/g, ''));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function ProfilePhotoField({
+  name,
+  avatarUrl,
+  previewUrl,
+  uploading,
+  onPick,
+  onClear,
+}: {
+  name: string;
+  avatarUrl: string;
+  previewUrl: string;
+  uploading: boolean;
+  onPick: (file: File) => void;
+  onClear: () => void;
+}) {
+  const inputRef = React.useRef<HTMLInputElement>(null);
+  const shown = previewUrl || avatarUrl;
+
+  return (
+    <div className="flex items-center gap-3">
+      <Avatar name={name || 'User'} src={shown || undefined} size="lg" className="ring-1 ring-slate-200" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <p className="text-[11px] font-bold text-slate-700">Foto Profil</p>
+        <p className="text-[10px] text-slate-400">PNG/JPG/WebP, maks. 2 MB. Opsional.</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => inputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+          >
+            <Camera className="w-3.5 h-3.5" />
+            {uploading ? 'Uploading…' : shown ? 'Ganti foto' : 'Upload foto'}
+          </button>
+          {shown ? (
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={onClear}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-rose-100 text-[11px] font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              Hapus
+            </button>
+          ) : null}
+        </div>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) onPick(file);
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function EditUserDialog({
   user,
   onClose,
   onSave,
+  onError,
 }: {
   user: ManagedUserRecord;
   onClose: () => void;
   onSave: (user: ManagedUserRecord) => void;
+  onError: (message: string) => void;
 }) {
   const [name, setName] = useState(user.name);
-  const [phone, setPhone] = useState(user.phone);
+  const [phone, setPhone] = useState(user.phone === 'Not set' ? '' : user.phone);
+  const [gender, setGender] = useState(
+    user.gender === 'Not Specified' ? '' : user.gender
+  );
+  const [dateOfBirth, setDateOfBirth] = useState(toDateInputValue(user.dob));
   const [role, setRole] = useState<UserRoleLabel>(user.role);
   const [status, setStatus] = useState(user.status);
+  const [avatarUrl, setAvatarUrl] = useState(user.avatar || user.largeAvatar || '');
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  React.useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const pickAvatar = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      onError('File harus berupa gambar.');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      onError('Ukuran foto maksimal 2 MB.');
+      return;
+    }
+    setUploading(true);
+    try {
+      const localPreview = URL.createObjectURL(file);
+      setPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return localPreview;
+      });
+      const uploaded = await uploadBinaryFile(file, 'avatars');
+      setAvatarUrl(uploaded.downloadUrl);
+    } catch (err: unknown) {
+      onError(err instanceof Error ? err.message : 'Gagal upload foto.');
+    } finally {
+      setUploading(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          onSave({ ...user, name: name.trim(), phone: phone.trim() || 'Not set', role, roleTone: roleToneMap[role], status });
+          setSaving(true);
+          void superadminApi
+            .updateUser(user.id, {
+              name: name.trim(),
+              phone: phone.trim(),
+              gender: gender || '',
+              dateOfBirth: dateOfBirth || '',
+              role,
+              status,
+              avatarUrl: avatarUrl || null,
+            })
+            .then((res) => {
+              if (!res?.success) throw new Error(res?.message || 'Gagal menyimpan user.');
+              onSave({
+                ...user,
+                name: name.trim(),
+                phone: phone.trim() || 'Not set',
+                gender: gender || 'Not Specified',
+                dob: formatDobDisplay(dateOfBirth),
+                role,
+                roleTone: roleToneMap[role],
+                status,
+                avatar: avatarUrl || undefined,
+                largeAvatar: avatarUrl || undefined,
+              });
+            })
+            .catch((err: unknown) =>
+              onError(err instanceof Error ? err.message : 'Gagal menyimpan user.')
+            )
+            .finally(() => setSaving(false));
         }}
-        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3"
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3 max-h-[92vh] overflow-y-auto"
       >
         <h3 className="text-sm font-extrabold text-slate-800">Edit {user.email}</h3>
+        <ProfilePhotoField
+          name={name}
+          avatarUrl={avatarUrl}
+          previewUrl={previewUrl}
+          uploading={uploading}
+          onPick={pickAvatar}
+          onClear={() => {
+            setAvatarUrl('');
+            setPreviewUrl((prev) => {
+              if (prev) URL.revokeObjectURL(prev);
+              return '';
+            });
+          }}
+        />
         <label className="block text-[11px] font-bold text-slate-700">
           Name
           <input required value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
@@ -836,6 +1017,31 @@ function EditUserDialog({
           Phone
           <input value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
         </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label className="block text-[11px] font-bold text-slate-700">
+            Gender
+            <select
+              value={gender}
+              onChange={(event) => setGender(event.target.value)}
+              className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+            >
+              <option value="">Not Specified</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+              <option value="Prefer not to say">Prefer not to say</option>
+            </select>
+          </label>
+          <label className="block text-[11px] font-bold text-slate-700">
+            Date of Birth
+            <input
+              type="date"
+              value={dateOfBirth}
+              onChange={(event) => setDateOfBirth(event.target.value)}
+              className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+            />
+          </label>
+        </div>
         <label className="block text-[11px] font-bold text-slate-700">
           Role
           <select value={role} onChange={(event) => setRole(event.target.value as UserRoleLabel)} className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white">
@@ -851,9 +1057,14 @@ function EditUserDialog({
             <option value="Inactive">Inactive</option>
           </select>
         </label>
+        <p className="text-[10px] text-slate-400">
+          Institution: {user.institutionName} {user.institutionSubName || ''}
+        </p>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer">Cancel</button>
-          <button type="submit" className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white cursor-pointer">Save</button>
+          <button type="submit" disabled={saving || uploading} className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white cursor-pointer disabled:opacity-50">
+            {saving ? 'Saving…' : 'Save'}
+          </button>
         </div>
       </form>
     </div>
@@ -868,6 +1079,26 @@ const ADD_USER_ROLES: UserRoleLabel[] = [
   'System Admin',
 ];
 
+const PASSWORD_RULES = [
+  { id: 'length', label: 'Minimal 8 karakter', test: (value: string) => value.length >= 8 },
+  { id: 'lower', label: 'Huruf kecil (a–z)', test: (value: string) => /[a-z]/.test(value) },
+  { id: 'upper', label: 'Huruf besar (A–Z)', test: (value: string) => /[A-Z]/.test(value) },
+  { id: 'digit', label: 'Angka (0–9)', test: (value: string) => /\d/.test(value) },
+  {
+    id: 'special',
+    label: 'Karakter khusus (!@#$…)',
+    test: (value: string) => /[^A-Za-z0-9]/.test(value),
+  },
+] as const;
+
+function getPasswordChecks(password: string) {
+  return PASSWORD_RULES.map((rule) => ({
+    id: rule.id,
+    label: rule.label,
+    ok: rule.test(password),
+  }));
+}
+
 function AddUserDialog({
   onClose,
   onCreated,
@@ -875,17 +1106,84 @@ function AddUserDialog({
   onClose: () => void;
   onCreated: (user: ManagedUserRecord) => void;
 }) {
+  const { institutions } = useSuperadminStore();
+  const institutionOptions = useMemo(
+    () =>
+      institutions
+        .map((inst) => ({
+          id: institutionNumericId(inst.id),
+          label: `${inst.name}${inst.shortName ? ` ${inst.shortName}` : ''}`,
+        }))
+        .filter((inst) => inst.id > 0),
+    [institutions],
+  );
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState('');
+  const [gender, setGender] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [institutionId, setInstitutionId] = useState(
+    () => String(institutionOptions[0]?.id || ''),
+  );
   const [role, setRole] = useState<UserRoleLabel>('Learner');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [passwordTouched, setPasswordTouched] = useState(false);
+
+  const passwordChecks = getPasswordChecks(password);
+  const passwordValid = passwordChecks.every((check) => check.ok);
+
+  React.useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const pickAvatar = async (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      setError('File harus berupa gambar.');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setError('Ukuran foto maksimal 2 MB.');
+      return;
+    }
+    setError('');
+    setUploading(true);
+    try {
+      const localPreview = URL.createObjectURL(file);
+      setPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return localPreview;
+      });
+      const uploaded = await uploadBinaryFile(file, 'avatars');
+      setAvatarUrl(uploaded.downloadUrl);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Gagal upload foto.');
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
+    setPasswordTouched(true);
+    if (!passwordValid) {
+      setError('Password belum memenuhi semua syarat keamanan.');
+      return;
+    }
+    const selectedInstitutionId = Number(institutionId);
+    if (!Number.isFinite(selectedInstitutionId) || selectedInstitutionId < 1) {
+      setError('Pilih institution terlebih dahulu.');
+      return;
+    }
     setSaving(true);
     try {
       const res = await superadminApi.createUser({
@@ -894,6 +1192,10 @@ function AddUserDialog({
         password,
         role,
         phone: phone.trim(),
+        institutionId: selectedInstitutionId,
+        gender: gender || '',
+        dateOfBirth: dateOfBirth || '',
+        avatarUrl: avatarUrl || '',
       });
       if (!res?.success || !res.data) {
         setError(res?.message || 'The user was not created.');
@@ -913,9 +1215,9 @@ function AddUserDialog({
       <div
         role="dialog"
         aria-labelledby="add-user-title"
-        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-lg overflow-hidden"
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-lg overflow-hidden max-h-[92vh] overflow-y-auto"
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 sticky top-0 bg-white z-10">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
               <UserPlus className="w-4 h-4" />
@@ -925,7 +1227,7 @@ function AddUserDialog({
                 Add User
               </h3>
               <p className="text-[11px] text-slate-500">
-                The account is saved in MySQL and can sign in with this password.
+                Isi data yang dibutuhkan. Tidak ada field yang diisi otomatis di belakang layar.
               </p>
             </div>
           </div>
@@ -939,9 +1241,23 @@ function AddUserDialog({
           </button>
         </div>
         <form onSubmit={submit} className="p-5 space-y-3">
+          <ProfilePhotoField
+            name={name}
+            avatarUrl={avatarUrl}
+            previewUrl={previewUrl}
+            uploading={uploading}
+            onPick={pickAvatar}
+            onClear={() => {
+              setAvatarUrl('');
+              setPreviewUrl((prev) => {
+                if (prev) URL.revokeObjectURL(prev);
+                return '';
+              });
+            }}
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block">
-              <span className="block text-[11px] font-bold text-slate-700 mb-1">Name</span>
+              <span className="block text-[11px] font-bold text-slate-700 mb-1">Name *</span>
               <input
                 required
                 value={name}
@@ -950,7 +1266,7 @@ function AddUserDialog({
               />
             </label>
             <label className="block">
-              <span className="block text-[11px] font-bold text-slate-700 mb-1">Email</span>
+              <span className="block text-[11px] font-bold text-slate-700 mb-1">Email *</span>
               <input
                 required
                 type="email"
@@ -960,41 +1276,125 @@ function AddUserDialog({
               />
             </label>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="block">
-              <span className="block text-[11px] font-bold text-slate-700 mb-1">Password</span>
+          <div>
+            <label className="block" htmlFor="add-user-password">
+              <span className="block text-[11px] font-bold text-slate-700 mb-1">Password *</span>
+            </label>
+            <div className="relative">
               <input
+                id="add-user-password"
                 required
-                type="password"
-                minLength={8}
+                type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
                 value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  if (!passwordTouched) setPasswordTouched(true);
+                }}
+                onBlur={() => setPasswordTouched(true)}
+                aria-invalid={passwordTouched && !passwordValid}
+                aria-describedby="add-user-password-rules"
+                className={`w-full px-3 py-2 pr-10 text-xs rounded-xl border focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+                  passwordTouched && !passwordValid
+                    ? 'border-rose-300 focus:border-rose-400'
+                    : passwordValid
+                      ? 'border-emerald-300 focus:border-emerald-400'
+                      : 'border-slate-200'
+                }`}
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <ul
+              id="add-user-password-rules"
+              className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1"
+            >
+              {passwordChecks.map((check) => (
+                <li
+                  key={check.id}
+                  className={`flex items-center gap-1.5 text-[10.5px] font-semibold ${
+                    check.ok ? 'text-emerald-600' : passwordTouched ? 'text-rose-500' : 'text-slate-400'
+                  }`}
+                >
+                  <CheckCircle2 className={`w-3 h-3 shrink-0 ${check.ok ? 'opacity-100' : 'opacity-40'}`} />
+                  {check.label}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block">
+              <span className="block text-[11px] font-bold text-slate-700 mb-1">Institution *</span>
+              <select
+                required
+                value={institutionId}
+                onChange={(event) => setInstitutionId(event.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              >
+                <option value="" disabled>
+                  Select institution
+                </option>
+                {institutionOptions.map((inst) => (
+                  <option key={inst.id} value={inst.id}>
+                    {inst.label}
+                  </option>
+                ))}
+              </select>
             </label>
+            <label className="block">
+              <span className="block text-[11px] font-bold text-slate-700 mb-1">Role *</span>
+              <select
+                value={role}
+                onChange={(event) => setRole(event.target.value as UserRoleLabel)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              >
+                {ADD_USER_ROLES.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block">
               <span className="block text-[11px] font-bold text-slate-700 mb-1">Phone</span>
               <input
                 value={phone}
                 onChange={(event) => setPhone(event.target.value)}
+                placeholder="Opsional"
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
               />
             </label>
+            <label className="block">
+              <span className="block text-[11px] font-bold text-slate-700 mb-1">Gender</span>
+              <select
+                value={gender}
+                onChange={(event) => setGender(event.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="">Not Specified</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+                <option value="Prefer not to say">Prefer not to say</option>
+              </select>
+            </label>
           </div>
           <label className="block">
-            <span className="block text-[11px] font-bold text-slate-700 mb-1">Role</span>
-            <select
-              value={role}
-              onChange={(event) => setRole(event.target.value as UserRoleLabel)}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-            >
-              {ADD_USER_ROLES.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </select>
+            <span className="block text-[11px] font-bold text-slate-700 mb-1">Date of Birth</span>
+            <input
+              type="date"
+              value={dateOfBirth}
+              onChange={(event) => setDateOfBirth(event.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            />
           </label>
           {error ? <p className="text-xs text-red-600">{error}</p> : null}
           <div className="flex justify-end gap-2 pt-1">
@@ -1007,7 +1407,7 @@ function AddUserDialog({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || uploading || (passwordTouched && !passwordValid)}
               className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white cursor-pointer"
             >
               {saving ? 'Saving…' : 'Save user'}

@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../services/adminApi';
 import {
+  CANONICAL_PROGRAM_FALLBACK,
+  buildProgramOptions,
+  mapProgramNamesFromApi,
+} from '../lib/programCatalogue';
+import {
   CatalogCategoryItem,
   DEFAULT_CATALOG_CATEGORIES,
   getCategoryIconBg,
@@ -37,10 +42,7 @@ export function useAssessment() {
     DEFAULT_CATALOG_CATEGORIES.assessmentCategories
   );
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
-    'SHINE Program',
-    'GLORY Program',
-    'TRIUMPH Program',
-    'EXCLUSIVE Program',
+    ...CANONICAL_PROGRAM_FALLBACK,
   ]);
   const [recentSubmissions] = useState<RecentSubmissionItem[]>([]);
   const [rubrics] = useState<RubricItem[]>([]);
@@ -120,7 +122,7 @@ export function useAssessment() {
       .getPrograms()
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
-          setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+          setAvailablePrograms(mapProgramNamesFromApi(res.data));
         }
       })
       .catch(() => {});
@@ -151,10 +153,10 @@ export function useAssessment() {
     }, 3000);
   };
 
-  const programOptions = useMemo(() => {
-    const progs = Array.from(new Set([...availablePrograms, ...assessments.map((a) => a.program)]));
-    return ['All Programs', ...progs];
-  }, [assessments, availablePrograms]);
+  const programOptions = useMemo(
+    () => buildProgramOptions(availablePrograms),
+    [availablePrograms]
+  );
 
   const typeCounts = useMemo(() => {
     const counts: Record<string, number> = { All: assessments.length };

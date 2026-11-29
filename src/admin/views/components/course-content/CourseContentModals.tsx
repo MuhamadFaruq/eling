@@ -21,7 +21,7 @@ export const CreateCourseModal: React.FC<CreateCourseModalProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [program, setProgram] = useState(
-    programOptions.find((p) => p !== 'All Programs') ?? 'General English (USH)'
+    programOptions.find((p) => p !== 'All Programs') ?? 'SHINE Program'
   );
   const [category, setCategory] = useState('General English');
   const [description, setDescription] = useState('');

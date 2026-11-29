@@ -38,7 +38,26 @@ interface CreateClassModalProps {
   rooms?: RoomPlatformItem[];
   programOptions: string[];
   tutorOptions: string[];
+  startHourOptions?: number[];
+  durationOptions?: number[];
+  skillOptions?: string[];
   canManageTeachers?: boolean;
+}
+
+function decimalHourToHHmm(value: number): string {
+  const total = Math.round((Number(value) || 0) * 60);
+  const hour = Math.max(0, Math.min(23, Math.floor(total / 60)));
+  const minute = Math.max(0, Math.min(59, total % 60));
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+}
+
+function hhmmToDecimalHour(value: string): number {
+  const match = String(value || '').match(/^(\d{2}):(\d{2})$/);
+  if (!match) return 10;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return 10;
+  return hour + minute / 60;
 }
 
 function getTodayIso(): string {
@@ -61,6 +80,9 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
   rooms = [],
   programOptions,
   tutorOptions,
+  startHourOptions = [],
+  durationOptions = [],
+  skillOptions = [],
   canManageTeachers = false,
 }) => {
   const isEditMode = Boolean(editingClass);
@@ -71,7 +93,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
   const [topic, setTopic] = useState('');
   const [tutor, setTutor] = useState('Pending Superadmin Assignment');
   const [scheduleDate, setScheduleDate] = useState('');
-  const [startHour, setStartHour] = useState<number>(10);
+  const [startTime, setStartTime] = useState<string>('10:00');
   const [durationMinutes, setDurationMinutes] = useState<number>(90);
   const [capacity, setCapacity] = useState<string>('');
   const [mode, setMode] = useState<ClassMode>('Online');
@@ -99,12 +121,12 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
     if (editingClass) {
       setClassName(editingClass.className);
       setClassCode(editingClass.classCode || 'CLS-01');
-      setProgram(editingClass.program || programOptions.find((p) => p !== 'All Programs') || 'General English (USH)');
+      setProgram(editingClass.program || programOptions.find((p) => p !== 'All Programs') || 'SHINE Program');
       setCohort(editingClass.cohort || '2025/2026 - Term 1');
       setTopic(editingClass.topic || '');
       setTutor(editingClass.tutorName || 'Pending Superadmin Assignment');
       setScheduleDate(editingClass.scheduleDate || getTodayIso());
-      setStartHour(Math.round(editingClass.startHour ?? 10));
+      setStartTime(decimalHourToHHmm(editingClass.startHour ?? 10));
       setDurationMinutes(editingClass.durationMinutes ?? 90);
       setCapacity(String(editingClass.capacity ?? Math.max(matchedStudentCount, 1)));
       setMode(editingClass.mode || 'Online');
@@ -120,7 +142,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
       setTopic('');
       setTutor('Pending Superadmin Assignment');
       setScheduleDate(prefillSlot?.date || '');
-      setStartHour(prefillSlot?.startHour ?? 10);
+      setStartTime(decimalHourToHHmm(prefillSlot?.startHour ?? 10));
       setDurationMinutes(90);
       setCapacity('');
       setMode('Online');
@@ -150,7 +172,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
   const conflicts = useMemo(() => {
     if (!isOpen || !scheduleDate) return [];
     const dayKey = getDayKeyFromDate(scheduleDate);
-    const newStart = startHour * 60;
+    const newStart = hhmmToDecimalHour(startTime) * 60;
     const newEnd = newStart + durationMinutes;
     const found: string[] = [];
 
@@ -189,7 +211,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
       }
     }
     return found;
-  }, [isOpen, scheduleDate, startHour, durationMinutes, tutor, roomOrPlatform, existingClasses, editingClass, canManageTeachers]);
+  }, [isOpen, scheduleDate, startTime, durationMinutes, tutor, roomOrPlatform, existingClasses, editingClass, canManageTeachers]);
 
   if (!isOpen) return null;
 
@@ -210,7 +232,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
       tutor: canManageTeachers && tutor ? tutor : 'Pending Superadmin Assignment',
       dayKey: getDayKeyFromDate(scheduleDate),
       scheduleDate,
-      startHour,
+      startHour: hhmmToDecimalHour(startTime),
       durationMinutes,
       mode,
       capacity: Math.max(1, resolvedCapacity),
@@ -336,7 +358,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
               >
                 <option value="">Not set</option>
-                {['Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar'].map((skill) => (
+                {skillOptions.map((skill) => (
                   <option key={skill} value={skill}>
                     {skill}
                   </option>
@@ -375,17 +397,32 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
                 Start Time
               </label>
-              <select
-                value={startHour}
-                onChange={(e) => setStartHour(Number(e.target.value))}
-                className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-              >
-                {[7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map((h) => (
-                  <option key={h} value={h}>
-                    {String(h).padStart(2, '0')}:00
-                  </option>
-                ))}
-              </select>
+              <div className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white flex items-center gap-2">
+                <select
+                  value={startTime.slice(0, 2)}
+                  onChange={(e) => setStartTime(`${e.target.value}:${startTime.slice(3, 5)}`)}
+                  className="flex-1 bg-transparent focus:outline-none"
+                >
+                  {startHourOptions.map((h) => (
+                    <option key={h} value={String(h).padStart(2, '0')}>
+                      {String(h).padStart(2, '0')}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-slate-500 font-bold">:</span>
+                <select
+                  value={startTime.slice(3, 5)}
+                  onChange={(e) => setStartTime(`${startTime.slice(0, 2)}:${e.target.value}`)}
+                  className="flex-1 bg-transparent focus:outline-none"
+                >
+                  {['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'].map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="text-[10px] text-slate-400 mt-0.5">24-hour format (HH:mm)</p>
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -396,10 +433,11 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
                 onChange={(e) => setDurationMinutes(Number(e.target.value))}
                 className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
               >
-                <option value={45}>45 min</option>
-                <option value={60}>60 min</option>
-                <option value={90}>90 min</option>
-                <option value={120}>120 min</option>
+                {durationOptions.map((minutes) => (
+                  <option key={minutes} value={minutes}>
+                    {minutes} min
+                  </option>
+                ))}
               </select>
             </div>
             <div>
@@ -1060,7 +1098,7 @@ export const CreateRecurringModal: React.FC<{
     if (!className.trim()) return;
     onCreate(
       className.trim(),
-      program || (programOptions.find((p) => p !== 'All Programs') ?? 'General English'),
+      program || (programOptions.find((p) => p !== 'All Programs') ?? 'SHINE Program'),
       tutor || (tutorOptions.find((t) => t !== 'All Tutors') ?? 'Pending Assignment'),
       pattern.trim() || 'Every Monday & Wednesday',
       timeRange.trim() || '10:00 – 11:30'

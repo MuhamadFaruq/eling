@@ -1,6 +1,11 @@
 import { useMemo, useState, useEffect } from 'react';
 import { adminApi } from '../services/adminApi';
 import {
+  CANONICAL_PROGRAM_FALLBACK,
+  buildProgramOptions,
+  mapProgramNamesFromApi,
+} from '../lib/programCatalogue';
+import {
   ClassListItem,
   ClassMode,
   ClassRosterLearner,
@@ -12,8 +17,6 @@ import {
   ScheduleCardColor,
   ScheduleEventItem,
   ScheduleViewMode,
-  initialRecurringRules,
-  initialRoomsPlatforms,
 } from '../models/classesModel';
 
 export interface NewClassInput {
@@ -61,17 +64,15 @@ export function useClassesScheduling() {
   const [classList, setClassList] = useState<ClassListItem[]>([]);
   const [learnersRoster, setLearnersRoster] = useState<ClassRosterLearner[]>([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
-    'SHINE Program',
-    'GLORY Program',
-    'TRIUMPH Program',
-    'EXCLUSIVE Program',
+    ...CANONICAL_PROGRAM_FALLBACK,
   ]);
   const [availableTutors, setAvailableTutors] = useState<string[]>([]);
   const [tutorRecords, setTutorRecords] = useState<{ id: string; name: string }[]>([]);
-  const [rooms] = useState<RoomPlatformItem[]>(initialRoomsPlatforms);
-  const [recurringRules, setRecurringRules] = useState<RecurringClassRule[]>(
-    initialRecurringRules
-  );
+  const [rooms, setRooms] = useState<RoomPlatformItem[]>([]);
+  const [startHourOptions, setStartHourOptions] = useState<number[]>([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+  const [durationOptions, setDurationOptions] = useState<number[]>([45, 60, 90, 120]);
+  const [skillOptions, setSkillOptions] = useState<string[]>(['Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar']);
+  const [recurringRules, setRecurringRules] = useState<RecurringClassRule[]>([]);
 
   // Calendar widget & header date state
   const [selectedDate, setSelectedDate] = useState<Date>(() => new Date());
@@ -209,6 +210,39 @@ export function useClassesScheduling() {
   useEffect(() => {
     let active = true;
     adminApi
+      .getClassSchedulingOptions()
+      .then((res) => {
+        if (active && res?.success && res.data) {
+          const data = res.data;
+          // Programs are owned by Superadmin catalogue; prefer dedicated getPrograms().
+          if (Array.isArray(data.tutors)) {
+            setAvailableTutors(data.tutors.filter(Boolean));
+          }
+          if (Array.isArray(data.startHours) && data.startHours.length > 0) {
+            setStartHourOptions(data.startHours.map((h: any) => Number(h)).filter(Number.isFinite));
+          }
+          if (Array.isArray(data.durations) && data.durations.length > 0) {
+            setDurationOptions(data.durations.map((d: any) => Number(d)).filter(Number.isFinite));
+          }
+          if (Array.isArray(data.skills) && data.skills.length > 0) {
+            setSkillOptions(data.skills.map((s: any) => String(s)).filter(Boolean));
+          }
+          if (Array.isArray(data.rooms) && data.rooms.length > 0) {
+            setRooms(
+              data.rooms.map((name: string, idx: number) => ({
+                id: `room-${idx + 1}`,
+                name: String(name),
+                type: /zoom|meet|teams|virtual|online/i.test(String(name)) ? 'Virtual Platform' : 'Physical Room',
+                capacity: 0,
+                status: 'Available',
+                nextSession: '-',
+              }))
+            );
+          }
+        }
+      })
+      .catch(() => {});
+    adminApi
       .getClasses()
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data)) {
@@ -222,7 +256,7 @@ export function useClassesScheduling() {
       .getPrograms()
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
-          setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+          setAvailablePrograms(mapProgramNamesFromApi(res.data));
         }
       })
       .catch(() => {});
@@ -333,10 +367,10 @@ export function useClassesScheduling() {
     }, 3000);
   };
 
-  const programOptions = useMemo(() => {
-    const progs = Array.from(new Set([...availablePrograms, ...classList.map((c) => c.program)]));
-    return ['All Programs', ...progs];
-  }, [classList, availablePrograms]);
+  const programOptions = useMemo(
+    () => buildProgramOptions(availablePrograms),
+    [availablePrograms]
+  );
 
   const tutorOptions = useMemo(() => {
     const tutors = Array.from(new Set([...availableTutors, ...classList.map((c) => c.tutorName)]));
@@ -602,6 +636,9 @@ export function useClassesScheduling() {
     goToToday,
     programOptions,
     tutorOptions,
+    startHourOptions,
+    durationOptions,
+    skillOptions,
     draftProgram,
     setDraftProgram,
     draftStatus,

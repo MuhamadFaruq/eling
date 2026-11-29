@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { cn } from '../../../lib/cn';
+import { apiFetch } from '../../../lib/apiClient';
 
 interface AvatarProps {
   name?: string;
@@ -25,18 +26,57 @@ function initials(name?: string) {
     .join('');
 }
 
+function isProtectedFileUrl(src?: string) {
+  return Boolean(src && src.startsWith('/api/files/'));
+}
+
 /** Round avatar / logo; falls back to initials when no image is available. */
 export const Avatar: React.FC<AvatarProps> = ({ name, src, size = 'sm', className }) => {
-  if (src) {
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let revoked: string | null = null;
+    let cancelled = false;
+    setFailed(false);
+    setBlobUrl(null);
+
+    if (!src || !isProtectedFileUrl(src)) return;
+
+    (async () => {
+      try {
+        const res = await apiFetch(src, { headers: {} });
+        if (!res.ok) throw new Error('avatar fetch failed');
+        const blob = await res.blob();
+        if (cancelled) return;
+        const url = URL.createObjectURL(blob);
+        revoked = url;
+        setBlobUrl(url);
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (revoked) URL.revokeObjectURL(revoked);
+    };
+  }, [src]);
+
+  const resolvedSrc = isProtectedFileUrl(src) ? blobUrl : src;
+
+  if (resolvedSrc && !failed) {
     return (
       <img
-        src={src}
+        src={resolvedSrc}
         alt=""
         aria-hidden
+        onError={() => setFailed(true)}
         className={cn('rounded-full object-cover shrink-0 bg-slate-100', sizeClasses[size], className)}
       />
     );
   }
+
   return (
     <span
       aria-hidden

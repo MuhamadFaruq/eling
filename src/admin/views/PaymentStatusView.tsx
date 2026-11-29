@@ -4,6 +4,8 @@ import {
   Clock,
   CreditCard,
   ExternalLink,
+  FileCheck2,
+  FileWarning,
   Plus,
   RefreshCw,
   Search,
@@ -15,6 +17,7 @@ import {
 import { adminApi } from '../services/adminApi';
 import { uploadBinaryFile } from '../../lib/apiClient';
 import { TransferProofPreviewModal } from '../../components/TransferProofPreviewModal';
+import { consumePaymentFocus } from '../lib/paymentFocus';
 
 interface AdminPaymentRow {
   id: string;
@@ -70,13 +73,18 @@ export const PaymentStatusView: React.FC = () => {
   const [programs, setPrograms] = useState<AdminProgramOption[]>([]);
   const [methods, setMethods] = useState<AdminPaymentMethod[]>([]);
   const [classes, setClasses] = useState<AdminClassOption[]>([]);
+  const [registeredStudents, setRegisteredStudents] = useState(0);
   const [defaultInstName, setDefaultInstName] = useState('Universitas Sugeng Hartono (USH)');
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'all' | 'Pending' | 'Approved' | 'Rejected'>('all');
+  const [proofFilter, setProofFilter] = useState<'all' | 'missing' | 'uploaded'>('all');
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [previewProofFileId, setPreviewProofFileId] = useState<string | null>(null);
+
+  // Selected payment detail (step before / beside bukti upload)
+  const [selectedPayment, setSelectedPayment] = useState<AdminPaymentRow | null>(null);
 
   // Proof upload modal for existing Pending row
   const [proofTarget, setProofTarget] = useState<AdminPaymentRow | null>(null);
@@ -104,13 +112,24 @@ export const PaymentStatusView: React.FC = () => {
     setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 3500);
   };
 
-  const loadData = () => {
+  const openProofModal = (row: AdminPaymentRow) => {
+    setProofTarget(row);
+    setProofClassName(row.className || '');
+    setProofInstName(row.institutionName || defaultInstName);
+    setProofMethod(row.paymentMethod || methods[0]?.name || 'Bank Transfer');
+    setProofNote(row.paymentProofNote || '');
+    setProofFile(null);
+  };
+
+  const loadData = (opts?: { focusAfterLoad?: boolean }) => {
     setLoading(true);
     adminApi
       .getPayments()
       .then((res) => {
         if (res?.success && res.data) {
-          setPayments(res.data.payments || []);
+          const nextPayments: AdminPaymentRow[] = res.data.payments || [];
+          setPayments(nextPayments);
+          setRegisteredStudents(Number(res.data.registeredStudents || 0));
           const instName = res.data.defaultInstitutionName || 'Universitas Sugeng Hartono (USH)';
           setDefaultInstName(instName);
           if (!institutionName) setInstitutionName(instName);
@@ -125,6 +144,43 @@ export const PaymentStatusView: React.FC = () => {
             setPaymentMethod(meths[0]!.name);
           }
           setClasses(res.data.classes || []);
+
+          if (opts?.focusAfterLoad) {
+            const focus = consumePaymentFocus();
+            if (focus) {
+              const email = String(focus.email || '').trim().toLowerCase();
+              const classNameFocus = String(focus.className || '').trim().toLowerCase();
+              const match =
+                nextPayments.find(
+                  (p) =>
+                    p.status === 'Pending' &&
+                    email &&
+                    p.studentEmail.toLowerCase() === email
+                ) ||
+                nextPayments.find(
+                  (p) =>
+                    p.status === 'Pending' &&
+                    classNameFocus &&
+                    p.className.toLowerCase() === classNameFocus
+                ) ||
+                nextPayments.find((p) => p.status === 'Pending');
+              if (match) {
+                setStatusFilter('Pending');
+                setSelectedPayment(match);
+                // Professional pattern: land on detail/selection only.
+                // Admin must click "Input Bukti Transfer" — never auto-open modal.
+                notify(
+                  focus.source === 'learner-import'
+                    ? 'Tagihan import siap. Cek rincian di panel kanan, lalu klik Input Bukti Transfer.'
+                    : 'Tagihan learner baru siap. Cek rincian, lalu klik Input Bukti Transfer.'
+                );
+              } else {
+                notify(
+                  'Learner tersimpan, tetapi tagihan Pending belum ditemukan. Buat/submit pembayaran manual.'
+                );
+              }
+            }
+          }
         }
       })
       .catch(() => notify('Gagal memuat data pembayaran dari server.'))
@@ -132,7 +188,9 @@ export const PaymentStatusView: React.FC = () => {
   };
 
   useEffect(() => {
-    loadData();
+    loadData({ focusAfterLoad: true });
+    // Intentionally once on mount (after add/import redirect).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selectedProgram = useMemo(
@@ -149,6 +207,9 @@ export const PaymentStatusView: React.FC = () => {
     const q = search.trim().toLowerCase();
     return payments.filter((p) => {
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
+      const hasProof = Boolean(p.proofFileId);
+      if (proofFilter === 'missing' && hasProof) return false;
+      if (proofFilter === 'uploaded' && !hasProof) return false;
       if (!q) return true;
       return (
         p.studentName.toLowerCase().includes(q) ||
@@ -159,14 +220,23 @@ export const PaymentStatusView: React.FC = () => {
         p.programName.toLowerCase().includes(q)
       );
     });
-  }, [payments, statusFilter, search]);
+  }, [payments, statusFilter, proofFilter, search]);
 
   const stats = useMemo(() => {
-    const totalStudents = payments.reduce((sum, p) => sum + Number(p.studentCount || 1), 0);
     const pending = payments.filter((p) => p.status === 'Pending').length;
     const approved = payments.filter((p) => p.status === 'Approved').length;
-    return { total: payments.length, totalStudents, pending, approved };
-  }, [payments]);
+    const proofMissing = payments.filter((p) => !p.proofFileId).length;
+    const proofUploaded = payments.filter((p) => Boolean(p.proofFileId)).length;
+    // Unique learners from DB — NOT sum of invoice student_count (that double-counts batches).
+    return {
+      total: payments.length,
+      totalStudents: registeredStudents,
+      pending,
+      approved,
+      proofMissing,
+      proofUploaded,
+    };
+  }, [payments, registeredStudents]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -205,15 +275,6 @@ export const PaymentStatusView: React.FC = () => {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const openProofModal = (row: AdminPaymentRow) => {
-    setProofTarget(row);
-    setProofClassName(row.className || '');
-    setProofInstName(row.institutionName || defaultInstName);
-    setProofMethod(row.paymentMethod || methods[0]?.name || 'Bank Transfer');
-    setProofNote(row.paymentProofNote || '');
-    setProofFile(null);
   };
 
   const handleSaveProof = async (e: React.FormEvent) => {
@@ -271,7 +332,7 @@ export const PaymentStatusView: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={loadData}
+            onClick={() => loadData()}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -289,7 +350,7 @@ export const PaymentStatusView: React.FC = () => {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
         <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs">
           <p className="text-[11px] font-bold text-slate-400">Total Submissions</p>
           <p className="text-xl font-black text-slate-800 mt-1">{stats.total}</p>
@@ -298,6 +359,30 @@ export const PaymentStatusView: React.FC = () => {
           <p className="text-[11px] font-bold text-slate-400">Students Registered</p>
           <p className="text-xl font-black text-blue-600 mt-1">{stats.totalStudents}</p>
         </div>
+        <button
+          type="button"
+          onClick={() => setProofFilter('missing')}
+          className={`text-left rounded-2xl border p-4 shadow-xs cursor-pointer transition-colors ${
+            proofFilter === 'missing'
+              ? 'bg-rose-50 border-rose-200'
+              : 'bg-white border-slate-100 hover:border-rose-100'
+          }`}
+        >
+          <p className="text-[11px] font-bold text-slate-400">Belum Upload Bukti</p>
+          <p className="text-xl font-black text-rose-600 mt-1">{stats.proofMissing}</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setProofFilter('uploaded')}
+          className={`text-left rounded-2xl border p-4 shadow-xs cursor-pointer transition-colors ${
+            proofFilter === 'uploaded'
+              ? 'bg-sky-50 border-sky-200'
+              : 'bg-white border-slate-100 hover:border-sky-100'
+          }`}
+        >
+          <p className="text-[11px] font-bold text-slate-400">Sudah Upload Bukti</p>
+          <p className="text-xl font-black text-sky-600 mt-1">{stats.proofUploaded}</p>
+        </button>
         <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs">
           <p className="text-[11px] font-bold text-slate-400">Pending Superadmin ACC</p>
           <p className="text-xl font-black text-amber-600 mt-1">{stats.pending}</p>
@@ -308,147 +393,322 @@ export const PaymentStatusView: React.FC = () => {
         </div>
       </div>
 
-      {/* Table Panel */}
-      <div className="bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 bg-slate-50 p-1 rounded-xl border border-slate-200/70">
-            {(['all', 'Pending', 'Approved', 'Rejected'] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setStatusFilter(tab)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
-                  statusFilter === tab
-                    ? 'bg-white text-emerald-700 shadow-xs'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                {tab === 'all' ? 'All' : tab}
-              </button>
-            ))}
+      {/* Table + Detail */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
+        <div className="bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-xs space-y-4">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5 bg-slate-50 p-1 rounded-xl border border-slate-200/70">
+                {(['all', 'Pending', 'Approved', 'Rejected'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setStatusFilter(tab)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                      statusFilter === tab
+                        ? 'bg-white text-emerald-700 shadow-xs'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    {tab === 'all' ? 'All' : tab}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cari kelas, institusi, program..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-slate-400 mr-1">
+                Bukti transfer
+              </span>
+              {(
+                [
+                  { key: 'all', label: 'Semua' },
+                  { key: 'missing', label: 'Belum upload' },
+                  { key: 'uploaded', label: 'Sudah upload' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setProofFilter(tab.key)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors border ${
+                    proofFilter === tab.key
+                      ? tab.key === 'missing'
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : tab.key === 'uploaded'
+                          ? 'bg-sky-50 text-sky-700 border-sky-200'
+                          : 'bg-white text-slate-700 border-slate-200 shadow-xs'
+                      : 'bg-transparent text-slate-500 border-transparent hover:bg-slate-50'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari kelas, institusi, program..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200"
-            />
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase">
-                <th className="py-2.5 px-3">Class &amp; Institution</th>
-                <th className="py-2.5 px-3">Student / Batch</th>
-                <th className="py-2.5 px-3">Program</th>
-                <th className="py-2.5 px-3 text-center">Students</th>
-                <th className="py-2.5 px-3 text-right">Total Amount</th>
-                <th className="py-2.5 px-3">Bukti Transfer</th>
-                <th className="py-2.5 px-3 text-center">Status</th>
-                <th className="py-2.5 px-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-400">
-                    Loading payment status...
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase">
+                  <th className="py-2.5 px-3">Class &amp; Institution</th>
+                  <th className="py-2.5 px-3">Student / Batch</th>
+                  <th className="py-2.5 px-3">Program</th>
+                  <th className="py-2.5 px-3 text-center">Students</th>
+                  <th className="py-2.5 px-3 text-right">Total Amount</th>
+                  <th className="py-2.5 px-3 text-center">Bukti</th>
+                  <th className="py-2.5 px-3 text-center">Status</th>
+                  <th className="py-2.5 px-3 text-right">Action</th>
                 </tr>
-              ) : filteredPayments.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-400">
-                    Belum ada data pembayaran. Import siswa di menu Learners atau klik{' '}
-                    <strong>Submit Class / Cohort Payment</strong>.
-                  </td>
-                </tr>
-              ) : (
-                filteredPayments.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-3">
-                      <p className="font-bold text-slate-800">{p.className || '-'}</p>
-                      <p className="text-[11px] text-slate-400">{p.institutionName}</p>
-                    </td>
-                    <td className="py-3 px-3">
-                      <p className="font-semibold text-slate-800">{p.studentName}</p>
-                      <p className="text-[11px] text-slate-400">{p.studentEmail}</p>
-                    </td>
-                    <td className="py-3 px-3">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
-                        {p.programCode}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-center font-bold text-slate-700">
-                      <span className="inline-flex items-center gap-1">
-                        <Users className="w-3 h-3 text-slate-400" />
-                        {p.studentCount}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-right font-extrabold text-slate-800 tabular-nums">
-                      {formatMoney(p.amount, p.currency)}
-                    </td>
-                    <td className="py-3 px-3">
-                      <p className="font-semibold text-slate-700">{p.paymentMethod}</p>
-                      {p.paymentProofNote && (
-                        <p className="text-[11px] text-slate-400 truncate max-w-[160px]">
-                          {p.paymentProofNote}
-                        </p>
-                      )}
-                      {p.proofFileId && (
-                        <button
-                          type="button"
-                          onClick={() => setPreviewProofFileId(p.proofFileId)}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline mt-0.5 cursor-pointer"
-                        >
-                          <span>Lihat Bukti</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </button>
-                      )}
-                    </td>
-                    <td className="py-3 px-3 text-center">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold ${
-                          p.status === 'Approved'
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : p.status === 'Rejected'
-                              ? 'bg-rose-50 text-rose-700'
-                              : 'bg-amber-50 text-amber-700'
-                        }`}
-                      >
-                        {p.status === 'Approved' ? (
-                          <CheckCircle2 className="w-3 h-3" />
-                        ) : p.status === 'Rejected' ? (
-                          <XCircle className="w-3 h-3" />
-                        ) : (
-                          <Clock className="w-3 h-3" />
-                        )}
-                        {p.status === 'Pending' ? 'Pending ACC' : p.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {p.status === 'Pending' && (
-                        <button
-                          type="button"
-                          onClick={() => openProofModal(p)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[11px] font-bold cursor-pointer"
-                        >
-                          <UploadCloud className="w-3 h-3" />
-                          <span>{p.proofFileId ? 'Update Bukti' : 'Upload Bukti'}</span>
-                        </button>
-                      )}
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {loading ? (
+                  <tr>
+                    <td colSpan={8} className="py-8 text-center text-slate-400">
+                      Loading payment status...
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : filteredPayments.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="py-8 text-center text-slate-400">
+                      Belum ada data pembayaran. Import siswa di menu Learners atau klik{' '}
+                      <strong>Submit Class / Cohort Payment</strong>.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredPayments.map((p) => {
+                    const isSelected = selectedPayment?.id === p.id;
+                    const hasProof = Boolean(p.proofFileId);
+                    return (
+                      <tr
+                        key={p.id}
+                        onClick={() => setSelectedPayment(p)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected ? 'bg-emerald-50/80' : 'hover:bg-slate-50/70'
+                        }`}
+                      >
+                        <td className="py-3 px-3">
+                          <p className="font-bold text-slate-800">{p.className || '-'}</p>
+                          <p className="text-[11px] text-slate-400">{p.institutionName}</p>
+                        </td>
+                        <td className="py-3 px-3">
+                          <p className="font-semibold text-slate-800">{p.studentName}</p>
+                          <p className="text-[11px] text-slate-400">{p.studentEmail}</p>
+                        </td>
+                        <td className="py-3 px-3">
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
+                            {p.programCode}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center font-bold text-slate-700">
+                          <span className="inline-flex items-center gap-1">
+                            <Users className="w-3 h-3 text-slate-400" />
+                            {p.studentCount}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-right font-extrabold text-slate-800 tabular-nums">
+                          {formatMoney(p.amount, p.currency)}
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          {hasProof ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-sky-50 text-sky-700">
+                              <FileCheck2 className="w-3 h-3" />
+                              Sudah upload
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-rose-50 text-rose-700">
+                              <FileWarning className="w-3 h-3" />
+                              Belum upload
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold ${
+                              p.status === 'Approved'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : p.status === 'Rejected'
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : 'bg-amber-50 text-amber-700'
+                            }`}
+                          >
+                            {p.status === 'Approved' ? (
+                              <CheckCircle2 className="w-3 h-3" />
+                            ) : p.status === 'Rejected' ? (
+                              <XCircle className="w-3 h-3" />
+                            ) : (
+                              <Clock className="w-3 h-3" />
+                            )}
+                            {p.status === 'Pending' ? 'Pending ACC' : p.status}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedPayment(p);
+                              if (p.status === 'Pending') openProofModal(p);
+                            }}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                              hasProof
+                                ? 'bg-sky-50 hover:bg-sky-100 text-sky-700'
+                                : 'bg-rose-50 hover:bg-rose-100 text-rose-700'
+                            }`}
+                          >
+                            {p.status === 'Pending' ? (
+                              <>
+                                <UploadCloud className="w-3 h-3" />
+                                <span>{hasProof ? 'Update Bukti' : 'Upload Bukti'}</span>
+                              </>
+                            ) : (
+                              <span>Lihat Rincian</span>
+                            )}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
+
+        <aside className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs space-y-3 xl:sticky xl:top-4">
+          <h3 className="text-xs font-extrabold text-slate-800">Rincian Pembayaran</h3>
+          {!selectedPayment ? (
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Pilih baris tagihan di tabel untuk melihat detail status, lalu input bukti transfer
+              jika status masih Pending ACC.
+            </p>
+          ) : (
+            <>
+              <dl className="space-y-2 text-[11px]">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Kelas</dt>
+                  <dd className="font-bold text-slate-800 text-right">{selectedPayment.className || '-'}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Institusi</dt>
+                  <dd className="font-medium text-slate-700 text-right">
+                    {selectedPayment.institutionName || '-'}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Siswa / Batch</dt>
+                  <dd className="font-medium text-slate-700 text-right">{selectedPayment.studentName}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Email</dt>
+                  <dd className="font-medium text-slate-700 text-right truncate max-w-[160px]">
+                    {selectedPayment.studentEmail}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Program</dt>
+                  <dd className="font-bold text-blue-700">{selectedPayment.programCode}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Jumlah siswa</dt>
+                  <dd className="font-bold text-slate-800">{selectedPayment.studentCount}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Total tagihan</dt>
+                  <dd className="font-extrabold text-slate-900 tabular-nums">
+                    {formatMoney(selectedPayment.amount, selectedPayment.currency)}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Metode</dt>
+                  <dd className="font-medium text-slate-700">{selectedPayment.paymentMethod}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-slate-500">Status ACC</dt>
+                  <dd
+                    className={`font-bold ${
+                      selectedPayment.status === 'Approved'
+                        ? 'text-emerald-700'
+                        : selectedPayment.status === 'Rejected'
+                          ? 'text-rose-700'
+                          : 'text-amber-700'
+                    }`}
+                  >
+                    {selectedPayment.status === 'Pending' ? 'Pending ACC' : selectedPayment.status}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-2 items-center">
+                  <dt className="text-slate-500">Bukti transfer</dt>
+                  <dd>
+                    {selectedPayment.proofFileId ? (
+                      <span className="inline-flex items-center gap-1 font-bold text-sky-700">
+                        <FileCheck2 className="w-3 h-3" />
+                        Sudah upload
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 font-bold text-rose-700">
+                        <FileWarning className="w-3 h-3" />
+                        Belum upload
+                      </span>
+                    )}
+                  </dd>
+                </div>
+                {selectedPayment.paymentProofNote ? (
+                  <div>
+                    <dt className="text-slate-500 mb-0.5">Catatan bukti</dt>
+                    <dd className="font-medium text-slate-700">{selectedPayment.paymentProofNote}</dd>
+                  </div>
+                ) : null}
+              </dl>
+
+              {selectedPayment.proofFileId ? (
+                <button
+                  type="button"
+                  onClick={() => setPreviewProofFileId(selectedPayment.proofFileId)}
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-sky-200 bg-sky-50 text-[11px] font-bold text-sky-700 hover:bg-sky-100 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Lihat bukti tersimpan
+                </button>
+              ) : (
+                <p className="text-[10.5px] text-rose-600/80 leading-relaxed bg-rose-50 rounded-xl px-3 py-2">
+                  Belum ada file bukti transfer. Upload dulu sebelum menunggu ACC Superadmin.
+                </p>
+              )}
+
+              {selectedPayment.status === 'Pending' ? (
+                <button
+                  type="button"
+                  onClick={() => openProofModal(selectedPayment)}
+                  className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-white text-xs font-bold cursor-pointer ${
+                    selectedPayment.proofFileId
+                      ? 'bg-sky-600 hover:bg-sky-700'
+                      : 'bg-rose-600 hover:bg-rose-700'
+                  }`}
+                >
+                  <UploadCloud className="w-3.5 h-3.5" />
+                  {selectedPayment.proofFileId ? 'Update Bukti Transfer' : 'Input Bukti Transfer'}
+                </button>
+              ) : (
+                <p className="text-[10.5px] text-slate-400 leading-relaxed">
+                  Tagihan ini sudah {selectedPayment.status.toLowerCase()} oleh Superadmin. Bukti
+                  tidak bisa diubah dari sini.
+                </p>
+              )}
+            </>
+          )}
+        </aside>
       </div>
 
       {/* Upload / Update Transfer Proof Modal */}

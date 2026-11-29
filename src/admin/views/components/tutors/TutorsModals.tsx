@@ -32,7 +32,7 @@ export const AddTutorModal: React.FC<AddTutorModalProps> = ({
   const [expertisePrimary, setExpertisePrimary] = useState('Speaking');
   const [expertiseSecondary, setExpertiseSecondary] = useState('IELTS');
   const [program, setProgram] = useState(
-    programOptions.find((p) => p !== 'All Programs') ?? 'General English'
+    programOptions.find((p) => p !== 'All Programs') ?? 'SHINE Program'
   );
   const [status, setStatus] = useState<TutorStatus>('Active');
 

@@ -17,15 +17,12 @@ export const classService = {
       const classCode = String(c.class_code || `CLS-${c.id}`);
       const cc = classCode.toLowerCase();
       const cn = String(c.name || '').toLowerCase();
-      const cp = String(c.program || '').toLowerCase();
 
+      // Count by class name/code only — never by program (that inflated every class).
       const matchedCount = (learnerRows || []).filter((l: any) => {
-        const lc = String(l.class_name || '').toLowerCase();
-        const lp = String(l.program || '').toLowerCase();
-        return (
-          (lc && (lc === cc || cn.includes(lc) || lc.includes(cc))) ||
-          (lp && (lp === cp || cp.includes(lp) || lp.includes(cp)))
-        );
+        const lc = String(l.class_name || '').toLowerCase().trim();
+        if (!lc) return false;
+        return lc === cn || lc === cc;
       }).length;
 
       const configuredCap = Number(c.capacity ?? 0);

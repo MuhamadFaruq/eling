@@ -162,35 +162,34 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           rawSetInstitutions(data.institutions);
         }
         if (Array.isArray(data.users) && data.users.length > 0) {
-          const fallbackUser = initialManagedUsers[0]!;
           const normalizedUsers: ManagedUserRecord[] = data.users.map((u: any, idx: number) => ({
-            ...fallbackUser,
-            ...u,
             id: String(u?.id || `u-db-${idx + 1}`),
-            code: String(u?.code || `USH-USR-${String(idx + 1).padStart(3, '0')}`),
+            code: String(u?.code || `USR-${String(idx + 1).padStart(3, '0')}`),
             name: String(u?.name || u?.email?.split?.('@')?.[0] || 'Platform User'),
-            email: String(u?.email || 'user@elingway.id'),
-            phone: String(u?.phone || '+62 812 0000 0000'),
-            dob: String(u?.dob || 'January 1, 2000'),
-            gender: String(u?.gender || 'Not Specified'),
-            institutionName: String(u?.institutionName || 'Universitas Sugeng'),
-            institutionSubName: u?.institutionSubName ?? 'Hartono (USH)',
-            institutionTypeLabel: String(
-              u?.institutionTypeLabel || 'Higher Education Institution'
-            ),
+            avatar: u?.avatar || u?.avatar_url || undefined,
+            largeAvatar: u?.largeAvatar || u?.avatar || u?.avatar_url || undefined,
+            email: String(u?.email || ''),
+            phone: String(u?.phone || '').trim() || 'Not set',
+            dob: String(u?.dob || '').trim() || 'Not set',
+            gender: String(u?.gender || '').trim() || 'Not Specified',
+            institutionId:
+              u?.institutionId !== undefined && u?.institutionId !== null
+                ? Number(u.institutionId)
+                : undefined,
+            institutionName: String(u?.institutionName || 'Unassigned institution'),
+            institutionSubName: u?.institutionSubName ?? '',
+            institutionTypeLabel: String(u?.institutionTypeLabel || 'Institution'),
             institutionLogo: String(
               u?.institutionLogo || '/image/superadmin/inst-ush.png'
             ),
             role: u?.role || 'Learner',
             roleTone: u?.roleTone || 'blue',
-            programEnrollment: String(
-              u?.programEnrollment || 'General English Program'
-            ),
-            batchInfo: String(u?.batchInfo || 'Active Cohort'),
+            programEnrollment: String(u?.programEnrollment || '').trim() || 'Not enrolled',
+            batchInfo: String(u?.batchInfo || '').trim() || 'Not enrolled',
             status: u?.status === 'Inactive' ? 'Inactive' : 'Active',
-            lastActiveDate: String(u?.lastActiveDate || 'Today'),
-            lastActiveTime: String(u?.lastActiveTime || 'Live'),
-            accountCreated: String(u?.accountCreated || '2025'),
+            lastActiveDate: String(u?.lastActiveDate || 'Not yet'),
+            lastActiveTime: String(u?.lastActiveTime || ''),
+            accountCreated: String(u?.accountCreated || 'Unknown'),
             twoFactorEnabled: Boolean(u?.twoFactorEnabled),
           }));
           usersRef.current = normalizedUsers;
@@ -217,6 +216,10 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             discountPrice:
               p?.discountPrice !== undefined && p?.discountPrice !== null
                 ? Number(p.discountPrice)
+                : null,
+            discountPercent:
+              p?.discountPercent !== undefined && p?.discountPercent !== null
+                ? Number(p.discountPercent)
                 : null,
             currency: String(p?.currency || 'IDR'),
             billingCycle: String(p?.billingCycle || 'Per Program'),

@@ -1,6 +1,13 @@
 import { useMemo, useState, useEffect } from 'react';
 import { adminApi } from '../services/adminApi';
 import {
+  CANONICAL_PROGRAM_FALLBACK,
+  buildProgramOptions,
+  mapProgramNamesFromApi,
+} from '../lib/programCatalogue';
+import { setPaymentFocus } from '../lib/paymentFocus';
+import { navigateTo } from '../../lib/navigate';
+import {
   LearnerItem,
   LearnerStatItem,
   LearnerStatus,
@@ -20,14 +27,37 @@ export function useLearners() {
   const [activeTab, setActiveTab] = useState<LearnersTab>('learner-list');
   const [learners, setLearners] = useState<LearnerItem[]>([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
-    'General English (USH)',
-    'TOEFL ITP Preparation',
-    'Academic English Readiness',
-    'Digital English Village (DEV)',
+    ...CANONICAL_PROGRAM_FALLBACK,
   ]);
   const [availableClasses, setAvailableClasses] = useState<string[]>([]);
   const [classRecords, setClassRecords] = useState<
-    { name: string; program: string; tutor: string }[]
+    {
+      name: string;
+      program: string;
+      tutor: string;
+      enrolled?: number;
+      capacity?: number;
+      status?: string;
+      unitPrice?: number;
+      currency?: string;
+      paymentStatus?: string;
+      paymentAmount?: number;
+      paymentProofUploaded?: boolean;
+    }[]
+  >([]);
+  const [programPrices, setProgramPrices] = useState<
+    { name: string; code: string; unitPrice: number; currency: string }[]
+  >([]);
+  const [classPayments, setClassPayments] = useState<
+    {
+      className: string;
+      programCode: string;
+      status: string;
+      amount: number;
+      currency: string;
+      proofUploaded: boolean;
+      studentCount: number;
+    }[]
   >([]);
 
   // Search & applied filters
@@ -94,7 +124,23 @@ export function useLearners() {
     adminApi.getPrograms()
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
-          setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+          setAvailablePrograms(mapProgramNamesFromApi(res.data));
+          setProgramPrices(
+            res.data.map((p: any) => {
+              const promo = p.discount_price ?? p.discountPrice;
+              const regular = p.price ?? p.regularPrice ?? 0;
+              const unit =
+                promo !== null && promo !== undefined && promo !== ''
+                  ? Number(promo)
+                  : Number(regular);
+              return {
+                name: String(p.name || ''),
+                code: String(p.code || ''),
+                unitPrice: Number.isFinite(unit) ? unit : 0,
+                currency: String(p.currency || 'IDR'),
+              };
+            })
+          );
         }
       })
       .catch(() => {});
@@ -108,6 +154,9 @@ export function useLearners() {
               name: String(c.name || ''),
               program: String(c.program || ''),
               tutor: String(c.tutor || ''),
+              enrolled: Number(c.enrolled || 0),
+              capacity: Number(c.capacity || 0),
+              status: String(c.status || 'Scheduled'),
             }));
             const seen = new Set(mapped.map((m: any) => m.name));
             return [...mapped, ...prev.filter((p) => !seen.has(p.name))];
@@ -128,10 +177,30 @@ export function useLearners() {
                 name: String(c.name),
                 program: String(c.program || ''),
                 tutor: 'Institution Class',
+                enrolled: 0,
+                capacity: 0,
+                status: 'Scheduled',
               }));
             return [...extras, ...prev];
           });
         }
+      })
+      .catch(() => {});
+    adminApi
+      .getPayments()
+      .then((res) => {
+        if (!active || !res?.success || !res.data?.payments) return;
+        setClassPayments(
+          (res.data.payments as any[]).map((p) => ({
+            className: String(p.className || ''),
+            programCode: String(p.programCode || ''),
+            status: String(p.status || ''),
+            amount: Number(p.amount || 0),
+            currency: String(p.currency || 'IDR'),
+            proofUploaded: Boolean(p.proofFileId),
+            studentCount: Number(p.studentCount || 0),
+          }))
+        );
       })
       .catch(() => {});
     return () => {
@@ -222,15 +291,108 @@ export function useLearners() {
     ];
   }, [learners]);
 
-  const programOptions = useMemo(() => {
-    const unique = Array.from(new Set([...availablePrograms, ...learners.map((l) => l.program)]));
-    return ['All Programs', ...unique];
-  }, [learners, availablePrograms]);
+  // Entire Admin program catalogue comes from Superadmin-managed programs API only.
+  const programOptions = useMemo(
+    () => buildProgramOptions(availablePrograms),
+    [availablePrograms]
+  );
 
   const classOptions = useMemo(() => {
     const unique = Array.from(new Set([...availableClasses, ...learners.map((l) => l.classCode)]));
     return ['All Classes', ...unique];
   }, [learners, availableClasses]);
+
+  const enrichedClassRecords = useMemo(() => {
+    const resolvePrice = (programName: string) => {
+      const progLower = String(programName || '').toLowerCase().trim();
+      const code = progLower.split(/\s+/)[0] || '';
+      const matched =
+        programPrices.find((p) => p.name.toLowerCase() === progLower) ||
+        programPrices.find((p) => code && p.code.toLowerCase() === code) ||
+        programPrices.find(
+          (p) =>
+            code.length >= 3 &&
+            (p.name.toLowerCase().includes(code) || p.code.toLowerCase().includes(code))
+        );
+      return matched
+        ? {
+            unitPrice: matched.unitPrice,
+            currency: matched.currency,
+            code: matched.code,
+          }
+        : { unitPrice: 0, currency: 'IDR', code: code.toUpperCase() };
+    };
+
+    // Prefer scheduled classes; if empty, synthesize from learner roster + payments.
+    const byName = new Map<string, (typeof classRecords)[number]>();
+    for (const cls of classRecords) {
+      if (!cls.name) continue;
+      byName.set(cls.name.toLowerCase(), { ...cls });
+    }
+    for (const l of learners) {
+      const name = String(l.classCode || '').trim();
+      if (!name || name.toLowerCase() === 'unassigned') continue;
+      const key = name.toLowerCase();
+      if (!byName.has(key)) {
+        byName.set(key, {
+          name,
+          program: String(l.program || ''),
+          tutor: '',
+          status: 'Scheduled',
+          enrolled: 0,
+          capacity: 0,
+        });
+      }
+    }
+    for (const pay of classPayments) {
+      const name = String(pay.className || '').trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (!byName.has(key)) {
+        byName.set(key, {
+          name,
+          program: pay.programCode || '',
+          tutor: '',
+          status: 'Scheduled',
+          enrolled: 0,
+          capacity: 0,
+        });
+      }
+    }
+
+    return Array.from(byName.values()).map((cls) => {
+      const classLower = cls.name.toLowerCase();
+      const liveCount = learners.filter(
+        (l) => String(l.classCode || '').toLowerCase() === classLower
+      ).length;
+      const price = resolvePrice(cls.program);
+      const pay =
+        classPayments.find(
+          (p) =>
+            p.className.toLowerCase() === classLower &&
+            price.code &&
+            p.programCode.toLowerCase() === price.code.toLowerCase() &&
+            p.status === 'Pending'
+        ) ||
+        classPayments.find(
+          (p) => p.className.toLowerCase() === classLower && p.status === 'Pending'
+        ) ||
+        classPayments.find((p) => p.className.toLowerCase() === classLower);
+      return {
+        ...cls,
+        enrolled: liveCount,
+        capacity:
+          cls.capacity && cls.capacity > 0
+            ? Math.max(cls.capacity, liveCount)
+            : Math.max(liveCount, 1),
+        unitPrice: price.unitPrice,
+        currency: pay?.currency || price.currency,
+        paymentStatus: pay?.status,
+        paymentAmount: pay?.amount,
+        paymentProofUploaded: pay?.proofUploaded,
+      };
+    });
+  }, [classRecords, learners, programPrices, classPayments]);
 
   const enrichedLearners = useMemo(() => {
     if (classRecords.length === 0) return learners;
@@ -353,11 +515,8 @@ export function useLearners() {
       completedUnits: 1,
       totalUnits: 10,
     };
-    setLearners((prev) => [newLearner, ...prev]);
-    setIsAddModalOpen(false);
-    showToast(`${newLearner.name} added to learners list.`);
 
-    // Persist to MySQL backend
+    // Persist first — then open Payment Status for bukti transfer.
     adminApi
       .createLearner({
         learnerId: newLearner.studentId,
@@ -368,16 +527,23 @@ export function useLearners() {
         status: newLearner.status,
       })
       .then((res) => {
-        if (res?.success && res.data?.id) {
-          setLearners((prev) =>
-            prev.map((l) => (l.id === newLearner.id ? { ...l, id: String(res.data.id) } : l))
-          );
-        } else if (!res?.success) {
-          showToast(res?.message || 'Warning: learner not persisted to server.');
+        if (!res?.success) {
+          showToast(res?.message || 'Gagal menyimpan learner ke server.');
+          return;
         }
+        const savedId = res.data?.id ? String(res.data.id) : newLearner.id;
+        setLearners((prev) => [{ ...newLearner, id: savedId }, ...prev]);
+        setIsAddModalOpen(false);
+        showToast(`${newLearner.name} tersimpan. Lanjut ke status pembayaran.`);
+        setPaymentFocus({
+          source: 'learner-add',
+          email: newLearner.email,
+          className: newLearner.classCode,
+        });
+        navigateTo('payment-status');
       })
       .catch(() => {
-        showToast('Warning: failed to persist learner to server.');
+        showToast('Gagal menyimpan learner ke server.');
       });
   };
 
@@ -427,9 +593,17 @@ export function useLearners() {
           });
         }
         setIsImportModalOpen(false);
+        const firstClass =
+          mappedNew[0]?.classCode ||
+          String(batchClassName || rows[0]?.batchClassName || rows[0]?.classCode || '').trim();
         showToast(
-          `Berhasil import ${res.data.imported} siswa (${res.data.batches} tagihan kelas dibuat di Payment Status).`
+          `Berhasil import ${res.data.imported} siswa. Lanjut ke Payment Status untuk upload bukti.`
         );
+        setPaymentFocus({
+          source: 'learner-import',
+          className: firstClass || undefined,
+        });
+        navigateTo('payment-status');
       } else {
         showToast('Gagal mengimport siswa.');
       }
@@ -504,7 +678,9 @@ export function useLearners() {
     setSearchQuery,
     programOptions,
     classOptions,
-    classRecords,
+    classRecords: enrichedClassRecords,
+    programPrices,
+    classPayments,
     draftProgram,
     setDraftProgram,
     draftClass,

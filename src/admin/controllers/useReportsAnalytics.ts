@@ -10,6 +10,11 @@ import {
   initialRecentReports,
 } from '../models/reportsAnalyticsModel';
 import { adminApi } from '../services/adminApi';
+import {
+  CANONICAL_PROGRAM_FALLBACK,
+  buildProgramOptions,
+  mapProgramNamesFromApi,
+} from '../lib/programCatalogue';
 import { downloadNamedReport } from '../services/reportFile';
 
 const palette = [
@@ -41,6 +46,9 @@ export function useReportsAnalytics() {
   const [engagementTotal, setEngagementTotal] = useState(0);
   const [assessmentBars, setAssessmentBars] = useState<ProgramBarItem[]>([]);
   const [topClasses, setTopClasses] = useState<TopClassItem[]>([]);
+  const [availablePrograms, setAvailablePrograms] = useState<string[]>([
+    ...CANONICAL_PROGRAM_FALLBACK,
+  ]);
   const [recentReports, setRecentReports] = useState<RecentReportFile[]>(initialRecentReports);
 
   // Card dropdown controls
@@ -64,6 +72,21 @@ export function useReportsAnalytics() {
   const [isScheduleModalOpen, setIsScheduleModalOpen] = useState(false);
   const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .getPrograms()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          setAvailablePrograms(mapProgramNamesFromApi(res.data));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -197,10 +220,10 @@ export function useReportsAnalytics() {
     }, 3000);
   };
 
-  const programOptions = useMemo(() => {
-    const progs = Array.from(new Set(topClasses.map((c) => c.program)));
-    return ['All Programs', ...progs];
-  }, [topClasses]);
+  const programOptions = useMemo(
+    () => buildProgramOptions(availablePrograms),
+    [availablePrograms]
+  );
 
   const classOptions = useMemo(() => {
     const classes = Array.from(new Set(topClasses.map((c) => c.className)));

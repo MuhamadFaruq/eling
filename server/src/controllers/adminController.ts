@@ -16,12 +16,39 @@ function resolveInstitutionId(req: Request): number {
   return req.user?.institutionId || 1;
 }
 
+function parseScheduleStartHour(value: string): number | null {
+  const match = String(value || '').match(/(\d{1,2}):(\d{2})/);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  if (!Number.isFinite(hour) || hour < 0 || hour > 23) return null;
+  return hour;
+}
+
+function parseScheduleDurationMinutes(value: string): number | null {
+  const matches = [...String(value || '').matchAll(/(\d{1,2}):(\d{2})/g)];
+  if (matches.length < 2) return null;
+  const startHour = Number(matches[0]?.[1] || 0);
+  const startMin = Number(matches[0]?.[2] || 0);
+  const endHour = Number(matches[1]?.[1] || 0);
+  const endMin = Number(matches[1]?.[2] || 0);
+  const duration = endHour * 60 + endMin - (startHour * 60 + startMin);
+  if (!Number.isFinite(duration) || duration <= 0 || duration > 360) return null;
+  return duration;
+}
+
 export const adminController = {
   // --- 1. OVERVIEW & PROGRAMS ---
   getOverview: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const data = await overviewService.getDashboardData(institutionId);
     res.json(ApiResponse.ok(data, 'Dashboard overview retrieved successfully'));
+  }),
+
+  getCurrencies: asyncHandler(async (_req: Request, res: Response) => {
+    const [rows]: any = await pool.query(
+      'SELECT id, code, label, symbol, step_value AS stepValue, is_active AS isActive FROM currencies WHERE is_active = 1 ORDER BY sort_order ASC, id ASC'
+    );
+    res.json(ApiResponse.ok(rows, 'Currencies retrieved'));
   }),
 
   getPrograms: asyncHandler(async (req: Request, res: Response) => {
@@ -347,6 +374,75 @@ export const adminController = {
     const institutionId = resolveInstitutionId(req);
     const classes = await classService.getAllClasses(institutionId);
     res.json(ApiResponse.ok(classes, 'Classes retrieved successfully'));
+  }),
+
+  getClassSchedulingOptions: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+
+    const [programRows]: any = await pool.query(
+      'SELECT name FROM programs WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
+      [institutionId]
+    );
+    const [tutorRows]: any = await pool.query(
+      'SELECT name FROM tutors WHERE institution_id = ? ORDER BY id ASC LIMIT 300',
+      [institutionId]
+    );
+    const [classRows]: any = await pool.query(
+      'SELECT schedule_time, room, skill_focus FROM classes WHERE institution_id = ? ORDER BY id DESC LIMIT 500',
+      [institutionId]
+    );
+    const [unitRows]: any = await pool.query(
+      'SELECT skill_focus FROM units WHERE institution_id = ? ORDER BY id DESC LIMIT 500',
+      [institutionId]
+    );
+
+    const startHoursSet = new Set<number>();
+    const durationsSet = new Set<number>();
+    const roomsSet = new Set<string>();
+    const skillsSet = new Set<string>();
+
+    for (const row of classRows) {
+      const startHour = parseScheduleStartHour(String(row.schedule_time || ''));
+      if (startHour !== null) startHoursSet.add(startHour);
+      const duration = parseScheduleDurationMinutes(String(row.schedule_time || ''));
+      if (duration !== null) durationsSet.add(duration);
+      const room = String(row.room || '').trim();
+      if (room) roomsSet.add(room);
+      const skill = String(row.skill_focus || '').trim();
+      if (skill) skillsSet.add(skill);
+    }
+
+    for (const row of unitRows) {
+      const skill = String(row.skill_focus || '').trim();
+      if (skill) skillsSet.add(skill);
+    }
+
+    // Keep system defaults as fallback so empty DB still has usable inputs.
+    if (startHoursSet.size === 0) [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].forEach((h) => startHoursSet.add(h));
+    if (durationsSet.size === 0) [45, 60, 90, 120].forEach((d) => durationsSet.add(d));
+    if (roomsSet.size === 0) ['Elingway Live Room A'].forEach((r) => roomsSet.add(r));
+    if (skillsSet.size === 0) ['Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar'].forEach((s) => skillsSet.add(s));
+
+    const programs = Array.from(
+      new Set(programRows.map((r: any) => String(r.name || '').trim()).filter(Boolean))
+    );
+    const tutors = Array.from(
+      new Set(tutorRows.map((r: any) => String(r.name || '').trim()).filter(Boolean))
+    );
+
+    res.json(
+      ApiResponse.ok(
+        {
+          programs,
+          tutors,
+          startHours: Array.from(startHoursSet).sort((a, b) => a - b),
+          durations: Array.from(durationsSet).sort((a, b) => a - b),
+          skills: Array.from(skillsSet).sort((a, b) => a.localeCompare(b)),
+          rooms: Array.from(roomsSet).sort((a, b) => a.localeCompare(b)),
+        },
+        'Class scheduling options retrieved'
+      )
+    );
   }),
 
   createClass: asyncHandler(async (req: Request, res: Response) => {
@@ -1431,11 +1527,69 @@ export const adminController = {
       'SELECT institution_name FROM institution_profile WHERE institution_id = ? OR id = 1 ORDER BY id DESC LIMIT 1',
       [institutionId]
     );
+    const [learnerCountRows]: any = await pool.query(
+      'SELECT COUNT(*) AS total FROM learners WHERE institution_id = ?',
+      [institutionId]
+    );
+    const registeredStudents = Number(learnerCountRows[0]?.total || 0);
     const defaultInstitutionName = instRows[0]?.institution_name || 'Universitas Sugeng Hartono (USH)';
+
+    // Heal inflated batch student_count (re-import used to accumulate).
+    // Only for Pending import-batch rows; manual submissions stay as entered.
+    const progPriceByCode = new Map<string, number>();
+    for (const p of progRows) {
+      const unit =
+        p.discount_price !== null && p.discount_price !== undefined
+          ? Number(p.discount_price)
+          : Number(p.price ?? 0);
+      progPriceByCode.set(String(p.code || '').toUpperCase(), unit);
+    }
+    for (const r of paymentRows) {
+      const email = String(r.student_email || '').toLowerCase();
+      const isImportBatch =
+        r.status === 'Pending' &&
+        (email.startsWith('batch-') || String(r.student_name || '').startsWith('Batch '));
+      if (!isImportBatch) continue;
+      const className = String(r.class_name || '').trim();
+      const programCode = String(r.program_code || '').trim();
+      if (!className) continue;
+      const [classCountRows]: any = await pool.query(
+        `SELECT COUNT(*) AS total FROM learners
+         WHERE institution_id = ?
+           AND LOWER(TRIM(class_name)) = LOWER(TRIM(?))
+           AND (
+             UPPER(program) LIKE CONCAT('%', UPPER(?), '%')
+             OR UPPER(SUBSTRING_INDEX(program, ' ', 1)) = UPPER(?)
+           )`,
+        [institutionId, className, programCode, programCode]
+      );
+      const actualCount = Number(classCountRows[0]?.total || 0);
+      if (actualCount <= 0) continue;
+      const stored = Number(r.student_count || 0);
+      if (stored === actualCount) continue;
+      const unit = progPriceByCode.get(programCode.toUpperCase()) ?? 0;
+      const nextAmount = unit > 0 ? unit * actualCount : Number(r.amount || 0);
+      await pool.query(
+        `UPDATE program_payments
+         SET student_count = ?, amount = ?, student_name = ?
+         WHERE id = ? AND institution_id = ?`,
+        [
+          actualCount,
+          nextAmount,
+          `Batch ${className} (${actualCount} siswa)`,
+          r.id,
+          institutionId,
+        ]
+      );
+      r.student_count = actualCount;
+      r.amount = nextAmount;
+      r.student_name = `Batch ${className} (${actualCount} siswa)`;
+    }
 
     res.json(
       ApiResponse.ok({
         defaultInstitutionName,
+        registeredStudents,
         payments: paymentRows.map((r: any) => ({
           id: String(r.id),
           studentEmail: r.student_email,
@@ -1743,44 +1897,59 @@ export const adminController = {
       }
     }
 
-    // Create or update 1 aggregate Pending payment per (programCode, className)
+    // Create or update 1 aggregate Pending payment per (programCode, className).
+    // student_count = actual learners in that class+program (never accumulate on re-import).
     for (const grp of batchGroups.values()) {
+      const [classCountRows]: any = await pool.query(
+        `SELECT COUNT(*) AS total FROM learners
+         WHERE institution_id = ?
+           AND LOWER(TRIM(class_name)) = LOWER(TRIM(?))
+           AND (
+             UPPER(program) LIKE CONCAT('%', UPPER(?), '%')
+             OR UPPER(SUBSTRING_INDEX(program, ' ', 1)) = UPPER(?)
+           )`,
+        [institutionId, grp.className, grp.programCode, grp.programCode]
+      );
+      const actualCount = Math.max(
+        1,
+        Number(classCountRows[0]?.total || 0) || grp.count
+      );
+      const nextAmount = grp.unitPrice * actualCount;
+
       const [existingPending]: any = await pool.query(
-        `SELECT id, student_count, amount FROM program_payments
+        `SELECT id FROM program_payments
          WHERE institution_id = ? AND program_code = ? AND LOWER(class_name) = LOWER(?) AND status = 'Pending'
          LIMIT 1`,
         [institutionId, grp.programCode, grp.className]
       );
       if (existingPending.length > 0) {
-        const nextCount = Number(existingPending[0].student_count || 0) + grp.count;
-        const nextAmount = grp.unitPrice * nextCount;
         await pool.query(
           `UPDATE program_payments
-           SET student_count = ?, amount = ?, student_name = ?
+           SET student_count = ?, amount = ?, student_name = ?, payment_proof_note = ?
            WHERE id = ?`,
           [
-            nextCount,
+            actualCount,
             nextAmount,
-            `Batch ${grp.className} (${nextCount} siswa)`,
+            `Batch ${grp.className} (${actualCount} siswa)`,
+            `Imported by ${actor} (${actualCount} siswa)`,
             existingPending[0].id,
           ]
         );
       } else {
-        const totalAmount = grp.unitPrice * grp.count;
         await pool.query(
           `INSERT INTO program_payments
            (student_email, student_name, program_code, program_name, class_name, student_count, amount, currency, payment_method, payment_proof_note, status, institution_id)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Bank Transfer', ?, 'Pending', ?)`,
           [
             `batch-${grp.className.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@campus.local`,
-            `Batch ${grp.className} (${grp.count} siswa)`,
+            `Batch ${grp.className} (${actualCount} siswa)`,
             grp.programCode,
             grp.programName,
             grp.className,
-            grp.count,
-            totalAmount,
+            actualCount,
+            nextAmount,
             grp.currency,
-            `Imported by ${actor} (${grp.count} siswa)`,
+            `Imported by ${actor} (${actualCount} siswa)`,
             institutionId,
           ]
         );

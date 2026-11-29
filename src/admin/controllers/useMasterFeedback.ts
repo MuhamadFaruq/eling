@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../services/adminApi';
 import {
+  CANONICAL_PROGRAM_FALLBACK,
+  buildProgramOptions,
+  mapProgramNamesFromApi,
+} from '../lib/programCatalogue';
+import {
   ActivityTypeBreakdownSegment,
   AdminMasterFeedbackTab,
   FeedbackRecordItem,
@@ -32,10 +37,7 @@ export function useMasterFeedback() {
     useState<AdminMasterFeedbackTab>('feedback-list');
   const [records, setRecords] = useState<FeedbackRecordItem[]>([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
-    'General English (USH)',
-    'TOEFL ITP Preparation',
-    'Academic English Readiness',
-    'Digital English Village (DEV)',
+    ...CANONICAL_PROGRAM_FALLBACK,
   ]);
   const [templates] = useState<FeedbackTemplateItem[]>([]);
 
@@ -108,7 +110,7 @@ export function useMasterFeedback() {
       .getPrograms()
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
-          setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+          setAvailablePrograms(mapProgramNamesFromApi(res.data));
         }
       })
       .catch(() => {});
@@ -124,10 +126,10 @@ export function useMasterFeedback() {
     }, 3000);
   };
 
-  const programOptions = useMemo(() => {
-    const progs = Array.from(new Set([...availablePrograms, ...records.map((r) => r.program)]));
-    return ['All Programs', ...progs];
-  }, [records, availablePrograms]);
+  const programOptions = useMemo(
+    () => buildProgramOptions(availablePrograms),
+    [availablePrograms]
+  );
 
   const statusCounts = useMemo(() => {
     return {

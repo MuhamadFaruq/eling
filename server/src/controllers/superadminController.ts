@@ -139,10 +139,23 @@ async function syncProgramsCollectionToMySql(programsList: any[]) {
     const learners = Number(p?.enrolled || p?.learners || 0);
     const tag = p?.type || 'Language Program';
     const price = Math.max(0, Number(p?.price ?? 0) || 0);
-    const discountPrice =
+    let discountPercent: number | null =
+      p?.discountPercent !== undefined && p?.discountPercent !== null && p?.discountPercent !== ''
+        ? Math.min(100, Math.max(0, Number(p.discountPercent) || 0))
+        : null;
+    if (discountPercent === 0) discountPercent = null;
+    let discountPrice: number | null =
       p?.discountPrice !== undefined && p?.discountPrice !== null && p?.discountPrice !== ''
         ? Math.max(0, Number(p.discountPrice) || 0)
         : null;
+    if (discountPercent !== null) {
+      discountPrice = Math.round(((price * (100 - discountPercent)) / 100) * 100) / 100;
+    } else if (discountPrice !== null && price > 0 && discountPrice < price) {
+      discountPercent = Math.round(((1 - discountPrice / price) * 100) * 100) / 100;
+    } else {
+      discountPrice = null;
+      discountPercent = null;
+    }
     const currency = String(p?.currency || 'IDR').slice(0, 10);
     const billingCycle = String(p?.billingCycle || 'Per Program').slice(0, 50);
 
@@ -151,8 +164,8 @@ async function syncProgramsCollectionToMySql(programsList: any[]) {
       if (Number.isFinite(dbId) && dbId > 0) {
         incomingIds.add(dbId);
         await pool.query(
-          'UPDATE programs SET name = ?, code = ?, description = ?, status = ?, learners = ?, tag = ?, price = ?, discount_price = ?, currency = ?, billing_cycle = ? WHERE id = ?',
-          [title, code, description, status, learners, tag, price, discountPrice, currency, billingCycle, dbId]
+          'UPDATE programs SET name = ?, code = ?, description = ?, status = ?, learners = ?, tag = ?, price = ?, discount_price = ?, discount_percent = ?, currency = ?, billing_cycle = ? WHERE id = ?',
+          [title, code, description, status, learners, tag, price, discountPrice, discountPercent, currency, billingCycle, dbId]
         );
         continue;
       }
@@ -166,14 +179,14 @@ async function syncProgramsCollectionToMySql(programsList: any[]) {
     if (existing) {
       incomingIds.add(existing.id);
       await pool.query(
-        'UPDATE programs SET name = ?, code = ?, description = ?, status = ?, learners = ?, tag = ?, price = ?, discount_price = ?, currency = ?, billing_cycle = ? WHERE id = ?',
-        [title, code, description, status, learners, tag, price, discountPrice, currency, billingCycle, existing.id]
+        'UPDATE programs SET name = ?, code = ?, description = ?, status = ?, learners = ?, tag = ?, price = ?, discount_price = ?, discount_percent = ?, currency = ?, billing_cycle = ? WHERE id = ?',
+        [title, code, description, status, learners, tag, price, discountPrice, discountPercent, currency, billingCycle, existing.id]
       );
     } else {
       const [insertRes]: any = await pool.query(
-        `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description, price, discount_price, currency, billing_cycle, institution_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-        [code, title, '2026 Academic Year', learners, status, 70, tag, 'emerald', description, price, discountPrice, currency, billingCycle]
+        `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description, price, discount_price, discount_percent, currency, billing_cycle, institution_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [code, title, '2026 Academic Year', learners, status, 70, tag, 'emerald', description, price, discountPrice, discountPercent, currency, billingCycle]
       );
       incomingIds.add(insertRes.insertId);
     }
@@ -297,6 +310,10 @@ export const superadminController = {
                 match.discount_price !== null && match.discount_price !== undefined
                   ? Number(match.discount_price)
                   : p.discountPrice ?? null,
+              discountPercent:
+                match.discount_percent !== null && match.discount_percent !== undefined
+                  ? Number(match.discount_percent)
+                  : p.discountPercent ?? null,
               currency: match.currency || p.currency || 'IDR',
               billingCycle: match.billing_cycle || p.billingCycle || 'Per Program',
             };
@@ -322,6 +339,10 @@ export const superadminController = {
           discountPrice:
             p.discount_price !== null && p.discount_price !== undefined
               ? Number(p.discount_price)
+              : null,
+          discountPercent:
+            p.discount_percent !== null && p.discount_percent !== undefined
+              ? Number(p.discount_percent)
               : null,
           currency: p.currency || 'IDR',
           billingCycle: p.billing_cycle || 'Per Program',
@@ -430,8 +451,20 @@ export const superadminController = {
 
     // Merge relational users into collections.users & ensure complete ManagedUserRecord shape
     const [dbUsers]: any = await pool.query(
-      'SELECT id, name, email, role, avatar_url, institution_id, is_active, created_at FROM users ORDER BY id ASC LIMIT 250'
+      `SELECT id, name, email, role, avatar_url, phone, gender, date_of_birth, institution_id,
+              is_active, last_login_at, created_at
+       FROM users
+       ORDER BY id ASC
+       LIMIT 250`
     );
+    const institutionMetaById = new Map<number, any>();
+    const collectionInstitutions = Array.isArray(collections.institutions)
+      ? collections.institutions
+      : [];
+    for (const inst of collectionInstitutions) {
+      const n = Number(String(inst?.id ?? '').replace(/\D/g, '')) || Number(inst?.id);
+      if (Number.isFinite(n) && n > 0) institutionMetaById.set(n, inst);
+    }
     const existingUsers: any[] = Array.isArray(collections.users) ? collections.users : [];
     const mapRoleLabel = (r: string) => {
       const lower = String(r || '').toLowerCase();
@@ -445,40 +478,73 @@ export const superadminController = {
         return { role: 'Tutor', roleTone: 'purple' };
       return { role: 'Learner', roleTone: 'blue' };
     };
+    const formatDob = (value: unknown) => {
+      if (!value) return 'Not set';
+      const raw = String(value);
+      if (!raw || raw === 'Not set') return 'Not set';
+      const d = new Date(raw);
+      if (Number.isNaN(d.getTime())) return raw;
+      return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    };
+    const formatStamp = (value: unknown) => {
+      if (!value) return null;
+      const d = new Date(String(value));
+      if (Number.isNaN(d.getTime())) return null;
+      return {
+        date: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+        time: d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+      };
+    };
     const normalizeUserRecord = (u: any, idx: number) => {
       const roleInfo = mapRoleLabel(u?.role);
-      const isInst1 = Number(u?.institutionId ?? u?.institution_id ?? 1) === 1;
+      const institutionId = Number(u?.institutionId ?? u?.institution_id ?? 0) || 0;
+      const inst = institutionId ? institutionMetaById.get(institutionId) : null;
+      const codePrefix = String(inst?.shortName || 'USR')
+        .replace(/[()]/g, '')
+        .replace(/\s+/g, '')
+        .toUpperCase() || 'USR';
+      const lastLogin = formatStamp(u?.last_login_at || u?.lastLoginAt);
+      const created = formatStamp(u?.created_at || u?.accountCreated);
+      const phone = String(u?.phone || '').trim();
+      const gender = String(u?.gender || '').trim();
+      const dobSource = u?.dob ?? u?.date_of_birth ?? u?.dateOfBirth;
+      const programEnrollment = String(u?.programEnrollment || '').trim();
+      const batchInfo = String(u?.batchInfo || '').trim();
       return {
         id: String(u?.id || `u-db-${idx + 1}`),
-        code: String(u?.code || `USH-USR-${String(idx + 1).padStart(3, '0')}`),
+        code: String(u?.code || `${codePrefix}-USR-${String(u?.id || idx + 1).padStart(3, '0')}`),
         name: String(u?.name || String(u?.email || 'User').split('@')[0]),
         avatar: u?.avatar || u?.avatar_url || undefined,
         largeAvatar: u?.largeAvatar || u?.avatar || u?.avatar_url || undefined,
-        email: String(u?.email || 'user@elingway.id'),
-        phone: String(u?.phone || '+62 271 123 4567'),
-        dob: String(u?.dob || 'May 12, 2000'),
-        gender: String(u?.gender || 'Not Specified'),
+        email: String(u?.email || ''),
+        phone: phone || 'Not set',
+        dob: formatDob(dobSource),
+        gender: gender || 'Not Specified',
+        institutionId: institutionId || undefined,
         institutionName: String(
-          u?.institutionName || (isInst1 ? 'Universitas Sugeng' : `Institution #${u?.institution_id || 2}`)
+          u?.institutionName ||
+            inst?.name ||
+            (institutionId ? `Institution #${institutionId}` : 'Unassigned institution')
         ),
-        institutionSubName: u?.institutionSubName ?? (isInst1 ? 'Hartono (USH)' : ''),
+        institutionSubName: u?.institutionSubName ?? inst?.shortName ?? '',
         institutionTypeLabel: String(
-          u?.institutionTypeLabel || 'Higher Education Institution'
+          u?.institutionTypeLabel || inst?.fullTypeLabel || inst?.type || 'Institution'
         ),
         institutionLogo: String(
-          u?.institutionLogo || '/image/superadmin/inst-ush.png'
+          u?.institutionLogo || inst?.logo || '/image/superadmin/inst-ush.png'
         ),
-        role: roleInfo.role,
+        role: u?.role && String(u.role).includes(' ') ? u.role : roleInfo.role,
         roleTone: u?.roleTone || roleInfo.roleTone,
-        programEnrollment: String(
-          u?.programEnrollment || 'General English & Academic Readiness'
-        ),
-        batchInfo: String(u?.batchInfo || 'Batch 2025/2026'),
+        programEnrollment: programEnrollment || 'Not enrolled',
+        batchInfo: batchInfo || 'Not enrolled',
         status:
           u?.status === 'Inactive' || u?.is_active === 0 ? 'Inactive' : 'Active',
-        lastActiveDate: String(u?.lastActiveDate || 'Today'),
-        lastActiveTime: String(u?.lastActiveTime || 'Live'),
-        accountCreated: String(u?.accountCreated || '2025'),
+        lastActiveDate: String(u?.lastActiveDate || lastLogin?.date || 'Not yet'),
+        lastActiveTime: String(u?.lastActiveTime || lastLogin?.time || ''),
+        accountCreated: String(
+          u?.accountCreated ||
+            (created ? `${created.date}, ${created.time}` : 'Unknown')
+        ),
         twoFactorEnabled: Boolean(u?.twoFactorEnabled),
       };
     };
@@ -1261,17 +1327,28 @@ export const superadminController = {
   }),
 
   createPlatformUser: asyncHandler(async (req: Request, res: Response) => {
-    const { name, email, password, role, phone } = req.body as {
+    const { name, email, password, role, phone, institutionId, gender, dateOfBirth, avatarUrl } =
+      req.body as {
       name: string;
       email: string;
       password: string;
       role: 'Learner' | 'Tutor' | 'Program Manager' | 'Institution Admin' | 'System Admin';
       phone?: string;
+      institutionId: number;
+      gender?: string;
+      dateOfBirth?: string;
+      avatarUrl?: string;
     };
     const normalizedEmail = email.trim().toLowerCase();
     const dbRole = normalizeDbRole(role);
-    const institutionId = 1;
+    const resolvedInstitutionId = Number(institutionId);
+    if (!Number.isFinite(resolvedInstitutionId) || resolvedInstitutionId < 1) {
+      throw ApiError.badRequest('Institution is required.');
+    }
     const cleanPhone = String(phone || '').trim();
+    const cleanGender = String(gender || '').trim();
+    const cleanDob = String(dateOfBirth || '').trim();
+    const cleanAvatar = String(avatarUrl || '').trim() || null;
 
     const [existing]: any = await pool.query('SELECT id FROM users WHERE email = ? LIMIT 1', [
       normalizedEmail,
@@ -1279,6 +1356,36 @@ export const superadminController = {
     if (existing.length > 0) {
       throw ApiError.conflict('A user with this email already exists.');
     }
+
+    // Resolve institution from Superadmin catalogue (no silent USH hardcode).
+    const [instRows]: any = await pool.query(
+      "SELECT payload FROM superadmin_collections WHERE collection_key = 'institutions' LIMIT 1"
+    );
+    let institutionList: any[] = [];
+    if (instRows[0]?.payload) {
+      try {
+        institutionList = JSON.parse(instRows[0].payload);
+      } catch {
+        institutionList = [];
+      }
+    }
+    const matchedInst = (Array.isArray(institutionList) ? institutionList : []).find((inst) => {
+      const n = Number(String(inst?.id ?? '').replace(/\D/g, '')) || Number(inst?.id);
+      return n === resolvedInstitutionId;
+    });
+    const institutionName = String(
+      matchedInst?.name || `Institution #${resolvedInstitutionId}`
+    );
+    const institutionSubName = String(matchedInst?.shortName || '');
+    const institutionTypeLabel = String(
+      matchedInst?.fullTypeLabel || matchedInst?.type || 'Institution'
+    );
+    const institutionLogo = String(matchedInst?.logo || '/image/superadmin/inst-ush.png');
+    const codePrefix =
+      String(matchedInst?.shortName || 'USR')
+        .replace(/[()]/g, '')
+        .replace(/\s+/g, '')
+        .toUpperCase() || 'USR';
 
     const passwordHash = await bcrypt.hash(password, 10);
     const roleTone =
@@ -1294,22 +1401,34 @@ export const superadminController = {
 
     const userId = await withTransaction(async (conn) => {
       const [result]: any = await conn.query(
-        `INSERT INTO users (name, email, password_hash, role, phone, institution_id, is_active)
-         VALUES (?, ?, ?, ?, ?, ?, 1)`,
-        [name.trim(), normalizedEmail, passwordHash, dbRole, cleanPhone || null, institutionId]
+        `INSERT INTO users
+          (name, email, password_hash, role, avatar_url, phone, gender, date_of_birth, institution_id, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [
+          name.trim(),
+          normalizedEmail,
+          passwordHash,
+          dbRole,
+          cleanAvatar,
+          cleanPhone || null,
+          cleanGender || null,
+          cleanDob || null,
+          resolvedInstitutionId,
+        ]
       );
       const id = Number(result.insertId);
+      // Role side-tables only — enrollment/program stays unassigned until explicitly set elsewhere.
       if (dbRole === 'student') {
         await conn.query(
           `INSERT INTO learners (learner_id, name, email, program, class_name, status, join_date, institution_id)
            VALUES (?, ?, ?, 'Unassigned', 'Unassigned', 'Active', CURDATE(), ?)`,
-          [`LRN-${id}`, name.trim(), normalizedEmail, institutionId]
+          [`LRN-${id}`, name.trim(), normalizedEmail, resolvedInstitutionId]
         );
       } else if (dbRole === 'tutor') {
         await conn.query(
           `INSERT INTO tutors (tutor_id, name, email, phone, specialization, status, institution_id)
-           VALUES (?, ?, ?, ?, 'General English', 'Active', ?)`,
-          [`TUT-${id}`, name.trim(), normalizedEmail, cleanPhone || null, institutionId]
+           VALUES (?, ?, ?, ?, 'Unassigned', 'Active', ?)`,
+          [`TUT-${id}`, name.trim(), normalizedEmail, cleanPhone || null, resolvedInstitutionId]
         );
       }
       return id;
@@ -1322,6 +1441,13 @@ export const superadminController = {
       hour: '2-digit',
       minute: '2-digit',
     });
+    const dobDisplay = cleanDob
+      ? new Date(`${cleanDob}T00:00:00`).toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        })
+      : 'Not set';
 
     await auditService.record({
       userId: req.user?.id,
@@ -1329,27 +1455,30 @@ export const superadminController = {
       userRole: req.user?.role || 'superadmin',
       action: 'CREATE',
       resource: 'USERS',
-      details: `Created platform user ${name.trim()} (${normalizedEmail}) as ${role}`,
-      institutionId,
+      details: `Created platform user ${name.trim()} (${normalizedEmail}) as ${role} at ${institutionName}`,
+      institutionId: resolvedInstitutionId,
     });
 
     res.status(201).json(
       ApiResponse.created(
         {
           id: String(userId),
-          code: `USH-USR-${String(userId).padStart(3, '0')}`,
+          code: `${codePrefix}-USR-${String(userId).padStart(3, '0')}`,
           name: name.trim(),
           email: normalizedEmail,
+          avatar: cleanAvatar || undefined,
+          largeAvatar: cleanAvatar || undefined,
           phone: cleanPhone || 'Not set',
-          dob: 'Not set',
-          gender: 'Not Specified',
-          institutionName: 'Universitas Sugeng',
-          institutionSubName: 'Hartono (USH)',
-          institutionTypeLabel: 'Higher Education Institution',
-          institutionLogo: '/image/superadmin/inst-ush.png',
+          dob: dobDisplay,
+          gender: cleanGender || 'Not Specified',
+          institutionId: resolvedInstitutionId,
+          institutionName,
+          institutionSubName,
+          institutionTypeLabel,
+          institutionLogo,
           role,
           roleTone,
-          programEnrollment: dbRole === 'student' ? 'Unassigned' : 'General English',
+          programEnrollment: 'Not enrolled',
           batchInfo: 'Not enrolled',
           status: 'Active',
           lastActiveDate: 'Not yet',
@@ -1358,6 +1487,105 @@ export const superadminController = {
           twoFactorEnabled: false,
         },
         'User created'
+      )
+    );
+  }),
+
+  updatePlatformUser: asyncHandler(async (req: Request, res: Response) => {
+    const userId = Number(req.params.id);
+    if (!Number.isFinite(userId) || userId < 1) {
+      throw ApiError.badRequest('Valid user id is required.');
+    }
+
+    const body = req.body as {
+      name?: string;
+      phone?: string;
+      gender?: string;
+      dateOfBirth?: string;
+      role?: 'Learner' | 'Tutor' | 'Program Manager' | 'Institution Admin' | 'System Admin';
+      status?: 'Active' | 'Inactive';
+      avatarUrl?: string | null;
+    };
+
+    const [existingRows]: any = await pool.query(
+      `SELECT id, name, email, role, avatar_url, phone, gender, date_of_birth, institution_id, is_active
+       FROM users WHERE id = ? LIMIT 1`,
+      [userId]
+    );
+    if (!existingRows.length) {
+      throw ApiError.notFound('User not found.');
+    }
+    const existing = existingRows[0];
+
+    const nextName = body.name !== undefined ? String(body.name).trim() : String(existing.name);
+    const nextPhone =
+      body.phone !== undefined ? String(body.phone).trim() || null : existing.phone;
+    const nextGender =
+      body.gender !== undefined ? String(body.gender).trim() || null : existing.gender;
+    const nextDob =
+      body.dateOfBirth !== undefined
+        ? String(body.dateOfBirth).trim() || null
+        : existing.date_of_birth;
+    const nextRole = body.role !== undefined ? normalizeDbRole(body.role) : existing.role;
+    const nextActive =
+      body.status !== undefined ? (body.status === 'Active' ? 1 : 0) : Number(existing.is_active);
+    const nextAvatar =
+      body.avatarUrl !== undefined
+        ? body.avatarUrl
+          ? String(body.avatarUrl).trim()
+          : null
+        : existing.avatar_url;
+
+    await pool.query(
+      `UPDATE users
+       SET name = ?, phone = ?, gender = ?, date_of_birth = ?, role = ?, avatar_url = ?, is_active = ?
+       WHERE id = ?`,
+      [nextName, nextPhone, nextGender, nextDob, nextRole, nextAvatar, nextActive, userId]
+    );
+
+    await auditService.record({
+      userId: req.user?.id,
+      userName: req.user?.name || 'Super Administrator',
+      userRole: req.user?.role || 'superadmin',
+      action: 'UPDATE',
+      resource: 'USERS',
+      details: `Updated platform user #${userId} (${existing.email})`,
+      institutionId: Number(existing.institution_id) || 1,
+    });
+
+    const roleLabel =
+      body.role ||
+      (nextRole === 'superadmin'
+        ? 'System Admin'
+        : nextRole === 'program_manager'
+          ? 'Program Manager'
+          : nextRole === 'admin'
+            ? 'Institution Admin'
+            : nextRole === 'tutor'
+              ? 'Tutor'
+              : 'Learner');
+
+    res.json(
+      ApiResponse.ok(
+        {
+          id: String(userId),
+          name: nextName,
+          email: existing.email,
+          phone: nextPhone || 'Not set',
+          gender: nextGender || 'Not Specified',
+          dob: nextDob
+            ? new Date(`${String(nextDob).slice(0, 10)}T00:00:00`).toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              })
+            : 'Not set',
+          role: roleLabel,
+          status: nextActive ? 'Active' : 'Inactive',
+          avatar: nextAvatar || undefined,
+          largeAvatar: nextAvatar || undefined,
+        },
+        'User updated'
       )
     );
   }),
@@ -1935,4 +2163,27 @@ export const superadminController = {
     ]);
     res.json(ApiResponse.ok({ id: String(id) }, 'Payment method deleted'));
   }),
+
+  getCurrencies: asyncHandler(async (_req: Request, res: Response) => {
+    const [rows]: any = await pool.query(
+      'SELECT id, code, label, symbol, step_value AS stepValue, is_active AS isActive, sort_order AS sortOrder FROM currencies WHERE is_active = 1 ORDER BY sort_order ASC, id ASC'
+    );
+    res.json(ApiResponse.ok(rows, 'Currencies retrieved'));
+  }),
+
+  createCurrency: asyncHandler(async (req: Request, res: Response) => {
+    const code = String(req.body?.code || '').trim().toUpperCase().slice(0, 10);
+    const label = String(req.body?.label || code).trim().slice(0, 80);
+    const symbol = String(req.body?.symbol || code).trim().slice(0, 10);
+    const stepValue = Math.max(0.0001, Number(req.body?.stepValue ?? 1) || 1);
+    if (!code) throw ApiError.badRequest('Currency code is required');
+    const [result]: any = await pool.query(
+      `INSERT INTO currencies (code, label, symbol, step_value, is_active, sort_order)
+       VALUES (?, ?, ?, ?, 1, 99)
+       ON DUPLICATE KEY UPDATE label = VALUES(label), symbol = VALUES(symbol), step_value = VALUES(step_value), is_active = 1`,
+      [code, label, symbol, stepValue]
+    );
+    res.status(201).json(ApiResponse.created({ id: result.insertId || null, code, label, symbol, stepValue }, 'Currency saved'));
+  }),
+
 };

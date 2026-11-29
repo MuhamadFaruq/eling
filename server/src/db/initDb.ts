@@ -750,6 +750,8 @@ export async function initializeDatabase() {
 
     // Security & session revocation columns
     await ensureColumn(conn, 'users', 'token_version', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'users', 'gender', 'VARCHAR(30) NULL');
+    await ensureColumn(conn, 'users', 'date_of_birth', 'DATE NULL');
     await ensureColumn(conn, 'uploaded_files', 'uploaded_by_user_id', 'INT NULL');
     await ensureColumn(conn, 'uploaded_files', 'uploaded_by_email', 'VARCHAR(255) NULL');
     await ensureColumn(conn, 'support_tickets', 'created_by_email', 'VARCHAR(255) NULL');
@@ -770,8 +772,56 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'programs', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'programs', 'price', 'DECIMAL(12,2) NOT NULL DEFAULT 0');
     await ensureColumn(conn, 'programs', 'discount_price', 'DECIMAL(12,2) DEFAULT NULL');
+    await ensureColumn(conn, 'programs', 'discount_percent', 'DECIMAL(5,2) DEFAULT NULL');
     await ensureColumn(conn, 'programs', 'currency', "VARCHAR(10) NOT NULL DEFAULT 'IDR'");
     await ensureColumn(conn, 'programs', 'billing_cycle', "VARCHAR(50) NOT NULL DEFAULT 'Per Program'");
+
+    // Platform currencies managed by Superadmin (dynamic catalogue for pricing UI)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS currencies (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        code VARCHAR(10) NOT NULL,
+        label VARCHAR(80) NOT NULL,
+        symbol VARCHAR(10) NOT NULL DEFAULT '',
+        step_value DECIMAL(12,4) NOT NULL DEFAULT 1,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        sort_order INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_currency_code (code)
+      ) ENGINE=InnoDB;
+    `);
+    const [currencyCount]: any = await conn.query('SELECT COUNT(*) AS cnt FROM currencies');
+    if (Number(currencyCount[0]?.cnt || 0) === 0) {
+      await conn.query(
+        `INSERT INTO currencies (code, label, symbol, step_value, is_active, sort_order) VALUES
+          ('IDR', 'IDR (Rp)', 'Rp', 1, 1, 1),
+          ('USD', 'USD ($)', '$', 0.01, 1, 2),
+          ('EUR', 'EUR (€)', '€', 0.01, 1, 3),
+          ('SGD', 'SGD (S$)', 'S$', 0.01, 1, 4)`
+      );
+    }
+    // Ensure table exists before adding columns in upgrade paths.
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS program_payments (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255) NOT NULL,
+        program_code VARCHAR(50) NOT NULL,
+        program_name VARCHAR(255) NOT NULL,
+        amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+        currency VARCHAR(10) NOT NULL DEFAULT 'IDR',
+        payment_method VARCHAR(100) DEFAULT 'Bank Transfer',
+        payment_proof_note VARCHAR(500) DEFAULT NULL,
+        status ENUM('Pending', 'Approved', 'Rejected') DEFAULT 'Pending',
+        reviewed_by VARCHAR(255) DEFAULT NULL,
+        reviewed_at TIMESTAMP NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_pp_inst_status (institution_id, status),
+        INDEX idx_pp_email (student_email)
+      ) ENGINE=InnoDB;
+    `);
     await ensureColumn(conn, 'program_payments', 'class_name', "VARCHAR(255) NOT NULL DEFAULT ''");
     await ensureColumn(conn, 'program_payments', 'student_count', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'program_payments', 'institution_name', "VARCHAR(255) NOT NULL DEFAULT ''");
@@ -1483,125 +1533,7 @@ async function seedTables(conn: any) {
     }
   }
 
-  // --- SEED LMS TEACHER & STUDENT DATA ---
-  // 1. teacher_classes
-  const [tcRows]: any = await conn.query('SELECT COUNT(*) as count FROM teacher_classes');
-  if (tcRows[0].count === 0) {
-    logger.info('Seeding teacher_classes...');
-    const seedClasses = [
-      ['TOEFL-01', 'TOEFL ITP Intensive Class A', 'TOEFL ITP Preparation', 'Senin, Rabu', '08:00 - 09:30 WIB', 'Online', 22, 25, 540, 68, 6],
-      ['AER-02', 'Academic English Readiness Class B', 'Academic English Readiness', 'Rabu, Jumat', '13:00 - 14:30 WIB', 'Online', 24, 25, 84, 52, 5],
-      ['GE-03', 'General English Intermediate C', 'General English (USH)', 'Selasa, Kamis', '19:00 - 20:30 WIB', 'Hybrid', 20, 20, 88, 80, 8],
-      ['DEV-04', 'Digital English Village Speaking Clinic', 'Digital English Village (DEV)', 'Sabtu', '10:00 - 12:00 WIB', 'Online', 20, 30, 90, 40, 4],
-    ];
-    for (const c of seedClasses) {
-      await conn.query(
-        `INSERT INTO teacher_classes
-         (class_code, class_name, program, schedule_day, schedule_time, mode, enrolled_count, capacity, average_score, syllabus_progress, active_modules)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        c
-      );
-    }
-  }
-
-  // 2. teaching_schedules
-  const [tsRows]: any = await conn.query('SELECT COUNT(*) as count FROM teaching_schedules');
-  if (tsRows[0].count === 0) {
-    logger.info('Seeding teaching_schedules...');
-    const seedSchedules = [
-      ['TOEFL-01', 'TOEFL ITP Intensive A', 'TOEFL ITP Preparation', 'Structure: Reduced Adjective Clauses & Inversion Drill', '08:00 - 09:30 WIB', 'Hari ini (Rabu)', 'Zoom', 'https://zoom.us/j/elingways-toefl-01', 22, 'Live Now'],
-      ['AER-02', 'Academic English Readiness B', 'Academic English Readiness', 'Synthesizing Multiple Academic Sources in Literature Reviews', '13:00 - 14:30 WIB', 'Hari ini (Rabu)', 'Zoom', 'https://zoom.us/j/elingways-aer-02', 24, 'Upcoming'],
-      ['GE-03', 'General English Evening C', 'General English (USH)', 'Oral Presentation: Pitching Business Innovation', '19:00 - 20:30 WIB', 'Besok (Kamis)', 'Zoom', 'https://zoom.us/j/elingways-ge-03', 20, 'Upcoming'],
-      ['TOEFL-01', 'TOEFL ITP Intensive A', 'TOEFL ITP Preparation', 'Listening Part B: Longer Conversations & Note-taking', '08:00 - 09:30 WIB', 'Jumat', 'Zoom', 'https://zoom.us/j/elingways-toefl-01', 22, 'Upcoming'],
-      ['AER-02', 'Academic English Readiness B', 'Academic English Readiness', 'Peer Review Workshop: Draft Thesis Argumentation', '13:00 - 14:30 WIB', 'Jumat', 'Zoom', 'https://zoom.us/j/elingways-aer-02', 24, 'Upcoming'],
-    ];
-    for (const s of seedSchedules) {
-      await conn.query(
-        `INSERT INTO teaching_schedules
-         (class_code, class_name, program, topic, time_slot, day_label, room_platform, meeting_link, enrolled_students, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        s
-      );
-    }
-  }
-
-  // 3. student_submissions
-  const [subRows]: any = await conn.query('SELECT COUNT(*) as count FROM student_submissions');
-  if (subRows[0].count === 0) {
-    logger.info('Seeding student_submissions...');
-    const seedSubs = [
-      ['Rina Wijaya', 'rina@student.ush.ac.id', '/image/avatar-rina.png', 'USH24-001', 'TOEFL-01', 'Essay: The Impact of Artificial Intelligence in Higher Education', 'Writing Essay', '2 jam yang lalu', 'Pending', null, 100, 'Draft 2 dengan revisi thesis statement dan coherence antar paragraf.', 'Rina_AI_HigherEd_Draft2.pdf', null],
-      ['Alya Rahmawati', 'alya@student.ush.ac.id', '/image/avatar-alya.png', 'USH24-004', 'TOEFL-01', 'Audio Pronunciation: Intonation in Compound & Complex Sentences', 'Speaking Audio', '4 jam yang lalu', 'Pending', null, 100, 'Rekaman 2 menit format MP3 berfokus pada linking words.', 'Alya_Intonation_Clip.mp3', null],
-      ['Budi Santoso', 'budi@student.ush.ac.id', '/image/avatar-student-1.png', 'USH24-012', 'AER-02', 'Mid-Term Research Abstract Analysis', 'Writing Essay', 'Kemarin, 21:15', 'Pending', null, 100, null, 'Budi_Abstract_Analysis.pdf', null],
-      ['Siti Nurhaliza', 'siti@student.ush.ac.id', '/image/avatar-student-2.png', 'USH24-018', 'GE-03', 'Form-Focused Grammar Quiz: Subject-Verb Inversion', 'Grammar Quiz', 'Kemarin, 18:30', 'Graded', 92, 100, 'Sangat baik dalam mengidentifikasi pola negative adverbs.', null, 'Dr. Maya Lin, M.Hum.'],
-    ];
-    for (const sub of seedSubs) {
-      await conn.query(
-        `INSERT INTO student_submissions
-         (student_name, student_email, student_avatar, student_id_code, class_code, task_title, task_type, submitted_at_label, status, current_score, max_score, notes, file_attachment, graded_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        sub
-      );
-    }
-  }
-
-  // 4. teacher_materials
-  const [matRows]: any = await conn.query('SELECT COUNT(*) as count FROM teacher_materials');
-  if (matRows[0].count === 0) {
-    logger.info('Seeding teacher_materials...');
-    const seedMaterials = [
-      ['Slide Deck: Advanced Subject-Verb Inversion & Conditionals', 'TOEFL ITP Preparation', 'TOEFL-01', 'Presentation Slides (PDF)', '6.4 MB', '18 Maret 2025', 'pdf', 48],
-      ['Audio Package: TOEFL Listening Part A & B Practice Tests 1-10', 'TOEFL ITP Preparation', 'TOEFL-01', 'Audio Archive (ZIP)', '54.2 MB', '12 Maret 2025', 'audio', 64],
-      ['Worksheet: Academic Synthesis & Paraphrasing Drill', 'Academic English Readiness', 'AER-02', 'Student Worksheet (PDF)', '2.1 MB', '15 Maret 2025', 'worksheet', 32],
-      ['Diagnostic Placement Test Answer Keys & Scoring Rubrics', 'General English (USH)', 'GE-03', 'Rubric Guide (PDF)', '1.4 MB', '10 Maret 2025', 'rubric', 85],
-    ];
-    for (const m of seedMaterials) {
-      await conn.query(
-        `INSERT INTO teacher_materials
-         (title, program, class_code, material_type, file_size, updated_label, icon_type, downloads)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        m
-      );
-    }
-  }
-
-  // 5. teacher_feedbacks
-  const [tfRows]: any = await conn.query('SELECT COUNT(*) as count FROM teacher_feedbacks');
-  if (tfRows[0].count === 0) {
-    logger.info('Seeding teacher_feedbacks...');
-    const seedFeedbacks = [
-      ['Rina Wijaya', 'rina@student.ush.ac.id', '/image/avatar-rina.png', 'TOEFL-01', 'Grammar & Structure', 'Struktur inversion sudah tepat pada clause kedua, namun perhatikan kesesuaian subject-verb agreement pada frasa nominal jamak.', 'Hari ini, 10:30'],
-      ['Alya Rahmawati', 'alya@student.ush.ac.id', '/image/avatar-alya.png', 'TOEFL-01', 'Pronunciation & Speaking', 'Pelafalan fonem vokal panjang sudah jelas. Latih penekanan suku kata (syllable stress) pada kata akademik berakhiran -tion dan -ity.', 'Kemarin, 14:15'],
-      ['Budi Santoso', 'budi@student.ush.ac.id', '/image/avatar-student-1.png', 'AER-02', 'Academic Vocabulary', 'Pemilihan istilah akademik sangat variatif. Pertahankan konsistensi gaya penulisan formal dan hindari kontraksi kata.', '2 hari yang lalu'],
-    ];
-    for (const f of seedFeedbacks) {
-      await conn.query(
-        `INSERT INTO teacher_feedbacks
-         (student_name, student_email, student_avatar, class_code, category, feedback_text, date_label)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        f
-      );
-    }
-  }
-
-  // 6. teacher_students
-  const [tstudRows]: any = await conn.query('SELECT COUNT(*) as count FROM teacher_students');
-  if (tstudRows[0].count === 0) {
-    logger.info('Seeding teacher_students...');
-    const seedStudents = [
-      ['USH24-001', 'Rina Wijaya', 'rina@student.ush.ac.id', '/image/avatar-rina.png', 'TOEFL-01', 'TOEFL ITP Preparation', 98, 88, 10, 12, '2 jam yang lalu', 'Active'],
-      ['USH24-004', 'Alya Rahmawati', 'alya@student.ush.ac.id', '/image/avatar-alya.png', 'TOEFL-01', 'TOEFL ITP Preparation', 94, 92, 11, 12, '4 jam yang lalu', 'Active'],
-      ['USH24-012', 'Budi Santoso', 'budi@student.ush.ac.id', '/image/avatar-student-1.png', 'AER-02', 'Academic English Readiness', 85, 78, 7, 10, 'Kemarin', 'Active'],
-      ['USH24-018', 'Siti Nurhaliza', 'siti@student.ush.ac.id', '/image/avatar-student-2.png', 'GE-03', 'General English (USH)', 90, 84, 8, 9, '3 jam yang lalu', 'Active'],
-      ['USH24-025', 'Dimas Pratama', 'dimas@student.ush.ac.id', '/image/superadmin/user-andi.png', 'TOEFL-01', 'TOEFL ITP Preparation', 68, 62, 4, 12, '3 hari yang lalu', 'At Risk'],
-    ];
-    for (const st of seedStudents) {
-      await conn.query(
-        `INSERT INTO teacher_students
-         (student_id_code, name, email, avatar, class_code, program, attendance_rate, average_score, completed_tasks, total_tasks, last_active, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        st
-      );
-    }
-  }
+  // LMS operational tables (classes, schedules, submissions, materials, feedbacks, roster)
+  // are intentionally NOT auto-seeded so admin first login starts with empty data.
+  logger.info('Skipping LMS operational demo seeds (admin workspace starts empty).');
 }

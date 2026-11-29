@@ -811,6 +811,7 @@ export const ProgramCatalogueView: React.FC = () => {
               status: data.status,
               price: data.price,
               discountPrice: data.discountPrice,
+              discountPercent: data.discountPercent,
               currency: data.currency,
               billingCycle: data.billingCycle,
               lastUpdatedDate: 'Just now',

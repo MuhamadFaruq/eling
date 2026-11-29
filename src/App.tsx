@@ -4,6 +4,11 @@ import { Sidebar } from './components/Sidebar';
 import { FloatingBottomNav } from './components/FloatingBottomNav';
 import { LoginModal, AuthUserProfile } from './components/LoginModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import {
+  AdminWelcomeModal,
+  hasSeenAdminWelcome,
+  markAdminWelcomeSeen,
+} from './admin/views/components/AdminWelcomeModal';
 import { CommandPalette, ToastProvider } from './superadmin/views/ui';
 import {
   SuperadminProvider,
@@ -369,6 +374,7 @@ function AppShell() {
   });
 
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [showAdminWelcome, setShowAdminWelcome] = useState(false);
   const [appScreen, setAppScreen] = useState<'public' | 'login' | 'portal'>(() => {
     if (typeof window !== 'undefined') {
       const view = new URLSearchParams(window.location.search).get('view');
@@ -540,12 +546,27 @@ function AppShell() {
   const handleLoginSuccess = (user: AuthUserProfile) => {
     setCurrentUser(user);
     handleRoleChange(user.role, true);
+    if (user.role === 'admin' && !hasSeenAdminWelcome(user.id)) {
+      setShowAdminWelcome(true);
+    }
+  };
+
+  useEffect(() => {
+    if (!sessionReady || currentRole !== 'admin' || !currentUser) return;
+    if (hasSeenAdminWelcome(currentUser.id)) return;
+    setShowAdminWelcome(true);
+  }, [sessionReady, currentRole, currentUser]);
+
+  const dismissAdminWelcome = () => {
+    if (currentUser) markAdminWelcomeSeen(currentUser.id);
+    setShowAdminWelcome(false);
   };
 
   const handleLogout = () => {
     adminApi.logout();
     localStorage.removeItem('elingway_auth_user');
     setCurrentUser(null);
+    setShowAdminWelcome(false);
     setAppScreen('public');
   };
 
@@ -967,6 +988,13 @@ function AppShell() {
         }}
         onLoginSuccess={handleLoginSuccess}
         allowClose={IS_DEMO_MODE || Boolean(currentUser)}
+      />
+
+      <AdminWelcomeModal
+        isOpen={showAdminWelcome && currentRole === 'admin' && !isLoginModalOpen}
+        adminName={currentUser?.name || 'Admin'}
+        onClose={dismissAdminWelcome}
+        onNavigate={(nav) => setActiveNav(nav)}
       />
     </div>
   );

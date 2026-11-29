@@ -293,6 +293,12 @@ export const adminApi = {
     return await res.json();
   },
 
+  async getClassSchedulingOptions() {
+    const res = await apiFetch(`${API_ADMIN}/classes/options`);
+    if (!res.ok) throw new Error('Failed to fetch class scheduling options');
+    return await res.json();
+  },
+
   async createClass(data: any) {
     const res = await apiFetch(`${API_ADMIN}/classes`, {
       method: 'POST',

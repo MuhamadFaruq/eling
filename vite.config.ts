@@ -8,6 +8,9 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  optimizeDeps: {
+    include: ['exceljs/dist/exceljs.min.js'],
+  },
   server: {
     proxy: {
       '/api': {

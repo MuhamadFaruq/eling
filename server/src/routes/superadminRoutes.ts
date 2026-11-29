@@ -5,6 +5,7 @@ import { validate } from '../middlewares/validate.ts';
 import {
   saveSuperadminCollectionSchema,
   createPlatformUserSchema,
+  updatePlatformUserSchema,
   issuePasswordResetSchema,
   createPlatformTicketSchema,
   createUnitSchema,
@@ -68,5 +69,9 @@ router.get('/payment-methods', superadminController.getPaymentMethods);
 router.post('/payment-methods', superadminController.createPaymentMethod);
 router.patch('/payment-methods/:id/toggle', superadminController.togglePaymentMethod);
 router.delete('/payment-methods/:id', superadminController.deletePaymentMethod);
+
+// Currencies catalogue (Superadmin-managed)
+router.get('/currencies', superadminController.getCurrencies);
+router.post('/currencies', superadminController.createCurrency);
 
 export default router;

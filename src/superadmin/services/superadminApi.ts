@@ -33,6 +33,10 @@ export const superadminApi = {
     password: string;
     role: 'Learner' | 'Tutor' | 'Program Manager' | 'Institution Admin' | 'System Admin';
     phone?: string;
+    institutionId: number;
+    gender?: string;
+    dateOfBirth?: string;
+    avatarUrl?: string;
   }) {
     const res = await apiFetch(`${API_SUPERADMIN}/users`, {
       method: 'POST',
@@ -42,6 +46,32 @@ export const superadminApi = {
     if (!res.ok) {
       const detail = Array.isArray(json?.errors) ? json.errors[0]?.message : '';
       const err: any = new Error(detail || json?.message || 'Failed to create user');
+      err.status = res.status;
+      throw err;
+    }
+    return json;
+  },
+
+  async updateUser(
+    id: string | number,
+    payload: {
+      name?: string;
+      phone?: string;
+      gender?: string;
+      dateOfBirth?: string;
+      role?: 'Learner' | 'Tutor' | 'Program Manager' | 'Institution Admin' | 'System Admin';
+      status?: 'Active' | 'Inactive';
+      avatarUrl?: string | null;
+    }
+  ) {
+    const res = await apiFetch(`${API_SUPERADMIN}/users/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detail = Array.isArray(json?.errors) ? json.errors[0]?.message : '';
+      const err: any = new Error(detail || json?.message || 'Failed to update user');
       err.status = res.status;
       throw err;
     }
@@ -369,4 +399,19 @@ export const superadminApi = {
     if (!res.ok) throw new Error('Failed to delete payment method');
     return await res.json();
   },
+
+  async getCurrencies() {
+    const res = await apiFetch(`${API_SUPERADMIN}/currencies`);
+    if (!res.ok) throw new Error('Failed to fetch currencies');
+    return await res.json();
+  },
+
+  async createCurrency(data: { code: string; label: string; symbol?: string; stepValue?: number }) {
+    const res = await apiFetch(`${API_SUPERADMIN}/currencies`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    return await res.json();
+  },
+
 };

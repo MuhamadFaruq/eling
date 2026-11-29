@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../services/adminApi';
+import {
+  CANONICAL_PROGRAM_FALLBACK,
+  buildProgramOptions,
+  mapProgramNamesFromApi,
+} from '../lib/programCatalogue';
 import { uploadBinaryFile } from '../../lib/apiClient';
 import { DEFAULT_CATALOG_CATEGORIES } from '../../config/catalogDefaults';
 import {
@@ -37,10 +42,7 @@ export function useCourseContent() {
   const [activeTab, setActiveTab] = useState<CourseContentTab>('courses');
   const [courses, setCourses] = useState<AdminCourseItem[]>([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
-    'SHINE Program',
-    'GLORY Program',
-    'TRIUMPH Program',
-    'EXCLUSIVE Program',
+    ...CANONICAL_PROGRAM_FALLBACK,
   ]);
   const [courseCategoryOptions, setCourseCategoryOptions] = useState<string[]>(
     DEFAULT_CATALOG_CATEGORIES.courseCategories.map((c) => c.label)
@@ -79,7 +81,7 @@ export function useCourseContent() {
       .getPrograms()
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
-          setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+          setAvailablePrograms(mapProgramNamesFromApi(res.data));
         }
       })
       .catch(() => { });
@@ -103,10 +105,10 @@ export function useCourseContent() {
     };
   }, []);
 
-  const programOptions = useMemo(() => {
-    const unique = Array.from(new Set([...availablePrograms, ...courses.map((c) => c.program)]));
-    return ['All Programs', ...unique];
-  }, [availablePrograms, courses]);
+  const programOptions = useMemo(
+    () => buildProgramOptions(availablePrograms),
+    [availablePrograms]
+  );
 
   const statusCounts = useMemo(() => {
     const published = courses.filter((c) => c.status === 'Published').length;

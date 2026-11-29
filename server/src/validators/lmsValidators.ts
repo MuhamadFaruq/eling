@@ -114,6 +114,64 @@ export const createPlatformUserSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters').max(100),
   role: z.enum(['Learner', 'Tutor', 'Program Manager', 'Institution Admin', 'System Admin']),
   phone: z.string().trim().max(50).optional().default(''),
+  institutionId: z.coerce.number().int().min(1, 'Institution is required'),
+  gender: z
+    .enum(['', 'Male', 'Female', 'Other', 'Prefer not to say'])
+    .optional()
+    .default(''),
+  dateOfBirth: z
+    .union([
+      z.literal(''),
+      z
+        .string()
+        .trim()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be YYYY-MM-DD'),
+    ])
+    .optional()
+    .default(''),
+  avatarUrl: z
+    .union([
+      z.literal(''),
+      z
+        .string()
+        .trim()
+        .max(500)
+        .regex(/^\/api\/files\/[0-9a-fA-F-]{36}\/download$/, 'Invalid avatar URL'),
+    ])
+    .optional()
+    .default(''),
+});
+
+export const updatePlatformUserSchema = z.object({
+  name: z.string().trim().min(2, 'Name is required').max(255).optional(),
+  phone: z.string().trim().max(50).optional(),
+  gender: z
+    .enum(['', 'Male', 'Female', 'Other', 'Prefer not to say'])
+    .optional(),
+  dateOfBirth: z
+    .union([
+      z.literal(''),
+      z
+        .string()
+        .trim()
+        .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be YYYY-MM-DD'),
+    ])
+    .optional(),
+  role: z
+    .enum(['Learner', 'Tutor', 'Program Manager', 'Institution Admin', 'System Admin'])
+    .optional(),
+  status: z.enum(['Active', 'Inactive']).optional(),
+  avatarUrl: z
+    .union([
+      z.literal(''),
+      z.literal(null),
+      z
+        .string()
+        .trim()
+        .max(500)
+        .regex(/^\/api\/files\/[0-9a-fA-F-]{36}\/download$/, 'Invalid avatar URL'),
+    ])
+    .optional(),
 });
 
 export const refreshTokenSchema = z.object({

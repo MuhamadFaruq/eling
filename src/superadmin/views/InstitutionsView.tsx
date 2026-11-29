@@ -842,6 +842,7 @@ export const InstitutionsView: React.FC = () => {
       {inviteFor ? (
         <InviteCoordinatorDialog
           institutionName={inviteFor.name}
+          institutionId={Number(String(inviteFor.id).replace(/\D/g, '')) || 1}
           onClose={() => setInviteFor(null)}
           onCreated={(user) => {
             setUsers((prev) =>
@@ -946,11 +947,13 @@ function InstitutionEditor({
 
 function InviteCoordinatorDialog({
   institutionName,
+  institutionId,
   onClose,
   onCreated,
   onError,
 }: {
   institutionName: string;
+  institutionId: number;
   onClose: () => void;
   onCreated: (user: ManagedUserRecord) => void;
   onError: (message: string) => void;
@@ -968,7 +971,13 @@ function InviteCoordinatorDialog({
           event.preventDefault();
           setSaving(true);
           void superadminApi
-            .createUser({ name: name.trim(), email: email.trim(), password, role })
+            .createUser({
+              name: name.trim(),
+              email: email.trim(),
+              password,
+              role,
+              institutionId,
+            })
             .then((res) => {
               if (!res?.success || !res.data) throw new Error(res?.message || 'The account was not created.');
               onCreated(res.data as ManagedUserRecord);
@@ -979,7 +988,9 @@ function InviteCoordinatorDialog({
         className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3"
       >
         <h3 className="text-sm font-extrabold text-slate-800">Add coordinator for {institutionName}</h3>
-        <p className="text-[11px] text-slate-500">The account is saved and can sign in. No invitation email is sent.</p>
+        <p className="text-[11px] text-slate-500">
+          Institution is taken from the selected campus. Enrollment is not auto-assigned.
+        </p>
         <input required placeholder="Name" value={name} onChange={(event) => setName(event.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
         <input required type="email" placeholder="Email" value={email} onChange={(event) => setEmail(event.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
         <input required type="password" minLength={8} placeholder="Password" value={password} onChange={(event) => setPassword(event.target.value)} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import ExcelJS from 'exceljs';
+import ExcelJS from 'exceljs/dist/exceljs.min.js';
 import {
   X,
   PlusCircle,
@@ -20,11 +20,43 @@ import {
 } from 'lucide-react';
 import { LearnerItem, LearnerStatus } from '../../../models/learnersModel';
 import { NewLearnerInput } from '../../../controllers/useLearners';
+import { navigateTo } from '../../../../lib/navigate';
 
 interface ClassRecordOption {
   name: string;
   program: string;
   tutor: string;
+  enrolled?: number;
+  capacity?: number;
+  status?: string;
+  unitPrice?: number;
+  currency?: string;
+  paymentStatus?: string;
+  paymentAmount?: number;
+  paymentProofUploaded?: boolean;
+}
+
+function formatLearnerMoney(amount: number, currency = 'IDR'): string {
+  if (!Number.isFinite(amount) || amount <= 0) return 'Free / belum di-set';
+  if (currency === 'USD') return `$${amount.toLocaleString('en-US')}`;
+  return `Rp ${amount.toLocaleString('id-ID')}`;
+}
+
+interface ProgramPriceOption {
+  name: string;
+  code: string;
+  unitPrice: number;
+  currency: string;
+}
+
+interface ClassPaymentOption {
+  className: string;
+  programCode: string;
+  status: string;
+  amount: number;
+  currency: string;
+  proofUploaded: boolean;
+  studentCount: number;
 }
 
 interface AddLearnerModalProps {
@@ -35,6 +67,10 @@ interface AddLearnerModalProps {
   programOptions: string[];
   classOptions: string[];
   classRecords?: ClassRecordOption[];
+  programPrices?: ProgramPriceOption[];
+  classPayments?: ClassPaymentOption[];
+  /** Live roster counts — preferred over stale class.enrolled */
+  learnerRoster?: { classCode: string; program: string }[];
 }
 
 export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
@@ -45,6 +81,8 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
   programOptions,
   classOptions,
   classRecords = [],
+  programPrices = [],
+  learnerRoster = [],
 }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -53,23 +91,16 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
   );
 
   const matchingClasses = useMemo(() => {
-    const progLower = String(program || '').toLowerCase();
-    const progCode = progLower.split(' ')[0] || progLower;
-    if (classRecords.length > 0) {
-      return classRecords.filter((c) => {
-        const cProg = String(c.program || '').toLowerCase();
-        return cProg === progLower || (progCode.length >= 3 && cProg.includes(progCode));
-      });
-    }
+    // Show all known classes — one class name can host multiple programs in roster.
+    if (classRecords.length > 0) return classRecords;
     return classOptions
       .filter((c) => c !== 'All Classes')
-      .map((c) => ({ name: c, program: '', tutor: '' }));
-  }, [program, classRecords, classOptions]);
+      .map((c) => ({ name: c, program: '', tutor: '' }) as ClassRecordOption);
+  }, [classRecords, classOptions]);
 
   const [classCode, setClassCode] = useState(
     matchingClasses[0]?.name ?? 'Unassigned'
   );
-  const [customClassName, setCustomClassName] = useState('');
   const [status, setStatus] = useState<LearnerStatus>('Active');
 
   useEffect(() => {
@@ -82,21 +113,59 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
     }
   }, [matchingClasses, classCode]);
 
+  const selectedClass = useMemo(
+    () => matchingClasses.find((c) => c.name === classCode) || null,
+    [matchingClasses, classCode]
+  );
+
+  const newLearnerSummary = useMemo(() => {
+    // Data awal untuk SISWA BARU yang sedang diinput — bukan agregat kelas lama.
+    const progLower = String(program || '').toLowerCase().trim();
+    const progCode = (progLower.split(/\s+/)[0] || '').toUpperCase();
+    const priceRow =
+      programPrices.find((p) => p.name.toLowerCase() === progLower) ||
+      programPrices.find((p) => progCode && p.code.toUpperCase() === progCode) ||
+      programPrices.find(
+        (p) =>
+          progCode.length >= 3 &&
+          (p.name.toLowerCase().includes(progCode.toLowerCase()) ||
+            p.code.toUpperCase().includes(progCode))
+      );
+    const unitPrice = Number(priceRow?.unitPrice || 0);
+    const currency = priceRow?.currency || 'IDR';
+
+    const classLower = String(classCode || '').toLowerCase();
+    const alreadyInClass = learnerRoster.filter(
+      (l) => String(l.classCode || '').toLowerCase() === classLower
+    ).length;
+
+    return {
+      newStudentCount: 1,
+      initialStatus: status,
+      unitPrice,
+      currency,
+      newBillAmount: unitPrice, // tagihan awal = 1 siswa baru
+      paymentStatus: 'Pending' as const,
+      paymentProofUploaded: false,
+      programLabel: priceRow?.name || program,
+      classStatus: selectedClass?.status || 'Scheduled',
+      alreadyInClass,
+    };
+  }, [program, classCode, programPrices, learnerRoster, selectedClass, status]);
+
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim()) return;
-    const finalClass = customClassName.trim() || classCode;
-    onAdd({ name, email, program, classCode: finalClass, status });
+    onAdd({ name, email, program, classCode: classCode || 'Unassigned', status });
     setName('');
     setEmail('');
-    setCustomClassName('');
   };
 
   return (
     <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-lg overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -185,7 +254,8 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
               <select
                 value={classCode}
                 onChange={(e) => setClassCode(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                disabled={matchingClasses.length === 0}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white disabled:bg-slate-50 disabled:text-slate-400"
               >
                 {matchingClasses.length > 0 ? (
                   matchingClasses.map((c) => (
@@ -194,23 +264,10 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
                     </option>
                   ))
                 ) : (
-                  <option value="Unassigned">Belum ada kelas untuk program ini</option>
+                  <option value="Unassigned">Belum ada kelas</option>
                 )}
               </select>
             </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-              Nama Kelas / Angkatan (Opsional jika ingin beri nama kelas baru)
-            </label>
-            <input
-              type="text"
-              value={customClassName}
-              onChange={(e) => setCustomClassName(e.target.value)}
-              placeholder="Contoh: Angkatan 2026 - Kelas A (kosongkan jika pakai pilihan di atas)"
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-            />
           </div>
 
           <div>
@@ -227,6 +284,85 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
               <option value="Inactive">Inactive</option>
             </select>
           </div>
+
+          {matchingClasses.length === 0 ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2.5 space-y-1.5">
+              <p className="text-[11px] font-bold text-amber-900">
+                Belum ada kelas untuk program ini
+              </p>
+              <p className="text-[10.5px] text-amber-800/90 leading-relaxed">
+                Menurut RACI PRD, <span className="font-bold">Superadmin (A6)</span> membuat
+                entitas kelas; <span className="font-bold">Admin (B2/B3)</span> mengisi roster
+                siswa dan mengelola jadwal. Di portal institusi, buat kelas dulu lewat{' '}
+                <span className="font-bold">Classes &amp; Scheduling → Schedule New Class</span>,
+                lalu kembali ke sini untuk assign learner. Jangan buat nama kelas dari form ini.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  navigateTo('classes-scheduling');
+                }}
+                className="inline-flex items-center gap-1 mt-0.5 px-2.5 py-1 rounded-lg bg-white border border-amber-200 text-[11px] font-bold text-amber-900 hover:bg-amber-100 cursor-pointer"
+              >
+                Buat kelas dulu
+              </button>
+            </div>
+          ) : selectedClass || classCode !== 'Unassigned' ? (
+            <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 px-3 py-2.5 space-y-2">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-700/70">
+                Data awal siswa baru · {newLearnerSummary.programLabel}
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="rounded-lg bg-white border border-slate-100 px-2.5 py-2">
+                  <p className="text-[10px] font-bold text-slate-400">Jumlah siswa</p>
+                  <p className="text-sm font-extrabold text-slate-800 mt-0.5 tabular-nums">
+                    {newLearnerSummary.newStudentCount}
+                  </p>
+                  <p className="text-[9.5px] text-slate-400 mt-0.5">siswa baru ini</p>
+                </div>
+                <div className="rounded-lg bg-white border border-slate-100 px-2.5 py-2">
+                  <p className="text-[10px] font-bold text-slate-400">Status awal</p>
+                  <p
+                    className={`text-sm font-extrabold mt-0.5 ${
+                      newLearnerSummary.initialStatus === 'Active'
+                        ? 'text-emerald-700'
+                        : newLearnerSummary.initialStatus === 'At Risk'
+                          ? 'text-amber-700'
+                          : 'text-slate-500'
+                    }`}
+                  >
+                    {newLearnerSummary.initialStatus}
+                  </p>
+                </div>
+                <div className="rounded-lg bg-white border border-slate-100 px-2.5 py-2">
+                  <p className="text-[10px] font-bold text-slate-400">Tagihan awal</p>
+                  <p className="text-sm font-extrabold text-blue-700 mt-0.5 tabular-nums">
+                    {formatLearnerMoney(
+                      newLearnerSummary.newBillAmount,
+                      newLearnerSummary.currency
+                    )}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-slate-600">
+                <span>
+                  Status bayar:{' '}
+                  <span className="font-bold text-amber-700">Pending ACC</span>
+                </span>
+                <span>
+                  Bukti:{' '}
+                  <span className="font-bold text-rose-700">Belum upload</span>
+                </span>
+                <span className="text-slate-400">
+                  Kelas {classCode || '-'} · {newLearnerSummary.classStatus}
+                  {newLearnerSummary.alreadyInClass > 0
+                    ? ` · sudah ada ${newLearnerSummary.alreadyInClass} siswa`
+                    : ' · kelas masih kosong'}
+                </span>
+              </div>
+            </div>
+          ) : null}
 
           <div className="flex items-center justify-end gap-2 pt-2">
             <button
@@ -368,7 +504,7 @@ export const ImportCsvModal: React.FC<{
           setParsedRows([]);
           return;
         }
-        ws.eachRow((row, rowNumber) => {
+        ws.eachRow((row: ExcelJS.Row, rowNumber: number) => {
           if (rows.length >= 500) return;
           const vals = [1, 2, 3, 4, 5, 6].map((idx) => {
             const v = row.getCell(idx).text ?? row.getCell(idx).value ?? '';

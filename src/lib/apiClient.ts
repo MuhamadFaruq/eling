@@ -82,7 +82,7 @@ export interface UploadedFileMeta {
 
 export async function uploadBinaryFile(
   file: File,
-  category: 'materials' | 'submissions'
+  category: 'materials' | 'submissions' | 'avatars'
 ): Promise<UploadedFileMeta> {
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
   const headers: Record<string, string> = {

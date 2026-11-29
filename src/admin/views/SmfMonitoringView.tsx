@@ -27,6 +27,7 @@ export const SmfMonitoringView: React.FC = () => {
   const {
     activeTab,
     setActiveTab,
+    programOptions,
     selectedProgram,
     setSelectedProgram,
     selectedClass,
@@ -75,6 +76,7 @@ export const SmfMonitoringView: React.FC = () => {
           {/* 2. Filter Bar Row */}
           <SmfFilterBar
             selectedProgram={selectedProgram}
+            programOptions={programOptions}
             onProgramChange={setSelectedProgram}
             selectedClass={selectedClass}
             onClassChange={setSelectedClass}

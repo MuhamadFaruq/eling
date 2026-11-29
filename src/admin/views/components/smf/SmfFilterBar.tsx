@@ -3,6 +3,7 @@ import React from 'react';
 interface SmfFilterBarProps {
   selectedProgram: string;
   onProgramChange: (val: string) => void;
+  programOptions?: string[];
   selectedClass: string;
   onClassChange: (val: string) => void;
   selectedPeriod: string;
@@ -13,6 +14,7 @@ interface SmfFilterBarProps {
 export const SmfFilterBar: React.FC<SmfFilterBarProps> = ({
   selectedProgram,
   onProgramChange,
+  programOptions = ['All Programs'],
   selectedClass,
   onClassChange,
   selectedPeriod,
@@ -30,10 +32,11 @@ export const SmfFilterBar: React.FC<SmfFilterBarProps> = ({
           onChange={(e) => onProgramChange(e.target.value)}
           className="w-full px-3 py-2 rounded-xl border border-slate-200/80 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
         >
-          <option value="General English (USH)">General English (USH)</option>
-          <option value="TOEFL ITP Preparation">TOEFL ITP Preparation</option>
-          <option value="Academic English">Academic English</option>
-          <option value="All Programs">All Programs</option>
+          {programOptions.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt}
+            </option>
+          ))}
         </select>
       </div>
 
@@ -79,12 +82,11 @@ export const SmfFilterBar: React.FC<SmfFilterBarProps> = ({
         <button
           type="button"
           onClick={onApply}
-          className="w-full py-2 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+          className="w-full px-4 py-2 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
         >
-          Apply
+          Apply Filters
         </button>
       </div>
     </div>
   );
 };
-

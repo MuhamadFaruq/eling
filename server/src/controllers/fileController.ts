@@ -110,15 +110,23 @@ export const fileController = {
     }
 
     const rawCategory = String(req.headers['x-file-category'] || 'materials').toLowerCase();
-    if (rawCategory !== 'materials' && rawCategory !== 'submissions') {
+    if (rawCategory !== 'materials' && rawCategory !== 'submissions' && rawCategory !== 'avatars') {
       throw ApiError.badRequest(`Invalid file category '${rawCategory}'.`);
     }
 
     if (rawCategory === 'materials' && req.user?.role === 'student') {
       throw ApiError.forbidden('Students are not permitted to upload teaching materials.');
     }
+    if (rawCategory === 'avatars' && req.user?.role === 'student') {
+      throw ApiError.forbidden('Students cannot upload profile photos from this endpoint.');
+    }
 
-    const maxBytes = rawCategory === 'materials' ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
+    const maxBytes =
+      rawCategory === 'materials'
+        ? 25 * 1024 * 1024
+        : rawCategory === 'avatars'
+          ? 2 * 1024 * 1024
+          : 10 * 1024 * 1024;
     if (buf.length > maxBytes) {
       throw ApiError.badRequest(`File exceeds maximum allowed size for ${rawCategory}.`);
     }
@@ -132,6 +140,10 @@ export const fileController = {
     }
     const safeOriginalName = path.basename(decodedName).replace(/[^\w.\- ()]/g, '_') || 'upload.bin';
     const ext = path.extname(safeOriginalName).toLowerCase();
+
+    if (rawCategory === 'avatars' && !['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
+      throw ApiError.badRequest('Profile photo must be PNG, JPG, or WebP.');
+    }
 
     if (!ALLOWED_EXTENSIONS.has(ext)) {
       throw ApiError.badRequest(`File extension '${ext || '(none)'}' is not permitted.`);
@@ -187,10 +199,20 @@ export const fileController = {
   download: asyncHandler(async (req: Request, res: Response) => {
     const { id } = req.params;
     const institutionId = req.user?.institutionId || 1;
+    const isSuperadmin = req.user?.role === 'superadmin';
 
+    // Avatars are shared profile photos (any authenticated user may fetch by id).
+    // Other categories stay tenant-scoped; superadmin can read across tenants.
     const [rows]: any = await pool.query(
-      'SELECT * FROM uploaded_files WHERE id = ? AND institution_id = ? LIMIT 1',
-      [id, institutionId]
+      `SELECT * FROM uploaded_files
+       WHERE id = ?
+         AND (
+           category = 'avatars'
+           OR institution_id = ?
+           OR ? = 1
+         )
+       LIMIT 1`,
+      [id, institutionId, isSuperadmin ? 1 : 0]
     );
 
     if (rows.length === 0) {

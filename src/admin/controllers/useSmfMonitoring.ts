@@ -15,15 +15,21 @@ import {
   initialSmfPillars,
 } from '../models/smfMonitoringModel';
 import { adminApi } from '../services/adminApi';
+import {
+  CANONICAL_PROGRAM_FALLBACK,
+  buildProgramOptions,
+  mapProgramNamesFromApi,
+} from '../lib/programCatalogue';
 
 export function useSmfMonitoring() {
   const [activeTab, setActiveTab] =
     useState<SmfMonitoringTab>('monitoring-overview');
 
   // Filter Bar states
-  const [selectedProgram, setSelectedProgram] = useState(
-    'General English (USH)'
-  );
+  const [availablePrograms, setAvailablePrograms] = useState<string[]>([
+    ...CANONICAL_PROGRAM_FALLBACK,
+  ]);
+  const [selectedProgram, setSelectedProgram] = useState('All Programs');
   const [selectedClass, setSelectedClass] = useState('All Classes');
   const [selectedPeriod, setSelectedPeriod] = useState(
     'Mar 1, 2025 – Mar 31, 2025'
@@ -73,6 +79,25 @@ export function useSmfMonitoring() {
   const [selectedDimension, setSelectedDimension] =
     useState<SmfDimensionCardItem | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .getPrograms()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
+          const names = mapProgramNamesFromApi(res.data);
+          setAvailablePrograms(names);
+          setSelectedProgram((prev) =>
+            prev === 'All Programs' || names.includes(prev) ? prev : 'All Programs'
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -346,9 +371,15 @@ export function useSmfMonitoring() {
       });
   };
 
+  const programOptions = useMemo(
+    () => buildProgramOptions(availablePrograms),
+    [availablePrograms]
+  );
+
   return {
     activeTab,
     setActiveTab,
+    programOptions,
     selectedProgram,
     setSelectedProgram,
     selectedClass,

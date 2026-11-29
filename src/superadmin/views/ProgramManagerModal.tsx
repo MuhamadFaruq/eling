@@ -19,6 +19,7 @@ import {
   ProgramType,
 } from '../models/superadminModel';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
+import { superadminApi } from '../services/superadminApi';
 import { Tone } from './ui/tones';
 
 export interface CourseModuleItem {
@@ -48,6 +49,7 @@ interface ProgramManagerModalProps {
       status: ProgramStatus;
       price: number;
       discountPrice: number | null;
+      discountPercent: number | null;
       currency: string;
       billingCycle: string;
     },
@@ -71,6 +73,134 @@ const PROGRAM_LEVELS: { label: ProgramLevel; tone: Tone }[] = [
   { label: 'All Levels', tone: 'slate' },
 ];
 
+
+const PRICE_MAX_DIGITS = 12; // matches DECIMAL(12,2)
+const PROMO_MIN = 0;
+const PROMO_MAX = 100;
+
+/** Digits-only price; never keep sticky leading zeros (0213... => 213...). */
+function sanitizePriceInput(raw: string, allowDecimal: boolean): string {
+  let value = String(raw ?? '');
+
+  if (allowDecimal) {
+    value = value.replace(/[^0-9.]/g, '');
+    const firstDot = value.indexOf('.');
+    if (firstDot !== -1) {
+      value =
+        value.slice(0, firstDot + 1) +
+        value.slice(firstDot + 1).replace(/\./g, '');
+    }
+    const [intPartRaw = '', decPartRaw = ''] = value.split('.');
+    // Strip leading zeros from integer part, keep single 0 if needed before decimal.
+    let intPart = intPartRaw.replace(/^0+(?=\d)/, '');
+    if (intPartRaw !== '' && intPart === '') intPart = '0';
+    if (intPart.length > PRICE_MAX_DIGITS) intPart = intPart.slice(0, PRICE_MAX_DIGITS);
+    const decPart = decPartRaw.replace(/\D/g, '').slice(0, 2);
+    if (value.endsWith('.') || value.includes('.')) {
+      return `${intPart || '0'}.${decPart}`;
+    }
+    return intPart;
+  }
+
+  // Integer currencies (IDR): digits only.
+  value = value.replace(/\D/g, '');
+  if (value === '') return '';
+  // 0, 00, 000 => 0 ; 02131253671 => 2131253671
+  value = value.replace(/^0+(?=\d)/, '');
+  if (value.length > PRICE_MAX_DIGITS) value = value.slice(0, PRICE_MAX_DIGITS);
+  return value;
+}
+
+function normalizePriceOnBlur(raw: string, allowDecimal: boolean): string {
+  const cleaned = sanitizePriceInput(raw, allowDecimal);
+  if (cleaned.trim() === '' || cleaned === '.') return '0';
+  if (allowDecimal) {
+    const num = Number(cleaned);
+    if (!Number.isFinite(num) || num < 0) return '0';
+    return String(num);
+  }
+  return cleaned;
+}
+
+/** Promo percent 0-100 only. */
+function sanitizePromoPercentInput(raw: string): string {
+  let value = String(raw ?? '').replace(/\D/g, '');
+  if (value === '') return '';
+  if (value.length > 3) value = value.slice(0, 3);
+  // Strip sticky zeros while typing (01 => 1), keep bare 0 and 100.
+  if (value !== '0' && value !== '100') {
+    value = value.replace(/^0+(?=\d)/, '');
+  }
+  const num = Number(value);
+  if (!Number.isFinite(num)) return '';
+  if (num > PROMO_MAX) return String(PROMO_MAX);
+  if (num < PROMO_MIN) return String(PROMO_MIN);
+  return String(num);
+}
+
+
+function formatPriceAsCurrency(
+  raw: string,
+  currencyCode: string,
+  allowDecimal: boolean
+): string {
+  const cleaned = String(raw ?? '').trim();
+  if (cleaned === '' || cleaned === '.') return cleaned === '.' ? '0.' : '';
+  const num = Number(cleaned);
+  if (!Number.isFinite(num)) return cleaned;
+  try {
+    if (allowDecimal) {
+      const hasTrailingDot = cleaned.endsWith('.');
+      const decLen = cleaned.includes('.') ? cleaned.split('.')[1]?.length ?? 0 : 0;
+      const formatted = new Intl.NumberFormat(currencyCode === 'IDR' ? 'id-ID' : 'en-US', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      }).format(num);
+      // Preserve in-progress decimal typing like "12."
+      if (hasTrailingDot && !formatted.includes('.') && !formatted.includes(',')) {
+        return `${formatted}.`;
+      }
+      if (currencyCode !== 'IDR' && cleaned.includes('.') && decLen === 0) {
+        return `${formatted}${formatted.includes('.') ? '' : '.'}`;
+      }
+      return formatted;
+    }
+    return new Intl.NumberFormat(currencyCode === 'IDR' ? 'id-ID' : 'en-US', {
+      maximumFractionDigits: 0,
+    }).format(Math.trunc(num));
+  } catch {
+    return cleaned;
+  }
+}
+
+function countDigitsBefore(value: string, caret: number): number {
+  let count = 0;
+  const end = Math.max(0, Math.min(caret, value.length));
+  for (let i = 0; i < end; i++) {
+    if (/\d/.test(value[i]!)) count += 1;
+  }
+  return count;
+}
+
+function caretFromDigitCount(value: string, digitCount: number): number {
+  if (digitCount <= 0) return 0;
+  let seen = 0;
+  for (let i = 0; i < value.length; i++) {
+    if (/\d/.test(value[i]!)) {
+      seen += 1;
+      if (seen >= digitCount) return i + 1;
+    }
+  }
+  return value.length;
+}
+
+type CurrencyOption = { code: string; label: string; symbol?: string; stepValue?: number };
+
+const FALLBACK_CURRENCIES: CurrencyOption[] = [
+  { code: 'IDR', label: 'IDR (Rp)', symbol: 'Rp', stepValue: 1 },
+  { code: 'USD', label: 'USD ($)', symbol: '$', stepValue: 0.01 },
+];
+
 export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
   isOpen,
   mode,
@@ -90,10 +220,11 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
   const [status, setStatus] = useState<ProgramStatus>('Active');
   const [institutions, setInstitutions] = useState(1);
   const [enrolled, setEnrolled] = useState(0);
-  const [price, setPrice] = useState(0);
-  const [discountPrice, setDiscountPrice] = useState<string>('');
+  const [price, setPrice] = useState<string>('0');
+  const [discountPercent, setDiscountPercent] = useState<string>('');
   const [currency, setCurrency] = useState('IDR');
   const [billingCycle, setBillingCycle] = useState('Per Program');
+  const [currencyOptions, setCurrencyOptions] = useState<CurrencyOption[]>(FALLBACK_CURRENCIES);
 
   // Course Syllabus / Modules
   const [courses, setCourses] = useState<CourseModuleItem[]>([]);
@@ -114,12 +245,19 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
       setStatus(program.status || 'Active');
       setInstitutions(Number(program.institutions || 1));
       setEnrolled(Number(program.enrolled || 0));
-      setPrice(Number(program.price ?? 0));
-      setDiscountPrice(
-        program.discountPrice !== undefined && program.discountPrice !== null
-          ? String(program.discountPrice)
-          : ''
-      );
+      setPrice(String(Number(program.price ?? 0) || 0));
+      if (program.discountPercent !== undefined && program.discountPercent !== null) {
+        setDiscountPercent(String(program.discountPercent));
+      } else if (
+        program.discountPrice !== undefined &&
+        program.discountPrice !== null &&
+        Number(program.price || 0) > 0
+      ) {
+        const pct = Math.round((1 - Number(program.discountPrice) / Number(program.price)) * 10000) / 100;
+        setDiscountPercent(pct > 0 ? String(pct) : '');
+      } else {
+        setDiscountPercent('');
+      }
       setCurrency(program.currency || 'IDR');
       setBillingCycle(program.billingCycle || 'Per Program');
 
@@ -151,15 +289,51 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
       setStatus('Active');
       setInstitutions(1);
       setEnrolled(0);
-      setPrice(0);
-      setDiscountPrice('');
+      setPrice('0');
+      setDiscountPercent('');
       setCurrency('IDR');
       setBillingCycle('Per Program');
       setCourses([]);
     }
   }, [mode, program, isOpen, contentRecords]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    superadminApi
+      .getCurrencies()
+      .then((res) => {
+        if (!active || !res?.success || !Array.isArray(res.data) || res.data.length === 0) return;
+        const mapped = res.data.map((c: any) => ({
+          code: String(c.code || '').toUpperCase(),
+          label: String(c.label || c.code || ''),
+          symbol: String(c.symbol || ''),
+          stepValue: Number(c.stepValue ?? 1) || 1,
+        }));
+        setCurrencyOptions(mapped);
+        setCurrency((prev) => (mapped.some((m: CurrencyOption) => m.code === prev) ? prev : mapped[0]!.code));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
+
+  const selectedCurrency =
+    currencyOptions.find((c) => c.code === currency) || currencyOptions[0] || FALLBACK_CURRENCIES[0];
+  const allowDecimalPrice = Number(selectedCurrency?.stepValue ?? 1) < 1;
+  const priceDisplay = formatPriceAsCurrency(price, currency, allowDecimalPrice);
+  const previewPromoPrice =
+    discountPercent.trim() !== '' && Number(discountPercent) > 0
+      ? Math.round(((Math.max(0, Number(price) || 0) * (100 - Math.min(100, Math.max(0, Number(discountPercent) || 0)))) / 100) * 100) / 100
+      : null;
+  const previewPromoFormatted =
+    previewPromoPrice === null
+      ? null
+      : `${selectedCurrency?.symbol || ''}${formatPriceAsCurrency(String(previewPromoPrice), currency, allowDecimalPrice)}`;
+
 
   const handleAddCourse = (e: React.FormEvent) => {
     e.preventDefault();
@@ -188,6 +362,23 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
 
     const selectedType = PROGRAM_TYPES.find((t) => t.label === type);
     const selectedLevel = PROGRAM_LEVELS.find((l) => l.label === level);
+    const regularPrice = Math.max(0, Number(price) || 0);
+    const parsedPercentRaw =
+      discountPercent.trim() !== '' ? Number(discountPercent) : null;
+    const parsedPercent =
+      parsedPercentRaw === null || !Number.isFinite(parsedPercentRaw)
+        ? null
+        : Math.min(100, Math.max(0, parsedPercentRaw));
+    if (parsedPercent !== null && (parsedPercent < PROMO_MIN || parsedPercent > PROMO_MAX)) {
+      window.alert(`Promo discount must be between ${PROMO_MIN}% and ${PROMO_MAX}%.`);
+      return;
+    }
+    // 0% or empty => no promo; 100% => final price 0
+    const effectivePercent = parsedPercent !== null && parsedPercent > 0 ? parsedPercent : null;
+    const computedDiscountPrice =
+      effectivePercent !== null
+        ? Math.round(((regularPrice * (100 - effectivePercent)) / 100) * 100) / 100
+        : null;
 
     onSave(
       {
@@ -200,9 +391,9 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
         institutions: Math.max(1, Number(institutions) || 1),
         enrolled: Math.max(0, Number(enrolled) || 0),
         status,
-        price: Math.max(0, Number(price) || 0),
-        discountPrice:
-          discountPrice.trim() !== '' ? Math.max(0, Number(discountPrice) || 0) : null,
+        price: regularPrice,
+        discountPrice: computedDiscountPrice,
+        discountPercent: effectivePercent,
         currency,
         billingCycle,
       },
@@ -387,31 +578,93 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Regular Price (0 = Free)
+                      Regular Price
                     </label>
-                    <input
-                      type="number"
-                      min={0}
-                      step="1000"
-                      value={price}
-                      onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))}
-                      placeholder="e.g. 1500000"
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
-                    />
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[11px] font-extrabold text-slate-500">
+                        {selectedCurrency?.symbol || currency}
+                      </span>
+                      <input
+                        type="text"
+                        inputMode={allowDecimalPrice ? 'decimal' : 'numeric'}
+                        pattern={allowDecimalPrice ? '[0-9.,]*' : '[0-9.]*'}
+                        value={priceDisplay}
+                        onFocus={(e) => {
+                          if (price === '0') {
+                            setPrice('');
+                            requestAnimationFrame(() => e.target.select());
+                          } else {
+                            e.target.select();
+                          }
+                        }}
+                        onChange={(e) => {
+                          const el = e.target;
+                          const digitsBefore = countDigitsBefore(
+                            el.value,
+                            el.selectionStart ?? el.value.length
+                          );
+                          const next = sanitizePriceInput(el.value, allowDecimalPrice);
+                          setPrice(next);
+                          const formatted = formatPriceAsCurrency(next, currency, allowDecimalPrice);
+                          requestAnimationFrame(() => {
+                            const pos = caretFromDigitCount(formatted, digitsBefore);
+                            try {
+                              el.setSelectionRange(pos, pos);
+                            } catch {
+                              /* input may be unmounted */
+                            }
+                          });
+                        }}
+                        onBlur={() => {
+                          setPrice(normalizePriceOnBlur(price, allowDecimalPrice));
+                        }}
+                        onPaste={(e) => {
+                          e.preventDefault();
+                          setPrice(sanitizePriceInput(e.clipboardData.getData('text'), allowDecimalPrice));
+                        }}
+                        maxLength={PRICE_MAX_DIGITS + 8}
+                        placeholder={allowDecimalPrice ? '0.00' : '0'}
+                        className="w-full pl-10 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500 tabular-nums"
+                        aria-describedby="regular-price-hint"
+                      />
+                    </div>
+                    <p id="regular-price-hint" className="text-[10px] text-slate-400 mt-1">
+                      Format mata uang {currency}. 0 = Free.
+                    </p>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Promo / Discount Price (Optional)
+                      Promo / Discount (0–100%)
                     </label>
-                    <input
-                      type="number"
-                      min={0}
-                      step="1000"
-                      value={discountPrice}
-                      onChange={(e) => setDiscountPrice(e.target.value)}
-                      placeholder="Leave empty if no promo"
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
-                    />
+                    <div className="relative">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        value={discountPercent}
+                        onChange={(e) => setDiscountPercent(sanitizePromoPercentInput(e.target.value))}
+                        onBlur={() => {
+                          if (discountPercent.trim() === '') return;
+                          setDiscountPercent(sanitizePromoPercentInput(discountPercent));
+                        }}
+                        onPaste={(e) => {
+                          e.preventDefault();
+                          setDiscountPercent(sanitizePromoPercentInput(e.clipboardData.getData('text')));
+                        }}
+                        placeholder="0 - 100"
+                        maxLength={3}
+                        className="w-full px-3 py-2 pr-8 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
+                        aria-describedby="promo-percent-hint"
+                      />
+                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-slate-400">
+                        %
+                      </span>
+                    </div>
+                    <p id="promo-percent-hint" className="text-[10px] text-slate-400 mt-1">
+                      {previewPromoFormatted !== null
+                        ? `Harga setelah promo: ${previewPromoFormatted}`
+                        : 'Opsional. Hanya 0–100%. Kosong atau 0 = tanpa promo.'}
+                    </p>
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -424,9 +677,15 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
                       onChange={(e) => setCurrency(e.target.value)}
                       className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
                     >
-                      <option value="IDR">IDR (Rp)</option>
-                      <option value="USD">USD ($)</option>
+                      {currencyOptions.map((opt) => (
+                        <option key={opt.code} value={opt.code}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      Loaded dynamically from Superadmin currency catalogue.
+                    </p>
                   </div>
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">

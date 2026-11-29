@@ -35,6 +35,8 @@ export const LearnersView: React.FC = () => {
     programOptions,
     classOptions,
     classRecords,
+    programPrices,
+    classPayments,
     draftProgram,
     setDraftProgram,
     draftClass,
@@ -77,7 +79,7 @@ export const LearnersView: React.FC = () => {
   const [isClassCrudOpen, setIsClassCrudOpen] = useState(false);
   const [instClasses, setInstClasses] = useState<Array<{ id: string; name: string; program: string; description: string }>>([]);
   const [newInstClassName, setNewInstClassName] = useState('');
-  const [newInstClassProgram, setNewInstClassProgram] = useState('GLORY Program');
+  const [newInstClassProgram, setNewInstClassProgram] = useState('SHINE Program');
   const [newInstClassDesc, setNewInstClassDesc] = useState('');
   const [previewClassGroup, setPreviewClassGroup] = useState<{
     className: string;
@@ -338,6 +340,12 @@ export const LearnersView: React.FC = () => {
         programOptions={programOptions}
         classOptions={classOptions}
         classRecords={classRecords}
+        programPrices={programPrices}
+        classPayments={classPayments}
+        learnerRoster={allLearners.map((l) => ({
+          classCode: l.classCode,
+          program: l.program,
+        }))}
       />
 
       <ImportCsvModal

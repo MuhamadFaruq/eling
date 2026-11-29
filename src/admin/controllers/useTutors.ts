@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../services/adminApi';
 import {
+  CANONICAL_PROGRAM_FALLBACK,
+  buildProgramOptions,
+  mapProgramNamesFromApi,
+} from '../lib/programCatalogue';
+import {
   TeachingScheduleSlot,
   TutorDevelopmentCourse,
   TutorFeedbackRecord,
@@ -40,10 +45,7 @@ export function useTutors() {
     }[]
   >([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
-    'General English (USH)',
-    'TOEFL ITP Prep',
-    'Academic English Readiness',
-    'Digital English Village (DEV)',
+    ...CANONICAL_PROGRAM_FALLBACK,
   ]);
   const [feedbacks] = useState<TutorFeedbackRecord[]>([]);
   const [developmentCourses] = useState<TutorDevelopmentCourse[]>([]);
@@ -149,7 +151,7 @@ export function useTutors() {
       .getPrograms()
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
-          setAvailablePrograms(res.data.map((p: any) => p.name).filter(Boolean));
+          setAvailablePrograms(mapProgramNamesFromApi(res.data));
         }
       })
       .catch(() => {});
@@ -165,10 +167,10 @@ export function useTutors() {
     }, 3000);
   };
 
-  const programOptions = useMemo(() => {
-    const allProgs = tutors.flatMap((t) => t.programs);
-    return ['All Programs', ...Array.from(new Set([...availablePrograms, ...allProgs]))];
-  }, [tutors, availablePrograms]);
+  const programOptions = useMemo(
+    () => buildProgramOptions(availablePrograms),
+    [availablePrograms]
+  );
 
   const expertiseOptions = useMemo(() => {
     const allExp = tutors.flatMap((t) => t.expertise.map((e) => e.label));
