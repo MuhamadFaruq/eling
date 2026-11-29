@@ -291,4 +291,82 @@ export const superadminApi = {
     if (!res.ok) throw new Error('Failed to delete exam question');
     return await res.json();
   },
+
+  // Program Payments & Course Access ACC
+  async getPayments(status?: 'Pending' | 'Approved' | 'Rejected') {
+    const query = status ? `?status=${encodeURIComponent(status)}` : '';
+    const res = await apiFetch(`${API_SUPERADMIN}/payments${query}`);
+    if (!res.ok) throw new Error('Failed to load payments');
+    return await res.json();
+  },
+
+  async createPayment(payload: {
+    studentEmail: string;
+    studentName: string;
+    programCode: string;
+    programName?: string;
+    amount?: number;
+    currency?: string;
+    paymentMethod?: string;
+    paymentProofNote?: string;
+  }) {
+    const res = await apiFetch(`${API_SUPERADMIN}/payments`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to create payment');
+    return await res.json();
+  },
+
+  async approvePayment(id: string) {
+    const res = await apiFetch(`${API_SUPERADMIN}/payments/${encodeURIComponent(id)}/approve`, {
+      method: 'PATCH',
+    });
+    if (!res.ok) throw new Error('Failed to approve payment');
+    return await res.json();
+  },
+
+  async rejectPayment(id: string) {
+    const res = await apiFetch(`${API_SUPERADMIN}/payments/${encodeURIComponent(id)}/reject`, {
+      method: 'PATCH',
+    });
+    if (!res.ok) throw new Error('Failed to reject payment');
+    return await res.json();
+  },
+
+  async getPaymentMethods() {
+    const res = await apiFetch(`${API_SUPERADMIN}/payment-methods`);
+    if (!res.ok) throw new Error('Failed to load payment methods');
+    return await res.json();
+  },
+
+  async createPaymentMethod(payload: {
+    name: string;
+    accountNumber?: string;
+    accountHolder?: string;
+    instructions?: string;
+  }) {
+    const res = await apiFetch(`${API_SUPERADMIN}/payment-methods`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to create payment method');
+    return await res.json();
+  },
+
+  async togglePaymentMethod(id: string) {
+    const res = await apiFetch(`${API_SUPERADMIN}/payment-methods/${encodeURIComponent(id)}/toggle`, {
+      method: 'PATCH',
+    });
+    if (!res.ok) throw new Error('Failed to update payment method');
+    return await res.json();
+  },
+
+  async deletePaymentMethod(id: string) {
+    const res = await apiFetch(`${API_SUPERADMIN}/payment-methods/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+    if (!res.ok) throw new Error('Failed to delete payment method');
+    return await res.json();
+  },
 };

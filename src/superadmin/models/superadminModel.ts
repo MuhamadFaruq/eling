@@ -623,6 +623,10 @@ export interface CatalogueProgram {
   institutions: number;
   enrolled: number;
   status: ProgramStatus;
+  price?: number;
+  discountPrice?: number | null;
+  currency?: string;
+  billingCycle?: string;
   lastUpdatedDate: string;
   lastUpdatedTime: string;
 }

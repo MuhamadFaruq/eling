@@ -11,6 +11,7 @@ import {
   HelpCircle,
   Landmark,
   BookOpenText,
+  CreditCard,
   FileText,
   ClipboardList,
   Settings,
@@ -276,6 +277,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <Users className="w-4 h-4 shrink-0" />,
     },
     {
+      key: 'payment-status',
+      label: 'Payment Status',
+      icon: <CreditCard className="w-4 h-4 shrink-0" />,
+    },
+    {
       key: 'classes-scheduling',
       label: 'Classes & Scheduling',
       icon: <Calendar className="w-4 h-4 shrink-0" />,
@@ -339,6 +345,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: <BookOpenText className="w-4 h-4 shrink-0" />,
     },
     {
+      key: 'payments',
+      label: 'Payments & Access',
+      icon: <CreditCard className="w-4 h-4 shrink-0" />,
+    },
+    {
       key: 'course-content',
       label: 'Course & Content',
       icon: <BookOpen className="w-4 h-4 shrink-0" />,
@@ -352,6 +363,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       key: 'learners',
       label: 'Learners',
       icon: <Users className="w-4 h-4 shrink-0" />,
+    },
+    {
+      key: 'payment-status',
+      label: 'Payment Status',
+      icon: <CreditCard className="w-4 h-4 shrink-0" />,
     },
     {
       key: 'tutors',
@@ -441,7 +457,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Top Navigation Items */}
         <nav aria-label="Main navigation" className="space-y-1">
           {navItems.map((item) => {
-            const isActive = activeKey === item.key;
+            const isPayments = isSuperadmin && item.key === 'payments';
+            const isActive =
+              activeKey === item.key ||
+              (isPayments && activeKey === 'payment-types');
             const isLearnSpace = isStudent && item.key === 'learnspace';
             const isAssessment = isStudent && item.key === 'assessment';
             const isMasterFeedback = isStudent && item.key === 'masterfeedback';
@@ -500,6 +519,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     </span>
                   )}
                 </button>
+
+                {/* Sub-items for Superadmin Payments & Access */}
+                {isPayments && isActive && !isCollapsed && (
+                  <div className="pl-6 pr-1 space-y-1 animate-in fade-in duration-200">
+                    {[
+                      { key: 'payments' as const, label: 'Payments & ACC', icon: <CreditCard className="w-3 h-3" /> },
+                      { key: 'payment-types' as const, label: 'Payment Types', icon: <Landmark className="w-3 h-3" /> },
+                    ].map((sub) => {
+                      const isSubActive = activeKey === sub.key;
+                      return (
+                        <button
+                          key={sub.key}
+                          type="button"
+                          onClick={() => onSelect(sub.key)}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
+                            isSubActive
+                              ? 'text-[#5B21B6] bg-purple-50 font-bold'
+                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span className="shrink-0">{sub.icon}</span>
+                          <span className="truncate">{sub.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Sub-items for LearnSpace */}
                 {isLearnSpace && isActive && !isCollapsed && (

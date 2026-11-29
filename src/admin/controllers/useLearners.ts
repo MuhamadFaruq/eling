@@ -474,6 +474,7 @@ export function useLearners() {
     setSearchQuery,
     programOptions,
     classOptions,
+    classRecords,
     draftProgram,
     setDraftProgram,
     draftClass,

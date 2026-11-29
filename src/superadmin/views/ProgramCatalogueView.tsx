@@ -53,6 +53,14 @@ const statusTone: Record<ProgramStatus, Tone> = {
   Archived: 'slate',
 };
 
+function formatCurrencyAmount(amount: number, currency = 'IDR'): string {
+  if (amount <= 0) return 'Free';
+  if (currency === 'USD') {
+    return `$${amount.toLocaleString('en-US')}`;
+  }
+  return `Rp ${amount.toLocaleString('id-ID')}`;
+}
+
 const getTierTheme = (title: string) => {
   const upper = title.toUpperCase();
   if (upper.includes('SHINE')) {
@@ -489,6 +497,29 @@ export const ProgramCatalogueView: React.FC = () => {
                           {r.description}
                         </p>
 
+                        {/* Price Pill */}
+                        <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-xs font-black text-emerald-700">
+                              {r.discountPrice !== null &&
+                              r.discountPrice !== undefined &&
+                              r.discountPrice < Number(r.price || 0)
+                                ? formatCurrencyAmount(r.discountPrice, r.currency)
+                                : formatCurrencyAmount(Number(r.price || 0), r.currency)}
+                            </span>
+                            {r.discountPrice !== null &&
+                              r.discountPrice !== undefined &&
+                              r.discountPrice < Number(r.price || 0) && (
+                                <span className="text-[10px] text-slate-400 line-through">
+                                  {formatCurrencyAmount(Number(r.price || 0), r.currency)}
+                                </span>
+                              )}
+                          </div>
+                          <span className="text-[10px] font-semibold text-emerald-600">
+                            {r.billingCycle || 'Per Program'}
+                          </span>
+                        </div>
+
                         {/* Metrics Pills */}
                         <div className="grid grid-cols-2 gap-2 pt-1">
                           <div className="p-2 rounded-xl bg-slate-50 border border-slate-100 flex items-center gap-2">
@@ -645,6 +676,34 @@ export const ProgramCatalogueView: React.FC = () => {
                 ),
               },
               {
+                key: 'price',
+                header: 'Price',
+                align: 'right',
+                render: (r) => {
+                  const hasDiscount =
+                    r.discountPrice !== null &&
+                    r.discountPrice !== undefined &&
+                    r.discountPrice < Number(r.price || 0);
+                  return (
+                    <div className="leading-tight text-right">
+                      <p className="font-bold text-emerald-700 text-xs">
+                        {hasDiscount
+                          ? formatCurrencyAmount(r.discountPrice!, r.currency)
+                          : formatCurrencyAmount(Number(r.price || 0), r.currency)}
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        {hasDiscount ? (
+                          <span className="line-through mr-1">
+                            {formatCurrencyAmount(Number(r.price || 0), r.currency)}
+                          </span>
+                        ) : null}
+                        {r.billingCycle || 'Per Program'}
+                      </p>
+                    </div>
+                  );
+                },
+              },
+              {
                 key: 'status',
                 header: 'Status',
                 align: 'center',
@@ -750,6 +809,10 @@ export const ProgramCatalogueView: React.FC = () => {
               institutions: data.institutions,
               enrolled: data.enrolled,
               status: data.status,
+              price: data.price,
+              discountPrice: data.discountPrice,
+              currency: data.currency,
+              billingCycle: data.billingCycle,
               lastUpdatedDate: 'Just now',
               lastUpdatedTime: 'Live',
             };

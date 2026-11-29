@@ -118,6 +118,60 @@ export const learnerService = {
       institutionId,
     });
 
+    // Auto-create a Pending payment record so Superadmin can ACC before unlocking LearnSpace
+    if (data.email && data.program) {
+      const progRaw = String(data.program).trim();
+      const [progRows]: any = await pool.query(
+        `SELECT code, name, price, discount_price, currency FROM programs
+         WHERE institution_id = ? AND (LOWER(name) = LOWER(?) OR UPPER(code) = UPPER(?) OR LOWER(?) LIKE CONCAT('%', LOWER(code), '%'))
+         LIMIT 1`,
+        [institutionId, progRaw, progRaw, progRaw]
+      );
+      const matchedProg = progRows[0];
+      const programCode =
+        matchedProg?.code ||
+        (progRaw.toUpperCase().includes('GLORY')
+          ? 'GLORY'
+          : progRaw.toUpperCase().includes('TRIUMPH')
+          ? 'TRIUMPH'
+          : progRaw.toUpperCase().includes('EXCLUSIVE')
+          ? 'EXCLUSIVE'
+          : progRaw.toUpperCase().includes('SHINE')
+          ? 'SHINE'
+          : progRaw.slice(0, 16).toUpperCase().replace(/[^A-Z0-9]/g, ''));
+      const programName = matchedProg?.name || progRaw;
+      const amount =
+        matchedProg?.discount_price !== null && matchedProg?.discount_price !== undefined
+          ? Number(matchedProg.discount_price)
+          : Number(matchedProg?.price ?? 0);
+      const currency = matchedProg?.currency || 'IDR';
+
+      const [existingPay]: any = await pool.query(
+        `SELECT id FROM program_payments
+         WHERE institution_id = ? AND LOWER(student_email) = LOWER(?) AND program_code = ? AND status IN ('Pending', 'Approved')
+         LIMIT 1`,
+        [institutionId, data.email, programCode]
+      );
+      if (existingPay.length === 0) {
+        await pool.query(
+          `INSERT INTO program_payments
+           (student_email, student_name, program_code, program_name, class_name, student_count, amount, currency, payment_method, payment_proof_note, status, institution_id)
+           VALUES (?, ?, ?, ?, ?, 1, ?, ?, 'Bank Transfer', ?, 'Pending', ?)`,
+          [
+            String(data.email).trim().toLowerCase(),
+            data.name,
+            programCode,
+            programName,
+            String(data.className || '').trim(),
+            amount,
+            currency,
+            `Enrolled by ${authorName} (${learnerId})`,
+            institutionId,
+          ]
+        );
+      }
+    }
+
     return { id: result.insertId, learnerId, ...data };
   },
 

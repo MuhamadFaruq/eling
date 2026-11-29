@@ -616,4 +616,28 @@ export const adminApi = {
     });
     return await res.json();
   },
+
+  // --- 14. PAYMENT STATUS & BATCH / CLASS ENROLLMENT ---
+  async getPayments() {
+    const res = await apiFetch(`${API_ADMIN}/payments`);
+    if (!res.ok) throw new Error('Failed to fetch payments');
+    return await res.json();
+  },
+
+  async submitPayment(payload: {
+    programCode: string;
+    className: string;
+    studentCount: number;
+    studentName?: string;
+    studentEmail?: string;
+    paymentMethod?: string;
+    paymentProofNote?: string;
+  }) {
+    const res = await apiFetch(`${API_ADMIN}/payments`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to submit payment');
+    return await res.json();
+  },
 };

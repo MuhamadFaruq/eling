@@ -119,6 +119,12 @@ const LearnersView = lazy(() =>
   })),
 );
 
+const AdminPaymentStatusView = lazy(() =>
+  import('./admin/views/PaymentStatusView').then((m) => ({
+    default: m.PaymentStatusView,
+  })),
+);
+
 const TutorsView = lazy(() =>
   import('./admin/views/TutorsView').then((m) => ({
     default: m.TutorsView,
@@ -250,6 +256,11 @@ const UserManagementView = lazy(() =>
 const ProgramCatalogueView = lazy(() =>
   import('./superadmin/views/ProgramCatalogueView').then((m) => ({
     default: m.ProgramCatalogueView,
+  })),
+);
+const PaymentManagementView = lazy(() =>
+  import('./superadmin/views/PaymentManagementView').then((m) => ({
+    default: m.PaymentManagementView,
   })),
 );
 
@@ -599,6 +610,8 @@ function AppShell() {
       switch (activeNav) {
         case 'learners':
           return <LearnersView />;
+        case 'payment-status':
+          return <AdminPaymentStatusView />;
         case 'masterfeedback':
           return <AdminMasterFeedbackView />;
         case 'smf-monitoring':
@@ -632,6 +645,12 @@ function AppShell() {
         case 'program-catalogue':
           return <ProgramCatalogueView />;
 
+        case 'payments':
+          return <PaymentManagementView mode="payments" />;
+
+        case 'payment-types':
+          return <PaymentManagementView mode="methods" />;
+
         case 'course-content':
           return <CourseContentView />;
 
@@ -640,6 +659,8 @@ function AppShell() {
 
         case 'learners':
           return <LearnersView />;
+        case 'payment-status':
+          return <AdminPaymentStatusView />;
 
         case 'tutors':
           return <TutorsView />;

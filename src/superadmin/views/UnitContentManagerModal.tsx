@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Layers, Plus, Trash2, Video, X } from 'lucide-react';
 import { superadminApi } from '../services/superadminApi';
+import { useSuperadminStore } from '../controllers/SuperadminContext';
 
 interface UnitContentItem {
   id: string;
@@ -20,6 +21,7 @@ export const UnitContentManagerModal: React.FC<{
   onClose: () => void;
   onNotify: (msg: string, tone?: 'success' | 'info') => void;
 }> = ({ isOpen, onClose, onNotify }) => {
+  const { hydrateSuperadminState } = useSuperadminStore();
   const [items, setItems] = useState<UnitContentItem[]>([]);
   const [programCode, setProgramCode] = useState('SHINE');
   const [unitNumber, setUnitNumber] = useState(1);
@@ -32,9 +34,13 @@ export const UnitContentManagerModal: React.FC<{
   const [videoUrl, setVideoUrl] = useState('');
   const [audioUrl, setAudioUrl] = useState('');
   const [pptUrl, setPptUrl] = useState('');
+  const [durationLabel, setDurationLabel] = useState('10 mins');
+  const [status, setStatus] = useState<'Published' | 'Draft'>('Published');
   const [quizQuestion, setQuizQuestion] = useState('');
   const [quizOptA, setQuizOptA] = useState('');
   const [quizOptB, setQuizOptB] = useState('');
+  const [quizOptC, setQuizOptC] = useState('');
+  const [quizOptD, setQuizOptD] = useState('');
   const [quizAnswerIdx, setQuizAnswerIdx] = useState(0);
   const [saving, setSaving] = useState(false);
 
@@ -60,9 +66,18 @@ export const UnitContentManagerModal: React.FC<{
     if (!title.trim() || !unitTitle.trim()) return;
     setSaving(true);
     try {
+      const options = [quizOptA, quizOptB, quizOptC, quizOptD]
+        .map((opt) => opt.trim())
+        .filter(Boolean);
       const embeddedQuiz =
-        quizQuestion.trim() && quizOptA.trim() && quizOptB.trim()
-          ? [{ question: quizQuestion.trim(), options: [quizOptA.trim(), quizOptB.trim()], answerIndex: quizAnswerIdx }]
+        quizQuestion.trim() && options.length >= 2
+          ? [
+              {
+                question: quizQuestion.trim(),
+                options,
+                answerIndex: Math.min(quizAnswerIdx, options.length - 1),
+              },
+            ]
           : [];
       const res = await superadminApi.createLearningContent({
         programCode,
@@ -77,10 +92,14 @@ export const UnitContentManagerModal: React.FC<{
         audioUrl: audioUrl.trim(),
         pptUrl: pptUrl.trim(),
         embeddedQuiz,
-        status: 'Published',
+        durationLabel: durationLabel.trim() || '10 mins',
+        status,
       });
       if (res?.success) {
-        onNotify(`Unit content "${title.trim()}" published to Student LearnSpace.`, 'success');
+        onNotify(
+          `Unit content "${title.trim()}" saved (${status}).`,
+          'success'
+        );
         setTitle('');
         setDescription('');
         setLearningObjectives('');
@@ -88,10 +107,16 @@ export const UnitContentManagerModal: React.FC<{
         setVideoUrl('');
         setAudioUrl('');
         setPptUrl('');
+        setDurationLabel('10 mins');
+        setStatus('Published');
         setQuizQuestion('');
         setQuizOptA('');
         setQuizOptB('');
+        setQuizOptC('');
+        setQuizOptD('');
+        setQuizAnswerIdx(0);
         load();
+        hydrateSuperadminState();
       }
     } catch {
       onNotify('Failed to save unit content.', 'info');
@@ -105,6 +130,7 @@ export const UnitContentManagerModal: React.FC<{
       await superadminApi.deleteLearningContent(id);
       setItems((prev) => prev.filter((i) => i.id !== id));
       onNotify('Unit content removed.', 'info');
+      hydrateSuperadminState();
     } catch {
       onNotify('Failed to delete content.', 'info');
     }
@@ -224,99 +250,139 @@ export const UnitContentManagerModal: React.FC<{
               />
             </div>
 
-            {(contentType === 'watch_explore' || contentType === 'smartbook') && (
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Video URL (MP4 / Embed)
-                </label>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Duration</label>
                 <input
                   type="text"
-                  value={videoUrl}
-                  onChange={(e) => setVideoUrl(e.target.value)}
-                  placeholder="https://... or /media/unit1.mp4"
+                  value={durationLabel}
+                  onChange={(e) => setDurationLabel(e.target.value)}
+                  placeholder="e.g. 12 mins"
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
                 />
               </div>
-            )}
-
-            {contentType === 'gamified' && (
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Presentation / PPT URL
-                </label>
-                <input
-                  type="text"
-                  value={pptUrl}
-                  onChange={(e) => setPptUrl(e.target.value)}
-                  placeholder="https://... (PPT / Slide deck)"
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Publish Status</label>
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as 'Published' | 'Draft')}
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
-                />
+                >
+                  <option value="Published">Published (Visible to Students)</option>
+                  <option value="Draft">Draft (Hidden)</option>
+                </select>
               </div>
-            )}
+            </div>
 
-            {contentType === 'smartbook' && (
-              <div className="grid grid-cols-2 gap-2.5">
+            <div className="p-3 rounded-lg bg-white border border-slate-200/80 space-y-2.5">
+              <p className="text-[11px] font-bold text-slate-700">
+                Multimodal Media Resources (Fill any combination)
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Audio URL</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Video URL (YouTube / MP4)
+                  </label>
+                  <input
+                    type="text"
+                    value={videoUrl}
+                    onChange={(e) => setVideoUrl(e.target.value)}
+                    placeholder="https://youtu.be/..."
+                    className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Audio URL (MP3 / Narration)
+                  </label>
                   <input
                     type="text"
                     value={audioUrl}
                     onChange={(e) => setAudioUrl(e.target.value)}
-                    placeholder="https://... (MP3 / Audio Narration)"
+                    placeholder="https://... (.mp3 / .wav)"
                     className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Smartbook Text</label>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Presentation / PPT URL
+                  </label>
                   <input
                     type="text"
-                    value={bodyText}
-                    onChange={(e) => setBodyText(e.target.value)}
-                    placeholder="Internal multimodal reading content..."
+                    value={pptUrl}
+                    onChange={(e) => setPptUrl(e.target.value)}
+                    placeholder="https://... (PPT / Slide deck)"
                     className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
                   />
                 </div>
               </div>
-            )}
+            </div>
 
-            {(contentType === 'gamified' || contentType === 'smartbook') && (
-              <div className="p-3 rounded-lg bg-white border border-slate-200/80 space-y-2">
-                <p className="text-[11px] font-bold text-indigo-700">
-                  {contentType === 'gamified' ? 'Embedded Mid-Lesson Quiz (Optional)' : 'Smartbook Competency Check (Optional)'}
-                </p>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Reading Notes / Transcript / Smartbook Text
+              </label>
+              <textarea
+                value={bodyText}
+                onChange={(e) => setBodyText(e.target.value)}
+                rows={3}
+                placeholder="Key takeaways, video transcript, or reading material..."
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
+              />
+            </div>
+
+            <div className="p-3 rounded-lg bg-white border border-slate-200/80 space-y-2">
+              <p className="text-[11px] font-bold text-indigo-700">
+                Embedded Quiz / Competency Check (Optional)
+              </p>
+              <input
+                type="text"
+                value={quizQuestion}
+                onChange={(e) => setQuizQuestion(e.target.value)}
+                placeholder="Short quiz question..."
+                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
+              />
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 <input
                   type="text"
-                  value={quizQuestion}
-                  onChange={(e) => setQuizQuestion(e.target.value)}
-                  placeholder="Short quiz question..."
-                  className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
+                  value={quizOptA}
+                  onChange={(e) => setQuizOptA(e.target.value)}
+                  placeholder="Option A"
+                  className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
                 />
-                <div className="grid grid-cols-3 gap-2">
-                  <input
-                    type="text"
-                    value={quizOptA}
-                    onChange={(e) => setQuizOptA(e.target.value)}
-                    placeholder="Option A"
-                    className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
-                  />
-                  <input
-                    type="text"
-                    value={quizOptB}
-                    onChange={(e) => setQuizOptB(e.target.value)}
-                    placeholder="Option B"
-                    className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
-                  />
-                  <select
-                    value={quizAnswerIdx}
-                    onChange={(e) => setQuizAnswerIdx(Number(e.target.value))}
-                    className="px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
-                  >
-                    <option value={0}>Answer: A</option>
-                    <option value={1}>Answer: B</option>
-                  </select>
-                </div>
+                <input
+                  type="text"
+                  value={quizOptB}
+                  onChange={(e) => setQuizOptB(e.target.value)}
+                  placeholder="Option B"
+                  className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
+                />
+                <input
+                  type="text"
+                  value={quizOptC}
+                  onChange={(e) => setQuizOptC(e.target.value)}
+                  placeholder="Option C (opt)"
+                  className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
+                />
+                <input
+                  type="text"
+                  value={quizOptD}
+                  onChange={(e) => setQuizOptD(e.target.value)}
+                  placeholder="Option D (opt)"
+                  className="px-2.5 py-1.5 text-xs rounded-lg border border-slate-200"
+                />
+                <select
+                  value={quizAnswerIdx}
+                  onChange={(e) => setQuizAnswerIdx(Number(e.target.value))}
+                  className="px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-white"
+                >
+                  <option value={0}>Answer: A</option>
+                  <option value={1}>Answer: B</option>
+                  <option value={2}>Answer: C</option>
+                  <option value={3}>Answer: D</option>
+                </select>
               </div>
-            )}
+            </div>
 
             <div className="flex justify-end">
               <button

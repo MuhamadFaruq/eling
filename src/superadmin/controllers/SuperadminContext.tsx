@@ -142,12 +142,12 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
 
   const versionsRef = useRef<Record<string, number>>({});
-  const hydratedRef = useRef(false);
+  const hydratingRef = useRef(false);
 
-  // Lazy-hydrate persisted Superadmin collections ONLY when invoked by the superadmin portal
+  // Hydrate persisted Superadmin collections whenever invoked by the superadmin portal
   const hydrateSuperadminState = useCallback(() => {
-    if (hydratedRef.current) return;
-    hydratedRef.current = true;
+    if (hydratingRef.current) return;
+    hydratingRef.current = true;
 
     superadminApi
       .getState()
@@ -213,6 +213,13 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
             enrolled: Number(p?.enrolled ?? p?.learners ?? 0),
             institutions: Number(p?.institutions || 1),
             status: p?.status || 'Active',
+            price: Number(p?.price ?? 0),
+            discountPrice:
+              p?.discountPrice !== undefined && p?.discountPrice !== null
+                ? Number(p.discountPrice)
+                : null,
+            currency: String(p?.currency || 'IDR'),
+            billingCycle: String(p?.billingCycle || 'Per Program'),
             lastUpdatedDate: String(p?.lastUpdatedDate || 'Live DB'),
             lastUpdatedTime: String(p?.lastUpdatedTime || 'Synced'),
           }));
@@ -293,8 +300,9 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           rawSetCatalogCategories(nextCat);
         }
       })
-      .catch(() => {
-        hydratedRef.current = false;
+      .catch(() => {})
+      .finally(() => {
+        hydratingRef.current = false;
       });
   }, []);
 

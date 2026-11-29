@@ -768,6 +768,12 @@ export async function initializeDatabase() {
 
     // Ensure multi-tenant institution_id columns on Admin & remaining LMS tables
     await ensureColumn(conn, 'programs', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'programs', 'price', 'DECIMAL(12,2) NOT NULL DEFAULT 0');
+    await ensureColumn(conn, 'programs', 'discount_price', 'DECIMAL(12,2) DEFAULT NULL');
+    await ensureColumn(conn, 'programs', 'currency', "VARCHAR(10) NOT NULL DEFAULT 'IDR'");
+    await ensureColumn(conn, 'programs', 'billing_cycle', "VARCHAR(50) NOT NULL DEFAULT 'Per Program'");
+    await ensureColumn(conn, 'program_payments', 'class_name', "VARCHAR(255) NOT NULL DEFAULT ''");
+    await ensureColumn(conn, 'program_payments', 'student_count', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'courses', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'courses', 'program_code', "VARCHAR(50) DEFAULT 'SHINE'");
     await ensureColumn(conn, 'courses', 'assigned_teacher', 'VARCHAR(255) DEFAULT NULL');
@@ -779,6 +785,41 @@ export async function initializeDatabase() {
     );
 
     // Fase 1 PRD Tables: units, student_programs, teacher_proposals
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS program_payments (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255) NOT NULL,
+        program_code VARCHAR(50) NOT NULL,
+        program_name VARCHAR(255) NOT NULL,
+        amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+        currency VARCHAR(10) NOT NULL DEFAULT 'IDR',
+        payment_method VARCHAR(100) DEFAULT 'Bank Transfer',
+        payment_proof_note VARCHAR(500) DEFAULT NULL,
+        status ENUM('Pending', 'Approved', 'Rejected') DEFAULT 'Pending',
+        reviewed_by VARCHAR(255) DEFAULT NULL,
+        reviewed_at TIMESTAMP NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_pp_inst_status (institution_id, status),
+        INDEX idx_pp_email (student_email)
+      ) ENGINE=InnoDB;
+    `);
+
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS payment_methods (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(100) NOT NULL,
+        account_number VARCHAR(100) DEFAULT '',
+        account_holder VARCHAR(150) DEFAULT '',
+        instructions VARCHAR(500) DEFAULT '',
+        is_active TINYINT(1) DEFAULT 1,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_pm_inst (institution_id)
+      ) ENGINE=InnoDB;
+    `);
     await conn.query(`
       CREATE TABLE IF NOT EXISTS units (
         id INT AUTO_INCREMENT PRIMARY KEY,
@@ -1137,6 +1178,18 @@ export async function initializeDatabase() {
 
     logger.success('All enterprise database tables & indexes verified.');
 
+    // Ensure users.role ENUM includes 'student' for older local schemas
+    const [roleColRows]: any = await conn.query(
+      `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'`
+    );
+    if (roleColRows.length > 0 && !String(roleColRows[0].COLUMN_TYPE).includes("'student'")) {
+      await conn.query(
+        `ALTER TABLE users MODIFY COLUMN role ENUM('admin', 'program_manager', 'tutor', 'superadmin', 'student') DEFAULT 'student'`
+      );
+      logger.info("Migrated users.role ENUM to include 'student'.");
+    }
+
     // 3. Seed users & initial data
     await seedUsers(conn);
     await seedTables(conn);
@@ -1150,73 +1203,39 @@ export async function initializeDatabase() {
 }
 
 async function seedUsers(conn: any) {
-  const [userRows]: any = await conn.query('SELECT COUNT(*) as count FROM users');
-  if (userRows[0].count === 0) {
-    if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
+    const [userRows]: any = await conn.query('SELECT COUNT(*) as count FROM users');
+    if (userRows[0].count === 0) {
       logger.info('Production mode: skipping default demo user seeding (set ALLOW_DEMO_SEED=true to seed demo accounts).');
-      return;
     }
-    logger.info('Seeding default administrator accounts...');
-    
-    // Hash passwords
-    const adminPasswordHash = await bcrypt.hash('password123', 10);
-    const superadminPasswordHash = await bcrypt.hash('admin123', 10);
-    const studentPasswordHash = await bcrypt.hash('student123', 10);
-    const tutorPasswordHash = await bcrypt.hash('tutor123', 10);
+    return;
+  }
 
-    // Karin Sari Saputra (Program Manager / Admin)
-    await conn.query(
-      `INSERT INTO users (name, email, password_hash, role, avatar_url, phone, institution_id, is_active)
-       VALUES (?, ?, ?, 'admin', ?, ?, 1, 1)`,
-      [
-        'Karin Sari Saputra',
-        'karin@ush.ac.id',
-        adminPasswordHash,
-        '/image/superadmin/avatar-karin.png',
-        '+62 812-3456-7890',
-      ]
+  // Hash passwords
+  const adminPasswordHash = await bcrypt.hash('password123', 10);
+  const superadminPasswordHash = await bcrypt.hash('admin123', 10);
+  const studentPasswordHash = await bcrypt.hash('student123', 10);
+  const tutorPasswordHash = await bcrypt.hash('tutor123', 10);
+
+  const demoUsers = [
+    ['Karin Sari Saputra', 'karin@ush.ac.id', adminPasswordHash, 'admin', '/image/superadmin/avatar-karin.png', '+62 812-3456-7890'],
+    ['Dr. Maya Lin, M.Hum.', 'maya@tutor.ush.ac.id', tutorPasswordHash, 'tutor', '/image/avatar-tutor-1.png', '+62 812-9988-7766'],
+    ['Super Administrator', 'superadmin@elingway.id', superadminPasswordHash, 'superadmin', '/image/ush-logo.png', '+62 811-0000-9999'],
+    ['Rina Wijaya', 'rina@student.ush.ac.id', studentPasswordHash, 'student', '/image/avatar-rina.png', '+62 813-1122-3344'],
+  ];
+
+  let inserted = 0;
+  for (const [name, email, passwordHash, role, avatarUrl, phone] of demoUsers) {
+    const [result]: any = await conn.query(
+      `INSERT IGNORE INTO users (name, email, password_hash, role, avatar_url, phone, institution_id, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, 1, 1)`,
+      [name, email, passwordHash, role, avatarUrl, phone]
     );
+    if (result.affectedRows > 0) inserted++;
+  }
 
-    // Tutor / Teacher user (Dr. Maya Lin)
-    await conn.query(
-      `INSERT INTO users (name, email, password_hash, role, avatar_url, phone, institution_id, is_active)
-       VALUES (?, ?, ?, 'tutor', ?, ?, 1, 1)`,
-      [
-        'Dr. Maya Lin, M.Hum.',
-        'maya@tutor.ush.ac.id',
-        tutorPasswordHash,
-        '/image/avatar-tutor-1.png',
-        '+62 812-9988-7766',
-      ]
-    );
-
-    // Superadmin user
-    await conn.query(
-      `INSERT INTO users (name, email, password_hash, role, avatar_url, phone, institution_id, is_active)
-       VALUES (?, ?, ?, 'superadmin', ?, ?, 1, 1)`,
-      [
-        'Super Administrator',
-        'superadmin@elingway.id',
-        superadminPasswordHash,
-        '/image/ush-logo.png',
-        '+62 811-0000-9999',
-      ]
-    );
-
-    // Student user (Rina Wijaya)
-    await conn.query(
-      `INSERT INTO users (name, email, password_hash, role, avatar_url, phone, institution_id, is_active)
-       VALUES (?, ?, ?, 'student', ?, ?, 1, 1)`,
-      [
-        'Rina Wijaya',
-        'rina@student.ush.ac.id',
-        studentPasswordHash,
-        '/image/avatar-rina.png',
-        '+62 813-1122-3344',
-      ]
-    );
-
-    logger.success('Seeded users: karin@ush.ac.id, superadmin@elingway.id, rina@student.ush.ac.id, and maya@tutor.ush.ac.id');
+  if (inserted > 0) {
+    logger.success('Seeded demo users: karin@ush.ac.id, superadmin@elingway.id, rina@student.ush.ac.id, and maya@tutor.ush.ac.id');
   }
 }
 

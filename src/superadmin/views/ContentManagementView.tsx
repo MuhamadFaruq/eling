@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   BookOpen,
@@ -7,14 +7,19 @@ import {
   Clock,
   CloudUpload,
   Download,
+  ExternalLink,
   FileText,
   Folder,
+  Headphones,
   Mic,
+  PlayCircle,
   Plus,
   Puzzle,
   Tag,
+  Trash2,
   Upload,
   Video,
+  X,
 } from 'lucide-react';
 import { uploadBinaryFile } from '../../lib/apiClient';
 import { downloadCsv } from '../../lib/downloadCsv';
@@ -42,6 +47,7 @@ import {
 import { CategoryManagerModal } from './CategoryManagerModal';
 import { TeacherProposalsPanel } from './TeacherProposalsPanel';
 import { UnitContentManagerModal } from './UnitContentManagerModal';
+import { superadminApi } from '../services/superadminApi';
 
 type ContentTab =
   | 'all'
@@ -83,7 +89,51 @@ export const ContentManagementView: React.FC = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isUnitContentModalOpen, setIsUnitContentModalOpen] = useState(false);
+  const [courseContents, setCourseContents] = useState<any[]>([]);
+  const [loadingCourseContents, setLoadingCourseContents] = useState(false);
+  const [previewContentId, setPreviewContentId] = useState<string | null>(null);
+  const [previewCategoryTab, setPreviewCategoryTab] = useState<
+    'all' | 'watch_explore' | 'gamified' | 'smartbook'
+  >('all');
   const [activeTab, setActiveTab] = useState<ContentTab>('all');
+
+  const selectedCourse = useMemo(
+    () => records.find((r) => r.id === selectedId) || null,
+    [records, selectedId]
+  );
+
+  const selectedProgramCode = useMemo(() => {
+    const prog = String(selectedCourse?.program || '').toUpperCase();
+    if (prog.includes('GLORY')) return 'GLORY';
+    if (prog.includes('TRIUMPH')) return 'TRIUMPH';
+    if (prog.includes('EXCLUSIVE')) return 'EXCLUSIVE';
+    if (prog.includes('SHINE')) return 'SHINE';
+    return '';
+  }, [selectedCourse]);
+
+  useEffect(() => {
+    if (!selectedCourse) {
+      setCourseContents([]);
+      setPreviewContentId(null);
+      setPreviewCategoryTab('all');
+      return;
+    }
+    setLoadingCourseContents(true);
+    superadminApi
+      .getLearningContents(
+        selectedProgramCode ? { programCode: selectedProgramCode } : undefined
+      )
+      .then((res) => {
+        if (res?.success && Array.isArray(res.data)) {
+          setCourseContents(res.data);
+          setPreviewContentId(res.data[0]?.id ?? null);
+        } else {
+          setCourseContents([]);
+        }
+      })
+      .catch(() => setCourseContents([]))
+      .finally(() => setLoadingCourseContents(false));
+  }, [selectedCourse, selectedProgramCode, isUnitContentModalOpen]);
   const [programFilter, setProgramFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -666,6 +716,309 @@ export const ContentManagementView: React.FC = () => {
         onClose={() => setIsUnitContentModalOpen(false)}
         onNotify={notify}
       />
+      {selectedCourse && (
+        <div className="fixed inset-0 z-40 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700">
+                    {selectedCourse.program}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
+                    {selectedCourse.status}
+                  </span>
+                </div>
+                <h3 className="text-base font-extrabold text-slate-800 mt-1">
+                  {selectedCourse.title} — Unit Contents &amp; Preview
+                </h3>
+                <p className="text-xs text-slate-500">{selectedCourse.description}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsUnitContentModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Content</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4">
+              {/* 3 LearnSpace Category Tabs */}
+              <div className="flex flex-wrap items-center gap-1.5 bg-slate-50 p-1.5 rounded-xl border border-slate-100">
+                {(
+                  [
+                    { id: 'all', label: `All (${courseContents.length})` },
+                    {
+                      id: 'watch_explore',
+                      label: `Watch & Explore (${courseContents.filter((c) => c.contentType === 'watch_explore').length})`,
+                    },
+                    {
+                      id: 'gamified',
+                      label: `Gamified (${courseContents.filter((c) => c.contentType === 'gamified').length})`,
+                    },
+                    {
+                      id: 'smartbook',
+                      label: `SmartBook (${courseContents.filter((c) => c.contentType === 'smartbook').length})`,
+                    },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setPreviewCategoryTab(tab.id);
+                      const firstMatch =
+                        tab.id === 'all'
+                          ? courseContents[0]
+                          : courseContents.find((c) => c.contentType === tab.id);
+                      setPreviewContentId(firstMatch?.id ?? null);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                      previewCategoryTab === tab.id
+                        ? 'bg-white text-emerald-700 shadow-xs border border-emerald-200/70'
+                        : 'text-slate-500 hover:text-slate-700'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                {/* Left: List of Unit Contents inside this Course */}
+                {(() => {
+                  const filteredCourseContents =
+                    previewCategoryTab === 'all'
+                      ? courseContents
+                      : courseContents.filter((c) => c.contentType === previewCategoryTab);
+                  const categoryMeta = (type: string) =>
+                    type === 'watch_explore'
+                      ? { label: 'Watch & Explore', cls: 'bg-blue-50 text-blue-700' }
+                      : type === 'gamified'
+                        ? { label: 'Gamified', cls: 'bg-purple-50 text-purple-700' }
+                        : { label: 'SmartBook', cls: 'bg-teal-50 text-teal-700' };
+
+                  return (
+                    <>
+                      <div className="md:col-span-5 space-y-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                          Content List ({filteredCourseContents.length})
+                        </p>
+                        {loadingCourseContents ? (
+                          <p className="text-xs text-slate-400 py-4">Loading contents...</p>
+                        ) : filteredCourseContents.length === 0 ? (
+                          <div className="p-4 rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+                            No unit contents in this category for{' '}
+                            <strong>{selectedProgramCode || selectedCourse.program}</strong> yet.
+                            Click <strong>Add Content</strong> above to add one.
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            {filteredCourseContents.map((item) => {
+                              const isActive = item.id === previewContentId;
+                              const meta = categoryMeta(item.contentType);
+                              return (
+                                <div
+                                  key={item.id}
+                                  onClick={() => setPreviewContentId(item.id)}
+                                  className={`p-3 rounded-xl border cursor-pointer transition-all flex items-start justify-between gap-2 ${
+                                    isActive
+                                      ? 'bg-emerald-50/70 border-emerald-300'
+                                      : 'bg-slate-50/60 border-slate-200/70 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  <div className="min-w-0 space-y-1">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="text-[10px] font-bold text-slate-600">
+                                        Unit {item.unitNumber}
+                                      </span>
+                                      <span
+                                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${meta.cls}`}
+                                      >
+                                        {meta.label}
+                                      </span>
+                                    </div>
+                                    <p className="text-xs font-extrabold text-slate-800 truncate">
+                                      {item.title}
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 truncate">
+                                      {item.unitTitle} · {item.durationLabel} · {item.status}
+                                    </p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={async (e) => {
+                                      e.stopPropagation();
+                                      await superadminApi.deleteLearningContent(item.id);
+                                      setCourseContents((prev) =>
+                                        prev.filter((c) => c.id !== item.id)
+                                      );
+                                      notify(`Removed "${item.title}".`, 'info');
+                                    }}
+                                    className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                                    title="Delete content"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Right: Live Preview of Selected Content */}
+                      <div className="md:col-span-7 bg-slate-50/80 rounded-xl border border-slate-100 p-4 space-y-3">
+                        {(() => {
+                          const active =
+                            filteredCourseContents.find((c) => c.id === previewContentId) ||
+                            filteredCourseContents[0];
+                          if (!active) {
+                            return (
+                              <div className="h-full flex items-center justify-center text-xs text-slate-400 py-10">
+                                Select a content item on the left to preview it.
+                              </div>
+                            );
+                          }
+                          const meta = categoryMeta(active.contentType);
+                          const mediaUrl = active.videoUrl || active.pptUrl || '';
+                          const ytMatch = String(mediaUrl).match(
+                            /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([A-Za-z0-9_-]{6,})/
+                          );
+                          const ytEmbed = ytMatch?.[1]
+                            ? `https://www.youtube.com/embed/${ytMatch[1]}`
+                            : null;
+                          return (
+                            <>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="space-y-1">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${meta.cls}`}
+                                    >
+                                      {meta.label}
+                                    </span>
+                                    <span className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                                      {active.programCode} · Unit {active.unitNumber} ·{' '}
+                                      {active.durationLabel}
+                                    </span>
+                                  </div>
+                                  <h4 className="text-sm font-extrabold text-slate-800">
+                                    {active.title}
+                                  </h4>
+                                </div>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white border border-slate-200 text-slate-700">
+                                  {active.status}
+                                </span>
+                              </div>
+
+                              {ytEmbed && (
+                                <div className="w-full aspect-video rounded-xl overflow-hidden bg-slate-900 border border-slate-200">
+                                  <iframe
+                                    src={ytEmbed}
+                                    title={active.title}
+                                    className="w-full h-full"
+                                    allowFullScreen
+                                  />
+                                </div>
+                              )}
+
+                              {active.description && (
+                                <p className="text-xs text-slate-600">{active.description}</p>
+                              )}
+
+                              {active.learningObjectives && (
+                                <div className="p-2.5 rounded-lg bg-white border border-emerald-100 text-xs">
+                                  <p className="text-[10px] font-bold uppercase text-emerald-700">
+                                    Learning Objectives
+                                  </p>
+                                  <p className="text-slate-700 mt-1 whitespace-pre-line">
+                                    {active.learningObjectives}
+                                  </p>
+                                </div>
+                              )}
+
+                              {active.bodyText && (
+                                <div className="p-2.5 rounded-lg bg-white border border-slate-200/80 text-xs text-slate-700 whitespace-pre-line">
+                                  {active.bodyText}
+                                </div>
+                              )}
+
+                              {Array.isArray(active.embeddedQuiz) &&
+                                active.embeddedQuiz.length > 0 && (
+                                  <div className="p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-100 text-xs space-y-1">
+                                    <p className="text-[10px] font-bold uppercase text-indigo-700">
+                                      Embedded Quiz
+                                    </p>
+                                    <p className="font-bold text-indigo-950">
+                                      {active.embeddedQuiz[0].question}
+                                    </p>
+                                    <p className="text-[11px] text-indigo-700">
+                                      Options:{' '}
+                                      {(active.embeddedQuiz[0].options || []).join(' · ')}
+                                    </p>
+                                  </div>
+                                )}
+
+                              <div className="flex flex-wrap gap-2">
+                                {active.videoUrl && (
+                                  <a
+                                    href={active.videoUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-blue-700"
+                                  >
+                                    <PlayCircle className="w-3.5 h-3.5" /> Video{' '}
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                                {active.audioUrl && (
+                                  <a
+                                    href={active.audioUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-purple-700"
+                                  >
+                                    <Headphones className="w-3.5 h-3.5" /> Audio{' '}
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                                {active.pptUrl && (
+                                  <a
+                                    href={active.pptUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-amber-700"
+                                  >
+                                    <FileText className="w-3.5 h-3.5" /> PPT{' '}
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                )}
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {metaEdit ? (
         <form
           onSubmit={(event) => {

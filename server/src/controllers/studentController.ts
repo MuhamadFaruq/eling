@@ -963,18 +963,44 @@ export const studentController = {
 
   getLearnSpace: asyncHandler(async (req: Request, res: Response) => {
     const { email, institutionId } = resolveStudentIdentity(req);
-    const [courses]: any = await pool.query(
-      "SELECT id, title, category, program, description, units_count, materials_count, thumbnail FROM courses WHERE institution_id = ? AND status = 'Published' ORDER BY id ASC LIMIT 50",
+    const [assignedRows]: any = await pool.query(
+      'SELECT DISTINCT program_code FROM student_programs WHERE institution_id = ? AND LOWER(student_email) = LOWER(?)',
+      [institutionId, email]
+    );
+    const [paymentRows]: any = await pool.query(
+      'SELECT program_code, program_name, amount, currency, status FROM program_payments WHERE institution_id = ? AND LOWER(student_email) = LOWER(?) ORDER BY id DESC',
+      [institutionId, email]
+    );
+    const approvedCodes = assignedRows.map((r: any) => String(r.program_code || '').toUpperCase()).filter(Boolean);
+
+    const [allCourses]: any = await pool.query(
+      "SELECT id, title, category, program, program_code, description, units_count, materials_count, thumbnail FROM courses WHERE institution_id = ? AND status = 'Published' ORDER BY id ASC LIMIT 50",
       [institutionId]
     );
     const [materials]: any = await pool.query(
       'SELECT id, title, program, class_code, material_type, file_size, updated_label, icon_type, file_id FROM teacher_materials WHERE institution_id = ? ORDER BY id DESC LIMIT 50',
       [institutionId]
     );
-    const [contentRows]: any = await pool.query(
+    const [allContentRows]: any = await pool.query(
       "SELECT * FROM learning_contents WHERE institution_id = ? AND status = 'Published' ORDER BY unit_number ASC, id ASC LIMIT 200",
       [institutionId]
     );
+
+    const courses =
+      approvedCodes.length > 0
+        ? allCourses.filter((c: any) => {
+            const pCode = String(c.program_code || '').toUpperCase();
+            const pName = String(c.program || '').toUpperCase();
+            return approvedCodes.some((code: string) => pCode === code || pName.includes(code));
+          })
+        : [];
+
+    const contentRows =
+      approvedCodes.length > 0
+        ? allContentRows.filter((r: any) =>
+            approvedCodes.includes(String(r.program_code || '').toUpperCase())
+          )
+        : [];
     const [progressRows]: any = await pool.query(
       'SELECT content_id, status, quiz_score FROM student_unit_content_progress WHERE institution_id = ? AND student_email = ?',
       [institutionId, email]

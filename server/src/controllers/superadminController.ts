@@ -96,10 +96,18 @@ async function syncContentRecordsToMySql(contentList: any[]) {
   for (const item of contentList) {
     const rawId = String(item?.id || '').trim();
     const status = String(item?.status || '').trim();
-    if (!rawId.startsWith('db-crs-') || !allowedStatuses.has(status)) continue;
-    const courseId = Number(rawId.replace('db-crs-', ''));
-    if (!Number.isFinite(courseId) || courseId <= 0) continue;
-    await pool.query('UPDATE courses SET status = ? WHERE id = ?', [status, courseId]);
+    if (!allowedStatuses.has(status)) continue;
+
+    if (rawId.startsWith('db-crs-')) {
+      const courseId = Number(rawId.replace('db-crs-', ''));
+      if (!Number.isFinite(courseId) || courseId <= 0) continue;
+      await pool.query('UPDATE courses SET status = ? WHERE id = ?', [status, courseId]);
+    } else if (rawId.startsWith('db-lc-')) {
+      const lcId = Number(rawId.replace('db-lc-', ''));
+      if (!Number.isFinite(lcId) || lcId <= 0) continue;
+      const lcStatus = status === 'Draft' ? 'Draft' : status === 'Archived' ? 'Archived' : 'Published';
+      await pool.query('UPDATE learning_contents SET status = ? WHERE id = ?', [lcStatus, lcId]);
+    }
   }
 }
 
@@ -130,14 +138,21 @@ async function syncProgramsCollectionToMySql(programsList: any[]) {
     const status = p?.status === 'Draft' ? 'Planning' : p?.status === 'Archived' ? 'Completed' : 'Active';
     const learners = Number(p?.enrolled || p?.learners || 0);
     const tag = p?.type || 'Language Program';
+    const price = Math.max(0, Number(p?.price ?? 0) || 0);
+    const discountPrice =
+      p?.discountPrice !== undefined && p?.discountPrice !== null && p?.discountPrice !== ''
+        ? Math.max(0, Number(p.discountPrice) || 0)
+        : null;
+    const currency = String(p?.currency || 'IDR').slice(0, 10);
+    const billingCycle = String(p?.billingCycle || 'Per Program').slice(0, 50);
 
     if (rawId.startsWith('db-prog-')) {
       const dbId = Number(rawId.replace('db-prog-', ''));
       if (Number.isFinite(dbId) && dbId > 0) {
         incomingIds.add(dbId);
         await pool.query(
-          'UPDATE programs SET name = ?, code = ?, description = ?, status = ?, learners = ?, tag = ? WHERE id = ?',
-          [title, code, description, status, learners, tag, dbId]
+          'UPDATE programs SET name = ?, code = ?, description = ?, status = ?, learners = ?, tag = ?, price = ?, discount_price = ?, currency = ?, billing_cycle = ? WHERE id = ?',
+          [title, code, description, status, learners, tag, price, discountPrice, currency, billingCycle, dbId]
         );
         continue;
       }
@@ -151,14 +166,14 @@ async function syncProgramsCollectionToMySql(programsList: any[]) {
     if (existing) {
       incomingIds.add(existing.id);
       await pool.query(
-        'UPDATE programs SET name = ?, code = ?, description = ?, status = ?, learners = ?, tag = ? WHERE id = ?',
-        [title, code, description, status, learners, tag, existing.id]
+        'UPDATE programs SET name = ?, code = ?, description = ?, status = ?, learners = ?, tag = ?, price = ?, discount_price = ?, currency = ?, billing_cycle = ? WHERE id = ?',
+        [title, code, description, status, learners, tag, price, discountPrice, currency, billingCycle, existing.id]
       );
     } else {
       const [insertRes]: any = await pool.query(
-        `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description, institution_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-        [code, title, '2026 Academic Year', learners, status, 70, tag, 'emerald', description]
+        `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description, price, discount_price, currency, billing_cycle, institution_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+        [code, title, '2026 Academic Year', learners, status, 70, tag, 'emerald', description, price, discountPrice, currency, billingCycle]
       );
       incomingIds.add(insertRes.insertId);
     }
@@ -267,7 +282,26 @@ export const superadminController = {
       'SELECT * FROM programs ORDER BY id ASC LIMIT 200'
     );
     if (Array.isArray(dbPrograms) && dbPrograms.length > 0) {
-      const existingPrograms: any[] = Array.isArray(collections.programs) ? collections.programs : [];
+      const dbByTitle = new Map<string, any>();
+      for (const dp of dbPrograms) {
+        dbByTitle.set(String(dp.name || '').toLowerCase(), dp);
+      }
+      const existingPrograms: any[] = Array.isArray(collections.programs)
+        ? collections.programs.map((p: any) => {
+            const match = dbByTitle.get(String(p?.title || '').toLowerCase());
+            if (!match) return p;
+            return {
+              ...p,
+              price: Number(match.price ?? p.price ?? 0),
+              discountPrice:
+                match.discount_price !== null && match.discount_price !== undefined
+                  ? Number(match.discount_price)
+                  : p.discountPrice ?? null,
+              currency: match.currency || p.currency || 'IDR',
+              billingCycle: match.billing_cycle || p.billingCycle || 'Per Program',
+            };
+          })
+        : [];
       const seenTitles = new Set(existingPrograms.map((p: any) => String(p?.title || '').toLowerCase()));
       const mappedDbProgs = dbPrograms
         .filter((p: any) => !seenTitles.has(String(p.name || '').toLowerCase()))
@@ -284,6 +318,13 @@ export const superadminController = {
           enrolled: Number(p.learners || 0),
           institutions: 1,
           status: p.status === 'Planning' ? 'Draft' : 'Active',
+          price: Number(p.price ?? 0),
+          discountPrice:
+            p.discount_price !== null && p.discount_price !== undefined
+              ? Number(p.discount_price)
+              : null,
+          currency: p.currency || 'IDR',
+          billingCycle: p.billing_cycle || 'Per Program',
           lastUpdatedDate: 'Live DB',
           lastUpdatedTime: 'Synced',
         }));
@@ -1589,5 +1630,307 @@ export const superadminController = {
         'Support ticket created'
       )
     );
+  }),
+
+  // Program Payments & Course Access Approval
+  getPayments: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = req.user?.institutionId || 1;
+    const statusFilter = typeof req.query.status === 'string' ? req.query.status : '';
+    const params: any[] = [institutionId];
+    let where = 'WHERE institution_id = ?';
+    if (statusFilter && ['Pending', 'Approved', 'Rejected'].includes(statusFilter)) {
+      where += ' AND status = ?';
+      params.push(statusFilter);
+    }
+    const [rows]: any = await pool.query(
+      `SELECT * FROM program_payments ${where} ORDER BY id DESC LIMIT 300`,
+      params
+    );
+    const items = rows.map((r: any) => ({
+      id: String(r.id),
+      studentEmail: r.student_email,
+      studentName: r.student_name,
+      programCode: r.program_code,
+      programName: r.program_name,
+      className: r.class_name || '',
+      studentCount: Number(r.student_count || 1),
+      amount: Number(r.amount || 0),
+      currency: r.currency || 'IDR',
+      paymentMethod: r.payment_method || 'Bank Transfer',
+      paymentProofNote: r.payment_proof_note || '',
+      status: r.status || 'Pending',
+      reviewedBy: r.reviewed_by || null,
+      reviewedAt: r.reviewed_at || null,
+      createdAt: r.created_at,
+    }));
+    res.json(ApiResponse.ok(items));
+  }),
+
+  createPayment: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = req.user?.institutionId || 1;
+    const {
+      studentEmail,
+      studentName,
+      programCode,
+      programName,
+      amount,
+      currency,
+      paymentMethod,
+      paymentProofNote,
+    } = req.body || {};
+
+    if (!studentEmail || !studentName || !programCode) {
+      res.status(400).json({ success: false, message: 'studentEmail, studentName, and programCode are required' });
+      return;
+    }
+
+    const [progRows]: any = await pool.query(
+      `SELECT name, price, discount_price, currency FROM programs
+       WHERE institution_id = ? AND (UPPER(code) = UPPER(?) OR LOWER(name) = LOWER(?))
+       LIMIT 1`,
+      [institutionId, programCode, programName || programCode]
+    );
+    const prog = progRows[0];
+    const resolvedName = programName || prog?.name || `${programCode} Program`;
+    const resolvedAmount =
+      amount !== undefined && amount !== null && amount !== ''
+        ? Math.max(0, Number(amount) || 0)
+        : prog?.discount_price !== null && prog?.discount_price !== undefined
+          ? Number(prog.discount_price)
+          : Number(prog?.price ?? 0);
+    const resolvedCurrency = currency || prog?.currency || 'IDR';
+
+    const [result]: any = await pool.query(
+      `INSERT INTO program_payments
+       (student_email, student_name, program_code, program_name, amount, currency, payment_method, payment_proof_note, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)`,
+      [
+        String(studentEmail).trim().toLowerCase(),
+        String(studentName).trim(),
+        String(programCode).trim().toUpperCase(),
+        resolvedName,
+        resolvedAmount,
+        resolvedCurrency,
+        paymentMethod || 'Bank Transfer',
+        paymentProofNote || '',
+        institutionId,
+      ]
+    );
+
+    res.status(201).json(
+      ApiResponse.created({ id: String(result.insertId), status: 'Pending' }, 'Payment record created')
+    );
+  }),
+
+  approvePayment: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = req.user?.institutionId || 1;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ success: false, message: 'Invalid payment ID' });
+      return;
+    }
+
+    const [rows]: any = await pool.query(
+      'SELECT * FROM program_payments WHERE id = ? AND institution_id = ? LIMIT 1',
+      [id, institutionId]
+    );
+    if (rows.length === 0) {
+      res.status(404).json({ success: false, message: 'Payment record not found' });
+      return;
+    }
+    const payment = rows[0];
+    const reviewer = req.user?.name || 'Super Administrator';
+
+    await pool.query(
+      `UPDATE program_payments SET status = 'Approved', reviewed_by = ?, reviewed_at = NOW() WHERE id = ? AND institution_id = ?`,
+      [reviewer, id, institutionId]
+    );
+
+    // Grant student access to the program in student_programs
+    if (!String(payment.student_email || '').endsWith('@campus.local')) {
+      await pool.query(
+        `INSERT INTO student_programs (student_email, student_name, program_code, program_name, assigned_by, institution_id)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           student_name = VALUES(student_name),
+           program_name = VALUES(program_name),
+           assigned_by = VALUES(assigned_by)`,
+        [
+          payment.student_email,
+          payment.student_name,
+          payment.program_code,
+          payment.program_name,
+          reviewer,
+          institutionId,
+        ]
+      );
+    }
+
+    // If this payment covers a class/cohort, also unlock all learners in that class
+    if (payment.class_name) {
+      const [classLearners]: any = await pool.query(
+        `SELECT name, email FROM learners WHERE institution_id = ? AND LOWER(class_name) = LOWER(?)`,
+        [institutionId, payment.class_name]
+      );
+      for (const l of classLearners) {
+        if (!l.email) continue;
+        await pool.query(
+          `INSERT INTO student_programs (student_email, student_name, program_code, program_name, assigned_by, institution_id)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             student_name = VALUES(student_name),
+             program_name = VALUES(program_name),
+             assigned_by = VALUES(assigned_by)`,
+          [l.email, l.name, payment.program_code, payment.program_name, reviewer, institutionId]
+        );
+      }
+    }
+
+    await auditService.record({
+      userId: req.user?.id,
+      userName: reviewer,
+      userRole: req.user?.role || 'superadmin',
+      action: 'UPDATE',
+      resource: 'PROGRAM_PAYMENTS',
+      details: `Approved payment #${id} for ${payment.student_email} (${payment.program_code}) and unlocked course access`,
+      institutionId,
+    });
+
+    res.json(
+      ApiResponse.ok(
+        { id: String(id), status: 'Approved', accessGranted: true },
+        'Payment approved and course access unlocked for student'
+      )
+    );
+  }),
+
+  rejectPayment: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = req.user?.institutionId || 1;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ success: false, message: 'Invalid payment ID' });
+      return;
+    }
+
+    const [rows]: any = await pool.query(
+      'SELECT * FROM program_payments WHERE id = ? AND institution_id = ? LIMIT 1',
+      [id, institutionId]
+    );
+    if (rows.length === 0) {
+      res.status(404).json({ success: false, message: 'Payment record not found' });
+      return;
+    }
+    const payment = rows[0];
+    const reviewer = req.user?.name || 'Super Administrator';
+
+    await pool.query(
+      `UPDATE program_payments SET status = 'Rejected', reviewed_by = ?, reviewed_at = NOW() WHERE id = ? AND institution_id = ?`,
+      [reviewer, id, institutionId]
+    );
+
+    await pool.query(
+      `DELETE FROM student_programs WHERE institution_id = ? AND LOWER(student_email) = LOWER(?) AND program_code = ?`,
+      [institutionId, payment.student_email, payment.program_code]
+    );
+
+    await auditService.record({
+      userId: req.user?.id,
+      userName: reviewer,
+      userRole: req.user?.role || 'superadmin',
+      action: 'UPDATE',
+      resource: 'PROGRAM_PAYMENTS',
+      details: `Rejected payment #${id} for ${payment.student_email} (${payment.program_code})`,
+      institutionId,
+    });
+
+    res.json(
+      ApiResponse.ok(
+        { id: String(id), status: 'Rejected', accessGranted: false },
+        'Payment rejected and course access revoked'
+      )
+    );
+  }),
+
+  // Payment Methods / Types Management
+  getPaymentMethods: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = req.user?.institutionId || 1;
+    const [rows]: any = await pool.query(
+      'SELECT * FROM payment_methods WHERE institution_id = ? ORDER BY id DESC LIMIT 100',
+      [institutionId]
+    );
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => ({
+          id: String(r.id),
+          name: r.name,
+          accountNumber: r.account_number || '',
+          accountHolder: r.account_holder || '',
+          instructions: r.instructions || '',
+          isActive: Boolean(r.is_active),
+          createdAt: r.created_at,
+        }))
+      )
+    );
+  }),
+
+  createPaymentMethod: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = req.user?.institutionId || 1;
+    const { name, accountNumber, accountHolder, instructions } = req.body || {};
+    if (!name || !String(name).trim()) {
+      res.status(400).json({ success: false, message: 'Payment method name is required' });
+      return;
+    }
+    const [result]: any = await pool.query(
+      `INSERT INTO payment_methods (name, account_number, account_holder, instructions, is_active, institution_id)
+       VALUES (?, ?, ?, ?, 1, ?)`,
+      [
+        String(name).trim(),
+        String(accountNumber || '').trim(),
+        String(accountHolder || '').trim(),
+        String(instructions || '').trim(),
+        institutionId,
+      ]
+    );
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          name: String(name).trim(),
+          accountNumber: String(accountNumber || '').trim(),
+          accountHolder: String(accountHolder || '').trim(),
+          instructions: String(instructions || '').trim(),
+          isActive: true,
+        },
+        'Payment method added'
+      )
+    );
+  }),
+
+  togglePaymentMethod: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = req.user?.institutionId || 1;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ success: false, message: 'Invalid payment method ID' });
+      return;
+    }
+    await pool.query(
+      'UPDATE payment_methods SET is_active = NOT is_active WHERE id = ? AND institution_id = ?',
+      [id, institutionId]
+    );
+    res.json(ApiResponse.ok({ id: String(id) }, 'Payment method updated'));
+  }),
+
+  deletePaymentMethod: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = req.user?.institutionId || 1;
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ success: false, message: 'Invalid payment method ID' });
+      return;
+    }
+    await pool.query('DELETE FROM payment_methods WHERE id = ? AND institution_id = ?', [
+      id,
+      institutionId,
+    ]);
+    res.json(ApiResponse.ok({ id: String(id) }, 'Payment method deleted'));
   }),
 };

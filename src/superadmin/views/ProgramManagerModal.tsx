@@ -46,6 +46,10 @@ interface ProgramManagerModalProps {
       institutions: number;
       enrolled: number;
       status: ProgramStatus;
+      price: number;
+      discountPrice: number | null;
+      currency: string;
+      billingCycle: string;
     },
     courses?: CourseModuleItem[]
   ) => void;
@@ -86,6 +90,10 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
   const [status, setStatus] = useState<ProgramStatus>('Active');
   const [institutions, setInstitutions] = useState(1);
   const [enrolled, setEnrolled] = useState(0);
+  const [price, setPrice] = useState(0);
+  const [discountPrice, setDiscountPrice] = useState<string>('');
+  const [currency, setCurrency] = useState('IDR');
+  const [billingCycle, setBillingCycle] = useState('Per Program');
 
   // Course Syllabus / Modules
   const [courses, setCourses] = useState<CourseModuleItem[]>([]);
@@ -106,6 +114,14 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
       setStatus(program.status || 'Active');
       setInstitutions(Number(program.institutions || 1));
       setEnrolled(Number(program.enrolled || 0));
+      setPrice(Number(program.price ?? 0));
+      setDiscountPrice(
+        program.discountPrice !== undefined && program.discountPrice !== null
+          ? String(program.discountPrice)
+          : ''
+      );
+      setCurrency(program.currency || 'IDR');
+      setBillingCycle(program.billingCycle || 'Per Program');
 
       // Find initial related courses from store
       const related = contentRecords
@@ -135,6 +151,10 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
       setStatus('Active');
       setInstitutions(1);
       setEnrolled(0);
+      setPrice(0);
+      setDiscountPrice('');
+      setCurrency('IDR');
+      setBillingCycle('Per Program');
       setCourses([]);
     }
   }, [mode, program, isOpen, contentRecords]);
@@ -180,6 +200,11 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
         institutions: Math.max(1, Number(institutions) || 1),
         enrolled: Math.max(0, Number(enrolled) || 0),
         status,
+        price: Math.max(0, Number(price) || 0),
+        discountPrice:
+          discountPrice.trim() !== '' ? Math.max(0, Number(discountPrice) || 0) : null,
+        currency,
+        billingCycle,
       },
       courses
     );
@@ -351,6 +376,73 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
                     onChange={(e) => setEnrolled(Number(e.target.value))}
                     className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-purple-500"
                   />
+                </div>
+              </div>
+
+              {/* Pricing & Offer Management */}
+              <div className="p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-100 space-y-3">
+                <p className="text-xs font-extrabold text-emerald-900">
+                  Program Pricing &amp; Offer
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Regular Price (0 = Free)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="1000"
+                      value={price}
+                      onChange={(e) => setPrice(Math.max(0, Number(e.target.value) || 0))}
+                      placeholder="e.g. 1500000"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Promo / Discount Price (Optional)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="1000"
+                      value={discountPrice}
+                      onChange={(e) => setDiscountPrice(e.target.value)}
+                      placeholder="Leave empty if no promo"
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Currency
+                    </label>
+                    <select
+                      value={currency}
+                      onChange={(e) => setCurrency(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
+                    >
+                      <option value="IDR">IDR (Rp)</option>
+                      <option value="USD">USD ($)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Billing Cycle
+                    </label>
+                    <select
+                      value={billingCycle}
+                      onChange={(e) => setBillingCycle(e.target.value)}
+                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-500"
+                    >
+                      <option value="Per Program">Per Program (One-time)</option>
+                      <option value="Per Semester">Per Semester</option>
+                      <option value="Per Month">Per Month</option>
+                      <option value="Annual">Annual</option>
+                    </select>
+                  </div>
                 </div>
               </div>
             </div>

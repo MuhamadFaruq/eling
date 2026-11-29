@@ -57,4 +57,16 @@ router.delete('/exam-sections/:id', superadminController.deleteExamSection);
 router.post('/exam-questions', validate({ body: createExamQuestionSchema }), superadminController.createExamQuestion);
 router.delete('/exam-questions/:id', superadminController.deleteExamQuestion);
 
+// Program Payments & Course Access ACC
+router.get('/payments', superadminController.getPayments);
+router.post('/payments', superadminController.createPayment);
+router.patch('/payments/:id/approve', superadminController.approvePayment);
+router.patch('/payments/:id/reject', superadminController.rejectPayment);
+
+// Payment Methods / Types
+router.get('/payment-methods', superadminController.getPaymentMethods);
+router.post('/payment-methods', superadminController.createPaymentMethod);
+router.patch('/payment-methods/:id/toggle', superadminController.togglePaymentMethod);
+router.delete('/payment-methods/:id', superadminController.deletePaymentMethod);
+
 export default router;

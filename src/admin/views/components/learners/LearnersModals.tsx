@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
   PlusCircle,
@@ -18,12 +18,19 @@ import {
 import { LearnerItem, LearnerStatus } from '../../../models/learnersModel';
 import { NewLearnerInput } from '../../../controllers/useLearners';
 
+interface ClassRecordOption {
+  name: string;
+  program: string;
+  tutor: string;
+}
+
 interface AddLearnerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onAdd: (input: NewLearnerInput) => void;
   programOptions: string[];
   classOptions: string[];
+  classRecords?: ClassRecordOption[];
 }
 
 export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
@@ -32,16 +39,42 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
   onAdd,
   programOptions,
   classOptions,
+  classRecords = [],
 }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [program, setProgram] = useState(
-    programOptions.find((p) => p !== 'All Programs') ?? 'General English'
+    programOptions.find((p) => p !== 'All Programs') ?? 'GLORY Program'
   );
+
+  const matchingClasses = useMemo(() => {
+    const progLower = String(program || '').toLowerCase();
+    const progCode = progLower.split(' ')[0] || progLower;
+    if (classRecords.length > 0) {
+      return classRecords.filter((c) => {
+        const cProg = String(c.program || '').toLowerCase();
+        return cProg === progLower || (progCode.length >= 3 && cProg.includes(progCode));
+      });
+    }
+    return classOptions
+      .filter((c) => c !== 'All Classes')
+      .map((c) => ({ name: c, program: '', tutor: '' }));
+  }, [program, classRecords, classOptions]);
+
   const [classCode, setClassCode] = useState(
-    classOptions.find((c) => c !== 'All Classes') ?? 'GE-A1'
+    matchingClasses[0]?.name ?? 'Unassigned'
   );
   const [status, setStatus] = useState<LearnerStatus>('Active');
+
+  useEffect(() => {
+    if (matchingClasses.length > 0) {
+      if (!matchingClasses.some((c) => c.name === classCode)) {
+        setClassCode(matchingClasses[0]!.name);
+      }
+    } else {
+      setClassCode('Unassigned');
+    }
+  }, [matchingClasses, classCode]);
 
   if (!isOpen) return null;
 
@@ -131,13 +164,15 @@ export const AddLearnerModal: React.FC<AddLearnerModalProps> = ({
                 onChange={(e) => setClassCode(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
               >
-                {classOptions
-                  .filter((c) => c !== 'All Classes')
-                  .map((c) => (
-                    <option key={c} value={c}>
-                      {c}
+                {matchingClasses.length > 0 ? (
+                  matchingClasses.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.tutor ? `${c.name} (${c.tutor})` : c.name}
                     </option>
-                  ))}
+                  ))
+                ) : (
+                  <option value="Unassigned">Belum ada kelas untuk program ini</option>
+                )}
               </select>
             </div>
           </div>

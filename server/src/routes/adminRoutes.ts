@@ -128,4 +128,8 @@ router.get('/audit-logs', adminGuard, adminController.getAuditLogs);
 router.get('/support', staffGuard, adminController.getSupport);
 router.post('/support/tickets', staffGuard, validate({ body: createAdminTicketSchema }), adminController.createSupportTicket);
 
+// 14. Payment Status & Class/Cohort Payment Submission
+router.get('/payments', adminGuard, adminController.getPayments);
+router.post('/payments', adminGuard, adminController.submitPayment);
+
 export default router;

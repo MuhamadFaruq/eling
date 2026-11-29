@@ -34,6 +34,7 @@ export const LearnersView: React.FC = () => {
     setSearchQuery,
     programOptions,
     classOptions,
+    classRecords,
     draftProgram,
     setDraftProgram,
     draftClass,
@@ -162,6 +163,7 @@ export const LearnersView: React.FC = () => {
         onAdd={addLearner}
         programOptions={programOptions}
         classOptions={classOptions}
+        classRecords={classRecords}
       />
 
       <ImportCsvModal

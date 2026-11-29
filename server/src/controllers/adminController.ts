@@ -1407,4 +1407,157 @@ export const adminController = {
       description: description || '',
     }, 'Support ticket opened successfully'));
   }),
+
+  // 14. Payment Status & Class/Cohort Payment Submission
+  getPayments: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const [paymentRows]: any = await pool.query(
+      'SELECT * FROM program_payments WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
+      [institutionId]
+    );
+    const [methodRows]: any = await pool.query(
+      'SELECT id, name, account_number, account_holder, instructions FROM payment_methods WHERE institution_id = ? AND is_active = 1 ORDER BY id DESC',
+      [institutionId]
+    );
+    const [progRows]: any = await pool.query(
+      'SELECT id, code, name, price, discount_price, currency, billing_cycle FROM programs WHERE institution_id = ? ORDER BY id ASC',
+      [institutionId]
+    );
+    const [classRows]: any = await pool.query(
+      'SELECT id, name, program, tutor FROM classes WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
+      [institutionId]
+    );
+
+    res.json(
+      ApiResponse.ok({
+        payments: paymentRows.map((r: any) => ({
+          id: String(r.id),
+          studentEmail: r.student_email,
+          studentName: r.student_name,
+          programCode: r.program_code,
+          programName: r.program_name,
+          className: r.class_name || '',
+          studentCount: Number(r.student_count || 1),
+          amount: Number(r.amount || 0),
+          currency: r.currency || 'IDR',
+          paymentMethod: r.payment_method || 'Bank Transfer',
+          paymentProofNote: r.payment_proof_note || '',
+          status: r.status || 'Pending',
+          reviewedBy: r.reviewed_by || null,
+          reviewedAt: r.reviewed_at || null,
+          createdAt: r.created_at,
+        })),
+        paymentMethods: methodRows.map((m: any) => ({
+          id: String(m.id),
+          name: m.name,
+          accountNumber: m.account_number || '',
+          accountHolder: m.account_holder || '',
+          instructions: m.instructions || '',
+        })),
+        programs: progRows.map((p: any) => ({
+          id: String(p.id),
+          code: p.code,
+          name: p.name,
+          unitPrice:
+            p.discount_price !== null && p.discount_price !== undefined
+              ? Number(p.discount_price)
+              : Number(p.price ?? 0),
+          regularPrice: Number(p.price ?? 0),
+          currency: p.currency || 'IDR',
+          billingCycle: p.billing_cycle || 'Per Program',
+        })),
+        classes: classRows.map((c: any) => ({
+          id: String(c.id),
+          name: c.name,
+          program: c.program || '',
+          tutor: c.tutor || '',
+        })),
+      })
+    );
+  }),
+
+  submitPayment: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const {
+      programCode,
+      className,
+      studentCount,
+      studentName,
+      studentEmail,
+      paymentMethod,
+      paymentProofNote,
+    } = req.body || {};
+
+    if (!programCode || !String(className || '').trim()) {
+      res.status(400).json({
+        success: false,
+        message: 'programCode and className are required',
+      });
+      return;
+    }
+
+    const count = Math.max(1, Number(studentCount) || 1);
+    const [progRows]: any = await pool.query(
+      `SELECT code, name, price, discount_price, currency FROM programs
+       WHERE institution_id = ? AND (UPPER(code) = UPPER(?) OR LOWER(name) = LOWER(?))
+       LIMIT 1`,
+      [institutionId, programCode, programCode]
+    );
+    const prog = progRows[0];
+    const resolvedCode = prog?.code || String(programCode).trim().toUpperCase();
+    const resolvedName = prog?.name || `${resolvedCode} Program`;
+    const unitPrice =
+      prog?.discount_price !== null && prog?.discount_price !== undefined
+        ? Number(prog.discount_price)
+        : Number(prog?.price ?? 0);
+    const totalAmount = unitPrice * count;
+    const currency = prog?.currency || 'IDR';
+    const cleanClass = String(className).trim();
+    const actor = req.user?.name || 'Institution Admin';
+
+    const resolvedStudentName =
+      String(studentName || '').trim() || `Batch ${cleanClass} (${count} siswa)`;
+    const resolvedStudentEmail =
+      String(studentEmail || '').trim().toLowerCase() ||
+      `batch-${cleanClass.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@campus.local`;
+
+    const [result]: any = await pool.query(
+      `INSERT INTO program_payments
+       (student_email, student_name, program_code, program_name, class_name, student_count, amount, currency, payment_method, payment_proof_note, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?)`,
+      [
+        resolvedStudentEmail,
+        resolvedStudentName,
+        resolvedCode,
+        resolvedName,
+        cleanClass,
+        count,
+        totalAmount,
+        currency,
+        String(paymentMethod || 'Bank Transfer').trim(),
+        String(paymentProofNote || `Submitted by ${actor}`).trim(),
+        institutionId,
+      ]
+    );
+
+    await auditService.record({
+      action: 'CREATE',
+      resource: 'PROGRAM_PAYMENTS',
+      details: `Admin submitted payment #${result.insertId} for ${cleanClass} (${count} students, ${resolvedCode})`,
+      userName: actor,
+      institutionId,
+    });
+
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          status: 'Pending',
+          amount: totalAmount,
+          currency,
+        },
+        'Payment submitted for Superadmin ACC'
+      )
+    );
+  }),
 };
