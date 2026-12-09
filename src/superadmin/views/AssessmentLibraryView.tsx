@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,6 +6,7 @@ import {
   ChartColumn,
   ClipboardCheck,
   ClipboardList,
+  Download,
   FileQuestionMark,
   FileText,
   Gamepad2,
@@ -17,19 +18,18 @@ import {
   Settings2,
   Tag,
   Trophy,
-  Upload,
   Users,
   X,
   Shuffle,
   ListOrdered,
 } from 'lucide-react';
+import { downloadCsv } from '../../lib/downloadCsv';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { useTableControls } from '../controllers/useTableControls';
 import {
   AssessmentRecord,
   DifficultyLevel,
   assessmentSkillFilters,
-  sampleAssessmentPreview,
 } from '../models/superadminModel';
 import {
   Badge,
@@ -47,6 +47,8 @@ import {
 import { CategoryManagerModal } from './CategoryManagerModal';
 import { QuestionSectionBuilderModal } from './QuestionSectionBuilderModal';
 import { AccAssessmentModal, AccAssessmentConfig } from './AccAssessmentModal';
+import { RubricManagerModal } from './RubricManagerModal';
+import { superadminApi } from '../services/superadminApi';
 
 type AssessmentTab = 'all' | 'Question Bank' | 'Test Package' | 'Rubric' | 'analysis';
 
@@ -158,11 +160,13 @@ export const AssessmentLibraryView: React.FC = () => {
   const {
     assessmentRecords: records,
     setAssessmentRecords: setRecords,
+    programs,
     catalogCategories,
     setCatalogCategories,
   } = useSuperadminStore();
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isBuilderModalOpen, setIsBuilderModalOpen] = useState(false);
+  const [isRubricModalOpen, setIsRubricModalOpen] = useState(false);
   const [isAccModalOpen, setIsAccModalOpen] = useState(false);
   const [accModalRecords, setAccModalRecords] = useState<AssessmentRecord[]>([]);
   const [selectedCategoryCard, setSelectedCategoryCard] = useState<string | null>(null);
@@ -176,8 +180,156 @@ export const AssessmentLibraryView: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('All');
   const [selectedSkills, setSelectedSkills] = useState<Set<string>>(() => new Set());
   const [selectedOption, setSelectedOption] = useState<string>('');
+  const [examSections, setExamSections] = useState<
+    Array<{
+      id: string;
+      title: string;
+      status?: string;
+      programCode?: string;
+      questions?: Array<{
+        id?: string;
+        questionType?: string;
+        skillCategory?: string;
+        difficulty?: string;
+        weight?: number;
+        prompt?: string;
+        passage?: string;
+        options?: string[];
+      }>;
+    }>
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    superadminApi
+      .getExamSections()
+      .then((res: any) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          setExamSections(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isBuilderModalOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (editingRecord) {
+        setEditingRecord(null);
+      } else if (previewRecord) {
+        setPreviewRecord(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingRecord, previewRecord]);
+
+  const programNames = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of programs) {
+      const name = String(p.title || '').trim();
+      if (name) set.add(name);
+    }
+    for (const r of records) {
+      const name = String(r.program || '').trim();
+      if (name) set.add(name);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [programs, records]);
+
+  const getMatchedQuestions = (record: AssessmentRecord | undefined | null) => {
+    if (!record || examSections.length === 0) return [];
+    const titleLower = String(record.title || '').toLowerCase();
+    const progUpper = String(record.program || '').toUpperCase();
+    const progCode = progUpper.includes('GLORY')
+      ? 'GLORY'
+      : progUpper.includes('TRIUMPH')
+        ? 'TRIUMPH'
+        : progUpper.includes('EXCLUSIVE')
+          ? 'EXCLUSIVE'
+          : progUpper.includes('SHINE')
+            ? 'SHINE'
+            : '';
+
+    const exact = examSections.filter((s) => {
+      const st = String(s.title || '').toLowerCase();
+      return st && (st === titleLower || st.includes(titleLower) || titleLower.includes(st));
+    });
+    const byProgram =
+      exact.length > 0
+        ? exact
+        : progCode
+          ? examSections.filter((s) => String(s.programCode || '').toUpperCase() === progCode)
+          : [];
+    const pool = byProgram.length > 0 ? byProgram : examSections;
+    return pool.flatMap((s) => s.questions || []).filter((q) => Boolean(q.prompt));
+  };
+
+  const skillCounts = useMemo(() => {
+    const questions = examSections.flatMap((s) => s.questions || []);
+    const counts = new Map<string, number>();
+    assessmentSkillFilters.forEach((sf) => {
+      const labelLower = sf.label.toLowerCase();
+      const matched = questions.filter((q) => {
+        const cat = String(q.skillCategory || '').trim().toLowerCase();
+        if (!cat) return false;
+        return cat === labelLower || labelLower.includes(cat) || cat.includes(labelLower);
+      }).length;
+      counts.set(sf.label, matched);
+    });
+    return counts;
+  }, [examSections]);
+
+  const analysisMetrics = useMemo(() => {
+    const totalSections = examSections.length;
+    const publishedSections = examSections.filter(
+      (s) => String(s.status || '').toLowerCase() === 'published',
+    ).length;
+    const allQuestions = examSections.flatMap((s) => s.questions || []);
+    const totalQuestions = allQuestions.length;
+    const avgWeight =
+      totalQuestions > 0
+        ? (
+            allQuestions.reduce((sum, q) => sum + Number(q.weight ?? 1), 0) /
+            totalQuestions
+          ).toFixed(2)
+        : '0.00';
+    let easyCount = 0;
+    let mediumCount = 0;
+    let hardCount = 0;
+    allQuestions.forEach((q) => {
+      const diff = String(q.difficulty || '').toLowerCase();
+      if (diff.includes('easy') || diff.includes('beginner') || diff.includes('a1') || diff.includes('a2')) {
+        easyCount += 1;
+      } else if (diff.includes('hard') || diff.includes('advanced') || diff.includes('c1') || diff.includes('c2')) {
+        hardCount += 1;
+      } else {
+        mediumCount += 1;
+      }
+    });
+    return {
+      totalSections,
+      publishedSections,
+      totalQuestions,
+      avgWeight,
+      easyCount,
+      mediumCount,
+      hardCount,
+    };
+  }, [examSections]);
 
   const selectedRecord = (selectedId ? records.find((r) => r.id === selectedId) : null) ?? records[0];
+
+  const categoryScopedRecords = useMemo(
+    () =>
+      selectedCategoryCard && selectedCategoryCard !== '__ALL__'
+        ? records.filter((r) => matchesCategoryCard(r, selectedCategoryCard))
+        : records,
+    [records, selectedCategoryCard],
+  );
 
   const toggleSkill = (skill: string) => {
     setSelectedSkills((prev) => {
@@ -188,28 +340,60 @@ export const AssessmentLibraryView: React.FC = () => {
     });
   };
 
-  const handleConfirmAcc = (config: AccAssessmentConfig) => {
+  const handleConfirmAcc = async (config: AccAssessmentConfig): Promise<boolean> => {
     const targetIds = new Set(accModalRecords.map((r) => r.id));
-    setRecords((prev) =>
-      prev.map((a) =>
-        targetIds.has(a.id)
-          ? {
-              ...a,
-              status: 'Published',
-              shuffleQuestions: config.shuffleQuestions,
-              shuffleOptions: config.shuffleOptions,
-              navigationMode: config.navigationMode,
-            }
-          : a,
-      ),
-    );
-    table.selection.onClear?.();
-    notify(
-      `✓ Berhasil di-ACC! ${accModalRecords.length} paket soal diterbitkan dengan urutan: ${
-        config.shuffleQuestions ? '🔀 Acak (Shuffled)' : '🔢 Urut (Sequential)'
-      }.`,
-      'success',
-    );
+    const titles = accModalRecords.map((r) => r.title);
+    const firstProgram = accModalRecords[0]?.program || 'SHINE';
+    const programCode = firstProgram.toUpperCase().includes('GLORY')
+      ? 'GLORY'
+      : firstProgram.toUpperCase().includes('TRIUMPH')
+      ? 'TRIUMPH'
+      : firstProgram.toUpperCase().includes('EXCLUSIVE')
+      ? 'EXCLUSIVE'
+      : 'SHINE';
+
+    try {
+      const res = await superadminApi.accAssessments({
+        recordIds: Array.from(targetIds),
+        titles,
+        programCode,
+        shuffleQuestions: config.shuffleQuestions,
+        shuffleOptions: config.shuffleOptions,
+        navigationMode: config.navigationMode,
+        reviewNote: config.reviewNote,
+      });
+      if (res && res.success === false) {
+        notify(res.message || 'Gagal menerbitkan paket soal ACC ke server.', 'error');
+        return false;
+      }
+      setRecords((prev) =>
+        prev.map((a) =>
+          targetIds.has(a.id)
+            ? {
+                ...a,
+                status: 'Published',
+                shuffleQuestions: config.shuffleQuestions,
+                shuffleOptions: config.shuffleOptions,
+                navigationMode: config.navigationMode,
+              }
+            : a,
+        ),
+      );
+      table.selection.onClear?.();
+      notify(
+        `✓ Berhasil di-ACC & diterbitkan ke MySQL! ${accModalRecords.length} paket soal aktif dengan urutan: ${
+          config.shuffleQuestions ? '🔀 Acak (Shuffled)' : '🔢 Urut (Sequential)'
+        }.`,
+        'success',
+      );
+      return true;
+    } catch (err: unknown) {
+      notify(
+        err instanceof Error ? err.message : 'Gagal menerbitkan paket soal ACC ke server.',
+        'error',
+      );
+      return false;
+    }
   };
 
   const table = useTableControls({
@@ -290,16 +474,17 @@ export const AssessmentLibraryView: React.FC = () => {
             <QuickActionList
               actions={[
                 {
-                  label: 'Add New Question',
+                  label: 'Questions & Test Builder',
                   icon: <Plus />,
                   tone: 'blue',
+                  primary: true,
                   onClick: () => setIsBuilderModalOpen(true),
                 },
                 {
-                  label: 'Create Test Package',
-                  icon: <Layers />,
+                  label: 'Rubrik CEFR (Opsional)',
+                  icon: <ClipboardCheck />,
                   tone: 'purple',
-                  onClick: () => setIsBuilderModalOpen(true),
+                  onClick: () => setIsRubricModalOpen(true),
                 },
                 {
                   label: 'Manage Categories',
@@ -308,10 +493,26 @@ export const AssessmentLibraryView: React.FC = () => {
                   onClick: () => setIsCategoryModalOpen(true),
                 },
                 {
-                  label: 'Import Items',
-                  icon: <Upload />,
-                  tone: 'amber',
-                  onClick: () => notify('Select a QTI/CSV file to import assessment items.'),
+                  label: 'Export Library (CSV)',
+                  icon: <Download />,
+                  tone: 'blue',
+                  onClick: () => {
+                    downloadCsv(
+                      'elingway-assessment-library.csv',
+                      ['Title', 'Type', 'Program', 'Skills', 'Items', 'Difficulty', 'Status', 'Delivery Mode'],
+                      records.map((item) => [
+                        item.title,
+                        item.type,
+                        item.program,
+                        (item.skills || []).map((s) => s.label).join('; '),
+                        item.itemsCount !== null ? String(item.itemsCount) : '-',
+                        item.difficulty || '-',
+                        item.status,
+                        item.shuffleQuestions !== false ? 'Acak' : 'Urut',
+                      ]),
+                    );
+                    notify(`Downloaded ${records.length} assessment library rows.`, 'success');
+                  },
                 },
               ]}
             />
@@ -338,7 +539,7 @@ export const AssessmentLibraryView: React.FC = () => {
                         <span>{sf.label}</span>
                       </span>
                       <span className="font-semibold text-slate-700 tabular-nums">
-                        {sf.count.toLocaleString('en-US')}
+                        {(skillCounts.get(sf.label) ?? 0).toLocaleString('en-US')}
                       </span>
                     </label>
                   </li>
@@ -350,59 +551,89 @@ export const AssessmentLibraryView: React.FC = () => {
           {/* Item Preview */}
           <Panel
             title="Item Preview"
-            action={{
-              label: 'View Full',
-              withArrow: false,
-              onClick: () => {
-                if (selectedRecord) {
-                  setPreviewRecord(selectedRecord);
-                } else {
-                  notify('Please select an assessment item first.');
-                }
-              },
-            }}
+            action={
+              selectedRecord
+                ? {
+                    label: 'View Full',
+                    withArrow: false,
+                    onClick: () => setPreviewRecord(selectedRecord),
+                  }
+                : undefined
+            }
           >
-            {selectedRecord && (
-              <p className="text-[10.5px] font-bold text-blue-600 mb-1.5 truncate">
-                {selectedRecord.title}
+            {selectedRecord ? (
+              (() => {
+                const liveQuestions = getMatchedQuestions(selectedRecord);
+                const firstQ = liveQuestions[0];
+                const opts = Array.isArray(firstQ?.options) ? firstQ.options : [];
+                return (
+                  <>
+                    <p className="text-[10.5px] font-bold text-blue-600 mb-1.5 truncate">
+                      {selectedRecord.title}
+                    </p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Badge tone="blue">
+                        {firstQ?.skillCategory || selectedRecord.skills[0]?.label || selectedRecord.type}
+                      </Badge>
+                      <Badge tone="amber">
+                        {firstQ?.difficulty || selectedRecord.difficulty || 'Intermediate'}
+                      </Badge>
+                    </div>
+                    {firstQ ? (
+                      <>
+                        <h3 className="text-xs font-extrabold text-[#111C4E] mt-2.5">
+                          Live Question ({liveQuestions.length} synced)
+                        </h3>
+                        {firstQ.passage && (
+                          <p className="text-[11px] text-slate-600 leading-relaxed mt-1 line-clamp-3">
+                            {firstQ.passage}
+                          </p>
+                        )}
+                        <p className="text-[11.5px] font-bold text-slate-800 mt-2">
+                          {firstQ.prompt}
+                        </p>
+                        {opts.length > 0 && (
+                          <fieldset className="mt-2 space-y-1.5">
+                            <legend className="sr-only">{firstQ.prompt}</legend>
+                            {opts.slice(0, 4).map((optText, idx) => {
+                              const optKey = `${firstQ.id || 'q'}-${idx}`;
+                              const active = selectedOption === optKey;
+                              return (
+                                <label
+                                  key={optKey}
+                                  className="flex items-center gap-2 text-[11px] text-slate-700 cursor-pointer select-none"
+                                >
+                                  <input
+                                    type="radio"
+                                    name="sample-assessment-option"
+                                    checked={active}
+                                    onChange={() => setSelectedOption(optKey)}
+                                    className="w-3.5 h-3.5 accent-blue-600 cursor-pointer"
+                                  />
+                                  <span className={active ? 'font-semibold text-slate-900' : ''}>
+                                    {optText}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </fieldset>
+                        )}
+                      </>
+                    ) : (
+                      <p className="text-[11px] text-slate-400 mt-3 leading-relaxed">
+                        No live questions synced for this package yet. Open{' '}
+                        <strong className="text-slate-600">Questions &amp; Test Builder</strong> to
+                        add questions.
+                      </p>
+                    )}
+                  </>
+                );
+              })()
+            ) : (
+              <p className="text-xs text-slate-400 py-4 text-center">
+                No assessment items available yet.
               </p>
             )}
-            <div className="flex items-center gap-2 flex-wrap">
-              <Badge tone="blue">
-                {selectedRecord?.skills[0]?.label ?? sampleAssessmentPreview.skillBadge}
-              </Badge>
-              <Badge tone="amber">
-                {selectedRecord?.difficulty ?? sampleAssessmentPreview.difficultyBadge}
-              </Badge>
-            </div>
-            <h3 className="text-xs font-extrabold text-[#111C4E] mt-2.5">Sample Question</h3>
-            <p className="text-[11px] text-slate-600 leading-relaxed mt-1">
-              {sampleAssessmentPreview.passage}
-            </p>
-            <p className="text-[11.5px] font-bold text-slate-800 mt-2.5">
-              {sampleAssessmentPreview.question}
-            </p>
-            <fieldset className="mt-2 space-y-1.5">
-              <legend className="sr-only">{sampleAssessmentPreview.question}</legend>
-              {sampleAssessmentPreview.options.map((opt) => {
-                const active = selectedOption === opt.id;
-                return (
-                  <label
-                    key={opt.id}
-                    className="flex items-center gap-2 text-[11px] text-slate-700 cursor-pointer select-none"
-                  >
-                    <input
-                      type="radio"
-                      name="sample-assessment-option"
-                      checked={active}
-                      onChange={() => setSelectedOption(opt.id)}
-                      className="w-3.5 h-3.5 accent-blue-600 cursor-pointer"
-                    />
-                    <span className={active ? 'font-semibold text-slate-900' : ''}>{opt.text}</span>
-                  </label>
-                );
-              })}
-            </fieldset>
           </Panel>
         </>
       }
@@ -587,6 +818,19 @@ export const AssessmentLibraryView: React.FC = () => {
                     ? 'All Assessment Library'
                     : selectedCategoryCard}
                 </span>
+                {selectedCategoryCard !== '__ALL__' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategoryCard('__ALL__');
+                      setActiveTab('all');
+                      table.resetPage();
+                    }}
+                    className="ml-1 px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-[10.5px] font-bold text-slate-700 cursor-pointer"
+                  >
+                    Show All ({records.length})
+                  </button>
+                )}
               </div>
               <button
                 type="button"
@@ -601,11 +845,30 @@ export const AssessmentLibraryView: React.FC = () => {
             <TabBar
               ariaLabel="Filter assessments by type"
               tabs={[
-                { key: 'all', label: 'All Assessments', icon: <ClipboardList /> },
-                { key: 'Question Bank', label: 'Question Banks', icon: <Layers /> },
-                { key: 'Test Package', label: 'Test Packages', icon: <ClipboardCheck /> },
-                { key: 'Rubric', label: 'Rubrics', icon: <FileText /> },
-                { key: 'analysis', label: 'Item Analysis', icon: <ChartColumn /> },
+                {
+                  key: 'all',
+                  label:
+                    selectedCategoryCard === '__ALL__'
+                      ? `All Assessments (${categoryScopedRecords.length})`
+                      : `All in ${selectedCategoryCard} (${categoryScopedRecords.length})`,
+                  icon: <ClipboardList />,
+                },
+                {
+                  key: 'Question Bank',
+                  label: `Question Banks (${categoryScopedRecords.filter((r) => r.type === 'Question Bank').length})`,
+                  icon: <Layers />,
+                },
+                {
+                  key: 'Test Package',
+                  label: `Test Packages (${categoryScopedRecords.filter((r) => r.type === 'Test Package').length})`,
+                  icon: <ClipboardCheck />,
+                },
+                {
+                  key: 'Rubric',
+                  label: `Rubrics (${categoryScopedRecords.filter((r) => r.type === 'Rubric').length})`,
+                  icon: <FileText />,
+                },
+                { key: 'analysis', label: `Item Analysis (${examSections.length})`, icon: <ChartColumn /> },
               ]}
               active={activeTab}
               onChange={(k) => {
@@ -614,7 +877,76 @@ export const AssessmentLibraryView: React.FC = () => {
               }}
             />
 
-            <FilterBar
+            {activeTab === 'analysis' ? (
+              <div className="space-y-4">
+                <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/70 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+                    <p className="text-[10.5px] font-bold text-slate-500 uppercase">
+                      Total Published Sections
+                    </p>
+                    <p className="text-base font-extrabold text-[#111C4E] mt-0.5">
+                      {analysisMetrics.publishedSections} / {analysisMetrics.totalSections}
+                    </p>
+                    <p className="text-[10.5px] text-emerald-600 font-semibold">
+                      {records.length} library record(s) synced
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+                    <p className="text-[10.5px] font-bold text-slate-500 uppercase">
+                      Total Live Questions
+                    </p>
+                    <p className="text-base font-extrabold text-[#111C4E] mt-0.5">
+                      {analysisMetrics.totalQuestions.toLocaleString('en-US')}
+                    </p>
+                    <p className="text-[10.5px] text-blue-600 font-semibold">
+                      Across {analysisMetrics.totalSections} test section(s)
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-white border border-blue-100">
+                    <p className="text-[10.5px] font-bold text-slate-500 uppercase">
+                      Average Question Weight
+                    </p>
+                    <p className="text-base font-extrabold text-[#111C4E] mt-0.5">
+                      {analysisMetrics.avgWeight}x
+                    </p>
+                    <p className="text-[10.5px] text-slate-500">
+                      Easy {analysisMetrics.easyCount} • Medium {analysisMetrics.mediumCount} • Hard {analysisMetrics.hardCount}
+                    </p>
+                  </div>
+                </div>
+
+                {examSections.length === 0 ? (
+                  <div className="p-6 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-500">
+                    No exam sections published yet. Open <strong>Manage Questions &amp; Settings</strong> to create one.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 border border-slate-100 rounded-xl">
+                    {examSections.map((sec) => (
+                      <div
+                        key={sec.id}
+                        className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-800 truncate">{sec.title}</p>
+                          <p className="text-[11px] text-slate-500">
+                            Program: {sec.programCode || 'General'} &bull; {(sec.questions || []).length} question(s)
+                          </p>
+                        </div>
+                        <Badge
+                          tone={
+                            String(sec.status || '').toLowerCase() === 'published' ? 'green' : 'amber'
+                          }
+                        >
+                          {sec.status || 'Draft'}
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <>
+                <FilterBar
               search={{
                 value: table.search,
                 onChange: table.setSearch,
@@ -627,10 +959,7 @@ export const AssessmentLibraryView: React.FC = () => {
                   value: programFilter,
                   options: [
                     { value: 'All', label: 'All Programs' },
-                    { value: 'TOEFL ITP Preparation', label: 'TOEFL ITP Preparation' },
-                    { value: 'TOEFL iBT Preparation', label: 'TOEFL iBT Preparation' },
-                    { value: 'General English Program', label: 'General English Program' },
-                    { value: 'SNBT English Literacy', label: 'SNBT English Literacy' },
+                    ...programNames.map((name) => ({ value: name, label: name })),
                   ],
                   onChange: (v) => {
                     setProgramFilter(v);
@@ -694,38 +1023,6 @@ export const AssessmentLibraryView: React.FC = () => {
                 table.resetPage();
               }}
             />
-
-            {activeTab === 'analysis' && (
-              <div className="p-3.5 rounded-xl bg-blue-50/60 border border-blue-200/70 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="p-2.5 rounded-lg bg-white border border-blue-100">
-                  <p className="text-[10.5px] font-bold text-slate-500 uppercase">
-                    Avg Item Discrimination (r_pb)
-                  </p>
-                  <p className="text-base font-extrabold text-[#111C4E] mt-0.5">0.41 (Strong)</p>
-                  <p className="text-[10.5px] text-emerald-600 font-semibold">
-                    94.2% items above 0.25 threshold
-                  </p>
-                </div>
-                <div className="p-2.5 rounded-lg bg-white border border-blue-100">
-                  <p className="text-[10.5px] font-bold text-slate-500 uppercase">
-                    Avg Difficulty Index (p-value)
-                  </p>
-                  <p className="text-base font-extrabold text-[#111C4E] mt-0.5">0.64 (Balanced)</p>
-                  <p className="text-[10.5px] text-blue-600 font-semibold">
-                    Calibrated across CEFR A1-C1
-                  </p>
-                </div>
-                <div className="p-2.5 rounded-lg bg-white border border-blue-100">
-                  <p className="text-[10.5px] font-bold text-slate-500 uppercase">
-                    Test Reliability (Cronbach alpha)
-                  </p>
-                  <p className="text-base font-extrabold text-[#111C4E] mt-0.5">0.89 (High)</p>
-                  <p className="text-[10.5px] text-slate-500">
-                    3 flagged items queued for psychometric review
-                  </p>
-                </div>
-              </div>
-            )}
 
             <DataTable
               caption="Assessment library items"
@@ -926,6 +1223,8 @@ export const AssessmentLibraryView: React.FC = () => {
               pageSizeOptions={[8, 10, 20]}
               onPageSizeChange={table.setPageSize}
             />
+              </>
+            )}
           </>
         )}
       </Panel>
@@ -933,7 +1232,7 @@ export const AssessmentLibraryView: React.FC = () => {
       {/* Full Preview Modal */}
       {previewRecord && (
         <div
-          className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setPreviewRecord(null)}
         >
           <div
@@ -1012,46 +1311,64 @@ export const AssessmentLibraryView: React.FC = () => {
                 </p>
               </div>
 
-              <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-100 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold text-[#111C4E]">
-                    Sample Question Preview
-                  </span>
-                  <span className="text-[10.5px] font-semibold text-indigo-600">
-                    Interactive Preview
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {sampleAssessmentPreview.passage}
-                </p>
-                <p className="text-xs font-bold text-slate-800">
-                  {sampleAssessmentPreview.question}
-                </p>
-                <div className="space-y-1.5">
-                  {sampleAssessmentPreview.options.map((opt) => {
-                    const active = selectedOption === opt.id;
-                    return (
-                      <label
-                        key={opt.id}
-                        className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-indigo-50 border-indigo-400 text-indigo-900 font-semibold'
-                            : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="modal-preview-option"
-                          checked={active}
-                          onChange={() => setSelectedOption(opt.id)}
-                          className="w-3.5 h-3.5 accent-indigo-600 cursor-pointer"
-                        />
-                        <span>{opt.text}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
+              {(() => {
+                const liveQuestions = getMatchedQuestions(previewRecord);
+                const firstQ = liveQuestions[0];
+                const opts = Array.isArray(firstQ?.options) ? firstQ.options : [];
+                return (
+                  <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-100 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-extrabold text-[#111C4E]">
+                        Live Question Preview ({liveQuestions.length} synced)
+                      </span>
+                      <span className="text-[10.5px] font-semibold text-indigo-600">
+                        From Exam Sections
+                      </span>
+                    </div>
+                    {firstQ ? (
+                      <>
+                        {firstQ.passage && (
+                          <p className="text-xs text-slate-600 leading-relaxed">{firstQ.passage}</p>
+                        )}
+                        <p className="text-xs font-bold text-slate-800">{firstQ.prompt}</p>
+                        {opts.length > 0 && (
+                          <div className="space-y-1.5">
+                            {opts.map((optText, idx) => {
+                              const optKey = `modal-${firstQ.id || 'q'}-${idx}`;
+                              const active = selectedOption === optKey;
+                              return (
+                                <label
+                                  key={optKey}
+                                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs cursor-pointer transition-colors ${
+                                    active
+                                      ? 'bg-indigo-50 border-indigo-400 text-indigo-900 font-semibold'
+                                      : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                                  }`}
+                                >
+                                  <input
+                                    type="radio"
+                                    name="modal-preview-option"
+                                    checked={active}
+                                    onChange={() => setSelectedOption(optKey)}
+                                    className="w-3.5 h-3.5 accent-indigo-600 cursor-pointer"
+                                  />
+                                  <span>{optText}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <p className="text-xs text-slate-500">
+                        No live questions synced for this assessment yet. Click{' '}
+                        <strong>Manage Questions &amp; Quiz Settings</strong> below to author
+                        questions.
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
@@ -1094,7 +1411,7 @@ export const AssessmentLibraryView: React.FC = () => {
       {/* Edit Assessment Modal */}
       {editingRecord && (
         <div
-          className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setEditingRecord(null)}
         >
           <div
@@ -1153,6 +1470,7 @@ export const AssessmentLibraryView: React.FC = () => {
                 <input
                   type="text"
                   required
+                  maxLength={140}
                   value={editingRecord.title}
                   onChange={(e) =>
                     setEditingRecord((prev) => (prev ? { ...prev, title: e.target.value } : null))
@@ -1167,6 +1485,7 @@ export const AssessmentLibraryView: React.FC = () => {
                 </label>
                 <textarea
                   rows={2}
+                  maxLength={500}
                   value={editingRecord.description}
                   onChange={(e) =>
                     setEditingRecord((prev) =>
@@ -1182,16 +1501,21 @@ export const AssessmentLibraryView: React.FC = () => {
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
                     Program
                   </label>
-                  <input
-                    type="text"
+                  <select
                     value={editingRecord.program}
                     onChange={(e) =>
                       setEditingRecord((prev) =>
                         prev ? { ...prev, program: e.target.value } : null,
                       )
                     }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-indigo-500"
-                  />
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-indigo-500"
+                  >
+                    {Array.from(new Set([editingRecord.program, ...programNames])).map((prog) => (
+                      <option key={prog} value={prog}>
+                        {prog}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -1319,6 +1643,12 @@ export const AssessmentLibraryView: React.FC = () => {
           setAccModalRecords([]);
         }}
         onConfirm={handleConfirmAcc}
+      />
+
+      <RubricManagerModal
+        isOpen={isRubricModalOpen}
+        onClose={() => setIsRubricModalOpen(false)}
+        onNotify={notify}
       />
     </SuperadminPage>
   );

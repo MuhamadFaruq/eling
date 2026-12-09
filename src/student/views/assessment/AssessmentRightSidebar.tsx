@@ -7,10 +7,11 @@ import {
   Send,
 } from 'lucide-react';
 import { navigateTo } from '../../../lib/navigate';
-import { DeadlineItem } from '../../models/assessmentTaskModel';
+import { DeadlineItem, FormFocusedTaskItem } from '../../models/assessmentTaskModel';
 
 interface AssessmentRightSidebarProps {
   deadlines: DeadlineItem[];
+  tasks?: FormFocusedTaskItem[];
   chatInput: string;
   setChatInput: (val: string) => void;
   chatReplies: string[];
@@ -19,11 +20,27 @@ interface AssessmentRightSidebarProps {
 
 export const AssessmentRightSidebar: React.FC<AssessmentRightSidebarProps> = ({
   deadlines,
+  tasks = [],
   chatInput,
   setChatInput,
   chatReplies,
   handleSendChat,
 }) => {
+  const formFocusedTotal = tasks.length || 0;
+  const formFocusedInProgress = tasks.filter((t) => t.status === 'in-progress').length;
+  const countByType = (keyword: string) => {
+    const matching = deadlines.filter((d) =>
+      `${d.title} ${d.subtitle}`.toLowerCase().includes(keyword)
+    );
+    const done = matching.filter((d) => d.status === 'in-progress').length;
+    return { total: matching.length, done };
+  };
+  const quizStats = countByType('quiz');
+  const indStats = countByType('individual');
+  const grpStats = countByType('group');
+  const achStats = countByType('achievement');
+  const pctWidth = (done: number, total: number) =>
+    total > 0 ? `${Math.round((done / total) * 100)}%` : '0%';
   return (
     <div className="space-y-4">
       {/* 1. My Progress in Assessment Tasks */}
@@ -140,58 +157,53 @@ export const AssessmentRightSidebar: React.FC<AssessmentRightSidebarProps> = ({
         </h4>
 
         <div className="space-y-2.5 text-xs">
-          {/* Form-focused Task 1/2 */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-slate-600 font-medium text-[11.5px]">
               <span>Form-focused Task</span>
-              <span className="font-bold text-slate-800">1 / 2</span>
+              <span className="font-bold text-slate-800">{formFocusedInProgress} / {formFocusedTotal}</span>
             </div>
             <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-teal-500 rounded-full w-1/2" />
+              <div className="h-full bg-teal-500 rounded-full" style={{ width: pctWidth(formFocusedInProgress, formFocusedTotal) }} />
             </div>
           </div>
 
-          {/* Quiz 1/1 */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-slate-600 font-medium text-[11.5px]">
               <span>Quiz</span>
-              <span className="font-bold text-slate-800">1 / 1</span>
+              <span className="font-bold text-slate-800">{quizStats.done} / {quizStats.total}</span>
             </div>
             <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-blue-600 rounded-full w-full" />
+              <div className="h-full bg-blue-600 rounded-full" style={{ width: pctWidth(quizStats.done, quizStats.total) }} />
             </div>
           </div>
 
-          {/* Individual Assignment 0/1 */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-slate-600 font-medium text-[11.5px]">
               <span>Individual Assignment</span>
-              <span className="font-bold text-slate-800">0 / 1</span>
+              <span className="font-bold text-slate-800">{indStats.done} / {indStats.total}</span>
             </div>
             <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-purple-500 rounded-full w-0" />
+              <div className="h-full bg-purple-500 rounded-full" style={{ width: pctWidth(indStats.done, indStats.total) }} />
             </div>
           </div>
 
-          {/* Group Assignment 0/1 */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-slate-600 font-medium text-[11.5px]">
               <span>Group Assignment</span>
-              <span className="font-bold text-slate-800">0 / 1</span>
+              <span className="font-bold text-slate-800">{grpStats.done} / {grpStats.total}</span>
             </div>
             <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-rose-500 rounded-full w-0" />
+              <div className="h-full bg-rose-500 rounded-full" style={{ width: pctWidth(grpStats.done, grpStats.total) }} />
             </div>
           </div>
 
-          {/* Achievement Test 0/1 */}
           <div className="space-y-1">
             <div className="flex items-center justify-between text-slate-600 font-medium text-[11.5px]">
               <span>Achievement Test</span>
-              <span className="font-bold text-slate-800">0 / 1</span>
+              <span className="font-bold text-slate-800">{achStats.done} / {achStats.total}</span>
             </div>
             <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-              <div className="h-full bg-amber-500 rounded-full w-0" />
+              <div className="h-full bg-amber-500 rounded-full" style={{ width: pctWidth(achStats.done, achStats.total) }} />
             </div>
           </div>
         </div>

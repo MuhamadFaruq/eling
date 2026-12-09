@@ -1,16 +1,34 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Info, BookOpen, Sparkles, BarChart2 } from 'lucide-react';
 import { SmfDimensionCardItem } from '../../../models/smfMonitoringModel';
+
+function useEscapeClose(active: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [active, onClose]);
+}
 
 export const SmfModelModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
 }> = ({ isOpen, onClose }) => {
+  useEscapeClose(isOpen, onClose);
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-lg p-5 space-y-4">
+    <div
+      className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-lg p-5 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -51,11 +69,18 @@ export const SmfGuideModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
 }> = ({ isOpen, onClose }) => {
+  useEscapeClose(isOpen, onClose);
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-4">
+    <div
+      className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -96,25 +121,40 @@ export const SmfGuideModal: React.FC<{
 
 export const SetInterventionModal: React.FC<{
   isOpen: boolean;
+  defaultTargetGroup?: string;
   onClose: () => void;
   onCreate: (title: string, targetGroup: string, phase: string) => void;
-}> = ({ isOpen, onClose, onCreate }) => {
+}> = ({ isOpen, defaultTargetGroup = '', onClose, onCreate }) => {
   const [title, setTitle] = useState('');
-  const [targetGroup, setTargetGroup] = useState('12 At-Risk Learners (GE-A1)');
+  const [targetGroup, setTargetGroup] = useState(defaultTargetGroup);
   const [phase, setPhase] = useState('Adjustment');
+
+  useEscapeClose(isOpen, onClose);
+
+  useEffect(() => {
+    if (isOpen && defaultTargetGroup) {
+      setTargetGroup(defaultTargetGroup);
+    }
+  }, [isOpen, defaultTargetGroup]);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    onCreate(title, targetGroup, phase);
+    onCreate(title, targetGroup || 'All At-Risk Learners', phase);
     setTitle('');
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3.5">
+    <div
+      className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3.5"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
@@ -141,6 +181,7 @@ export const SetInterventionModal: React.FC<{
             <input
               type="text"
               required
+              maxLength={140}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Guided Speaking Remedial Session"
@@ -154,8 +195,10 @@ export const SetInterventionModal: React.FC<{
             </label>
             <input
               type="text"
+              maxLength={120}
               value={targetGroup}
               onChange={(e) => setTargetGroup(e.target.value)}
+              placeholder="e.g. At-Risk Learners (SHINE-A1)"
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
             />
           </div>
@@ -201,11 +244,18 @@ export const DimensionDetailModal: React.FC<{
   dimension: SmfDimensionCardItem | null;
   onClose: () => void;
 }> = ({ dimension, onClose }) => {
+  useEscapeClose(Boolean(dimension), onClose);
   if (!dimension) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-4">
+    <div
+      className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">

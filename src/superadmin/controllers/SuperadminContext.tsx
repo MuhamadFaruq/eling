@@ -26,13 +26,22 @@ import {
 interface SuperadminContextValue {
   institutions: InstitutionRecord[];
   setInstitutions: React.Dispatch<React.SetStateAction<InstitutionRecord[]>>;
+  syncInstitutionsFromServer: (
+    updater: (prev: InstitutionRecord[]) => InstitutionRecord[],
+    nextVersion?: number
+  ) => void;
   selectedInstitutionId: string | null;
   setSelectedInstitutionId: React.Dispatch<React.SetStateAction<string | null>>;
 
   users: ManagedUserRecord[];
   setUsers: React.Dispatch<React.SetStateAction<ManagedUserRecord[]>>;
+  syncUsersFromServer: (
+    updater: (prev: ManagedUserRecord[]) => ManagedUserRecord[]
+  ) => void;
   selectedUserId: string | null;
   setSelectedUserId: React.Dispatch<React.SetStateAction<string | null>>;
+  focusedUserInstitutionId: number | null;
+  setFocusedUserInstitutionId: React.Dispatch<React.SetStateAction<number | null>>;
 
   programs: CatalogueProgram[];
   setPrograms: React.Dispatch<React.SetStateAction<CatalogueProgram[]>>;
@@ -113,6 +122,7 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const [users, rawSetUsers] = useState<ManagedUserRecord[]>(initialManagedUsers);
   const usersRef = useRef(users);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const [focusedUserInstitutionId, setFocusedUserInstitutionId] = useState<number | null>(null);
 
   const [programs, rawSetPrograms] = useState<CatalogueProgram[]>(initialCataloguePrograms);
   const programsRef = useRef(programs);
@@ -310,7 +320,29 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, []);
 
   const setInstitutions = usePersistedSetter('institutions', institutionsRef, rawSetInstitutions, versionsRef);
+  const syncInstitutionsFromServer = useCallback(
+    (
+      updater: (prev: InstitutionRecord[]) => InstitutionRecord[],
+      nextVersion?: number
+    ) => {
+      const next = updater(institutionsRef.current);
+      institutionsRef.current = next;
+      rawSetInstitutions(next);
+      if (typeof nextVersion === 'number' && Number.isFinite(nextVersion)) {
+        versionsRef.current['institutions'] = nextVersion;
+      }
+    },
+    []
+  );
   const setUsers = usePersistedSetter('users', usersRef, rawSetUsers, versionsRef);
+  const syncUsersFromServer = useCallback(
+    (updater: (prev: ManagedUserRecord[]) => ManagedUserRecord[]) => {
+      const next = updater(usersRef.current);
+      usersRef.current = next;
+      rawSetUsers(next);
+    },
+    []
+  );
   const setPrograms = usePersistedSetter('programs', programsRef, rawSetPrograms, versionsRef);
   const setContentRecords = usePersistedSetter('contentRecords', contentRef, rawSetContentRecords, versionsRef);
   const setAssessmentRecords = usePersistedSetter('assessmentRecords', assessmentRef, rawSetAssessmentRecords, versionsRef);
@@ -324,12 +356,16 @@ export const SuperadminProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       value={{
         institutions,
         setInstitutions,
+        syncInstitutionsFromServer,
         selectedInstitutionId,
         setSelectedInstitutionId,
         users,
         setUsers,
+        syncUsersFromServer,
         selectedUserId,
         setSelectedUserId,
+        focusedUserInstitutionId,
+        setFocusedUserInstitutionId,
         programs,
         setPrograms,
         contentRecords,

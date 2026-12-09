@@ -54,9 +54,21 @@ export interface RecentSubmissionItem {
   avatar?: string;
   initials: string;
   initialsBg: string;
+  studentIdCode?: string;
   assessmentTitle: string;
+  taskType?: string;
+  classCode?: string;
+  groupName?: string;
+  directAnswer?: string;
+  fileAttachment?: string;
+  fileId?: string;
+  aiFeedbackDraft?: string;
   timeAgo: string;
-  score: number;
+  score: number | null;
+  maxScore?: number;
+  status?: 'Pending' | 'Graded' | 'Needs Revision';
+  notes?: string;
+  gradedBy?: string;
 }
 
 export interface RubricItem {

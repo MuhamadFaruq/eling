@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Building2,
   CheckCircle2,
   Clock,
   CreditCard,
+  Download,
   ExternalLink,
   Plus,
   RefreshCw,
@@ -12,6 +14,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { downloadCsv } from '../../lib/downloadCsv';
 import {
   Badge,
   DataTable,
@@ -73,14 +76,21 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
   const [methods, setMethods] = useState<PaymentMethodItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<PaymentTab>('all');
+  const [programFilter, setProgramFilter] = useState('All');
+  const [institutionFilter, setInstitutionFilter] = useState('All');
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isMethodOpen, setIsMethodOpen] = useState(false);
+  const [rejectTarget, setRejectTarget] = useState<PaymentRecord | null>(null);
+  const [detailTarget, setDetailTarget] = useState<PaymentRecord | null>(null);
+  const [deleteMethodTarget, setDeleteMethodTarget] = useState<PaymentMethodItem | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [previewProofFileId, setPreviewProofFileId] = useState<string | null>(null);
 
   // Add payment form state
   const [studentName, setStudentName] = useState('');
   const [studentEmail, setStudentEmail] = useState('');
   const [programCode, setProgramCode] = useState('GLORY');
+  const [customAmount, setCustomAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [paymentProofNote, setPaymentProofNote] = useState('');
   const [saving, setSaving] = useState(false);
@@ -107,13 +117,51 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
           }
         }
       })
-      .catch(() => notify('Failed to load payment records.', 'info'))
+      .catch(() => notify('Failed to load payment records.', 'error'))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     loadAll();
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || busyId || saving || savingMethod) return;
+      if (deleteMethodTarget) {
+        setDeleteMethodTarget(null);
+      } else if (rejectTarget) {
+        setRejectTarget(null);
+      } else if (detailTarget) {
+        setDetailTarget(null);
+      } else if (isAddOpen) {
+        setIsAddOpen(false);
+      } else if (isMethodOpen) {
+        setIsMethodOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busyId, saving, savingMethod, deleteMethodTarget, rejectTarget, detailTarget, isAddOpen, isMethodOpen]);
+
+  const programOptions = useMemo(() => {
+    const base = ['SHINE', 'GLORY', 'TRIUMPH', 'EXCLUSIVE'];
+    const set = new Set<string>(base);
+    for (const p of payments) {
+      const code = String(p.programCode || '').trim().toUpperCase();
+      if (code) set.add(code);
+    }
+    return Array.from(set);
+  }, [payments]);
+
+  const institutionOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of payments) {
+      const name = String(p.institutionName || '').trim();
+      if (name) set.add(name);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [payments]);
 
   const kpis = useMemo(() => {
     const pending = payments.filter((p) => p.status === 'Pending').length;
@@ -137,6 +185,10 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
     initialPageSize: 10,
     matches: (row, q) => {
       if (activeTab !== 'all' && activeTab !== 'methods' && row.status !== activeTab) return false;
+      if (programFilter !== 'All' && row.programCode !== programFilter) return false;
+      if (institutionFilter !== 'All' && (row.institutionName || '') !== institutionFilter) {
+        return false;
+      }
       if (!q) return true;
       const needle = q.toLowerCase();
       return (
@@ -144,31 +196,73 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
         row.studentEmail.toLowerCase().includes(needle) ||
         row.programCode.toLowerCase().includes(needle) ||
         row.programName.toLowerCase().includes(needle) ||
+        (row.institutionName || '').toLowerCase().includes(needle) ||
         row.paymentProofNote.toLowerCase().includes(needle)
       );
     },
   });
 
+  const activeFilterCount =
+    (programFilter !== 'All' ? 1 : 0) + (institutionFilter !== 'All' ? 1 : 0);
+
   const handleApprove = async (item: PaymentRecord) => {
+    setBusyId(item.id);
     try {
-      await superadminApi.approvePayment(item.id);
+      const res = await superadminApi.approvePayment(item.id);
+      if (res && res.success === false) {
+        notify(res.message || 'Failed to approve payment.', 'error');
+        return;
+      }
       notify(
         `Payment approved for ${item.studentName}. Course access (${item.programCode}) is now unlocked!`,
         'success'
       );
       loadAll();
-    } catch {
-      notify('Failed to approve payment.', 'info');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Failed to approve payment.', 'error');
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const handleReject = async (item: PaymentRecord) => {
+  const handleConfirmReject = async () => {
+    if (!rejectTarget) return;
+    setBusyId(rejectTarget.id);
     try {
-      await superadminApi.rejectPayment(item.id);
-      notify(`Payment rejected for ${item.studentName}. Course access revoked.`, 'info');
+      const res = await superadminApi.rejectPayment(rejectTarget.id);
+      if (res && res.success === false) {
+        notify(res.message || 'Failed to reject payment.', 'error');
+        return;
+      }
+      notify(
+        `Payment rejected for ${rejectTarget.studentName}. Course access revoked.`,
+        'info'
+      );
+      setRejectTarget(null);
       loadAll();
-    } catch {
-      notify('Failed to reject payment.', 'info');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Failed to reject payment.', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmDeleteMethod = async () => {
+    if (!deleteMethodTarget) return;
+    setBusyId(deleteMethodTarget.id);
+    try {
+      const res = await superadminApi.deletePaymentMethod(deleteMethodTarget.id);
+      if (res && res.success === false) {
+        notify(res.message || 'Failed to delete payment method.', 'error');
+        return;
+      }
+      notify(`Deleted "${deleteMethodTarget.name}".`, 'success');
+      setDeleteMethodTarget(null);
+      loadAll();
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Failed to delete payment method.', 'error');
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -177,21 +271,30 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
     if (!studentName.trim() || !studentEmail.trim()) return;
     setSaving(true);
     try {
-      await superadminApi.createPayment({
+      const parsedAmount = customAmount.trim() !== '' ? Number(customAmount) : undefined;
+      const res = await superadminApi.createPayment({
         studentName: studentName.trim(),
         studentEmail: studentEmail.trim(),
         programCode,
+        ...(parsedAmount !== undefined && Number.isFinite(parsedAmount) && parsedAmount >= 0
+          ? { amount: parsedAmount }
+          : {}),
         paymentMethod: paymentMethod || 'Bank Transfer',
         paymentProofNote: paymentProofNote.trim(),
       });
+      if (res && res.success === false) {
+        notify(res.message || 'Failed to create payment record.', 'error');
+        return;
+      }
       notify('Payment record created (Pending ACC).', 'success');
       setStudentName('');
       setStudentEmail('');
+      setCustomAmount('');
       setPaymentProofNote('');
       setIsAddOpen(false);
       loadAll();
-    } catch {
-      notify('Failed to create payment record.', 'info');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Failed to create payment record.', 'error');
     } finally {
       setSaving(false);
     }
@@ -202,12 +305,16 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
     if (!methodName.trim()) return;
     setSavingMethod(true);
     try {
-      await superadminApi.createPaymentMethod({
+      const res = await superadminApi.createPaymentMethod({
         name: methodName.trim(),
         accountNumber: methodAccNo.trim(),
         accountHolder: methodHolder.trim(),
         instructions: methodInstr.trim(),
       });
+      if (res && res.success === false) {
+        notify(res.message || 'Failed to add payment method.', 'error');
+        return;
+      }
       notify(`Payment method "${methodName.trim()}" added.`, 'success');
       setMethodName('');
       setMethodAccNo('');
@@ -215,8 +322,8 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
       setMethodInstr('');
       setIsMethodOpen(false);
       loadAll();
-    } catch {
-      notify('Failed to add payment method.', 'info');
+    } catch (err: unknown) {
+      notify(err instanceof Error ? err.message : 'Failed to add payment method.', 'error');
     } finally {
       setSavingMethod(false);
     }
@@ -249,14 +356,51 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
               <span>Refresh</span>
             </button>
             {!isMethodsOnly && (
-              <button
-                type="button"
-                onClick={() => setIsAddOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer shadow-xs"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Record Payment</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    downloadCsv(
+                      'elingway-payments.csv',
+                      [
+                        'Student Name',
+                        'Email',
+                        'Program',
+                        'Class',
+                        'Institution',
+                        'Students',
+                        'Amount',
+                        'Method',
+                        'Status',
+                      ],
+                      payments.map((p) => [
+                        p.studentName,
+                        p.studentEmail,
+                        p.programCode,
+                        p.className || '-',
+                        p.institutionName || '-',
+                        String(p.studentCount ?? 1),
+                        formatMoney(p.amount, p.currency),
+                        p.paymentMethod,
+                        p.status,
+                      ]),
+                    );
+                    notify(`Exported ${payments.length} payment record(s) to CSV.`, 'success');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsAddOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer shadow-xs"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Record Payment</span>
+                </button>
+              </>
             )}
           </div>
         }
@@ -379,8 +523,20 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                       <button
                         type="button"
                         onClick={async () => {
-                          await superadminApi.togglePaymentMethod(m.id);
-                          loadAll();
+                          try {
+                            const res = await superadminApi.togglePaymentMethod(m.id);
+                            if (res && res.success === false) {
+                              notify(res.message || 'Failed to update payment method.', 'error');
+                              return;
+                            }
+                            notify(
+                              `"${m.name}" ${m.isActive ? 'deactivated' : 'activated'}.`,
+                              'success',
+                            );
+                            loadAll();
+                          } catch {
+                            notify('Failed to update payment method.', 'error');
+                          }
                         }}
                         className="text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
                       >
@@ -388,11 +544,7 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                       </button>
                       <button
                         type="button"
-                        onClick={async () => {
-                          await superadminApi.deletePaymentMethod(m.id);
-                          notify(`Deleted "${m.name}".`, 'info');
-                          loadAll();
-                        }}
+                        onClick={() => setDeleteMethodTarget(m)}
                         className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
                         title="Delete payment method"
                       >
@@ -413,12 +565,45 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                   table.setSearch(v);
                   table.resetPage();
                 },
-                placeholder: 'Search student name, email, program, or note...',
+                placeholder: 'Search student name, email, program, institution, or note...',
               }}
-              filters={[]}
-              activeFilterCount={0}
+              filters={[
+                {
+                  id: 'program',
+                  label: 'Program',
+                  value: programFilter,
+                  options: [
+                    { value: 'All', label: 'All Programs' },
+                    ...programOptions.map((code) => ({ value: code, label: code })),
+                  ],
+                  onChange: (v) => {
+                    setProgramFilter(v);
+                    table.resetPage();
+                  },
+                },
+                ...(institutionOptions.length > 0
+                  ? [
+                      {
+                        id: 'institution',
+                        label: 'Institution',
+                        value: institutionFilter,
+                        options: [
+                          { value: 'All', label: 'All Institutions' },
+                          ...institutionOptions.map((name) => ({ value: name, label: name })),
+                        ],
+                        onChange: (v: string) => {
+                          setInstitutionFilter(v);
+                          table.resetPage();
+                        },
+                      },
+                    ]
+                  : []),
+              ]}
+              activeFilterCount={activeFilterCount}
               onClear={() => {
                 table.setSearch('');
+                setProgramFilter('All');
+                setInstitutionFilter('All');
                 table.resetPage();
               }}
             />
@@ -428,6 +613,7 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
               rows={loading ? [] : table.visibleRows}
               getRowId={(r) => r.id}
               getRowLabel={(r) => `${r.studentName} - ${r.programCode}`}
+              onRowClick={(r) => setDetailTarget(r)}
               emptyState={
                 <div className="py-8 text-center text-xs text-slate-500">
                   <p className="font-bold text-slate-700">
@@ -488,7 +674,10 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                       {r.proofFileId && (
                         <button
                           type="button"
-                          onClick={() => setPreviewProofFileId(r.proofFileId || null)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setPreviewProofFileId(r.proofFileId || null);
+                          }}
                           className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:underline cursor-pointer"
                         >
                           <span>Lihat Bukti</span>
@@ -503,7 +692,7 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                   header: 'Status & Access',
                   align: 'center',
                   render: (r) => (
-                    <div className="flex flex-col items-center gap-0.5">
+                    <div className="flex flex-col items-center gap-1">
                       <Badge
                         tone={
                           r.status === 'Approved'
@@ -515,6 +704,20 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                       >
                         {r.status}
                       </Badge>
+                      {r.status === 'Pending' && (
+                        <button
+                          type="button"
+                          disabled={busyId === r.id}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleApprove(r);
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>{busyId === r.id ? 'ACC...' : 'ACC'}</span>
+                        </button>
+                      )}
                       {r.reviewedBy && (
                         <span className="text-[10px] text-slate-400">by {r.reviewedBy}</span>
                       )}
@@ -523,11 +726,12 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                 },
               ]}
               rowActions={(r) => [
+                { label: 'View Details', onClick: () => setDetailTarget(r) },
                 ...(r.status !== 'Approved'
                   ? [{ label: 'ACC / Approve Access', onClick: () => handleApprove(r) }]
                   : []),
                 ...(r.status !== 'Rejected'
-                  ? [{ label: 'Reject / Revoke', danger: true, onClick: () => handleReject(r) }]
+                  ? [{ label: 'Reject / Revoke', danger: true, onClick: () => setRejectTarget(r) }]
                   : []),
               ]}
             />
@@ -550,8 +754,14 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
 
       {/* Add Payment Type Modal */}
       {isMethodOpen && (
-        <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!savingMethod) setIsMethodOpen(false);
+          }}
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleCreateMethod}
             className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3"
           >
@@ -572,6 +782,7 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
               <input
                 type="text"
                 required
+                maxLength={100}
                 value={methodName}
                 onChange={(e) => setMethodName(e.target.value)}
                 placeholder="e.g. Transfer Bank BCA, QRIS ELINGWAY, Mandiri VA"
@@ -585,6 +796,7 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                 </label>
                 <input
                   type="text"
+                  maxLength={60}
                   value={methodAccNo}
                   onChange={(e) => setMethodAccNo(e.target.value)}
                   placeholder="e.g. 1234567890"
@@ -597,6 +809,7 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                 </label>
                 <input
                   type="text"
+                  maxLength={100}
                   value={methodHolder}
                   onChange={(e) => setMethodHolder(e.target.value)}
                   placeholder="e.g. Yayasan ELINGWAY"
@@ -610,6 +823,7 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
               </label>
               <textarea
                 rows={2}
+                maxLength={300}
                 value={methodInstr}
                 onChange={(e) => setMethodInstr(e.target.value)}
                 placeholder="e.g. Kirim bukti transfer ke admin sebelum ACC..."
@@ -619,8 +833,9 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
+                disabled={savingMethod}
                 onClick={() => setIsMethodOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -638,8 +853,14 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
 
       {/* Record Payment Modal */}
       {isAddOpen && (
-        <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!saving) setIsAddOpen(false);
+          }}
+        >
           <form
+            onClick={(e) => e.stopPropagation()}
             onSubmit={handleCreate}
             className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3"
           >
@@ -660,6 +881,7 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
               <input
                 type="text"
                 required
+                maxLength={120}
                 value={studentName}
                 onChange={(e) => setStudentName(e.target.value)}
                 placeholder="e.g. Rina Wijaya"
@@ -673,6 +895,7 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
               <input
                 type="email"
                 required
+                maxLength={120}
                 value={studentEmail}
                 onChange={(e) => setStudentEmail(e.target.value)}
                 placeholder="e.g. rina@student.ush.ac.id"
@@ -687,36 +910,50 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
                   onChange={(e) => setProgramCode(e.target.value)}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
                 >
-                  <option value="SHINE">SHINE</option>
-                  <option value="GLORY">GLORY</option>
-                  <option value="TRIUMPH">TRIUMPH</option>
-                  <option value="EXCLUSIVE">EXCLUSIVE</option>
+                  {programOptions.map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                  Payment Method
+                  Amount (IDR, optional)
                 </label>
-                <select
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-                >
-                  {activeMethods.length > 0 ? (
-                    activeMethods.map((m) => (
-                      <option key={m.id} value={m.name}>
-                        {m.name}
-                      </option>
-                    ))
-                  ) : (
-                    <>
-                      <option value="Bank Transfer">Bank Transfer</option>
-                      <option value="QRIS">QRIS</option>
-                      <option value="Cash / Campus">Cash / Campus</option>
-                    </>
-                  )}
-                </select>
+                <input
+                  type="number"
+                  min={0}
+                  value={customAmount}
+                  onChange={(e) => setCustomAmount(e.target.value)}
+                  placeholder="Auto from program price"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                />
               </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Payment Method
+              </label>
+              <select
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              >
+                {activeMethods.length > 0 ? (
+                  activeMethods.map((m) => (
+                    <option key={m.id} value={m.name}>
+                      {m.name}
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="Bank Transfer">Bank Transfer</option>
+                    <option value="QRIS">QRIS</option>
+                    <option value="Cash / Campus">Cash / Campus</option>
+                  </>
+                )}
+              </select>
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -724,6 +961,7 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
               </label>
               <input
                 type="text"
+                maxLength={250}
                 value={paymentProofNote}
                 onChange={(e) => setPaymentProofNote(e.target.value)}
                 placeholder="e.g. Transfer BCA #12345"
@@ -733,8 +971,9 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => setIsAddOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -747,6 +986,274 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Transaction Detail Modal */}
+      {detailTarget && (
+        <div
+          className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setDetailTarget(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/70 shrink-0">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-mono font-bold text-slate-500">
+                    TXN #{detailTarget.id}
+                  </span>
+                  <Badge
+                    tone={
+                      detailTarget.status === 'Approved'
+                        ? 'green'
+                        : detailTarget.status === 'Rejected'
+                          ? 'red'
+                          : 'amber'
+                    }
+                  >
+                    {detailTarget.status}
+                  </Badge>
+                  <Badge tone="blue">{detailTarget.programCode}</Badge>
+                </div>
+                <h3 className="text-sm font-extrabold text-slate-800 mt-1 truncate">
+                  {detailTarget.studentName}
+                </h3>
+                <p className="text-[11px] text-slate-500 truncate">{detailTarget.studentEmail}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailTarget(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Amount</p>
+                  <p className="text-base font-extrabold text-slate-800 mt-0.5 tabular-nums">
+                    {formatMoney(detailTarget.amount, detailTarget.currency)}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Payment Method</p>
+                  <p className="text-xs font-extrabold text-slate-800 mt-1">
+                    {detailTarget.paymentMethod}
+                  </p>
+                </div>
+              </div>
+
+              <dl className="divide-y divide-slate-100 border border-slate-100 rounded-xl px-3.5 text-xs">
+                <div className="py-2.5 flex items-center justify-between gap-3">
+                  <dt className="text-slate-500">Program</dt>
+                  <dd className="font-bold text-slate-800 text-right">
+                    {detailTarget.programName || detailTarget.programCode}
+                  </dd>
+                </div>
+                <div className="py-2.5 flex items-center justify-between gap-3">
+                  <dt className="text-slate-500">Class / Cohort</dt>
+                  <dd className="font-semibold text-slate-700 text-right">
+                    {detailTarget.className || 'Individual Enrollment'} ({detailTarget.studentCount ?? 1}{' '}
+                    siswa)
+                  </dd>
+                </div>
+                <div className="py-2.5 flex items-center justify-between gap-3">
+                  <dt className="text-slate-500">Institution</dt>
+                  <dd className="font-semibold text-slate-700 text-right">
+                    {detailTarget.institutionName || '-'}
+                  </dd>
+                </div>
+                <div className="py-2.5 flex items-center justify-between gap-3">
+                  <dt className="text-slate-500">Created At</dt>
+                  <dd className="font-medium text-slate-700 text-right">
+                    {detailTarget.createdAt
+                      ? new Date(detailTarget.createdAt).toLocaleString('id-ID')
+                      : '-'}
+                  </dd>
+                </div>
+                {detailTarget.reviewedBy && (
+                  <div className="py-2.5 flex items-center justify-between gap-3">
+                    <dt className="text-slate-500">Reviewed By</dt>
+                    <dd className="font-medium text-slate-700 text-right">
+                      {detailTarget.reviewedBy}
+                      {detailTarget.reviewedAt
+                        ? ` · ${new Date(detailTarget.reviewedAt).toLocaleString('id-ID')}`
+                        : ''}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
+                <p className="text-[10.5px] font-bold uppercase text-slate-400">
+                  Payment Proof / Notes
+                </p>
+                <p className="text-xs text-slate-700 whitespace-pre-line leading-relaxed">
+                  {detailTarget.paymentProofNote || 'No additional proof notes recorded.'}
+                </p>
+                {detailTarget.proofFileId ? (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewProofFileId(detailTarget.proofFileId || null)}
+                    className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    <span>Lihat Bukti Transfer</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                ) : (
+                  <p className="text-[11px] text-slate-400 italic pt-0.5">
+                    Belum ada file gambar bukti transfer yang diunggah untuk transaksi ini.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 shrink-0">
+              <div className="flex items-center gap-2">
+                {detailTarget.status !== 'Approved' && (
+                  <button
+                    type="button"
+                    disabled={busyId === detailTarget.id}
+                    onClick={async () => {
+                      const target = detailTarget;
+                      await handleApprove(target);
+                      setDetailTarget(null);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>{busyId === detailTarget.id ? 'Approving...' : 'ACC / Approve'}</span>
+                  </button>
+                )}
+                {detailTarget.status !== 'Rejected' && (
+                  <button
+                    type="button"
+                    disabled={Boolean(busyId)}
+                    onClick={() => {
+                      const target = detailTarget;
+                      setDetailTarget(null);
+                      setRejectTarget(target);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>Reject / Revoke</span>
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailTarget(null)}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Reject / Revoke Access Modal */}
+      {rejectTarget && (
+        <div
+          className="fixed inset-0 z-[80] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!busyId) setRejectTarget(null);
+          }}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-sm font-extrabold text-slate-800">
+                  Reject Payment &amp; Revoke Access
+                </h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  Reject payment for{' '}
+                  <strong className="text-slate-700">{rejectTarget.studentName}</strong> (
+                  {rejectTarget.programCode})? LearnSpace access for{' '}
+                  {rejectTarget.className
+                    ? `all learners in class ${rejectTarget.className}`
+                    : 'this learner'}{' '}
+                  will be revoked immediately.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={Boolean(busyId)}
+                onClick={() => setRejectTarget(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(busyId)}
+                onClick={handleConfirmReject}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-50"
+              >
+                {busyId === rejectTarget.id ? 'Revoking...' : 'Reject & Revoke'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Delete Payment Method Modal */}
+      {deleteMethodTarget && (
+        <div
+          className="fixed inset-0 z-[80] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!busyId) setDeleteMethodTarget(null);
+          }}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-sm font-extrabold text-slate-800">Delete Payment Method</h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  Permanently remove{' '}
+                  <strong className="text-slate-700">&ldquo;{deleteMethodTarget.name}&rdquo;</strong>?
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={Boolean(busyId)}
+                onClick={() => setDeleteMethodTarget(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(busyId)}
+                onClick={handleConfirmDeleteMethod}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-50"
+              >
+                {busyId === deleteMethodTarget.id ? 'Deleting...' : 'Delete Method'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

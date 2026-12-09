@@ -166,13 +166,23 @@ export const studentApi = {
     return await res.json();
   },
 
+  async startExam(sectionId: string) {
+    const res = await apiFetch(`${API_STUDENT}/exams/${sectionId}/start`, {
+      method: 'POST',
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to start exam attempt');
+    return json;
+  },
+
   async saveExamDraft(sectionId: string, answers: Record<string, string>) {
     const res = await apiFetch(`${API_STUDENT}/exams/${sectionId}/draft`, {
       method: 'PUT',
       body: JSON.stringify({ answers }),
     });
-    if (!res.ok) throw new Error('Failed to auto-save exam draft');
-    return await res.json();
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to auto-save exam draft');
+    return json;
   },
 
   async submitExam(sectionId: string, answers: Record<string, string>) {
@@ -180,8 +190,9 @@ export const studentApi = {
       method: 'POST',
       body: JSON.stringify({ answers }),
     });
-    if (!res.ok) throw new Error('Failed to submit exam');
-    return await res.json();
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to submit exam');
+    return json;
   },
 
   async getSkillProgress() {
@@ -193,6 +204,29 @@ export const studentApi = {
   async getAnnouncements() {
     const res = await apiFetch(`${API_STUDENT}/announcements`);
     if (!res.ok) throw new Error('Failed to fetch student announcements');
+    return await res.json();
+  },
+
+  async getAnnouncementUnreadCount() {
+    const res = await apiFetch(`${API_STUDENT}/announcements/unread-count`);
+    if (!res.ok) throw new Error('Failed to fetch unread announcements count');
+    return await res.json();
+  },
+
+  async markAnnouncementRead(id: string) {
+    const res = await apiFetch(`${API_STUDENT}/announcements/${id}/read`, {
+      method: 'POST',
+    });
+    if (!res.ok) throw new Error('Failed to mark announcement as read');
+    return await res.json();
+  },
+
+  async markAllAnnouncementsRead(ids?: string[]) {
+    const res = await apiFetch(`${API_STUDENT}/announcements/read-all`, {
+      method: 'POST',
+      body: JSON.stringify(ids && ids.length > 0 ? { ids } : {}),
+    });
+    if (!res.ok) throw new Error('Failed to mark all announcements as read');
     return await res.json();
   },
 

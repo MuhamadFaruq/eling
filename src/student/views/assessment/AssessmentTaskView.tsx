@@ -5,7 +5,6 @@ import { AssessmentHero } from './AssessmentHero';
 import { AssessmentTabs } from './AssessmentTabs';
 import { AssessmentAlert } from './AssessmentAlert';
 import { FormFocusedTasksView } from './FormFocusedTasksView';
-import { QuizTaskView } from './QuizTaskView';
 import { IndividualAssignmentView } from './IndividualAssignmentView';
 import { GroupAssignmentView } from './GroupAssignmentView';
 import { AchievementTestView } from './AchievementTestView';
@@ -37,10 +36,6 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
     setUnitFilter,
     statusFilter,
     setStatusFilter,
-    quiz,
-    handleSelectQuizOption,
-    handleNextQuiz,
-    handlePrevQuiz,
     groupMembers,
     assignmentTab,
     setAssignmentTab,
@@ -161,8 +156,6 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
             </button>
           </div>
 
-          <InteractiveExamRunner />
-
           {/* 1. Form-focused Task Workspace */}
           {activeTab === 'form-focused' && (
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
@@ -179,6 +172,7 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
               <div className="xl:col-span-4">
                 <AssessmentRightSidebar
                   deadlines={deadlines}
+                  tasks={tasks}
                   chatInput={chatInput}
                   setChatInput={setChatInput}
                   chatReplies={chatReplies}
@@ -188,15 +182,8 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
             </div>
           )}
 
-          {/* 2. Quiz Workspace */}
-          {activeTab === 'quiz' && (
-            <QuizTaskView
-              quiz={quiz}
-              onSelectOption={handleSelectQuizOption}
-              onNext={handleNextQuiz}
-              onPrev={handlePrevQuiz}
-            />
-          )}
+          {/* 2. Quiz Workspace (Server-backed Interactive Exam Engine) */}
+          {activeTab === 'quiz' && <InteractiveExamRunner showEmptyState />}
 
           {/* 3. Individual Assignment Workspace */}
           {activeTab === 'individual' && (
@@ -229,12 +216,15 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
 
           {/* 5. Achievement Test Workspace */}
           {activeTab === 'achievement' && (
-            <AchievementTestView
-              onStart={() => {
-                setActiveTab('quiz');
-                setViewMode('workspace');
-              }}
-            />
+            <div className="space-y-5">
+              <InteractiveExamRunner showEmptyState />
+              <AchievementTestView
+                onStart={() => {
+                  setActiveTab('quiz');
+                  setViewMode('workspace');
+                }}
+              />
+            </div>
           )}
         </>
       )}

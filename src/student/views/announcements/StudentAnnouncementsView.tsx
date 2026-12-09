@@ -13,8 +13,13 @@ import {
   Star,
   Users,
   X,
+  MessageCircle,
 } from 'lucide-react';
 import { studentApi } from '../../services/studentApi';
+import {
+  copyAnnouncementForWhatsApp,
+  emitAnnouncementUnreadCount,
+} from '../../../lib/announcementShare';
 
 export interface StudentAnnouncementItem {
   id: string;
@@ -23,8 +28,13 @@ export interface StudentAnnouncementItem {
   audience: string;
   category: string;
   publishDate: string;
+  publishTime?: string;
+  targetProgram?: string | null;
+  targetClass?: string | null;
   important: boolean;
+  authorName?: string;
   viewsCount?: number;
+  isRead?: boolean;
 }
 
 const getCategoryStyle = (cat: string) => {
@@ -38,10 +48,10 @@ const getCategoryStyle = (cat: string) => {
   if (lower.includes('resource') || lower.includes('learning content')) {
     return { badge: 'bg-purple-50 text-purple-700', iconBg: 'bg-purple-50 text-purple-600', icon: <BookOpen className="w-4 h-4" /> };
   }
-  if (lower.includes('schedule')) {
+  if (lower.includes('schedule') || lower.includes('reminder')) {
     return { badge: 'bg-emerald-50 text-emerald-700', iconBg: 'bg-emerald-50 text-emerald-600', icon: <Users className="w-4 h-4" /> };
   }
-  if (lower.includes('tip')) {
+  if (lower.includes('tip') || lower.includes('system')) {
     return { badge: 'bg-amber-50 text-amber-700', iconBg: 'bg-amber-50 text-amber-600', icon: <Lightbulb className="w-4 h-4" /> };
   }
   return { badge: 'bg-slate-100 text-slate-700', iconBg: 'bg-slate-100 text-slate-600', icon: <Megaphone className="w-4 h-4" /> };
@@ -49,23 +59,34 @@ const getCategoryStyle = (cat: string) => {
 
 export const StudentAnnouncementsView: React.FC = () => {
   const [items, setItems] = useState<StudentAnnouncementItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isMarkingAll, setIsMarkingAll] = useState(false);
   const [readIds, setReadIds] = useState<Set<string>>(() => new Set());
   const [activeTab, setActiveTab] = useState<'all' | 'important' | 'unread'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [selectedItem, setSelectedItem] = useState<StudentAnnouncementItem | null>(null);
   const [modalVisible, setModalVisible] = useState(false);
+  const [copiedWa, setCopiedWa] = useState(false);
 
   useEffect(() => {
     let active = true;
+    setIsLoading(true);
     studentApi
       .getAnnouncements()
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data)) {
-          setItems(res.data);
+          const rows: StudentAnnouncementItem[] = res.data;
+          setItems(rows);
+          const readSet = new Set(rows.filter((r) => r.isRead).map((r) => r.id));
+          setReadIds(readSet);
+          emitAnnouncementUnreadCount(rows.length - readSet.size);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -73,19 +94,66 @@ export const StudentAnnouncementsView: React.FC = () => {
 
   useEffect(() => {
     if (selectedItem) {
-      const raf = requestAnimationFrame(() => requestAnimationFrame(() => setModalVisible(true)));
-      return () => cancelAnimationFrame(raf);
+      const raf = requestAnimationFrame(() =>
+        requestAnimationFrame(() => setModalVisible(true))
+      );
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') setSelectedItem(null);
+      };
+      document.addEventListener('keydown', onKey);
+      return () => {
+        cancelAnimationFrame(raf);
+        document.removeEventListener('keydown', onKey);
+      };
     }
     setModalVisible(false);
   }, [selectedItem]);
 
   const openDetail = (item: StudentAnnouncementItem) => {
+    setCopiedWa(false);
     setSelectedItem(item);
-    setReadIds((prev) => {
-      const next = new Set(prev);
-      next.add(item.id);
-      return next;
-    });
+    const alreadyRead = readIds.has(item.id);
+    if (!alreadyRead) {
+      // Optimistic local state + persistent DB read receipt + live sidebar badge sync
+      setReadIds((prev) => {
+        const next = new Set(prev);
+        next.add(item.id);
+        emitAnnouncementUnreadCount(Math.max(0, items.length - next.size));
+        return next;
+      });
+      studentApi
+        .markAnnouncementRead(item.id)
+        .then((res) => {
+          if (res?.success && typeof res.data?.viewsCount === 'number') {
+            setItems((prev) =>
+              prev.map((a) =>
+                a.id === item.id
+                  ? { ...a, isRead: true, viewsCount: res.data.viewsCount }
+                  : a
+              )
+            );
+          }
+        })
+        .catch(() => {
+          // Non-blocking: user can still read the notice even if network hiccups
+        });
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    if (items.length === 0 || unreadItems.length === 0 || isMarkingAll) return;
+    setIsMarkingAll(true);
+    const allIds = items.map((i) => i.id);
+    setReadIds(new Set(allIds));
+    emitAnnouncementUnreadCount(0);
+    try {
+      await studentApi.markAllAnnouncementsRead(allIds);
+      setItems((prev) => prev.map((a) => ({ ...a, isRead: true })));
+    } catch {
+      // Non-blocking
+    } finally {
+      setIsMarkingAll(false);
+    }
   };
 
   const categories = useMemo(() => {
@@ -106,6 +174,7 @@ export const StudentAnnouncementsView: React.FC = () => {
         const date = parts.find((p) => /^\d{1,2}$/.test(p)) || '—';
         return {
           id: i.id,
+          item: i,
           date,
           month,
           title: i.title,
@@ -124,7 +193,9 @@ export const StudentAnnouncementsView: React.FC = () => {
       return (
         item.title.toLowerCase().includes(q) ||
         item.content.toLowerCase().includes(q) ||
-        item.category.toLowerCase().includes(q)
+        item.category.toLowerCase().includes(q) ||
+        String(item.targetClass || '').toLowerCase().includes(q) ||
+        String(item.targetProgram || '').toLowerCase().includes(q)
       );
     });
   }, [items, activeTab, readIds, categoryFilter, searchQuery]);
@@ -148,15 +219,22 @@ export const StudentAnnouncementsView: React.FC = () => {
                     Announcements
                   </h1>
                   <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-lg">
-                    Stay informed with the latest updates, important notices, exam schedules, and reminders from your program, tutors, and the Elingway team.
+                    Stay informed with the latest updates, pinned notices, exam schedules, and class reminders from your campus and tutors.
                   </p>
                   <button
                     type="button"
-                    onClick={() => setReadIds(new Set(items.map((i) => i.id)))}
-                    className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/90 hover:bg-white border border-indigo-200 text-indigo-700 text-xs font-bold shadow-xs cursor-pointer transition-colors"
+                    disabled={unreadItems.length === 0 || isMarkingAll}
+                    onClick={handleMarkAllRead}
+                    className="mt-3 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white/90 hover:bg-white border border-indigo-200 text-indigo-700 text-xs font-bold shadow-xs cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-default"
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Mark All Read</span>
+                    <span>
+                      {isMarkingAll
+                        ? 'Saving...'
+                        : unreadItems.length === 0
+                          ? 'All Caught Up'
+                          : `Mark All Read (${unreadItems.length})`}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -171,9 +249,9 @@ export const StudentAnnouncementsView: React.FC = () => {
           {/* 4 KPI Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             {[
-              { label: 'New Announcements', value: items.length, sub: 'Active updates', icon: <Bell className="w-4 h-4" />, tone: 'bg-emerald-50 text-emerald-600' },
-              { label: 'Important', value: importantItems.length, sub: 'Priority notices', icon: <Star className="w-4 h-4" />, tone: 'bg-rose-50 text-rose-500' },
-              { label: 'Unread', value: unreadItems.length, sub: 'Needs attention', icon: <MailOpen className="w-4 h-4" />, tone: 'bg-blue-50 text-blue-600' },
+              { label: 'Active Notices', value: items.length, sub: 'For your campus & class', icon: <Bell className="w-4 h-4" />, tone: 'bg-emerald-50 text-emerald-600' },
+              { label: 'Important', value: importantItems.length, sub: 'Pinned priority notices', icon: <Star className="w-4 h-4" />, tone: 'bg-rose-50 text-rose-500' },
+              { label: 'Unread', value: unreadItems.length, sub: unreadItems.length > 0 ? 'Needs attention' : 'All read', icon: <MailOpen className="w-4 h-4" />, tone: 'bg-blue-50 text-blue-600' },
               { label: 'Upcoming Events', value: upcomingEvents.length, sub: 'From announcements', icon: <Calendar className="w-4 h-4" />, tone: 'bg-amber-50 text-amber-600' },
             ].map((stat) => (
               <div key={stat.label} className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs flex items-center gap-3">
@@ -182,8 +260,10 @@ export const StudentAnnouncementsView: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold text-slate-500 truncate">{stat.label}</p>
-                  <p className="text-lg font-extrabold text-slate-800 leading-tight">{stat.value}</p>
-                  <p className="text-[10px] font-semibold text-emerald-600">{stat.sub}</p>
+                  <p className="text-lg font-extrabold text-slate-800 leading-tight">
+                    {isLoading ? '—' : stat.value}
+                  </p>
+                  <p className="text-[10px] font-semibold text-slate-400 truncate">{stat.sub}</p>
                 </div>
               </div>
             ))}
@@ -239,7 +319,17 @@ export const StudentAnnouncementsView: React.FC = () => {
 
             {/* Announcement Rows */}
             <div className="divide-y divide-slate-100">
-              {filteredItems.length === 0 ? (
+              {isLoading ? (
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <div key={idx} className="py-4 px-2.5 flex items-center gap-3 animate-pulse">
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <div className="h-3.5 w-48 bg-slate-200 rounded" />
+                      <div className="h-2.5 w-72 bg-slate-100 rounded" />
+                    </div>
+                  </div>
+                ))
+              ) : filteredItems.length === 0 ? (
                 <div className="py-10 text-center text-xs text-slate-500">
                   No announcements match your filters.
                 </div>
@@ -266,13 +356,18 @@ export const StudentAnnouncementsView: React.FC = () => {
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <h3 className={`text-xs sm:text-sm leading-snug ${isUnread ? 'font-extrabold text-slate-900' : 'font-bold text-slate-800'}`}>
                               {item.title}
                             </h3>
                             {item.important && (
                               <span className="px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 text-[9.5px] font-extrabold">
                                 Important
+                              </span>
+                            )}
+                            {(item.targetProgram || item.targetClass) && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[9.5px] font-bold">
+                                {[item.targetProgram, item.targetClass].filter(Boolean).join(' • ')}
                               </span>
                             )}
                           </div>
@@ -305,7 +400,9 @@ export const StudentAnnouncementsView: React.FC = () => {
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
                   <Star className="w-3.5 h-3.5 text-rose-500 fill-rose-500" />
-                  <span>Important Announcement</span>
+                  <span>
+                    {spotlight.important ? 'Pinned Notice' : 'Latest Announcement'}
+                  </span>
                 </h3>
               </div>
               <div className="p-3 rounded-xl bg-rose-50/60 border border-rose-100 space-y-1.5">
@@ -333,7 +430,12 @@ export const StudentAnnouncementsView: React.FC = () => {
                 <p className="text-[11px] text-slate-500">No event announcements yet.</p>
               ) : (
                 upcomingEvents.map((ev) => (
-                  <div key={ev.id} className="flex items-start gap-2.5">
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => openDetail(ev.item)}
+                    className="w-full text-left flex items-start gap-2.5 hover:bg-slate-50 rounded-xl p-1 -m-1 transition-colors cursor-pointer"
+                  >
                     <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-700 flex flex-col items-center justify-center shrink-0">
                       <span className="text-xs font-extrabold leading-none">{ev.date}</span>
                       <span className="text-[9px] font-bold uppercase">{ev.month}</span>
@@ -345,7 +447,7 @@ export const StudentAnnouncementsView: React.FC = () => {
                         <span className="truncate">{ev.meta}</span>
                       </p>
                     </div>
-                  </div>
+                  </button>
                 ))
               )}
             </div>
@@ -355,21 +457,25 @@ export const StudentAnnouncementsView: React.FC = () => {
           <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs space-y-2.5">
             <h3 className="text-xs font-extrabold text-slate-800">Announcement Categories</h3>
             <div className="space-y-1">
-              {categories.map(([cat, count]) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setCategoryFilter(categoryFilter === cat ? 'All' : cat)}
-                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition-colors ${
-                    categoryFilter === cat
-                      ? 'bg-emerald-50 text-emerald-700 font-bold'
-                      : 'text-slate-600 hover:bg-slate-50 font-medium'
-                  }`}
-                >
-                  <span className="truncate">{cat}</span>
-                  <span className="text-[11px] font-bold text-slate-500">{count}</span>
-                </button>
-              ))}
+              {categories.length === 0 ? (
+                <p className="text-[11px] text-slate-500">No categories yet.</p>
+              ) : (
+                categories.map(([cat, count]) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setCategoryFilter(categoryFilter === cat ? 'All' : cat)}
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition-colors ${
+                      categoryFilter === cat
+                        ? 'bg-emerald-50 text-emerald-700 font-bold'
+                        : 'text-slate-600 hover:bg-slate-50 font-medium'
+                    }`}
+                  >
+                    <span className="truncate">{cat}</span>
+                    <span className="text-[11px] font-bold text-slate-500">{count}</span>
+                  </button>
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -378,47 +484,101 @@ export const StudentAnnouncementsView: React.FC = () => {
       {/* Smooth Transparent-Blur Announcement Detail Modal */}
       {selectedItem && (
         <div
-          className={`fixed inset-0 z-50 flex items-center justify-center p-4 transition-all duration-300 ease-out ${
-            modalVisible ? 'bg-white/40 backdrop-blur-md opacity-100' : 'bg-transparent backdrop-blur-none opacity-0'
+          className={`fixed inset-0 z-[70] flex items-center justify-center p-4 transition-all duration-300 ease-out ${
+            modalVisible ? 'bg-slate-900/35 backdrop-blur-sm opacity-100' : 'bg-transparent backdrop-blur-none opacity-0'
           }`}
           onClick={() => setSelectedItem(null)}
         >
           <div
             style={{ transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)' }}
-            className={`bg-white rounded-2xl border border-slate-200/90 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.18)] w-full max-w-lg overflow-hidden transition-all duration-300 ${
+            className={`bg-white rounded-2xl border border-slate-200/90 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.18)] w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden transition-all duration-300 ${
               modalVisible ? 'opacity-100 scale-100 translate-y-0' : 'opacity-0 scale-95 translate-y-3'
             }`}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 bg-slate-50/60">
-              <div>
-                <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold mb-1.5 ${getCategoryStyle(selectedItem.category).badge}`}>
-                  {selectedItem.category}
-                </span>
+              <div className="space-y-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold ${getCategoryStyle(selectedItem.category).badge}`}>
+                    {selectedItem.category}
+                  </span>
+                  {selectedItem.important && (
+                    <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 text-[10px] font-extrabold">
+                      Important
+                    </span>
+                  )}
+                  {(selectedItem.targetProgram || selectedItem.targetClass) && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold">
+                      {[selectedItem.targetProgram, selectedItem.targetClass].filter(Boolean).join(' • ')}
+                    </span>
+                  )}
+                </div>
                 <h3 className="text-sm font-extrabold text-slate-800">{selectedItem.title}</h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {selectedItem.publishDate} • Audience: {selectedItem.audience}
+                <p className="text-[11px] text-slate-500">
+                  {selectedItem.publishDate}
+                  {selectedItem.publishTime ? ` • ${selectedItem.publishTime}` : ''} • Audience: {selectedItem.audience}
+                  {selectedItem.authorName ? ` • By ${selectedItem.authorName}` : ''}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedItem(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+            <div className="p-5 text-xs sm:text-[13px] text-slate-700 leading-relaxed whitespace-pre-wrap overflow-y-auto flex-1">
               {selectedItem.content}
             </div>
-            <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/70 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setSelectedItem(null)}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
-              >
-                Close
-              </button>
+            <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Marked as read</span>
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await copyAnnouncementForWhatsApp({
+                      title: selectedItem.title,
+                      content: selectedItem.content,
+                      category: selectedItem.category,
+                      publishDate: selectedItem.publishDate,
+                      publishTime: selectedItem.publishTime,
+                      audience: selectedItem.audience,
+                      targetProgram: selectedItem.targetProgram,
+                      targetClass: selectedItem.targetClass,
+                      authorName: selectedItem.authorName,
+                      isPinned: selectedItem.important,
+                    });
+                    if (ok) {
+                      setCopiedWa(true);
+                      setTimeout(() => setCopiedWa(false), 2200);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  {copiedWa ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Copied for WA!</span>
+                    </>
+                  ) : (
+                    <>
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Copy for WhatsApp</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedItem(null)}
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
             </div>
           </div>
         </div>

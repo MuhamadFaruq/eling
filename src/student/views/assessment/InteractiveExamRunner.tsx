@@ -1,5 +1,18 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { CheckCircle2, ClipboardCheck, Lock, Save, Send, Eye, Shuffle, ListOrdered } from 'lucide-react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
+import {
+  CheckCircle2,
+  ClipboardCheck,
+  Clock,
+  Lock,
+  Play,
+  RotateCcw,
+  Save,
+  Send,
+  Eye,
+  Shuffle,
+  ListOrdered,
+  AlertCircle,
+} from 'lucide-react';
 import { studentApi } from '../../services/studentApi';
 
 interface ExamQuestion {
@@ -26,92 +39,224 @@ interface ExamSection {
   shuffleOptions?: boolean;
   reviewPolicy?: 'full_review' | 'score_only' | 'after_deadline';
   questions: ExamQuestion[];
-  draftStatus: 'draft' | 'submitted';
+  draftStatus: 'draft' | 'submitted' | 'needs_grading' | 'graded';
+  startedAt?: string | null;
+  expiresAt?: string | null;
   savedAnswers: Record<string, string>;
   totalScore: number | null;
   attemptsUsed?: number;
   skillBreakdown: Record<string, { earned: number; possible: number }>;
 }
 
-export const InteractiveExamRunner: React.FC = () => {
+function formatSeconds(totalSec: number): string {
+  const safe = Math.max(0, Math.floor(totalSec));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+interface InteractiveExamRunnerProps {
+  showEmptyState?: boolean;
+}
+
+export const InteractiveExamRunner: React.FC<InteractiveExamRunnerProps> = ({
+  showEmptyState = false,
+}) => {
   const [sections, setSections] = useState<ExamSection[]>([]);
   const [activeSecId, setActiveSecId] = useState<string | null>(null);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [reviewMode, setReviewMode] = useState(false);
   const [saveBanner, setSaveBanner] = useState<string | null>(null);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const autoSubmittedRef = useRef<string | null>(null);
+  const dirtyRef = useRef(false);
 
-  const load = () => {
+  const load = useCallback((preferredId?: string) => {
     studentApi
       .getExams()
       .then((res) => {
         if (res?.success && Array.isArray(res.data)) {
           setSections(res.data);
-          if (res.data.length > 0 && !activeSecId) {
-            const first = res.data[0];
-            setActiveSecId(first.id);
-            setAnswers(first.savedAnswers || {});
+          if (res.data.length > 0) {
+            const targetId = preferredId || activeSecId;
+            const matched = res.data.find((s: ExamSection) => s.id === targetId) || res.data[0];
+            setActiveSecId(matched.id);
+            setAnswers(matched.savedAnswers || {});
+            dirtyRef.current = false;
           }
         }
       })
       .catch(() => {});
-  };
+  }, [activeSecId]);
 
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (sections.length === 0) return null;
+  const activeSection = useMemo(
+    () => sections.find((s) => s.id === activeSecId) || sections[0] || null,
+    [sections, activeSecId]
+  );
 
-  const activeSection = sections.find((s) => s.id === activeSecId) || sections[0]!;
-  const questions = useMemo(() => {
-    if (!activeSection) return [];
-    const list = [...activeSection.questions];
-    if (activeSection.shuffleQuestions) {
-      // Deterministic shuffle for exam session
-      return list.sort((a, b) => {
-        const hashA = (Number(a.id || 1) * 9301 + 49297) % 233280;
-        const hashB = (Number(b.id || 1) * 9301 + 49297) % 233280;
-        return hashA - hashB;
-      });
+  // Questions & options are already ordered/shuffled authoritatively on the server per attempt seed
+  const questions = useMemo(() => activeSection?.questions || [], [activeSection]);
+
+  const isCompleted = Boolean(
+    activeSection &&
+      (activeSection.draftStatus === 'submitted' ||
+        activeSection.draftStatus === 'needs_grading' ||
+        activeSection.draftStatus === 'graded')
+  );
+
+  const needsStart = Boolean(
+    activeSection &&
+      !isCompleted &&
+      !activeSection.startedAt &&
+      Number(activeSection.timeLimitMinutes ?? 0) > 0
+  );
+
+  const canRetake = Boolean(
+    activeSection &&
+      isCompleted &&
+      (Number(activeSection.maxAttempts ?? 3) === 0 ||
+        Number(activeSection.attemptsUsed ?? 0) < Number(activeSection.maxAttempts ?? 3))
+  );
+
+  const handleSubmit = useCallback(async () => {
+    if (!activeSection || submitting) return;
+    setSubmitting(true);
+    setErrorBanner(null);
+    try {
+      const res = await studentApi.submitExam(activeSection.id, answers);
+      if (res?.success) {
+        setReviewMode(false);
+        dirtyRef.current = false;
+        const msg =
+          res.data.status === 'needs_grading'
+            ? 'Exam submitted! Subjective answers sent to your teacher for grading.'
+            : `Exam submitted successfully! Score: ${res.data.totalScore ?? 0}/100`;
+        setSaveBanner(msg);
+        load(activeSection.id);
+      }
+    } catch (err: any) {
+      setErrorBanner(err?.message || 'Failed to submit exam.');
+    } finally {
+      setSubmitting(false);
     }
-    return list.sort((a, b) => a.questionOrder - b.questionOrder);
-  }, [activeSection]);
+  }, [activeSection, answers, submitting, load]);
+
+  // Live server-synced countdown timer + auto-submit on expiry
+  useEffect(() => {
+    if (!activeSection || isCompleted || !activeSection.expiresAt) {
+      setRemainingSeconds(null);
+      return;
+    }
+    const expiresMs = new Date(activeSection.expiresAt).getTime();
+    if (Number.isNaN(expiresMs)) {
+      setRemainingSeconds(null);
+      return;
+    }
+    const tick = () => {
+      const diff = Math.ceil((expiresMs - Date.now()) / 1000);
+      setRemainingSeconds(Math.max(0, diff));
+      if (diff <= 0 && autoSubmittedRef.current !== `${activeSection.id}:${activeSection.expiresAt}`) {
+        autoSubmittedRef.current = `${activeSection.id}:${activeSection.expiresAt}`;
+        void handleSubmit();
+      }
+    };
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeSection, isCompleted, handleSubmit]);
+
+  // Debounced auto-save draft every 5s when answers change
+  useEffect(() => {
+    if (!activeSection || isCompleted || needsStart || !dirtyRef.current) return;
+    const timeout = window.setTimeout(() => {
+      studentApi
+        .saveExamDraft(activeSection.id, answers)
+        .then(() => {
+          dirtyRef.current = false;
+          setSaveBanner('Draft auto-saved.');
+          window.setTimeout(() => setSaveBanner(null), 2000);
+        })
+        .catch(() => {});
+    }, 5000);
+    return () => window.clearTimeout(timeout);
+  }, [answers, activeSection, isCompleted, needsStart]);
+
+  if (!activeSection || sections.length === 0) {
+    if (!showEmptyState) return null;
+    return (
+      <div className="bg-white rounded-2xl border border-slate-100 p-6 text-center space-y-2 shadow-xs">
+        <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+          <ClipboardCheck className="w-5 h-5" />
+        </div>
+        <h3 className="text-sm font-extrabold text-slate-800">
+          Belum Ada Paket Kuis / Ujian Aktif
+        </h3>
+        <p className="text-xs text-slate-500 max-w-md mx-auto">
+          Paket soal resmi dari database untuk program Anda akan tampil di sini setelah diterbitkan oleh Superadmin.
+        </p>
+      </div>
+    );
+  }
+
   const activeQ = questions[currentIdx];
 
   const isSectionLocked = (sec: ExamSection, idx: number) => {
     if (sec.navigationMode !== 'sequential' || idx === 0) return false;
     const prev = sections[idx - 1];
-    return prev && prev.draftStatus !== 'submitted';
+    return (
+      prev &&
+      prev.draftStatus !== 'submitted' &&
+      prev.draftStatus !== 'needs_grading' &&
+      prev.draftStatus !== 'graded'
+    );
   };
 
   const handleSelectSection = (sec: ExamSection) => {
     setActiveSecId(sec.id);
     setAnswers(sec.savedAnswers || {});
+    dirtyRef.current = false;
     setCurrentIdx(0);
     setReviewMode(false);
+    setErrorBanner(null);
+  };
+
+  const handleStartOrRetake = async () => {
+    setStarting(true);
+    setErrorBanner(null);
+    try {
+      await studentApi.startExam(activeSection.id);
+      setAnswers({});
+      setCurrentIdx(0);
+      setReviewMode(false);
+      dirtyRef.current = false;
+      setSaveBanner('Exam attempt started. Timer is running.');
+      window.setTimeout(() => setSaveBanner(null), 2500);
+      load(activeSection.id);
+    } catch (err: any) {
+      setErrorBanner(err?.message || 'Unable to start exam attempt.');
+    } finally {
+      setStarting(false);
+    }
   };
 
   const handleSaveDraft = async () => {
+    setErrorBanner(null);
     try {
       await studentApi.saveExamDraft(activeSection.id, answers);
-      setSaveBanner('Draft answers auto-saved.');
+      dirtyRef.current = false;
+      setSaveBanner('Draft answers saved.');
       setTimeout(() => setSaveBanner(null), 2500);
-    } catch {}
-  };
-
-  const handleSubmit = async () => {
-    setSubmitting(true);
-    try {
-      const res = await studentApi.submitExam(activeSection.id, answers);
-      if (res?.success) {
-        setReviewMode(false);
-        setSaveBanner(`Exam submitted successfully! Score: ${res.data.totalScore}/100`);
-        load();
-      }
-    } finally {
-      setSubmitting(false);
+    } catch (err: any) {
+      setErrorBanner(err?.message || 'Failed to save draft.');
     }
   };
 
@@ -129,11 +274,23 @@ export const InteractiveExamRunner: React.FC = () => {
               Interactive Assessment & Test Sections (6-Skill Evaluated)
             </h3>
             <p className="text-[11px] text-slate-500">
-              Navigate answered/unanswered items, save drafts, and review before submitting.
+              Navigate answered/unanswered items, auto-save drafts, and review before submitting.
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {remainingSeconds !== null && !isCompleted && (
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                remainingSeconds <= 120
+                  ? 'bg-rose-50 text-rose-700 border-rose-200 animate-pulse'
+                  : 'bg-amber-50 text-amber-800 border-amber-200'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>{formatSeconds(remainingSeconds)}</span>
+            </span>
+          )}
           {activeSection.shuffleQuestions ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 text-[11px] font-bold border border-purple-200">
               <Shuffle className="w-3 h-3 text-purple-600" />
@@ -153,11 +310,22 @@ export const InteractiveExamRunner: React.FC = () => {
         </div>
       </div>
 
+      {errorBanner && (
+        <div className="flex items-center gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{errorBanner}</span>
+        </div>
+      )}
+
       {/* Section Tabs */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         {sections.map((sec, idx) => {
           const locked = isSectionLocked(sec, idx);
           const isSelected = sec.id === activeSection.id;
+          const secDone =
+            sec.draftStatus === 'submitted' ||
+            sec.draftStatus === 'needs_grading' ||
+            sec.draftStatus === 'graded';
           return (
             <button
               key={sec.id}
@@ -172,8 +340,12 @@ export const InteractiveExamRunner: React.FC = () => {
             >
               {locked && <Lock className="w-3 h-3" />}
               <span>{sec.title}</span>
-              {sec.draftStatus === 'submitted' && (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+              {secDone && (
+                <CheckCircle2
+                  className={`w-3.5 h-3.5 ${
+                    sec.draftStatus === 'needs_grading' ? 'text-amber-500' : 'text-emerald-600'
+                  }`}
+                />
               )}
             </button>
           );
@@ -182,35 +354,81 @@ export const InteractiveExamRunner: React.FC = () => {
 
       {questions.length === 0 ? (
         <p className="text-xs text-slate-400 py-4 text-center">No questions in this section yet.</p>
-      ) : activeSection.draftStatus === 'submitted' ? (
-        <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/70 space-y-2">
+      ) : isCompleted ? (
+        <div
+          className={`p-4 rounded-xl border space-y-2.5 ${
+            activeSection.draftStatus === 'needs_grading'
+              ? 'bg-amber-50/70 border-amber-200/80'
+              : 'bg-emerald-50/70 border-emerald-200/70'
+          }`}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-extrabold text-emerald-900">
-              Section Completed — Final Score: {activeSection.totalScore ?? 0}/100
+            <p className="text-sm font-extrabold text-slate-900">
+              {activeSection.draftStatus === 'needs_grading'
+                ? activeSection.totalScore !== null
+                  ? `Menunggu Penilaian Guru — Skor Objektif Sementara: ${activeSection.totalScore}/100`
+                  : 'Menunggu Penilaian Guru (Subjective Responses Submitted)'
+                : `Section Completed — Final Score: ${activeSection.totalScore ?? 0}/100`}
             </p>
             <span
               className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                (activeSection.totalScore ?? 0) >= (activeSection.passingScore ?? 70)
+                activeSection.draftStatus === 'needs_grading'
+                  ? 'bg-amber-500 text-white'
+                  : (activeSection.totalScore ?? 0) >= (activeSection.passingScore ?? 70)
                   ? 'bg-emerald-600 text-white'
                   : 'bg-rose-100 text-rose-700'
               }`}
             >
-              {(activeSection.totalScore ?? 0) >= (activeSection.passingScore ?? 70)
+              {activeSection.draftStatus === 'needs_grading'
+                ? 'NEEDS GRADING'
+                : (activeSection.totalScore ?? 0) >= (activeSection.passingScore ?? 70)
                 ? `PASSED (Min ${activeSection.passingScore ?? 70})`
                 : `NOT PASSED (Min ${activeSection.passingScore ?? 70})`}
             </span>
           </div>
-          <p className="text-[11px] text-slate-600">
-            Attempts: {activeSection.attemptsUsed ?? 1}/{activeSection.maxAttempts || '∞'} · Policy:{' '}
-            {activeSection.reviewPolicy || 'full_review'}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-slate-600">
+              Attempts: {activeSection.attemptsUsed ?? 1}/{activeSection.maxAttempts || '∞'} · Policy:{' '}
+              {activeSection.reviewPolicy || 'full_review'}
+            </p>
+            {canRetake && (
+              <button
+                type="button"
+                disabled={starting}
+                onClick={handleStartOrRetake}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{starting ? 'Starting...' : 'Retake Section'}</span>
+              </button>
+            )}
+          </div>
           <div className="flex flex-wrap gap-2">
             {Object.entries(activeSection.skillBreakdown || {}).map(([skill, val]) => (
-              <span key={skill} className="px-2.5 py-1 rounded-lg bg-white border border-emerald-200 text-xs font-bold text-slate-700">
+              <span key={skill} className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700">
                 {skill}: {val.earned}/{val.possible}
               </span>
             ))}
           </div>
+        </div>
+      ) : needsStart ? (
+        <div className="p-5 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-3">
+          <div className="space-y-1">
+            <p className="text-sm font-extrabold text-slate-800">{activeSection.title}</p>
+            <p className="text-xs text-slate-500">
+              {questions.length} soal · Batas waktu {activeSection.timeLimitMinutes} menit · Maksimal{' '}
+              {activeSection.maxAttempts || '∞'} percobaan (Passing Score: {activeSection.passingScore ?? 70})
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={starting}
+            onClick={handleStartOrRetake}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs cursor-pointer disabled:opacity-60"
+          >
+            <Play className="w-3.5 h-3.5" />
+            <span>{starting ? 'Memulai Ujian...' : 'Mulai Ujian (Start Attempt)'}</span>
+          </button>
         </div>
       ) : reviewMode ? (
         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
@@ -312,7 +530,10 @@ export const InteractiveExamRunner: React.FC = () => {
                     <button
                       key={opt}
                       type="button"
-                      onClick={() => setAnswers((prev) => ({ ...prev, [activeQ.id]: opt }))}
+                      onClick={() => {
+                        dirtyRef.current = true;
+                        setAnswers((prev) => ({ ...prev, [activeQ.id]: opt }));
+                      }}
                       className={`w-full text-left px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
                         answers[activeQ.id] === opt
                           ? 'bg-indigo-600 text-white border-indigo-600'
@@ -327,7 +548,10 @@ export const InteractiveExamRunner: React.FC = () => {
                 <input
                   type="text"
                   value={answers[activeQ.id] || ''}
-                  onChange={(e) => setAnswers((prev) => ({ ...prev, [activeQ.id]: e.target.value }))}
+                  onChange={(e) => {
+                    dirtyRef.current = true;
+                    setAnswers((prev) => ({ ...prev, [activeQ.id]: e.target.value }));
+                  }}
                   placeholder="Type the missing word or phrase..."
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
                 />
@@ -335,7 +559,10 @@ export const InteractiveExamRunner: React.FC = () => {
                 <textarea
                   rows={3}
                   value={answers[activeQ.id] || ''}
-                  onChange={(e) => setAnswers((prev) => ({ ...prev, [activeQ.id]: e.target.value }))}
+                  onChange={(e) => {
+                    dirtyRef.current = true;
+                    setAnswers((prev) => ({ ...prev, [activeQ.id]: e.target.value }));
+                  }}
                   placeholder="Write your direct answer here..."
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
                 />

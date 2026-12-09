@@ -63,8 +63,8 @@ const DEMO_ACCOUNTS = [
 ];
 
 const SSO_INSTITUTIONS = [
-  { name: 'Universitas Sugeng Hartono (USH)', domain: 'ush.ac.id', logo: '/image/superadmin/inst-ush.png', demoEmail: 'rina@student.ush.ac.id', demoPass: 'student123' },
-  { name: 'SMAK Pelita Nusantara Kasih', domain: 'pnk.sch.id', logo: '/image/superadmin/inst-smak-pnk.png', demoEmail: 'karin@ush.ac.id', demoPass: 'password123' },
+  { name: 'Universitas Sugeng Hartono (USH)', domain: 'ush.ac.id', logo: '/image/superadmin/inst-ush.png' },
+  { name: 'SMAK Pelita Nusantara Kasih', domain: 'pnk.sch.id', logo: '/image/superadmin/inst-smak-pnk.png' },
 ];
 
 export const LoginPage: React.FC<LoginPageProps> = ({
@@ -256,6 +256,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <input
                   type="email"
                   required
+                  maxLength={255}
+                  autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter your email or username"
@@ -273,6 +275,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 <input
                   type={showPassword ? 'text' : 'password'}
                   required
+                  maxLength={128}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
@@ -348,7 +352,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   <button
                     key={inst.domain}
                     type="button"
-                    onClick={() => performLogin(inst.demoEmail, inst.demoPass)}
+                    onClick={() =>
+                      setError(
+                        lang === 'id'
+                          ? `SSO untuk ${inst.name} (@${inst.domain}) belum diaktifkan. Silakan login menggunakan email dan password Anda.`
+                          : `SSO for ${inst.name} (@${inst.domain}) is not enabled yet. Please sign in with your email and password.`
+                      )
+                    }
                     className="w-full text-left px-3 py-2 rounded-lg bg-white hover:bg-blue-50 border border-slate-200/80 text-xs font-bold text-slate-700 flex items-center justify-between cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2">

@@ -32,7 +32,7 @@ interface CreateClassModalProps {
   onCreate: (input: NewClassInput) => void;
   onUpdate?: (id: string, input: NewClassInput) => void;
   editingClass?: ClassListItem | null;
-  prefillSlot?: { date: string; startHour: number } | null;
+  prefillSlot?: { date: string; startHour: number; room?: string } | null;
   existingClasses?: ClassListItem[];
   learners?: ClassRosterLearner[];
   rooms?: RoomPlatformItem[];
@@ -103,18 +103,24 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
   const [notes, setNotes] = useState('');
 
   const matchedStudentCount = useMemo(() => {
-    const cp = program.toLowerCase();
-    const cc = classCode.toLowerCase();
-    const cn = className.toLowerCase();
+    const cc = classCode.trim().toLowerCase();
+    const cn = className.trim().toLowerCase();
+    if (!cc && !cn) return 0;
     return learners.filter((l) => {
-      const lc = l.classCode.toLowerCase();
-      const lp = l.program.toLowerCase();
-      return (
-        (lc && (lc === cc || (cn && cn.includes(lc)) || (cc && lc.includes(cc)))) ||
-        (lp && cp && (lp === cp || cp.includes(lp) || lp.includes(cp)))
-      );
+      const lc = l.classCode.trim().toLowerCase();
+      if (!lc) return false;
+      return (cc && lc === cc) || (cn && lc === cn);
     }).length;
-  }, [learners, program, classCode, className]);
+  }, [learners, classCode, className]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -146,7 +152,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
       setDurationMinutes(90);
       setCapacity('');
       setMode('Online');
-      setRoomOrPlatform('');
+      setRoomOrPlatform(prefillSlot?.room || '');
       setMeetingUrl('');
       setSkillFocus('Grammar');
       setNotes('');
@@ -252,7 +258,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -307,6 +313,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
               <input
                 type="text"
                 required
+                maxLength={120}
                 value={className}
                 onChange={(e) => setClassName(e.target.value)}
                 placeholder="e.g. TOEFL ITP Intensive A"
@@ -319,6 +326,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
               </label>
               <input
                 type="text"
+                maxLength={32}
                 value={classCode}
                 onChange={(e) => setClassCode(e.target.value)}
                 placeholder="e.g. GE-C1"
@@ -371,6 +379,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
               </label>
               <input
                 type="text"
+                maxLength={60}
                 value={cohort}
                 onChange={(e) => setCohort(e.target.value)}
                 placeholder="e.g. 2025/2026 - Term 1"
@@ -494,6 +503,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
               </label>
               <input
                 type="text"
+                maxLength={100}
                 list="elingway-rooms-datalist"
                 value={roomOrPlatform}
                 onChange={(e) => setRoomOrPlatform(e.target.value)}
@@ -515,6 +525,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
               </label>
               <input
                 type="url"
+                maxLength={300}
                 value={meetingUrl}
                 onChange={(e) => setMeetingUrl(e.target.value)}
                 placeholder="https://zoom.us/j/..."
@@ -556,6 +567,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
               </label>
               <input
                 type="text"
+                maxLength={140}
                 value={topic}
                 onChange={(e) => setTopic(e.target.value)}
                 placeholder="e.g. Unit 3: Campus Life & Facilities"
@@ -570,6 +582,7 @@ export const CreateClassModal: React.FC<CreateClassModalProps> = ({
             </label>
             <textarea
               rows={2}
+              maxLength={500}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Preparation instructions, required materials, or room notes..."
@@ -617,6 +630,15 @@ export const ClassDetailModal: React.FC<{
   onStatusChange,
   onAssignTeacher,
 }) => {
+  useEffect(() => {
+    if (!classItem) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [classItem, onClose]);
+
   if (!classItem) return null;
 
   const isPendingTutor =
@@ -628,21 +650,18 @@ export const ClassDetailModal: React.FC<{
     (t) => t !== 'All Tutors' && !t.toLowerCase().includes('pending') && !t.toLowerCase().includes('tba')
   );
 
+  // Match strictly by class code or class name (aligned with backend classService.getAllClasses)
   const matchedLearners = learners.filter((l) => {
-    const lc = l.classCode.toLowerCase();
-    const lp = l.program.toLowerCase();
-    const cc = classItem.classCode.toLowerCase();
-    const cn = classItem.className.toLowerCase();
-    const cp = classItem.program.toLowerCase();
-    return (
-      (lc && (lc === cc || cn.includes(lc) || lc.includes(cc))) ||
-      (lp && (lp === cp || cp.includes(lp) || lp.includes(cp)))
-    );
+    const lc = l.classCode.trim().toLowerCase();
+    if (!lc) return false;
+    const cc = classItem.classCode.trim().toLowerCase();
+    const cn = classItem.className.trim().toLowerCase();
+    return lc === cc || lc === cn;
   });
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4"
+      className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -902,65 +921,64 @@ export const ClassDetailModal: React.FC<{
   );
 };
 
-export const BookRoomModal: React.FC<{
-  isOpen: boolean;
+export const ConfirmDeleteClassModal: React.FC<{
+  classItem: ClassListItem | null;
+  isDeleting?: boolean;
   onClose: () => void;
-  rooms: RoomPlatformItem[];
-  onBook: (roomName: string) => void;
-}> = ({ isOpen, onClose, rooms, onBook }) => {
-  const [selectedRoom, setSelectedRoom] = useState(
-    rooms[0]?.name ?? 'Elingway Live Room A'
-  );
+  onConfirm: () => void;
+}> = ({ classItem, isDeleting = false, onClose, onConfirm }) => {
+  useEffect(() => {
+    if (!classItem) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isDeleting) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [classItem, isDeleting, onClose]);
 
-  if (!isOpen) return null;
+  if (!classItem) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-sm p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Monitor className="w-4 h-4" />
-            </div>
-            <h3 className="text-sm font-extrabold text-slate-800">
-              Book Room / Platform
-            </h3>
+    <div
+      className="fixed inset-0 z-[80] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={() => {
+        if (!isDeleting) onClose();
+      }}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-4 h-4" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="min-w-0">
+            <h3 className="text-sm font-extrabold text-slate-800">Cancel &amp; Delete Class</h3>
+            <p className="text-xs text-slate-500 mt-1">
+              Permanently remove <strong className="text-slate-700">{classItem.className}</strong> (
+              {classItem.classCode})? Any enrolled learners ({classItem.enrolledCount}) will be
+              detached to <strong>Unassigned</strong>.
+            </p>
+          </div>
         </div>
 
-        <select
-          value={selectedRoom}
-          onChange={(e) => setSelectedRoom(e.target.value)}
-          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-semibold"
-        >
-          {rooms.map((r) => (
-            <option key={r.id} value={r.name}>
-              {r.name} ({r.capacity} cap)
-            </option>
-          ))}
-        </select>
-
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
           <button
             type="button"
+            disabled={isDeleting}
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
           >
-            Cancel
+            Keep Class
           </button>
           <button
             type="button"
-            onClick={() => onBook(selectedRoom)}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+            disabled={isDeleting}
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-50"
           >
-            Reserve Slot
+            {isDeleting ? 'Deleting...' : 'Delete Class'}
           </button>
         </div>
       </div>
@@ -991,11 +1009,26 @@ export const AssignClassTutorModal: React.FC<{
     }
   }, [isOpen, classes, selectableTutors, selectedClassId, tutor]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-4">
+    <div
+      className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
@@ -1077,6 +1110,7 @@ export const CreateRecurringModal: React.FC<{
   onClose: () => void;
   programOptions: string[];
   tutorOptions: string[];
+  canManageTeachers?: boolean;
   onCreate: (
     className: string,
     program: string,
@@ -1084,12 +1118,21 @@ export const CreateRecurringModal: React.FC<{
     pattern: string,
     timeRange: string
   ) => void;
-}> = ({ isOpen, onClose, programOptions, tutorOptions, onCreate }) => {
+}> = ({ isOpen, onClose, programOptions, tutorOptions, canManageTeachers = false, onCreate }) => {
   const [className, setClassName] = useState('');
   const [program, setProgram] = useState('');
   const [tutor, setTutor] = useState('');
   const [pattern, setPattern] = useState('');
   const [timeRange, setTimeRange] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -1099,7 +1142,7 @@ export const CreateRecurringModal: React.FC<{
     onCreate(
       className.trim(),
       program || (programOptions.find((p) => p !== 'All Programs') ?? 'SHINE Program'),
-      tutor || (tutorOptions.find((t) => t !== 'All Tutors') ?? 'Pending Assignment'),
+      canManageTeachers && tutor ? tutor : 'Pending Superadmin Assignment',
       pattern.trim() || 'Every Monday & Wednesday',
       timeRange.trim() || '10:00 – 11:30'
     );
@@ -1109,8 +1152,14 @@ export const CreateRecurringModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3.5">
+    <div
+      className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3.5"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
@@ -1133,6 +1182,7 @@ export const CreateRecurringModal: React.FC<{
           <input
             type="text"
             required
+            maxLength={120}
             value={className}
             onChange={(e) => setClassName(e.target.value)}
             placeholder="e.g. Academic Writing Clinic"
@@ -1155,25 +1205,32 @@ export const CreateRecurringModal: React.FC<{
                 ))}
             </select>
 
-            <select
-              value={tutor}
-              onChange={(e) => setTutor(e.target.value)}
-              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
-            >
-              <option value="">Select teacher...</option>
-              {tutorOptions
-                .filter((t) => t !== 'All Tutors')
-                .map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-            </select>
+            {canManageTeachers ? (
+              <select
+                value={tutor}
+                onChange={(e) => setTutor(e.target.value)}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="">Pending Assignment</option>
+                {tutorOptions
+                  .filter((t) => t !== 'All Tutors' && !t.toLowerCase().includes('pending'))
+                  .map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+              </select>
+            ) : (
+              <div className="w-full px-3 py-2 text-[11px] rounded-xl border border-purple-200 bg-purple-50/70 text-purple-800 font-bold flex items-center">
+                Assigned by Superadmin
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <input
               type="text"
+              maxLength={100}
               value={pattern}
               onChange={(e) => setPattern(e.target.value)}
               placeholder="e.g. Every Monday & Wednesday"
@@ -1181,6 +1238,7 @@ export const CreateRecurringModal: React.FC<{
             />
             <input
               type="text"
+              maxLength={40}
               value={timeRange}
               onChange={(e) => setTimeRange(e.target.value)}
               placeholder="e.g. 10:00 – 11:30"

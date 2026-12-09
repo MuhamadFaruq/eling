@@ -43,9 +43,21 @@ export const teacherApi = {
     return await res.json();
   },
 
+  async getRubrics() {
+    const res = await apiFetch(`${API_TEACHER}/rubrics`);
+    if (!res.ok) throw new Error('Failed to fetch rubrics');
+    return await res.json();
+  },
+
   async gradeSubmission(
     id: string,
-    payload: { score: number; notes?: string; status?: 'Graded' | 'Needs Revision' | 'Pending' }
+    payload: {
+      score: number;
+      notes?: string;
+      status?: 'Graded' | 'Needs Revision' | 'Pending';
+      rubricId?: number | null;
+      rubricScores?: Record<string, number> | null;
+    }
   ) {
     const res = await apiFetch(`${API_TEACHER}/submissions/${id}/grade`, {
       method: 'PUT',
@@ -227,6 +239,69 @@ export const teacherApi = {
       body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error('Failed to post discussion');
+    return await res.json();
+  },
+
+  async getAnnouncements() {
+    const res = await apiFetch(`${API_TEACHER}/announcements`);
+    if (!res.ok) throw new Error('Failed to fetch teacher announcements');
+    return await res.json();
+  },
+
+  async getAnnouncementUnreadCount() {
+    const res = await apiFetch(`${API_TEACHER}/announcements/unread-count`);
+    if (!res.ok) throw new Error('Failed to fetch unread announcements count');
+    return await res.json();
+  },
+
+  async createAnnouncement(payload: {
+    title: string;
+    content: string;
+    targetClass: string;
+    type?: string;
+    status?: 'Published' | 'Scheduled' | 'Draft';
+    publishDate?: string;
+    publishTime?: string;
+    isPinned?: boolean;
+  }) {
+    const res = await apiFetch(`${API_TEACHER}/announcements`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return await res.json();
+  },
+
+  async updateAnnouncement(
+    id: string,
+    payload: {
+      title?: string;
+      content?: string;
+      targetClass?: string;
+      type?: string;
+      status?: 'Published' | 'Scheduled' | 'Draft' | 'Archived';
+      publishDate?: string;
+      publishTime?: string;
+      isPinned?: boolean;
+    }
+  ) {
+    const res = await apiFetch(`${API_TEACHER}/announcements/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    return await res.json();
+  },
+
+  async deleteAnnouncement(id: string) {
+    const res = await apiFetch(`${API_TEACHER}/announcements/${id}`, {
+      method: 'DELETE',
+    });
+    return await res.json();
+  },
+
+  async markAnnouncementRead(id: string) {
+    const res = await apiFetch(`${API_TEACHER}/announcements/${id}/read`, {
+      method: 'POST',
+    });
     return await res.json();
   },
 };

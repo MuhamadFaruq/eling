@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 import { useClassesScheduling } from '../controllers/useClassesScheduling';
 import { ClassesHero } from './components/classes/ClassesHero';
 import { ClassesStats } from './components/classes/ClassesStats';
@@ -15,8 +15,8 @@ import {
 } from './components/classes/ClassesSubTabs';
 import {
   AssignClassTutorModal,
-  BookRoomModal,
   ClassDetailModal,
+  ConfirmDeleteClassModal,
   CreateClassModal,
   CreateRecurringModal,
 } from './components/classes/ClassesModals';
@@ -63,21 +63,23 @@ export const ClassesSchedulingView: React.FC<{
     setEditingClass,
     detailClass,
     setDetailClassId,
+    deleteTargetClass,
+    setDeleteTargetClass,
+    isDeletingClass,
     prefillSlot,
     setPrefillSlot,
     learnersRoster,
-    isRoomModalOpen,
-    setIsRoomModalOpen,
     isAssignTutorModalOpen,
     setIsAssignTutorModalOpen,
     isRecurringModalOpen,
     setIsRecurringModalOpen,
-    toastMessage,
+    toast,
     showToast,
     addClass,
     updateClass,
     updateClassStatus,
-    deleteClassItem,
+    requestDeleteClass,
+    confirmDeleteClass,
     assignTeacherToClass,
     toggleRecurringRule,
     addRecurringRule,
@@ -86,10 +88,26 @@ export const ClassesSchedulingView: React.FC<{
   return (
     <div className="p-4 sm:p-5 lg:p-6 bg-[#F8FAFC] relative">
       {/* Feedback Toast */}
-      {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-5 right-5 z-[95] flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg border ${
+            toast.tone === 'error'
+              ? 'bg-rose-950 text-rose-50 border-rose-800'
+              : toast.tone === 'info'
+                ? 'bg-slate-900 text-white border-slate-700'
+                : 'bg-slate-900 text-white border-slate-800'
+          }`}
+        >
+          {toast.tone === 'error' ? (
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          ) : toast.tone === 'info' ? (
+            <Info className="w-4 h-4 text-blue-400 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span>{toast.message}</span>
         </div>
       )}
 
@@ -140,7 +158,7 @@ export const ClassesSchedulingView: React.FC<{
                 onSelectClass={(cls) => setDetailClassId(cls.id)}
                 onEditClass={(cls) => setEditingClass(cls)}
                 onStatusChange={updateClassStatus}
-                onDelete={deleteClassItem}
+                onDelete={requestDeleteClass}
               />
             </div>
           )}
@@ -153,7 +171,7 @@ export const ClassesSchedulingView: React.FC<{
               onSelectClass={(cls) => setDetailClassId(cls.id)}
               onEditClass={(cls) => setEditingClass(cls)}
               onStatusChange={updateClassStatus}
-              onDelete={deleteClassItem}
+              onDelete={requestDeleteClass}
             />
           )}
 
@@ -169,7 +187,11 @@ export const ClassesSchedulingView: React.FC<{
           {activeTab === 'room-platform' && (
             <RoomPlatformTabView
               rooms={rooms}
-              onBook={() => setIsRoomModalOpen(true)}
+              onScheduleInRoom={(roomName) => {
+                setEditingClass(null);
+                setPrefillSlot({ date: '', startHour: 10, room: roomName });
+                setIsCreateModalOpen(true);
+              }}
             />
           )}
 
@@ -203,8 +225,11 @@ export const ClassesSchedulingView: React.FC<{
             onDraftTypeChange={setDraftType}
             onApplyFilters={applyFilters}
             onClearAllFilters={clearAllFilters}
-            onOpenScheduleClass={() => setIsCreateModalOpen(true)}
-            onOpenBookRoom={() => setIsRoomModalOpen(true)}
+            onOpenScheduleClass={() => {
+              setEditingClass(null);
+              setPrefillSlot(null);
+              setIsCreateModalOpen(true);
+            }}
             onOpenAssignTutor={() => setIsAssignTutorModalOpen(true)}
             onOpenRecurringClass={() => setIsRecurringModalOpen(true)}
             canManageTeachers={canManageTeachers}
@@ -246,14 +271,13 @@ export const ClassesSchedulingView: React.FC<{
         onAssignTeacher={assignTeacherToClass}
       />
 
-      <BookRoomModal
-        isOpen={isRoomModalOpen}
-        onClose={() => setIsRoomModalOpen(false)}
-        rooms={rooms}
-        onBook={(roomName) => {
-          setIsRoomModalOpen(false);
-          showToast(`Room booking is not installed. "${roomName}" was not reserved.`);
+      <ConfirmDeleteClassModal
+        classItem={deleteTargetClass}
+        isDeleting={isDeletingClass}
+        onClose={() => {
+          if (!isDeletingClass) setDeleteTargetClass(null);
         }}
+        onConfirm={confirmDeleteClass}
       />
 
       <AssignClassTutorModal
@@ -269,6 +293,7 @@ export const ClassesSchedulingView: React.FC<{
         onClose={() => setIsRecurringModalOpen(false)}
         programOptions={programOptions}
         tutorOptions={tutorOptions}
+        canManageTeachers={canManageTeachers}
         onCreate={addRecurringRule}
       />
     </div>

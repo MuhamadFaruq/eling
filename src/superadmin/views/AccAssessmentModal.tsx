@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   CheckCircle2,
@@ -23,7 +23,7 @@ interface AccAssessmentModalProps {
   isOpen: boolean;
   records: AssessmentRecord[];
   onClose: () => void;
-  onConfirm: (config: AccAssessmentConfig) => void;
+  onConfirm: (config: AccAssessmentConfig) => Promise<boolean> | boolean;
 }
 
 export const AccAssessmentModal: React.FC<AccAssessmentModalProps> = ({
@@ -36,26 +36,54 @@ export const AccAssessmentModal: React.FC<AccAssessmentModalProps> = ({
   const [shuffleOptions, setShuffleOptions] = useState<boolean>(true);
   const [navigationMode, setNavigationMode] = useState<'sequential' | 'flexible'>('flexible');
   const [reviewNote, setReviewNote] = useState<string>('Disetujui dan diterbitkan oleh Superadmin.');
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isOpen || records.length === 0) return;
+    const first = records[0]!;
+    setShuffleQuestions(first.shuffleQuestions ?? true);
+    setShuffleOptions(first.shuffleOptions ?? true);
+    setNavigationMode(first.navigationMode ?? 'flexible');
+    setReviewNote('Disetujui dan diterbitkan oleh Superadmin.');
+  }, [isOpen, records]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmitting) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isSubmitting, onClose]);
 
   if (!isOpen || records.length === 0) return null;
 
   const isBulk = records.length > 1;
   const primaryRecord = records[0]!;
 
-  const handleConfirm = () => {
-    onConfirm({
-      shuffleQuestions,
-      shuffleOptions,
-      navigationMode,
-      reviewNote: reviewNote.trim() || undefined,
-    });
-    onClose();
+  const handleConfirm = async () => {
+    setIsSubmitting(true);
+    try {
+      const ok = await onConfirm({
+        shuffleQuestions,
+        shuffleOptions,
+        navigationMode,
+        reviewNote: reviewNote.trim() || undefined,
+      });
+      if (ok) {
+        onClose();
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
-      onClick={onClose}
+      className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+      onClick={() => {
+        if (!isSubmitting) onClose();
+      }}
     >
       <div
         className="bg-white rounded-3xl border border-slate-200/80 shadow-2xl w-full max-w-lg p-5 sm:p-6 space-y-5 animate-scale-in max-h-[92vh] flex flex-col"
@@ -254,6 +282,7 @@ export const AccAssessmentModal: React.FC<AccAssessmentModalProps> = ({
             </label>
             <input
               type="text"
+              maxLength={200}
               value={reviewNote}
               onChange={(e) => setReviewNote(e.target.value)}
               placeholder="Contoh: Telah direviu dan disetujui untuk ujian semester."
@@ -266,20 +295,26 @@ export const AccAssessmentModal: React.FC<AccAssessmentModalProps> = ({
         <div className="flex items-center justify-between pt-3 border-t border-slate-100 shrink-0">
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
           >
             Batal
           </button>
 
           <button
             type="button"
+            disabled={isSubmitting}
             onClick={handleConfirm}
-            className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer shadow-md shadow-purple-200 hover:shadow-purple-300 transition-all"
+            className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer shadow-md shadow-purple-200 hover:shadow-purple-300 transition-all disabled:opacity-50"
           >
             <CheckCircle2 className="w-4 h-4" />
             <span>
-              {shuffleQuestions ? '✓ ACC Soal dengan Urutan Acak' : '✓ ACC Soal dengan Urutan Tetap'}
+              {isSubmitting
+                ? 'Menyimpan...'
+                : shuffleQuestions
+                  ? '✓ ACC Soal dengan Urutan Acak'
+                  : '✓ ACC Soal dengan Urutan Tetap'}
             </span>
           </button>
         </div>

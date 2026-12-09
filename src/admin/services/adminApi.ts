@@ -7,6 +7,18 @@ import { apiFetch, getAuthHeaders, REFRESH_TOKEN_KEY, TOKEN_KEY } from '../../li
 const API_ROOT = '/api';
 const API_ADMIN = '/api/admin';
 
+async function safeReadJson(res: Response): Promise<any> {
+  const text = await res.text();
+  if (!text) {
+    throw new Error('Server tidak merespons. Pastikan backend berjalan di port 5001 (npm run server).');
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Respons server tidak valid (HTTP ${res.status}). Pastikan backend berjalan di port 5001.`);
+  }
+}
+
 export const adminApi = {
   // --- AUTHENTICATION ---
   setToken(token: string) {
@@ -42,7 +54,7 @@ export const adminApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password: pass }),
     });
-    const json = await res.json();
+    const json = await safeReadJson(res);
     if (json.success && json.data?.token) {
       this.setToken(json.data.token);
       if (json.data?.refreshToken) {
@@ -60,7 +72,7 @@ export const adminApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken }),
     });
-    const json = await res.json();
+    const json = await safeReadJson(res);
     if (json.success && json.data?.token) {
       this.setToken(json.data.token);
     }
@@ -69,12 +81,12 @@ export const adminApi = {
 
   async getMe() {
     const res = await apiFetch(`${API_ROOT}/auth/me`);
-    return await res.json();
+    return await safeReadJson(res);
   },
 
   async getCatalogCategories() {
     const res = await apiFetch(`${API_ROOT}/catalog/categories`);
-    return await res.json();
+    return await safeReadJson(res);
   },
 
   async changePassword(currentPassword: string, newPassword: string) {
@@ -82,7 +94,7 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify({ currentPassword, newPassword }),
     });
-    const json = await res.json();
+    const json = await safeReadJson(res);
     if (!res.ok || !json.success) {
       throw new Error(json.message || 'Failed to update password');
     }
@@ -101,7 +113,7 @@ export const adminApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email }),
     });
-    const json = await res.json();
+    const json = await safeReadJson(res);
     if (!res.ok || !json.success) {
       throw new Error(json.message || 'Failed to request password reset');
     }
@@ -114,7 +126,7 @@ export const adminApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token, newPassword }),
     });
-    const json = await res.json();
+    const json = await safeReadJson(res);
     if (!res.ok || !json.success) {
       throw new Error(json.message || 'Failed to reset password');
     }
@@ -137,9 +149,14 @@ export const adminApi = {
   },
 
   // --- 1. OVERVIEW & PROGRAMS ---
-  async getOverview() {
-    const res = await apiFetch(`${API_ADMIN}/overview`);
-    if (!res.ok) throw new Error('Failed to fetch admin overview');
+  async getOverview(options?: { institutionId?: number; allCampuses?: boolean }) {
+    const qs = options?.allCampuses
+      ? '?scope=all'
+      : options?.institutionId
+        ? `?institutionId=${options.institutionId}`
+        : '';
+    const res = await apiFetch(`${API_ADMIN}/overview${qs}`);
+    if (!res.ok) throw new Error('Failed to fetch program overview');
     return await res.json();
   },
 
@@ -172,23 +189,78 @@ export const adminApi = {
     return await res.json();
   },
 
+  async getCourseResources() {
+    const res = await apiFetch(`${API_ADMIN}/course-resources`);
+    if (!res.ok) throw new Error('Failed to fetch course resources');
+    return await res.json();
+  },
+
+  async updateCourse(
+    id: string,
+    data: {
+      title?: string;
+      category?: string;
+      categoryKey?: string;
+      categoryColor?: string;
+      program?: string;
+      description?: string;
+      unitsCount?: number;
+      materialsCount?: number;
+      status?: string;
+    }
+  ) {
+    const res = await apiFetch(`${API_ADMIN}/courses/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detail = Array.isArray(json?.errors) ? json.errors[0]?.message : '';
+      return { success: false, message: detail || json?.message || 'Failed to update course' };
+    }
+    return json;
+  },
+
   async updateCourseStatus(id: string, status: string) {
     const res = await apiFetch(`${API_ADMIN}/courses/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     });
-    return await res.json();
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { success: false, message: json?.message || 'Failed to update course status' };
+    }
+    return json;
   },
 
   async deleteCourse(id: string) {
     const res = await apiFetch(`${API_ADMIN}/courses/${id}`, {
       method: 'DELETE',
     });
-    return await res.json();
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { success: false, message: json?.message || 'Failed to delete course' };
+    }
+    return json;
   },
 
   // --- 3. LEARNERS ---
-  async getLearners(params?: { page?: number; limit?: number; search?: string; program?: string; status?: string; sortBy?: string; sortOrder?: string }) {
+  async getLearnerCampusesSummary() {
+    const res = await apiFetch(`${API_ADMIN}/learners/campuses-summary`);
+    if (!res.ok) throw new Error('Failed to fetch learner campus directory summary');
+    return await res.json();
+  },
+
+  async getLearners(params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    program?: string;
+    status?: string;
+    sortBy?: string;
+    sortOrder?: string;
+    institutionId?: number;
+  }) {
     const cleanParams: Record<string, string> = {};
     if (params) {
       Object.entries(params).forEach(([k, v]) => {
@@ -203,39 +275,61 @@ export const adminApi = {
     return await res.json();
   },
 
-  async createLearner(data: any) {
-    const res = await apiFetch(`${API_ADMIN}/learners`, {
+  async createLearner(data: any, institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/learners${qs}`, {
       method: 'POST',
-      body: JSON.stringify(data),
+      body: JSON.stringify(institutionId ? { ...data, institutionId } : data),
     });
     return await res.json();
   },
 
-  async updateLearner(id: string, data: any) {
-    const res = await apiFetch(`${API_ADMIN}/learners/${id}`, {
+  async updateLearner(id: string, data: any, institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/learners/${id}${qs}`, {
       method: 'PUT',
       body: JSON.stringify(data),
     });
     return await res.json();
   },
 
-  async deleteLearner(id: string) {
-    const res = await apiFetch(`${API_ADMIN}/learners/${id}`, {
+  async deleteLearner(id: string, institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/learners/${id}${qs}`, {
       method: 'DELETE',
     });
     return await res.json();
   },
 
-  async bulkAssignLearners(learnerIds: string[], targetClass: string) {
-    const res = await apiFetch(`${API_ADMIN}/learners/bulk-assign`, {
+  async bulkAssignLearners(learnerIds: string[], targetClass: string, institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/learners/bulk-assign${qs}`, {
       method: 'POST',
-      body: JSON.stringify({ learnerIds, targetClass }),
+      body: JSON.stringify(
+        institutionId ? { learnerIds, targetClass, institutionId } : { learnerIds, targetClass }
+      ),
     });
     return await res.json();
   },
 
-  async downloadLearnersCsv() {
-    const res = await apiFetch(`${API_ADMIN}/learners/export/csv`);
+  async bulkUpdateLearnerStatus(
+    learnerIds: string[],
+    status: 'Active' | 'At Risk' | 'Inactive',
+    institutionId?: number
+  ) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/learners/bulk-status${qs}`, {
+      method: 'POST',
+      body: JSON.stringify(
+        institutionId ? { learnerIds, status, institutionId } : { learnerIds, status }
+      ),
+    });
+    return await res.json();
+  },
+
+  async downloadLearnersCsv(institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/learners/export/csv${qs}`);
     if (!res.ok) throw new Error('Failed to download CSV');
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
@@ -249,18 +343,75 @@ export const adminApi = {
   },
 
   // --- 4. TUTORS ---
-  async getTutors() {
-    const res = await apiFetch(`${API_ADMIN}/tutors`);
+  async getTutors(institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/tutors${qs}`);
     if (!res.ok) throw new Error('Failed to fetch tutors');
     return await res.json();
   },
 
-  async createTutor(data: any) {
+  async createTutor(data: {
+    name: string;
+    email: string;
+    phone?: string;
+    specialization: string;
+    availability?: string;
+    status?: string;
+    password?: string;
+    institutionId?: number;
+  }) {
     const res = await apiFetch(`${API_ADMIN}/tutors`, {
       method: 'POST',
       body: JSON.stringify(data),
     });
-    return await res.json();
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detail = Array.isArray(json?.errors) ? json.errors[0]?.message : '';
+      return { success: false, message: detail || json?.message || 'Failed to create tutor' };
+    }
+    return json;
+  },
+
+  async updateTutor(
+    id: string,
+    data: {
+      name?: string;
+      email?: string;
+      phone?: string;
+      specialization?: string;
+      availability?: string;
+      status?: string;
+    }
+  ) {
+    const res = await apiFetch(`${API_ADMIN}/tutors/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detail = Array.isArray(json?.errors) ? json.errors[0]?.message : '';
+      return { success: false, message: detail || json?.message || 'Failed to update tutor' };
+    }
+    return json;
+  },
+
+  async resetTutorPassword(payload: {
+    email: string;
+    mode?: 'default' | 'custom';
+    newPassword?: string;
+    institutionId?: number;
+  }) {
+    const qs = payload.institutionId ? `?institutionId=${payload.institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/tutors/reset-password${qs}`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detail = Array.isArray(json?.errors) ? json.errors[0]?.message : '';
+      return { success: false, message: detail || json?.message || 'Failed to reset tutor password' };
+    }
+    return json;
   },
 
   async updateTutorStatus(id: string, status: string) {
@@ -268,14 +419,22 @@ export const adminApi = {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     });
-    return await res.json();
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { success: false, message: json?.message || 'Failed to update tutor status' };
+    }
+    return json;
   },
 
   async deleteTutor(id: string) {
     const res = await apiFetch(`${API_ADMIN}/tutors/${id}`, {
       method: 'DELETE',
     });
-    return await res.json();
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { success: false, message: json?.message || 'Failed to delete tutor' };
+    }
+    return json;
   },
 
   async assignTutorToClass(id: string, payload: { classId?: string; className?: string; note?: string }) {
@@ -283,12 +442,21 @@ export const adminApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    return await res.json();
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { success: false, message: json?.message || 'Failed to assign tutor to class' };
+    }
+    return json;
   },
 
   // --- 5. CLASSES & SCHEDULING ---
-  async getClasses() {
-    const res = await apiFetch(`${API_ADMIN}/classes`);
+  async getClasses(institutionId?: number, allCampuses = false) {
+    const qs = allCampuses
+      ? '?scope=all'
+      : institutionId
+        ? `?institutionId=${institutionId}`
+        : '';
+    const res = await apiFetch(`${API_ADMIN}/classes${qs}`);
     if (!res.ok) throw new Error('Failed to fetch classes');
     return await res.json();
   },
@@ -363,6 +531,11 @@ export const adminApi = {
     if (!res.ok) throw new Error('Failed to fetch assessments');
     return await res.json();
   },
+  async getAssessmentWorkspace() {
+    const res = await apiFetch(`${API_ADMIN}/assessments/workspace`);
+    if (!res.ok) throw new Error('Failed to fetch assessment workspace');
+    return await res.json();
+  },
 
   async createAssessment(data: any) {
     const res = await apiFetch(`${API_ADMIN}/assessments`, {
@@ -383,6 +556,17 @@ export const adminApi = {
   async deleteAssessment(id: string) {
     const res = await apiFetch(`${API_ADMIN}/assessments/${id}`, {
       method: 'DELETE',
+    });
+    return await res.json();
+  },
+
+  async verifySubmission(
+    id: string,
+    payload: { status: 'Graded' | 'Needs Revision'; score?: number | null; notes?: string }
+  ) {
+    const res = await apiFetch(`${API_ADMIN}/submissions/${id}/verify`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     });
     return await res.json();
   },
@@ -424,8 +608,13 @@ export const adminApi = {
     return await res.json();
   },
 
-  async getSmfLive() {
-    const res = await apiFetch(`${API_ADMIN}/smf/live`);
+  async getSmfLive(params?: { program?: string; classCode?: string; period?: string }) {
+    const qs = new URLSearchParams();
+    if (params?.program) qs.set('program', params.program);
+    if (params?.classCode) qs.set('classCode', params.classCode);
+    if (params?.period) qs.set('period', params.period);
+    const query = qs.toString();
+    const res = await apiFetch(`${API_ADMIN}/smf/live${query ? `?${query}` : ''}`);
     if (!res.ok) throw new Error('Failed to fetch live SMF analytics');
     return await res.json();
   },
@@ -543,31 +732,64 @@ export const adminApi = {
   },
 
   // --- 10. ANNOUNCEMENTS ---
-  async getAnnouncements() {
-    const res = await apiFetch(`${API_ADMIN}/announcements`);
+  async getAnnouncements(institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/announcements${qs}`);
     if (!res.ok) throw new Error('Failed to fetch announcements');
     return await res.json();
   },
 
-  async createAnnouncement(data: any) {
-    const res = await apiFetch(`${API_ADMIN}/announcements`, {
+  async createAnnouncement(data: any, institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/announcements${qs}`, {
       method: 'POST',
-      body: JSON.stringify(data),
+      body: JSON.stringify(institutionId ? { ...data, institutionId } : data),
     });
     return await res.json();
   },
 
-  async updateAnnouncementStatus(id: string, status: string) {
-    const res = await apiFetch(`${API_ADMIN}/announcements/${id}/status`, {
+  async updateAnnouncement(id: string, data: any, institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/announcements/${id}${qs}`, {
+      method: 'PUT',
+      body: JSON.stringify(institutionId ? { ...data, institutionId } : data),
+    });
+    return await res.json();
+  },
+
+  async updateAnnouncementStatus(id: string, status: string, institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/announcements/${id}/status${qs}`, {
       method: 'PATCH',
-      body: JSON.stringify({ status }),
+      body: JSON.stringify(institutionId ? { status, institutionId } : { status }),
     });
     return await res.json();
   },
 
-  async deleteAnnouncement(id: string) {
-    const res = await apiFetch(`${API_ADMIN}/announcements/${id}`, {
+  async deleteAnnouncement(id: string, institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/announcements/${id}${qs}`, {
       method: 'DELETE',
+    });
+    return await res.json();
+  },
+
+  async bulkAnnouncementAction(
+    ids: string[],
+    action: 'publish' | 'archive' | 'draft' | 'delete',
+    institutionId?: number
+  ) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/announcements/bulk-action${qs}`, {
+      method: 'POST',
+      body: JSON.stringify(institutionId ? { ids, action, institutionId } : { ids, action }),
+    });
+    return await res.json();
+  },
+
+  async markStaffAnnouncementRead(id: string) {
+    const res = await apiFetch(`${API_ADMIN}/announcements/${id}/read`, {
+      method: 'POST',
     });
     return await res.json();
   },
@@ -667,52 +889,75 @@ export const adminApi = {
     return await res.json();
   },
 
-  async bulkImportLearners(payload: {
-    batchClassName?: string;
-    rows: Array<{
-      name: string;
-      email: string;
-      program: string;
-      classCode: string;
-      status?: string;
+  async bulkImportLearners(
+    payload: {
       batchClassName?: string;
-    }>;
-  }) {
-    const res = await apiFetch(`${API_ADMIN}/learners/bulk-import`, {
+      defaultPassword?: string;
+      rows: Array<{
+        name: string;
+        email: string;
+        program: string;
+        classCode: string;
+        status?: string;
+        batchClassName?: string;
+      }>;
+    },
+    institutionId?: number
+  ) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/learners/bulk-import${qs}`, {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(institutionId ? { ...payload, institutionId } : payload),
     });
-    if (!res.ok) throw new Error('Failed to import learners');
-    return await res.json();
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to import learners');
+    return json;
   },
 
-  async resetLearnerPassword(payload: { email: string; name?: string; newPassword?: string }) {
-    const res = await apiFetch(`${API_ADMIN}/learners/reset-password`, {
+  async resetLearnerPassword(payload: {
+    email: string;
+    name?: string;
+    newPassword?: string;
+    institutionId?: number;
+  }) {
+    const qs = payload.institutionId ? `?institutionId=${payload.institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/learners/reset-password${qs}`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    if (!res.ok) throw new Error('Failed to reset learner password');
-    return await res.json();
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to reset learner password');
+    return json;
   },
 
   // --- 16. INSTITUTION CLASS NAMES CRUD ---
-  async getInstitutionClasses() {
-    const res = await apiFetch(`${API_ADMIN}/institution-classes`);
+  async getInstitutionClasses(institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/institution-classes${qs}`);
     if (!res.ok) throw new Error('Failed to load institution classes');
     return await res.json();
   },
 
-  async createInstitutionClass(payload: { name: string; program?: string; description?: string }) {
-    const res = await apiFetch(`${API_ADMIN}/institution-classes`, {
+  async createInstitutionClass(
+    payload: { name: string; program?: string; description?: string },
+    institutionId?: number
+  ) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/institution-classes${qs}`, {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(institutionId ? { ...payload, institutionId } : payload),
     });
     if (!res.ok) throw new Error('Failed to create institution class');
     return await res.json();
   },
 
-  async updateInstitutionClass(id: string, payload: { name: string; program?: string; description?: string }) {
-    const res = await apiFetch(`${API_ADMIN}/institution-classes/${encodeURIComponent(id)}`, {
+  async updateInstitutionClass(
+    id: string,
+    payload: { name: string; program?: string; description?: string },
+    institutionId?: number
+  ) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/institution-classes/${encodeURIComponent(id)}${qs}`, {
       method: 'PUT',
       body: JSON.stringify(payload),
     });
@@ -720,8 +965,9 @@ export const adminApi = {
     return await res.json();
   },
 
-  async deleteInstitutionClass(id: string) {
-    const res = await apiFetch(`${API_ADMIN}/institution-classes/${encodeURIComponent(id)}`, {
+  async deleteInstitutionClass(id: string, institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/institution-classes/${encodeURIComponent(id)}${qs}`, {
       method: 'DELETE',
     });
     if (!res.ok) throw new Error('Failed to delete institution class');

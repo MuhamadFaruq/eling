@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Archive,
   BookOpen,
@@ -8,8 +8,6 @@ import {
   FileText,
   Landmark,
   Plus,
-  Tag,
-  Upload,
   Users,
   LayoutGrid,
   List,
@@ -23,7 +21,6 @@ import { useTableControls } from '../controllers/useTableControls';
 import {
   CatalogueProgram,
   ContentRecord,
-  programCategories,
   ProgramStatus,
 } from '../models/superadminModel';
 import {
@@ -41,7 +38,7 @@ import {
   Tone,
   useToast,
 } from './ui';
-import { AssignProgramModal } from './AssignProgramModal';
+import { AssignProgramModal, deriveProgramCode } from './AssignProgramModal';
 import { ProgramManagerModal } from './ProgramManagerModal';
 import { ProgramCourseDetailModal } from './ProgramCourseDetailModal';
 
@@ -109,8 +106,8 @@ export const ProgramCatalogueView: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ProgramTab>('all');
   const [typeFilter, setTypeFilter] = useState('All');
   const [levelFilter, setLevelFilter] = useState('All');
-  const [statusFilter, setStatusFilter] = useState('All');
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [assignDefaultCode, setAssignDefaultCode] = useState<string | undefined>(undefined);
   const [isProgramModalOpen, setIsProgramModalOpen] = useState(false);
   const [programModalMode, setProgramModalMode] = useState<'create' | 'edit'>('create');
   const [selectedProgram, setSelectedProgram] = useState<CatalogueProgram | null>(null);
@@ -118,14 +115,92 @@ export const ProgramCatalogueView: React.FC = () => {
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [inspectProgram, setInspectProgram] = useState<CatalogueProgram | null>(null);
 
+  useEffect(() => {
+    if (!deleteConfirmProgram) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDeleteConfirmProgram(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [deleteConfirmProgram]);
+
   const kpiCounts = useMemo(() => {
+    const total = programs.length;
+    const active = programs.filter((p) => p.status === 'Active').length;
+    const draft = programs.filter((p) => p.status === 'Draft').length;
+    const archived = programs.filter((p) => p.status === 'Archived').length;
+    const pct = (n: number) => (total > 0 ? `${Math.round((n / total) * 100)}%` : '0%');
     return {
-      total: programs.length,
-      active: programs.filter((p) => p.status === 'Active').length,
-      draft: programs.filter((p) => p.status === 'Draft').length,
-      archived: programs.filter((p) => p.status === 'Archived').length,
+      total,
+      active,
+      draft,
+      archived,
+      activePct: pct(active),
+      draftPct: pct(draft),
+      archivedPct: pct(archived),
     };
   }, [programs]);
+
+  const liveProgramCategories = useMemo(() => {
+    const toneByType: Record<string, Tone> = {
+      'Language Program': 'blue',
+      'Test Preparation': 'purple',
+      'Professional Development': 'red',
+      'Community Program': 'teal',
+      'School Program': 'green',
+    };
+    const counts = new Map<string, number>();
+    for (const key of Object.keys(toneByType)) counts.set(key, 0);
+    for (const p of programs) {
+      const t = String(p.type || 'Language Program').trim();
+      counts.set(t, (counts.get(t) || 0) + 1);
+    }
+    return Array.from(counts.entries()).map(([label, count]) => ({
+      label,
+      count,
+      tone: toneByType[label] || ('slate' as Tone),
+    }));
+  }, [programs]);
+
+  const typeFilterOptions = useMemo(() => {
+    const set = new Set<string>([
+      'Language Program',
+      'Test Preparation',
+      'Professional Development',
+      'Community Program',
+      'School Program',
+    ]);
+    for (const p of programs) {
+      if (p.type) set.add(p.type);
+    }
+    return [
+      { value: 'All', label: 'All Types' },
+      ...Array.from(set).map((v) => ({ value: v, label: v })),
+    ];
+  }, [programs]);
+
+  const levelFilterOptions = useMemo(() => {
+    const set = new Set<string>([
+      'Beginner - Intermediate',
+      'Intermediate',
+      'Intermediate - Advanced',
+      'Beginner - Advanced',
+      'Advanced',
+      'All Levels',
+    ]);
+    for (const p of programs) {
+      if (p.level) set.add(p.level);
+    }
+    return [
+      { value: 'All', label: 'All Levels' },
+      ...Array.from(set).map((v) => ({ value: v, label: v })),
+    ];
+  }, [programs]);
+
+  const featuredProgram = useMemo(
+    () => programs.find((p) => p.status === 'Active') ?? programs[0] ?? null,
+    [programs]
+  );
 
   const table = useTableControls({
     rows: programs,
@@ -135,7 +210,6 @@ export const ProgramCatalogueView: React.FC = () => {
       if (activeTab !== 'all' && row.status !== activeTab) return false;
       if (typeFilter !== 'All' && row.type !== typeFilter) return false;
       if (levelFilter !== 'All' && row.level !== levelFilter) return false;
-      if (statusFilter !== 'All' && row.status !== statusFilter) return false;
       if (!q) return true;
       return (
         String(row.title || '').toLowerCase().includes(q) ||
@@ -146,9 +220,40 @@ export const ProgramCatalogueView: React.FC = () => {
   });
 
   const activeFilterCount =
-    (typeFilter !== 'All' ? 1 : 0) +
-    (levelFilter !== 'All' ? 1 : 0) +
-    (statusFilter !== 'All' ? 1 : 0);
+    (typeFilter !== 'All' ? 1 : 0) + (levelFilter !== 'All' ? 1 : 0);
+
+  const exportFullCsv = () => {
+    downloadCsv(
+      'elingway-programs-catalogue.csv',
+      [
+        'Title',
+        'Type',
+        'Level',
+        'Status',
+        'Currency',
+        'Price',
+        'Discount Price',
+        'Billing Cycle',
+        'Enrolled',
+        'Institutions',
+      ],
+      programs.map((item) => [
+        item.title,
+        item.type,
+        item.level,
+        item.status,
+        item.currency || 'IDR',
+        String(item.price ?? 0),
+        item.discountPrice !== null && item.discountPrice !== undefined
+          ? String(item.discountPrice)
+          : '',
+        item.billingCycle || 'Per Program',
+        String(item.enrolled ?? 0),
+        String(item.institutions ?? 0),
+      ])
+    );
+    notify(`Downloaded ${programs.length} program row(s) with pricing & enrollment.`, 'success');
+  };
 
   return (
     <SuperadminPage
@@ -157,15 +262,22 @@ export const ProgramCatalogueView: React.FC = () => {
           {/* Program Categories */}
           <Panel
             title="Program Categories"
-            subtitle="Manage categories for better organization."
-            action={{
-              label: 'Manage',
-              withArrow: false,
-              onClick: () => notify('Use the category list on this page to filter programs.', 'info'),
-            }}
+            subtitle="Click a category to filter the catalogue."
+            action={
+              typeFilter !== 'All'
+                ? {
+                    label: 'Clear',
+                    withArrow: false,
+                    onClick: () => {
+                      setTypeFilter('All');
+                      table.resetPage();
+                    },
+                  }
+                : undefined
+            }
           >
             <CategoryList
-              items={programCategories}
+              items={liveProgramCategories}
               activeLabel={typeFilter === 'All' ? null : typeFilter}
               onSelect={(label) => {
                 setTypeFilter((prev) => (prev === label ? 'All' : label));
@@ -177,53 +289,59 @@ export const ProgramCatalogueView: React.FC = () => {
           {/* Featured Program */}
           <Panel
             title="Featured Program"
-            action={{
-              label: 'Edit',
-              withArrow: false,
-              onClick: () => notify('Featured program editing is not installed.', 'info'),
-            }}
+            action={
+              featuredProgram
+                ? {
+                    label: 'Edit',
+                    withArrow: false,
+                    onClick: () => {
+                      setSelectedProgram(featuredProgram);
+                      setProgramModalMode('edit');
+                      setIsProgramModalOpen(true);
+                    },
+                  }
+                : undefined
+            }
           >
-            {(() => {
-              const featured =
-                programs.find((p) => p.status === 'Active') ?? programs[0] ?? null;
-              return featured ? (
-                <>
-                  <div className="rounded-xl overflow-hidden border border-slate-100">
-                    <img
-                      src={featured.thumbnail || '/image/superadmin/prog-featured-banner.png'}
-                      alt={featured.title}
-                      className="w-full h-28 object-cover"
-                    />
-                  </div>
-                  <p className="text-[11px] font-bold text-slate-800 mt-2.5">{featured.title}</p>
-                  <p className="text-[11px] text-slate-600 leading-relaxed mt-1">
-                    {featured.description}
-                  </p>
-                  <div className="grid grid-cols-2 gap-2 mt-3">
-                    <div className="p-2 rounded-xl bg-slate-50/90 border border-slate-100 flex items-center gap-1.5 min-w-0">
-                      <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-[#111C4E] leading-none">
-                          {featured.enrolled.toLocaleString('en-US')}
-                        </p>
-                        <p className="text-[9.5px] text-slate-500 mt-0.5 truncate">Enrolled</p>
-                      </div>
-                    </div>
-                    <div className="p-2 rounded-xl bg-slate-50/90 border border-slate-100 flex items-center gap-1.5 min-w-0">
-                      <Landmark className="w-3.5 h-3.5 text-violet-600 shrink-0" />
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-[#111C4E] leading-none">
-                          {featured.institutions.toLocaleString('en-US')}
-                        </p>
-                        <p className="text-[9.5px] text-slate-500 mt-0.5 truncate">Institutions</p>
-                      </div>
+            {featuredProgram ? (
+              <>
+                <div className="rounded-xl overflow-hidden border border-slate-100">
+                  <img
+                    src={featuredProgram.thumbnail || '/image/superadmin/prog-featured-banner.png'}
+                    alt={featuredProgram.title}
+                    className="w-full h-28 object-cover"
+                  />
+                </div>
+                <p className="text-[11px] font-bold text-slate-800 mt-2.5">
+                  {featuredProgram.title}
+                </p>
+                <p className="text-[11px] text-slate-600 leading-relaxed mt-1">
+                  {featuredProgram.description}
+                </p>
+                <div className="grid grid-cols-2 gap-2 mt-3">
+                  <div className="p-2 rounded-xl bg-slate-50/90 border border-slate-100 flex items-center gap-1.5 min-w-0">
+                    <Users className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-[#111C4E] leading-none">
+                        {Number(featuredProgram.enrolled || 0).toLocaleString('en-US')}
+                      </p>
+                      <p className="text-[9.5px] text-slate-500 mt-0.5 truncate">Enrolled</p>
                     </div>
                   </div>
-                </>
-              ) : (
-                <p className="text-[11px] text-slate-500">No programs available yet.</p>
-              );
-            })()}
+                  <div className="p-2 rounded-xl bg-slate-50/90 border border-slate-100 flex items-center gap-1.5 min-w-0">
+                    <Landmark className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-[#111C4E] leading-none">
+                        {Number(featuredProgram.institutions || 0).toLocaleString('en-US')}
+                      </p>
+                      <p className="text-[9.5px] text-slate-500 mt-0.5 truncate">Institutions</p>
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className="text-[11px] text-slate-500">No programs available yet.</p>
+            )}
           </Panel>
 
           {/* Quick Actions */}
@@ -234,7 +352,10 @@ export const ProgramCatalogueView: React.FC = () => {
                   label: 'Assign Program to Student',
                   icon: <Users />,
                   tone: 'green',
-                  onClick: () => setIsAssignModalOpen(true),
+                  onClick: () => {
+                    setAssignDefaultCode(undefined);
+                    setIsAssignModalOpen(true);
+                  },
                 },
                 {
                   label: 'Add New Program',
@@ -247,29 +368,10 @@ export const ProgramCatalogueView: React.FC = () => {
                   },
                 },
                 {
-                  label: 'Manage Categories',
-                  icon: <Tag />,
-                  tone: 'purple',
-                  onClick: () => notify('Use the category list on this page to filter programs.', 'info'),
-                },
-                {
-                  label: 'Import Program Data',
-                  icon: <Upload />,
-                  tone: 'green',
-                  onClick: () => notify('Program import is not installed. Add a program with the form on this page.', 'info'),
-                },
-                {
-                  label: 'Export Program List',
+                  label: 'Export Full Catalogue CSV',
                   icon: <Download />,
                   tone: 'amber',
-                  onClick: () => {
-                    downloadCsv(
-                      'elingway-programs.csv',
-                      ['Title', 'Type', 'Level', 'Status'],
-                      programs.map((item) => [item.title, item.type, item.level, item.status]),
-                    );
-                    notify(`Downloaded ${programs.length} program rows.`, 'success');
-                  },
+                  onClick: exportFullCsv,
                 },
               ]}
             />
@@ -287,7 +389,7 @@ export const ProgramCatalogueView: React.FC = () => {
         imageAlt="Diverse Programs for Real Language Growth"
       />
 
-      {/* 4 KPI Cards */}
+      {/* 4 KPI Cards (100% live computed counts & shares) */}
       <KpiGrid
         items={[
           {
@@ -295,28 +397,48 @@ export const ProgramCatalogueView: React.FC = () => {
             value: String(kpiCounts.total),
             icon: <BookOpen />,
             tone: 'blue',
-            trend: { direction: 'up', value: '+8', text: 'from last month', tone: 'green' },
+            trend: {
+              direction: 'up',
+              value: `${kpiCounts.active} live`,
+              text: 'in catalogue',
+              tone: 'green',
+            },
           },
           {
             label: 'Active Programs',
             value: String(kpiCounts.active),
             icon: <CircleCheck />,
             tone: 'green',
-            trend: { direction: 'up', value: '75%', text: 'of total', tone: 'green' },
+            trend: {
+              direction: 'up',
+              value: kpiCounts.activePct,
+              text: 'of total',
+              tone: 'green',
+            },
           },
           {
             label: 'Draft Programs',
             value: String(kpiCounts.draft),
             icon: <Clock />,
             tone: 'amber',
-            trend: { direction: 'up', value: '13%', text: 'of total', tone: 'amber' },
+            trend: {
+              direction: 'up',
+              value: kpiCounts.draftPct,
+              text: 'of total',
+              tone: 'amber',
+            },
           },
           {
             label: 'Archived Programs',
             value: String(kpiCounts.archived),
             icon: <Archive />,
             tone: 'red',
-            trend: { direction: 'up', value: '12%', text: 'of total', tone: 'slate' },
+            trend: {
+              direction: 'up',
+              value: kpiCounts.archivedPct,
+              text: 'of total',
+              tone: 'slate',
+            },
           },
         ]}
       />
@@ -327,10 +449,10 @@ export const ProgramCatalogueView: React.FC = () => {
           <TabBar
             ariaLabel="Filter programs by status"
             tabs={[
-              { key: 'all', label: 'All Programs', icon: <BookOpen /> },
-              { key: 'Active', label: 'Active', icon: <CircleCheck /> },
-              { key: 'Draft', label: 'Draft', icon: <FileText /> },
-              { key: 'Archived', label: 'Archived', icon: <Archive /> },
+              { key: 'all', label: `All Programs (${kpiCounts.total})`, icon: <BookOpen /> },
+              { key: 'Active', label: `Active (${kpiCounts.active})`, icon: <CircleCheck /> },
+              { key: 'Draft', label: `Draft (${kpiCounts.draft})`, icon: <FileText /> },
+              { key: 'Archived', label: `Archived (${kpiCounts.archived})`, icon: <Archive /> },
             ]}
             active={activeTab}
             onChange={(k) => {
@@ -388,20 +510,14 @@ export const ProgramCatalogueView: React.FC = () => {
           search={{
             value: table.search,
             onChange: table.setSearch,
-            placeholder: 'Search programs by name, category, or description...',
+            placeholder: 'Search programs by name, category, or description…',
           }}
           filters={[
             {
               id: 'type',
               label: 'Program Type',
               value: typeFilter,
-              options: [
-                { value: 'All', label: 'All Types' },
-                { value: 'Language Program', label: 'Language Program' },
-                { value: 'Test Preparation', label: 'Test Preparation' },
-                { value: 'Professional Development', label: 'Professional Development' },
-                { value: 'Community Program', label: 'Community Program' },
-              ],
+              options: typeFilterOptions,
               onChange: (v) => {
                 setTypeFilter(v);
                 table.resetPage();
@@ -411,29 +527,9 @@ export const ProgramCatalogueView: React.FC = () => {
               id: 'level',
               label: 'Level',
               value: levelFilter,
-              options: [
-                { value: 'All', label: 'All Levels' },
-                { value: 'Beginner - Advanced', label: 'Beginner - Advanced' },
-                { value: 'Intermediate - Advanced', label: 'Intermediate - Advanced' },
-                { value: 'Beginner - Intermediate', label: 'Beginner - Intermediate' },
-              ],
+              options: levelFilterOptions,
               onChange: (v) => {
                 setLevelFilter(v);
-                table.resetPage();
-              },
-            },
-            {
-              id: 'status',
-              label: 'Status',
-              value: statusFilter,
-              options: [
-                { value: 'All', label: 'All Status' },
-                { value: 'Active', label: 'Active' },
-                { value: 'Draft', label: 'Draft' },
-                { value: 'Archived', label: 'Archived' },
-              ],
-              onChange: (v) => {
-                setStatusFilter(v);
                 table.resetPage();
               },
             },
@@ -442,7 +538,6 @@ export const ProgramCatalogueView: React.FC = () => {
           onClear={() => {
             setTypeFilter('All');
             setLevelFilter('All');
-            setStatusFilter('All');
             table.resetPage();
           }}
         />
@@ -598,7 +693,6 @@ export const ProgramCatalogueView: React.FC = () => {
               setActiveTab('all');
               setTypeFilter('All');
               setLevelFilter('All');
-              setStatusFilter('All');
               table.resetPage();
             }}
             bulkActions={[
@@ -624,7 +718,7 @@ export const ProgramCatalogueView: React.FC = () => {
                     prev.map((p) => (idSet.has(p.id) ? { ...p, status: 'Archived' } : p)),
                   );
                   table.selection.onClear?.();
-                  notify(`Archived ${ids.length} selected program(s).`, 'info');
+                  notify(`Archived ${ids.length} selected program(s).`, 'success');
                 },
               },
             ]}
@@ -768,7 +862,11 @@ export const ProgramCatalogueView: React.FC = () => {
 
       <AssignProgramModal
         isOpen={isAssignModalOpen}
-        onClose={() => setIsAssignModalOpen(false)}
+        defaultProgramCode={assignDefaultCode}
+        onClose={() => {
+          setIsAssignModalOpen(false);
+          setAssignDefaultCode(undefined);
+        }}
         onNotify={notify}
       />
 
@@ -781,8 +879,9 @@ export const ProgramCatalogueView: React.FC = () => {
           setProgramModalMode('edit');
           setIsProgramModalOpen(true);
         }}
-        onAssignStudents={() => {
+        onAssignStudents={(p) => {
           setInspectProgram(null);
+          setAssignDefaultCode(deriveProgramCode(p.title));
           setIsAssignModalOpen(true);
         }}
       />
@@ -885,9 +984,21 @@ export const ProgramCatalogueView: React.FC = () => {
       />
 
       {deleteConfirmProgram && (
-        <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4 animate-scale-in border border-slate-100">
-            <h3 className="text-base font-bold text-slate-800">Delete Learning Program</h3>
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setDeleteConfirmProgram(null);
+          }}
+          className="fixed inset-0 z-[80] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-program-title"
+            className="animate-card-enter bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-rose-200"
+          >
+            <h3 id="delete-program-title" className="text-base font-bold text-slate-800">
+              Delete Learning Program
+            </h3>
             <p className="text-xs text-slate-600 leading-relaxed">
               Are you sure you want to permanently delete{' '}
               <span className="font-bold text-slate-900">{deleteConfirmProgram.title}</span>?
@@ -905,7 +1016,7 @@ export const ProgramCatalogueView: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setPrograms((prev) => prev.filter((p) => p.id !== deleteConfirmProgram.id));
-                  notify(`Program "${deleteConfirmProgram.title}" deleted successfully.`, 'info');
+                  notify(`Program "${deleteConfirmProgram.title}" deleted successfully.`, 'success');
                   setDeleteConfirmProgram(null);
                 }}
                 className="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs cursor-pointer"

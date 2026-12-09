@@ -24,6 +24,14 @@ import {
 
 export type AssessmentTypeFilter = 'All' | AssessmentType;
 
+export interface AdminQuestionBankItem {
+  id: string;
+  prompt: string;
+  type: string;
+  program: string;
+  difficulty: string;
+}
+
 export interface NewAssessmentInput {
   title: string;
   subtitle: string;
@@ -44,8 +52,11 @@ export function useAssessment() {
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
     ...CANONICAL_PROGRAM_FALLBACK,
   ]);
-  const [recentSubmissions] = useState<RecentSubmissionItem[]>([]);
-  const [rubrics] = useState<RubricItem[]>([]);
+  const [classOptions, setClassOptions] = useState<string[]>([]);
+  const [questionBank, setQuestionBank] = useState<AdminQuestionBankItem[]>([]);
+  const [recentSubmissions, setRecentSubmissions] = useState<RecentSubmissionItem[]>([]);
+  const [rubrics, setRubrics] = useState<RubricItem[]>([]);
+  const [rawScoreTrend, setRawScoreTrend] = useState<ScoreTrendPoint[]>([]);
 
   // Filters & search
   const [typeFilter, setTypeFilter] = useState<AssessmentTypeFilter>('All');
@@ -64,9 +75,10 @@ export function useAssessment() {
 
   // Modals & toast
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isBulkScheduleModalOpen, setIsBulkScheduleModalOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [deleteTargetAssessment, setDeleteTargetAssessment] = useState<AdminAssessmentItem | null>(null);
+  const [isDeletingAssessment, setIsDeletingAssessment] = useState(false);
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' | 'info' } | null>(null);
 
   const normalizeAssessmentType = (raw: string): AssessmentType => {
     switch (raw) {
@@ -119,10 +131,40 @@ export function useAssessment() {
         console.error('Failed to load assessments:', err);
       });
     adminApi
+      .getAssessmentWorkspace()
+      .then((res) => {
+        if (active && res?.success && res.data) {
+          if (Array.isArray(res.data.questionBank)) setQuestionBank(res.data.questionBank);
+          if (Array.isArray(res.data.recentSubmissions)) {
+            setRecentSubmissions(res.data.recentSubmissions);
+          }
+          if (Array.isArray(res.data.rubrics)) setRubrics(res.data.rubrics);
+          if (Array.isArray(res.data.scoreTrend)) setRawScoreTrend(res.data.scoreTrend);
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load assessment workspace:', err);
+      });
+    adminApi
       .getPrograms()
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
           setAvailablePrograms(mapProgramNamesFromApi(res.data));
+        }
+      })
+      .catch(() => {});
+    adminApi
+      .getClasses()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          const names: string[] = Array.from(
+            new Set<string>(
+              res.data
+                .map((c: any) => String(c.classCode || c.name || '').trim())
+                .filter(Boolean)
+            )
+          ).sort((a, b) => a.localeCompare(b));
+          setClassOptions(names);
         }
       })
       .catch(() => {});
@@ -146,11 +188,11 @@ export function useAssessment() {
     };
   }, []);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
+  const showToast = (msg: string, tone: 'success' | 'error' | 'info' = 'success') => {
+    setToast({ message: msg, tone });
     setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3000);
+      setToast((prev) => (prev?.message === msg ? null : prev));
+    }, 3200);
   };
 
   const programOptions = useMemo(
@@ -179,11 +221,16 @@ export function useAssessment() {
         : Math.round(
             withScore.reduce((sum, a) => sum + a.avgScoreNum, 0) / withScore.length,
           );
-    const active = assessments.filter((a) => a.status === 'Active').length;
     const taken = assessments.reduce((sum, a) => {
       const n = Number(String(a.submissions).split('/')[0]);
       return sum + (Number.isFinite(n) ? n : 0);
     }, 0);
+    const totalTarget = assessments.reduce((sum, a) => {
+      const n = Number(String(a.submissions).split('/')[1]);
+      return sum + (Number.isFinite(n) ? n : 0);
+    }, 0);
+    const completionPct =
+      totalTarget > 0 ? Math.min(100, Math.round((taken / totalTarget) * 100)) : null;
     return [
       {
         id: 'as-1',
@@ -209,10 +256,8 @@ export function useAssessment() {
       {
         id: 'as-4',
         label: 'Completion Rate',
-        value: assessments.length
-          ? `${Math.round((active / assessments.length) * 100)}%`
-          : '—',
-        change: 'Active share of total',
+        value: completionPct !== null ? `${completionPct}%` : '—',
+        change: 'Submitted vs target',
         type: 'completion',
       },
     ];
@@ -262,9 +307,11 @@ export function useAssessment() {
   }, [assessments, typeFilter, programFilter, searchQuery, sortBy]);
 
   const scoreTrendData = useMemo<ScoreTrendPoint[]>(() => {
-    void trendPeriod;
-    return [];
-  }, [trendPeriod]);
+    if (trendPeriod.includes('3') && rawScoreTrend.length > 3) {
+      return rawScoreTrend.slice(-3);
+    }
+    return rawScoreTrend;
+  }, [trendPeriod, rawScoreTrend]);
 
   const resetFilters = () => {
     setTypeFilter('All');
@@ -305,32 +352,64 @@ export function useAssessment() {
         }
         setIsCreateModalOpen(false);
         setActiveTab('assessment-list');
-        showToast(`Assessment "${input.title}" created.`);
+        showToast(`Assessment "${input.title}" created.`, 'success');
       } else {
-        showToast(res?.message || 'Failed to create assessment.');
+        showToast(res?.message || 'Failed to create assessment.', 'error');
       }
     } catch (err: any) {
-      showToast(err?.message || 'Network error creating assessment.');
+      showToast(err?.message || 'Network error creating assessment.', 'error');
     }
   };
 
   const updateAssessmentStatus = (id: string, status: AssessmentStatus) => {
+    const prevItem = assessments.find((a) => a.id === id);
+    const prevStatus = prevItem?.status;
     setAssessments((prev) =>
       prev.map((a) => (a.id === id ? { ...a, status } : a))
     );
     adminApi
       .updateAssessmentStatus(id, status)
-      .then(() => showToast(`Assessment status updated to ${status}.`))
-      .catch(() => showToast('Failed to save assessment status to server.'));
+      .then((res) => {
+        if (!res?.success) {
+          throw new Error(res?.message || 'Failed to save assessment status');
+        }
+        showToast(`Assessment status updated to ${status}.`, 'success');
+      })
+      .catch((err: any) => {
+        if (prevStatus) {
+          setAssessments((prev) =>
+            prev.map((a) => (a.id === id ? { ...a, status: prevStatus } : a))
+          );
+        }
+        showToast(err?.message || 'Failed to save assessment status to server.', 'error');
+      });
   };
 
-  const deleteAssessment = (id: string) => {
-    setAssessments((prev) => prev.filter((a) => a.id !== id));
-    setSelectedIds((prev) => prev.filter((item) => item !== id));
-    adminApi
-      .deleteAssessment(id)
-      .then(() => showToast('Assessment deleted from MySQL.'))
-      .catch(() => showToast('Failed to delete assessment from server.'));
+  const requestDeleteAssessment = (id: string) => {
+    const found = assessments.find((a) => a.id === id) || null;
+    if (found) setDeleteTargetAssessment(found);
+  };
+
+  const confirmDeleteAssessment = async () => {
+    if (!deleteTargetAssessment) return;
+    const id = deleteTargetAssessment.id;
+    const title = deleteTargetAssessment.title;
+    setIsDeletingAssessment(true);
+    try {
+      const res = await adminApi.deleteAssessment(id);
+      if (res?.success) {
+        setAssessments((prev) => prev.filter((a) => a.id !== id));
+        setSelectedIds((prev) => prev.filter((item) => item !== id));
+        setDeleteTargetAssessment(null);
+        showToast(`Deleted "${title}".`, 'success');
+      } else {
+        showToast(res?.message || 'Failed to delete assessment.', 'error');
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete assessment from server.', 'error');
+    } finally {
+      setIsDeletingAssessment(false);
+    }
   };
 
   const applyBulkSchedule = (targetDate: string) => {
@@ -341,6 +420,13 @@ export function useAssessment() {
             .filter((a) => a.status === 'Draft')
             .map((a) => a.id);
 
+    if (targetIds.length === 0) {
+      setIsBulkScheduleModalOpen(false);
+      showToast('No selected or Draft assessments to schedule.', 'info');
+      return;
+    }
+
+    const snapshot = assessments;
     setAssessments((prev) =>
       prev.map((a) =>
         targetIds.includes(a.id)
@@ -353,8 +439,53 @@ export function useAssessment() {
     Promise.all(
       targetIds.map((id) => adminApi.updateAssessmentStatus(id, 'Scheduled', targetDate))
     )
-      .then(() => showToast(`Scheduled ${targetIds.length} assessment(s) for ${targetDate}.`))
-      .catch(() => showToast('Sebagian jadwal assessment gagal disimpan ke server.'));
+      .then((results) => {
+        if (results.some((r) => !r?.success)) {
+          throw new Error('Some assessments failed to update.');
+        }
+        showToast(`Scheduled ${targetIds.length} assessment(s) for ${targetDate}.`, 'success');
+      })
+      .catch((err: any) => {
+        setAssessments(snapshot);
+        showToast(err?.message || 'Failed to save bulk schedule to server.', 'error');
+      });
+  };
+
+  const verifySubmission = async (
+    id: string,
+    payload: { status: 'Graded' | 'Needs Revision'; score?: number | null; notes?: string }
+  ): Promise<boolean> => {
+    try {
+      const res = await adminApi.verifySubmission(id, payload);
+      if (res?.success && res.data) {
+        setRecentSubmissions((prev) =>
+          prev.map((sub) =>
+            sub.id === id
+              ? {
+                  ...sub,
+                  status: res.data.status,
+                  score: res.data.score,
+                  maxScore: res.data.maxScore ?? sub.maxScore,
+                  notes: res.data.notes ?? '',
+                  gradedBy: res.data.gradedBy ?? sub.gradedBy,
+                }
+              : sub
+          )
+        );
+        showToast(
+          payload.status === 'Graded'
+            ? `Submission verified & graded (${res.data.score}/${res.data.maxScore ?? 100}).`
+            : 'Submission marked as Needs Revision.',
+          'success'
+        );
+        return true;
+      }
+      showToast(res?.message || 'Failed to verify submission.', 'error');
+      return false;
+    } catch (err: any) {
+      showToast(err?.message || 'Network error verifying submission.', 'error');
+      return false;
+    }
   };
 
   return {
@@ -365,6 +496,7 @@ export function useAssessment() {
     allAssessments: assessments,
     assessmentCategories,
     overviewSegments,
+    questionBank,
     recentSubmissions,
     rubrics,
     scoreTrendData,
@@ -374,6 +506,7 @@ export function useAssessment() {
     programFilter,
     setProgramFilter,
     programOptions,
+    classOptions,
     sortBy,
     setSortBy,
     searchQuery,
@@ -392,16 +525,19 @@ export function useAssessment() {
     setPerPage,
     isCreateModalOpen,
     setIsCreateModalOpen,
-    isImportModalOpen,
-    setIsImportModalOpen,
     isBulkScheduleModalOpen,
     setIsBulkScheduleModalOpen,
-    toastMessage,
+    deleteTargetAssessment,
+    setDeleteTargetAssessment,
+    isDeletingAssessment,
+    toast,
     showToast,
     addAssessment,
     updateAssessmentStatus,
-    deleteAssessment,
+    requestDeleteAssessment,
+    confirmDeleteAssessment,
     applyBulkSchedule,
+    verifySubmission,
   };
 }
 

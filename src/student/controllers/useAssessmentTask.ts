@@ -35,7 +35,7 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
   const [activeTab, setActiveTab] = useState<AssessmentTab>(initialTab);
   const [tasks] = useState<FormFocusedTaskItem[]>(defaultFormFocusedTasks);
   const [deadlines] = useState<DeadlineItem[]>(defaultDeadlines);
-  const [unitFilter, setUnitFilter] = useState<string>('Unit 3: Campus Life');
+  const [unitFilter, setUnitFilter] = useState<string>('All Units');
   const [statusFilter, setStatusFilter] = useState<string>('All Status');
   const [quiz, setQuiz] = useState<QuizQuestionData>(defaultQuizData);
   const [groupMembers] = useState<GroupMember[]>(defaultGroupMembers);
@@ -196,8 +196,11 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
         setAssignmentSubmission(res.data);
       }
       setIsSubmitted(true);
-    } catch {
-      setIsSubmitted(true);
+    } catch (err: any) {
+      const msg = err?.message || 'Gagal mengirim tugas. Pastikan ukuran berkas maksimal 10 MB dan format didukung.';
+      if (typeof window !== 'undefined') {
+        window.alert(msg);
+      }
     }
   };
 

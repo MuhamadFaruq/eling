@@ -457,7 +457,7 @@ export const GroupAssignmentView: React.FC<GroupAssignmentViewProps> = ({
                       <input
                         ref={fileInputRef}
                         type="file"
-                        accept=".ppt,.pptx,.pdf,.doc,.docx,.mp4"
+                        accept=".ppt,.pptx,.pdf,.doc,.docx,.zip"
                         className="hidden"
                         onChange={handleFileChange}
                       />
@@ -472,7 +472,7 @@ export const GroupAssignmentView: React.FC<GroupAssignmentViewProps> = ({
                             Tarik dan letakkan slide presentasi kelompok di sini
                           </p>
                           <p className="text-[11px] text-slate-400 mt-0.5">
-                            Mendukung PPT, PPTX, PDF, MP4 hingga 25 MB
+                            Mendukung PPT, PPTX, PDF, DOC, DOCX, ZIP hingga 10 MB
                           </p>
                           <span className="mt-3 px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-all shadow-2xs inline-block">
                             Pilih Berkas Kelompok

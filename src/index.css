@@ -11,6 +11,7 @@
     opacity: 0;
     transform: translateY(10px) scale(0.995);
   }
+
   100% {
     opacity: 1;
     transform: translateY(0) scale(1);
@@ -22,6 +23,7 @@
     opacity: 0;
     transform: translateY(12px);
   }
+
   100% {
     opacity: 1;
     transform: translateY(0);
@@ -33,6 +35,7 @@
     opacity: 0;
     transform: translateX(8px);
   }
+
   100% {
     opacity: 1;
     transform: translateX(0);
@@ -44,6 +47,7 @@
     opacity: 0;
     transform: rotate(-210deg) scale(0.84);
   }
+
   100% {
     opacity: 1;
     transform: rotate(-90deg) scale(1);
@@ -54,6 +58,7 @@
   0% {
     stroke-dashoffset: 1;
   }
+
   100% {
     stroke-dashoffset: 0;
   }
@@ -63,6 +68,7 @@
   0% {
     opacity: 0;
   }
+
   100% {
     opacity: 1;
   }
@@ -72,6 +78,7 @@
   0% {
     transform: scaleY(0);
   }
+
   100% {
     transform: scaleY(1);
   }
@@ -111,14 +118,122 @@
   animation: barGrow 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes successRing {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.78);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes checkCircleDraw {
+  0% {
+    stroke-dashoffset: 166;
+  }
+
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes checkMarkDraw {
+  0% {
+    stroke-dashoffset: 48;
+  }
+
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes rowSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes countdownShrink {
+  0% {
+    transform: scaleX(1);
+  }
+
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+.animate-success-ring {
+  animation: successRing 720ms cubic-bezier(0.22, 1, 0.36, 1) 60ms forwards;
+}
+
+.animate-check-circle {
+  stroke-dasharray: 166;
+  stroke-dashoffset: 166;
+  animation: checkCircleDraw 440ms cubic-bezier(0.22, 1, 0.36, 1) 40ms forwards;
+}
+
+.animate-check-mark {
+  stroke-dasharray: 48;
+  stroke-dashoffset: 48;
+  animation: checkMarkDraw 320ms cubic-bezier(0.22, 1, 0.36, 1) 240ms forwards;
+}
+
+.animate-row-enter {
+  animation: rowSlideIn 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.animate-countdown-bar {
+  transform-origin: left;
+  animation: countdownShrink linear forwards;
+}
+
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.4);
+  border-radius: 9999px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(100, 116, 139, 0.6);
+}
+
 @media (prefers-reduced-motion: reduce) {
+
   .animate-page-enter,
   .animate-card-enter,
   .animate-detail-enter,
   .animate-donut-spin,
   .animate-line-draw,
   .animate-area-fade,
-  .animate-bar-grow {
+  .animate-bar-grow,
+  .animate-success-ring,
+  .animate-check-circle,
+  .animate-check-mark,
+  .animate-row-enter,
+  .animate-countdown-bar {
     animation: none !important;
     stroke-dashoffset: 0 !important;
     transform: none !important;

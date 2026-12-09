@@ -11,11 +11,13 @@ import { LearnersTab } from '../../../models/learnersModel';
 interface LearnersTabsProps {
   activeTab: LearnersTab;
   onChange: (tab: LearnersTab) => void;
+  atRiskCount?: number;
 }
 
 export const LearnersTabs: React.FC<LearnersTabsProps> = ({
   activeTab,
   onChange,
+  atRiskCount,
 }) => {
   const tabs: { key: LearnersTab; label: string; icon: React.ReactNode }[] = [
     { key: 'learner-list', label: 'Learner List', icon: <Users className="w-3.5 h-3.5" /> },
@@ -52,6 +54,17 @@ export const LearnersTabs: React.FC<LearnersTabsProps> = ({
               {tab.icon}
             </span>
             <span>{tab.label}</span>
+            {tab.key === 'at-risk' && typeof atRiskCount === 'number' && (
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none ${
+                  atRiskCount > 0
+                    ? 'bg-rose-100 text-rose-700'
+                    : 'bg-slate-100 text-slate-500'
+                }`}
+              >
+                {atRiskCount}
+              </span>
+            )}
           </button>
         );
       })}

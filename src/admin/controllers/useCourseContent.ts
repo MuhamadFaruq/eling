@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../services/adminApi';
 import {
   CANONICAL_PROGRAM_FALLBACK,
@@ -18,7 +18,6 @@ import {
   QuestionBankItem,
   RecentUploadItem,
   ContentTemplateItem,
-  initialContentCategories,
   initialContentTemplates,
 } from '../models/courseContentModel';
 
@@ -28,7 +27,16 @@ export interface NewCourseInput {
   category: string;
   description: string;
   unitsCount: number;
-  status: 'Pending Approval' | 'Draft';
+  status: 'Published' | 'Pending Approval' | 'Draft';
+}
+
+export interface EditCourseInput {
+  title: string;
+  program: string;
+  category: string;
+  description: string;
+  unitsCount: number;
+  status: AdminCourseItem['status'];
 }
 
 export interface NewUploadInput {
@@ -38,8 +46,36 @@ export interface NewUploadInput {
   rawFile?: File | null;
 }
 
+export interface CourseToast {
+  message: string;
+  tone: 'success' | 'error';
+}
+
+function readPortalRole(): string {
+  try {
+    const raw = localStorage.getItem('elingway_user');
+    if (!raw) return 'admin';
+    const parsed = JSON.parse(raw);
+    return String(parsed?.role || 'admin').toLowerCase();
+  } catch {
+    return 'admin';
+  }
+}
+
+const DOT_PALETTE = [
+  'bg-emerald-500',
+  'bg-blue-500',
+  'bg-purple-500',
+  'bg-amber-500',
+  'bg-rose-500',
+  'bg-cyan-500',
+];
+
 export function useCourseContent() {
+  const isSuperadmin = useMemo(() => readPortalRole() === 'superadmin', []);
+
   const [activeTab, setActiveTab] = useState<CourseContentTab>('courses');
+  const [loading, setLoading] = useState(true);
   const [courses, setCourses] = useState<AdminCourseItem[]>([]);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
     ...CANONICAL_PROGRAM_FALLBACK,
@@ -47,11 +83,10 @@ export function useCourseContent() {
   const [courseCategoryOptions, setCourseCategoryOptions] = useState<string[]>(
     DEFAULT_CATALOG_CATEGORIES.courseCategories.map((c) => c.label)
   );
-  const [categories] = useState<ContentCategoryItem[]>(initialContentCategories);
   const [recentUploads, setRecentUploads] = useState<RecentUploadItem[]>([]);
-  const [learningUnits] = useState<LearningUnitItem[]>([]);
-  const [materials] = useState<MaterialLibraryItem[]>([]);
-  const [questions] = useState<QuestionBankItem[]>([]);
+  const [learningUnits, setLearningUnits] = useState<LearningUnitItem[]>([]);
+  const [materials, setMaterials] = useState<MaterialLibraryItem[]>([]);
+  const [questions, setQuestions] = useState<QuestionBankItem[]>([]);
   const [templates] = useState<ContentTemplateItem[]>(initialContentTemplates);
 
   // Filters & search
@@ -61,12 +96,24 @@ export function useCourseContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
-  // Modals
+  // Modals & toast
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<AdminCourseItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminCourseItem | null>(null);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [toast, setToast] = useState<CourseToast | null>(null);
+
+  const showToast = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
+    setToast({ message, tone });
+    window.setTimeout(() => {
+      setToast((prev) => (prev?.message === message ? null : prev));
+    }, 3500);
+  }, []);
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+
     adminApi
       .getCourses()
       .then((res) => {
@@ -76,7 +123,22 @@ export function useCourseContent() {
       })
       .catch((err) => {
         console.error('Failed to load courses:', err);
+        if (active) showToast('Failed to load courses from server.', 'error');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
+
+    adminApi
+      .getCourseResources()
+      .then((res) => {
+        if (!active || !res?.success || !res.data) return;
+        if (Array.isArray(res.data.learningUnits)) setLearningUnits(res.data.learningUnits);
+        if (Array.isArray(res.data.materials)) setMaterials(res.data.materials);
+        if (Array.isArray(res.data.questions)) setQuestions(res.data.questions);
+      })
+      .catch(() => {});
+
     adminApi
       .getPrograms()
       .then((res) => {
@@ -84,7 +146,8 @@ export function useCourseContent() {
           setAvailablePrograms(mapProgramNamesFromApi(res.data));
         }
       })
-      .catch(() => { });
+      .catch(() => {});
+
     if (typeof adminApi.getCatalogCategories === 'function') {
       adminApi
         .getCatalogCategories()
@@ -95,20 +158,48 @@ export function useCourseContent() {
             Array.isArray(res.data?.courseCategories) &&
             res.data.courseCategories.length > 0
           ) {
-            setCourseCategoryOptions(res.data.courseCategories.map((c: any) => c.label).filter(Boolean));
+            setCourseCategoryOptions(
+              res.data.courseCategories.map((c: any) => c.label).filter(Boolean)
+            );
           }
         })
-        .catch(() => { });
+        .catch(() => {});
     }
+
     return () => {
       active = false;
     };
-  }, []);
+  }, [showToast]);
 
   const programOptions = useMemo(
     () => buildProgramOptions(availablePrograms),
     [availablePrograms]
   );
+
+  // Live category counts computed directly from MySQL courses
+  const categories = useMemo<ContentCategoryItem[]>(() => {
+    const counts = new Map<string, number>();
+    for (const c of courses) {
+      const label = String(c.category || 'General English').trim();
+      counts.set(label, (counts.get(label) || 0) + 1);
+    }
+    if (counts.size === 0) {
+      return courseCategoryOptions.slice(0, 5).map((label, idx) => ({
+        id: `cat-${idx}`,
+        name: label,
+        count: 0,
+        dotColor: DOT_PALETTE[idx % DOT_PALETTE.length]!,
+      }));
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count], idx) => ({
+        id: `cat-${name.toLowerCase().replace(/\s+/g, '-')}`,
+        name,
+        count,
+        dotColor: DOT_PALETTE[idx % DOT_PALETTE.length]!,
+      }));
+  }, [courses, courseCategoryOptions]);
 
   const statusCounts = useMemo(() => {
     const published = courses.filter((c) => c.status === 'Published').length;
@@ -132,14 +223,14 @@ export function useCourseContent() {
         id: 'st-courses',
         label: 'Total Courses',
         value: String(courses.length),
-        subtext: 'From live roster',
+        subtext: `${statusCounts.Published} published`,
         isPositive: true,
         type: 'courses',
       },
       {
         id: 'st-units',
         label: 'Total Learning Units',
-        value: String(units || learningUnits.length),
+        value: String(learningUnits.length || units),
         subtext: 'Across courses',
         isPositive: true,
         type: 'units',
@@ -148,7 +239,7 @@ export function useCourseContent() {
         id: 'st-multimedia',
         label: 'Multimedia Resources',
         value: String(materials.length + recentUploads.length),
-        subtext: 'Uploaded materials',
+        subtext: 'Live library items',
         isPositive: true,
         type: 'multimedia',
       },
@@ -161,7 +252,14 @@ export function useCourseContent() {
         type: 'programs',
       },
     ];
-  }, [courses, learningUnits.length, materials.length, recentUploads.length, availablePrograms.length]);
+  }, [
+    courses,
+    statusCounts.Published,
+    learningUnits.length,
+    materials.length,
+    recentUploads.length,
+    availablePrograms.length,
+  ]);
 
   const filteredCourses = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -177,7 +275,8 @@ export function useCourseContent() {
         return false;
       }
       if (q) {
-        const hay = `${course.title} ${course.category} ${course.program} ${course.description}`.toLowerCase();
+        const hay =
+          `${course.title} ${course.category} ${course.program} ${course.description}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -218,49 +317,113 @@ export function useCourseContent() {
         }
         setIsCreateModalOpen(false);
         setActiveTab('courses');
+        showToast(`Course "${input.title}" created successfully.`);
         return { ok: true };
       }
-      const detailMsg = Array.isArray(res?.errors) && res.errors.length > 0
-        ? res.errors.map((e: any) => e.message).join(', ')
-        : res?.message || 'Failed to create course';
+      const detailMsg =
+        Array.isArray(res?.errors) && res.errors.length > 0
+          ? res.errors.map((e: any) => e.message).join(', ')
+          : res?.message || 'Failed to create course';
+      showToast(detailMsg, 'error');
       return { ok: false, error: detailMsg };
-    } catch (err: any) {
-      return { ok: false, error: err?.message || 'Network error creating course' };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Network error creating course';
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
     }
   };
 
-  const updateCourseStatus = (id: string, status: AdminCourseItem['status']) => {
-    setCourses((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, status } : c))
-    );
-    adminApi
-      .updateCourseStatus(id, status)
-      .catch(() => { });
+  const editCourse = async (
+    id: string,
+    input: EditCourseInput
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const res = await adminApi.updateCourse(id, {
+        title: input.title,
+        category: input.category,
+        categoryKey: input.category.toLowerCase().replace(/\s+/g, '-'),
+        program: input.program,
+        description: input.description,
+        unitsCount: input.unitsCount,
+        status: input.status,
+      });
+      if (res?.success) {
+        setCourses((prev) =>
+          prev.map((c) => (c.id === id ? { ...c, ...(res.data || input) } : c))
+        );
+        setEditTarget(null);
+        showToast(`Course "${input.title}" updated successfully.`);
+        return { ok: true };
+      }
+      const msg = res?.message || 'Failed to update course';
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to update course';
+      showToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
   };
 
-  const deleteCourse = (id: string) => {
+  const updateCourseStatus = async (id: string, status: AdminCourseItem['status']) => {
+    const prevCourses = courses;
+    setCourses((prev) => prev.map((c) => (c.id === id ? { ...c, status } : c)));
+    try {
+      const res = await adminApi.updateCourseStatus(id, status);
+      if (!res?.success) {
+        setCourses(prevCourses);
+        showToast(res?.message || 'Failed to update course status.', 'error');
+        return;
+      }
+      showToast(`Course status updated to ${status}.`);
+    } catch {
+      setCourses(prevCourses);
+      showToast('Failed to update course status.', 'error');
+    }
+  };
+
+  const deleteCourse = async (id: string): Promise<boolean> => {
+    const prevCourses = courses;
     setCourses((prev) => prev.filter((c) => c.id !== id));
-    adminApi
-      .deleteCourse(id)
-      .catch(() => { });
+    try {
+      const res = await adminApi.deleteCourse(id);
+      if (!res?.success) {
+        setCourses(prevCourses);
+        showToast(res?.message || 'Failed to delete course.', 'error');
+        return false;
+      }
+      showToast('Course permanently deleted.');
+      return true;
+    } catch {
+      setCourses(prevCourses);
+      showToast('Failed to delete course.', 'error');
+      return false;
+    }
   };
 
-  const addUpload = (input: NewUploadInput) => {
-    const newUpload: RecentUploadItem = {
-      id: `up-${Date.now()}`,
-      fileName: input.fileName,
-      size: input.size || '2.0 MB',
-      timeAgo: 'Just now',
-      fileType: input.fileType,
-    };
-    setRecentUploads((prev) => [newUpload, ...prev]);
-    setIsUploadModalOpen(false);
-    if (input.rawFile) {
-      uploadBinaryFile(input.rawFile, 'materials').catch(() => { });
+  const addUpload = async (input: NewUploadInput) => {
+    try {
+      if (input.rawFile) {
+        await uploadBinaryFile(input.rawFile, 'materials');
+      }
+      const newUpload: RecentUploadItem = {
+        id: `up-${Date.now()}`,
+        fileName: input.fileName,
+        size: input.size || '2.0 MB',
+        timeAgo: 'Just now',
+        fileType: input.fileType,
+      };
+      setRecentUploads((prev) => [newUpload, ...prev]);
+      setIsUploadModalOpen(false);
+      showToast(`Uploaded "${input.fileName}" successfully.`);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Failed to upload material.', 'error');
     }
   };
 
   return {
+    isSuperadmin,
+    loading,
     activeTab,
     setActiveTab,
     stats,
@@ -286,12 +449,17 @@ export function useCourseContent() {
     toggleCategoryFilter,
     isCreateModalOpen,
     setIsCreateModalOpen,
+    editTarget,
+    setEditTarget,
+    deleteTarget,
+    setDeleteTarget,
     isUploadModalOpen,
     setIsUploadModalOpen,
+    toast,
     addCourse,
+    editCourse,
     updateCourseStatus,
     deleteCourse,
     addUpload,
   };
 }
-

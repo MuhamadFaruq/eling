@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Archive,
   BookOpen,
   CircleCheck,
   ClipboardCheck,
   Clock,
   CloudUpload,
-  Download,
   ExternalLink,
   FileText,
   Folder,
@@ -26,7 +26,6 @@ import { downloadCsv } from '../../lib/downloadCsv';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { useTableControls } from '../controllers/useTableControls';
 import {
-  contentCategories,
   ContentItemType,
   ContentRecord,
 } from '../models/superadminModel';
@@ -83,6 +82,7 @@ export const ContentManagementView: React.FC = () => {
   const {
     contentRecords: records,
     setContentRecords: setRecords,
+    programs,
     catalogCategories,
     setCatalogCategories,
   } = useSuperadminStore();
@@ -95,6 +95,8 @@ export const ContentManagementView: React.FC = () => {
   const [previewCategoryTab, setPreviewCategoryTab] = useState<
     'all' | 'watch_explore' | 'gamified' | 'smartbook'
   >('all');
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
+  const [isDeletingContent, setIsDeletingContent] = useState(false);
   const [activeTab, setActiveTab] = useState<ContentTab>('all');
 
   const selectedCourse = useMemo(
@@ -138,8 +140,46 @@ export const ContentManagementView: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (deleteTarget && !isDeletingContent) {
+        setDeleteTarget(null);
+      } else if (metaEdit) {
+        setMetaEdit(null);
+      } else if (selectedId) {
+        setSelectedId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [deleteTarget, isDeletingContent, metaEdit, selectedId]);
+
+  const handleConfirmDeleteContent = async () => {
+    if (!deleteTarget) return;
+    setIsDeletingContent(true);
+    try {
+      await superadminApi.deleteLearningContent(deleteTarget.id);
+      setCourseContents((prev) => {
+        const next = prev.filter((c) => c.id !== deleteTarget.id);
+        setPreviewContentId((curr) => (curr === deleteTarget.id ? next[0]?.id ?? null : curr));
+        return next;
+      });
+      notify(`Removed "${deleteTarget.title}".`, 'success');
+      setDeleteTarget(null);
+    } catch (err: unknown) {
+      notify(
+        err instanceof Error ? err.message : 'Failed to remove learning content.',
+        'error',
+      );
+    } finally {
+      setIsDeletingContent(false);
+    }
+  };
+
   const kpiCounts = useMemo(() => {
     const published = records.filter((c) => c.status === 'Published').length;
+    const pendingApproval = records.filter((c) => c.status === 'Pending Approval').length;
     const drafts = records.filter((c) => c.status === 'Draft').length;
     const archived = records.filter((c) => c.status === 'Archived').length;
     const pct = (n: number) =>
@@ -147,6 +187,8 @@ export const ContentManagementView: React.FC = () => {
     return {
       total: records.length.toLocaleString('en-US'),
       published: published.toLocaleString('en-US'),
+      pendingApprovalNum: pendingApproval,
+      pendingApproval: pendingApproval.toLocaleString('en-US'),
       drafts: drafts.toLocaleString('en-US'),
       archived: archived.toLocaleString('en-US'),
       publishedPct: pct(published),
@@ -154,6 +196,47 @@ export const ContentManagementView: React.FC = () => {
       archivedPct: pct(archived),
     };
   }, [records]);
+
+  const tabCounts = useMemo(() => {
+    const counts: Record<ContentTab, number> = {
+      all: records.length,
+      'Learning Materials': 0,
+      Multimedia: 0,
+      Assessments: 0,
+      'Supporting Resources': 0,
+      Templates: 0,
+    };
+    for (const r of records) {
+      if (r.tabGroup && r.tabGroup in counts) {
+        counts[r.tabGroup as ContentTab] += 1;
+      }
+    }
+    return counts;
+  }, [records]);
+
+  const liveCategoryItems = useMemo(
+    () => [
+      { label: 'Learning Materials', count: tabCounts['Learning Materials'], tone: 'blue' as const },
+      { label: 'Multimedia', count: tabCounts.Multimedia, tone: 'purple' as const },
+      { label: 'Assessments', count: tabCounts.Assessments, tone: 'amber' as const },
+      { label: 'Supporting Resources', count: tabCounts['Supporting Resources'], tone: 'green' as const },
+      { label: 'Templates', count: tabCounts.Templates, tone: 'slate' as const },
+    ],
+    [tabCounts],
+  );
+
+  const programNames = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of programs) {
+      const name = String(p.title || '').trim();
+      if (name) set.add(name);
+    }
+    for (const r of records) {
+      const name = String(r.program || '').trim();
+      if (name) set.add(name);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [programs, records]);
 
   const table = useTableControls({
     rows: records,
@@ -174,7 +257,8 @@ export const ContentManagementView: React.FC = () => {
     },
   });
 
-  const selected = (selectedId ? records.find((r) => r.id === selectedId) : null) ?? records[0]!;
+  const selected: ContentRecord | null =
+    (selectedId ? records.find((r) => r.id === selectedId) : null) ?? records[0] ?? null;
 
   const activeFilterCount =
     (programFilter !== 'All' ? 1 : 0) +
@@ -212,7 +296,7 @@ export const ContentManagementView: React.FC = () => {
                       type,
                       typeTone: 'blue',
                       tabGroup: 'Learning Materials',
-                      program: 'General English Program',
+                      program: programs[0]?.title || 'General English Program',
                       lastUpdatedDate: 'Today',
                       lastUpdatedAuthor: 'Upload',
                       status: 'Draft',
@@ -225,7 +309,7 @@ export const ContentManagementView: React.FC = () => {
                   setRecords((prev) => [...created, ...prev]);
                   notify(`Uploaded ${created.length} file(s) as draft content.`, 'success');
                 })().catch((err: unknown) => {
-                  notify(err instanceof Error ? err.message : 'The upload did not finish.', 'info');
+                  notify(err instanceof Error ? err.message : 'The upload did not finish.', 'error');
                 });
               }}
             />
@@ -251,26 +335,23 @@ export const ContentManagementView: React.FC = () => {
                   onClick: () => setIsCategoryModalOpen(true),
                 },
                 {
-                  label: 'Manage Tags',
-                  icon: <Folder />,
-                  tone: 'amber',
-                  onClick: () => notify('Content tags are not installed.', 'info'),
-                },
-                {
-                  label: 'Import Content',
-                  icon: <Download />,
-                  tone: 'red',
-                  onClick: () => notify('SCORM import is not installed. Use Bulk Upload for a file.', 'info'),
-                },
-                {
                   label: 'Export Content List',
                   icon: <Upload />,
                   tone: 'blue',
                   onClick: () => {
                     downloadCsv(
                       'elingway-content.csv',
-                      ['Title', 'Type', 'Program', 'Status'],
-                      records.map((item) => [item.title, item.type, item.program, item.status]),
+                      ['Title', 'Type', 'Category', 'Program', 'Level', 'Status', 'Views', 'Last Updated'],
+                      records.map((item) => [
+                        item.title,
+                        item.type,
+                        item.tabGroup,
+                        item.program,
+                        item.level,
+                        item.status,
+                        String(item.views ?? 0),
+                        `${item.lastUpdatedDate} ${item.lastUpdatedAuthor}`.trim(),
+                      ]),
                     );
                     notify(`Downloaded ${records.length} content rows.`, 'success');
                   },
@@ -289,7 +370,7 @@ export const ContentManagementView: React.FC = () => {
             }}
           >
             <CategoryList
-              items={contentCategories}
+              items={liveCategoryItems}
               activeLabel={activeTab === 'all' ? null : activeTab}
               onSelect={(label) => {
                 setActiveTab((prev) => (prev === label ? 'all' : (label as ContentTab)));
@@ -301,71 +382,85 @@ export const ContentManagementView: React.FC = () => {
           {/* Content Preview */}
           <Panel
             title="Content Preview"
-            action={{
-              label: 'View Full',
-              withArrow: false,
-              onClick: () => {
-                if (selected.description.startsWith('http') || selected.description.startsWith('/api')) {
-                  window.open(selected.description, '_blank', 'noopener,noreferrer');
-                  return;
-                }
-                setSelectedId(selected.id);
-                notify(selected.description || 'This item has no preview file.', 'info');
-              },
-            }}
+            action={
+              selected
+                ? {
+                    label: 'View Full',
+                    withArrow: false,
+                    onClick: () => {
+                      if (
+                        selected.description.startsWith('http') ||
+                        selected.description.startsWith('/api')
+                      ) {
+                        window.open(selected.description, '_blank', 'noopener,noreferrer');
+                        return;
+                      }
+                      setSelectedId(selected.id);
+                    },
+                  }
+                : undefined
+            }
           >
-            <div className="flex items-start gap-3">
-              {selected.thumbnail ? (
-                <img
-                  src={selected.thumbnail}
-                  alt=""
-                  aria-hidden
-                  className="w-20 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
-                />
-              ) : (
-                <div className="w-20 h-14 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 [&>svg]:w-6 [&>svg]:h-6">
-                  {typeIcon(selected.type)}
+            {selected ? (
+              <>
+                <div className="flex items-start gap-3">
+                  {selected.thumbnail ? (
+                    <img
+                      src={selected.thumbnail}
+                      alt=""
+                      aria-hidden
+                      className="w-20 h-14 rounded-lg object-cover border border-slate-200 shrink-0"
+                    />
+                  ) : (
+                    <div className="w-20 h-14 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 [&>svg]:w-6 [&>svg]:h-6">
+                      {typeIcon(selected.type)}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-extrabold text-[#111C4E] leading-snug">
+                      {selected.title}
+                    </h3>
+                    <div className="mt-1">
+                      <Badge tone={selected.typeTone} icon={typeIcon(selected.type)}>
+                        {selected.type}
+                      </Badge>
+                    </div>
+                    <p className="text-[10.5px] text-slate-500 mt-1.5 leading-relaxed">
+                      {selected.description}
+                    </p>
+                  </div>
                 </div>
-              )}
-              <div className="min-w-0">
-                <h3 className="text-xs font-extrabold text-[#111C4E] leading-snug">
-                  {selected.title}
-                </h3>
-                <div className="mt-1">
-                  <Badge tone={selected.typeTone} icon={typeIcon(selected.type)}>
-                    {selected.type}
-                  </Badge>
-                </div>
-                <p className="text-[10.5px] text-slate-500 mt-1.5 leading-relaxed">
-                  {selected.description}
-                </p>
-              </div>
-            </div>
 
-            <dl className="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5 text-[11px]">
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-slate-500">Program</dt>
-                <dd className="font-semibold text-slate-800 truncate">{selected.program}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-slate-500">Level</dt>
-                <dd className="font-medium text-slate-700">{selected.level}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-slate-500">Duration</dt>
-                <dd className="font-medium text-slate-700">{selected.duration}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-slate-500">File Size</dt>
-                <dd className="font-medium text-slate-700">{selected.fileSize}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-slate-500">Last Updated</dt>
-                <dd className="font-medium text-slate-700">
-                  {selected.lastUpdatedDate} {selected.lastUpdatedAuthor}
-                </dd>
-              </div>
-            </dl>
+                <dl className="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-500">Program</dt>
+                    <dd className="font-semibold text-slate-800 truncate">{selected.program}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-500">Level</dt>
+                    <dd className="font-medium text-slate-700">{selected.level}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-500">Duration</dt>
+                    <dd className="font-medium text-slate-700">{selected.duration}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-500">File Size</dt>
+                    <dd className="font-medium text-slate-700">{selected.fileSize}</dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-slate-500">Last Updated</dt>
+                    <dd className="font-medium text-slate-700">
+                      {selected.lastUpdatedDate} {selected.lastUpdatedAuthor}
+                    </dd>
+                  </div>
+                </dl>
+              </>
+            ) : (
+              <p className="text-xs text-slate-400 py-4 text-center">
+                No content records available yet.
+              </p>
+            )}
           </Panel>
         </>
       }
@@ -388,7 +483,15 @@ export const ContentManagementView: React.FC = () => {
             value: kpiCounts.total,
             icon: <FileText />,
             tone: 'blue',
-            trend: { direction: 'up', value: '+12%', text: 'from last month', tone: 'green' },
+            trend:
+              kpiCounts.pendingApprovalNum > 0
+                ? {
+                    direction: 'up',
+                    value: kpiCounts.pendingApproval,
+                    text: 'pending approval',
+                    tone: 'amber',
+                  }
+                : { direction: 'up', value: '0', text: 'pending approval', tone: 'green' },
           },
           {
             label: 'Published',
@@ -422,12 +525,24 @@ export const ContentManagementView: React.FC = () => {
         <TabBar
           ariaLabel="Filter content by category"
           tabs={[
-            { key: 'all', label: 'All Content', icon: <FileText /> },
-            { key: 'Learning Materials', label: 'Learning Materials', icon: <BookOpen /> },
-            { key: 'Multimedia', label: 'Multimedia', icon: <Video /> },
-            { key: 'Assessments', label: 'Assessments', icon: <ClipboardCheck /> },
-            { key: 'Supporting Resources', label: 'Supporting Resources', icon: <Folder /> },
-            { key: 'Templates', label: 'Templates', icon: <FileText /> },
+            { key: 'all', label: `All Content (${tabCounts.all})`, icon: <FileText /> },
+            {
+              key: 'Learning Materials',
+              label: `Learning Materials (${tabCounts['Learning Materials']})`,
+              icon: <BookOpen />,
+            },
+            { key: 'Multimedia', label: `Multimedia (${tabCounts.Multimedia})`, icon: <Video /> },
+            {
+              key: 'Assessments',
+              label: `Assessments (${tabCounts.Assessments})`,
+              icon: <ClipboardCheck />,
+            },
+            {
+              key: 'Supporting Resources',
+              label: `Supporting Resources (${tabCounts['Supporting Resources']})`,
+              icon: <Folder />,
+            },
+            { key: 'Templates', label: `Templates (${tabCounts.Templates})`, icon: <FileText /> },
           ]}
           active={activeTab}
           onChange={(k) => {
@@ -449,10 +564,7 @@ export const ContentManagementView: React.FC = () => {
               value: programFilter,
               options: [
                 { value: 'All', label: 'All Programs' },
-                { value: 'General English Program', label: 'General English Program' },
-                { value: 'Academic English for Lecturers', label: 'Academic English' },
-                { value: 'SNBT English Literacy', label: 'SNBT English Literacy' },
-                { value: 'TOEFL ITP Preparation', label: 'TOEFL ITP Preparation' },
+                ...programNames.map((name) => ({ value: name, label: name })),
               ],
               onChange: (v) => {
                 setProgramFilter(v);
@@ -717,8 +829,14 @@ export const ContentManagementView: React.FC = () => {
         onNotify={notify}
       />
       {selectedCourse && (
-        <div className="fixed inset-0 z-40 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
+        <div
+          className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setSelectedId(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
               <div>
                 <div className="flex items-center gap-2">
@@ -858,13 +976,9 @@ export const ContentManagementView: React.FC = () => {
                                   </div>
                                   <button
                                     type="button"
-                                    onClick={async (e) => {
+                                    onClick={(e) => {
                                       e.stopPropagation();
-                                      await superadminApi.deleteLearningContent(item.id);
-                                      setCourseContents((prev) =>
-                                        prev.filter((c) => c.id !== item.id)
-                                      );
-                                      notify(`Removed "${item.title}".`, 'info');
+                                      setDeleteTarget({ id: item.id, title: item.title });
                                     }}
                                     className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
                                     title="Delete content"
@@ -1019,32 +1133,160 @@ export const ContentManagementView: React.FC = () => {
         </div>
       )}
 
-      {metaEdit ? (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const title = String(new FormData(form).get('title') || '').trim();
-            const description = String(new FormData(form).get('description') || '').trim();
-            if (!title) return;
-            setRecords((prev) =>
-              prev.map((item) => (item.id === metaEdit.id ? { ...item, title, description } : item)),
-            );
-            setMetaEdit(null);
-            notify(`${title} was saved.`, 'success');
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-[80] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!isDeletingContent) setDeleteTarget(null);
           }}
-          className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4"
         >
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-3">
-            <h3 className="text-sm font-extrabold text-slate-800">Edit content</h3>
-            <input name="title" required defaultValue={metaEdit.title} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
-            <textarea name="description" defaultValue={metaEdit.description} rows={3} className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200" />
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setMetaEdit(null)} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 cursor-pointer">Cancel</button>
-              <button type="submit" className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white cursor-pointer">Save</button>
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <h4 className="text-sm font-extrabold text-slate-800">Delete Unit Content</h4>
+                <p className="text-xs text-slate-500 mt-1">
+                  Are you sure you want to permanently remove{' '}
+                  <strong className="text-slate-700">&ldquo;{deleteTarget.title}&rdquo;</strong>? This
+                  cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isDeletingContent}
+                onClick={() => setDeleteTarget(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isDeletingContent}
+                onClick={handleConfirmDeleteContent}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-50"
+              >
+                {isDeletingContent ? 'Removing...' : 'Delete Content'}
+              </button>
             </div>
           </div>
-        </form>
+        </div>
+      )}
+
+      {metaEdit ? (
+        <div
+          className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setMetaEdit(null)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(event) => {
+              event.preventDefault();
+              const fd = new FormData(event.currentTarget);
+              const title = String(fd.get('title') || '').trim();
+              const description = String(fd.get('description') || '').trim();
+              const program = String(fd.get('program') || metaEdit.program).trim();
+              const status = String(fd.get('status') || metaEdit.status) as ContentRecord['status'];
+              if (!title) return;
+              setRecords((prev) =>
+                prev.map((item) =>
+                  item.id === metaEdit.id
+                    ? { ...item, title, description, program, status, lastUpdatedDate: 'Today' }
+                    : item,
+                ),
+              );
+              setMetaEdit(null);
+              notify(`${title} was saved.`, 'success');
+            }}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md p-5 space-y-3.5"
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 className="text-sm font-extrabold text-slate-800">Edit Content Metadata</h3>
+              <button
+                type="button"
+                onClick={() => setMetaEdit(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-600">Title</label>
+              <input
+                name="title"
+                required
+                maxLength={140}
+                defaultValue={metaEdit.title}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[11px] font-bold text-slate-600">Description</label>
+              <textarea
+                name="description"
+                maxLength={500}
+                defaultValue={metaEdit.description}
+                rows={3}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-600">Program</label>
+                <select
+                  name="program"
+                  defaultValue={metaEdit.program}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500"
+                >
+                  {Array.from(new Set([metaEdit.program, ...programNames])).map((prog) => (
+                    <option key={prog} value={prog}>
+                      {prog}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] font-bold text-slate-600">Status</label>
+                <select
+                  name="status"
+                  defaultValue={metaEdit.status}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500"
+                >
+                  <option value="Pending Approval">Pending Approval</option>
+                  <option value="Published">Published</option>
+                  <option value="Draft">Draft</option>
+                  <option value="Archived">Archived</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setMetaEdit(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </form>
+        </div>
       ) : null}
     </SuperadminPage>
   );

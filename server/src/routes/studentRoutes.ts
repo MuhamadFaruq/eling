@@ -36,14 +36,18 @@ router.post('/submissions', validate({ body: submitAssignmentSchema }), studentC
 router.get('/quiz/:quizKey', studentController.getQuizProgress);
 router.put('/quiz/:quizKey', validate({ body: saveQuizAttemptSchema }), studentController.saveQuizProgress);
 
-// Fase 3 PRD: Interactive Exam Runner (Auto-Save Draft, Submit, & 6-Skill Progress)
+// Fase 3 PRD: Interactive Exam Runner (Start Attempt, Auto-Save Draft, Submit, & 6-Skill Progress)
 router.get('/exams', studentController.getExams);
+router.post('/exams/:sectionId/start', studentController.startExam);
 router.put('/exams/:sectionId/draft', validate({ body: saveExamAnswersSchema }), studentController.saveExamDraft);
 router.post('/exams/:sectionId/submit', validate({ body: saveExamAnswersSchema }), studentController.submitExam);
 router.get('/skill-progress', studentController.getSkillProgress);
 
 router.get('/feedbacks', studentController.getFeedbacks);
+router.get('/announcements/unread-count', studentController.getAnnouncementUnreadCount);
 router.get('/announcements', studentController.getAnnouncements);
+router.post('/announcements/read-all', studentController.markAllAnnouncementsRead);
+router.post('/announcements/:id/read', studentController.markAnnouncementRead);
 router.get('/smf-surveys', studentController.getSmfSurveys);
 router.post('/smf-surveys', studentController.submitSmfSurvey);
 router.get('/attendance', studentController.getAttendance);

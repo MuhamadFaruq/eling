@@ -1,11 +1,23 @@
 import React, { useState } from 'react';
-import { MoreVertical, FileText, BookOpen, CheckCircle2, Archive, Trash2, Edit3 } from 'lucide-react';
+import {
+  MoreVertical,
+  FileText,
+  BookOpen,
+  CheckCircle2,
+  Archive,
+  Trash2,
+  Edit3,
+  Globe,
+  Clock,
+} from 'lucide-react';
 import { AdminCourseItem, CourseBadgeColor } from '../../../models/courseContentModel';
 
 interface CourseCardProps {
   course: AdminCourseItem;
+  canManage?: boolean;
+  onEdit?: (course: AdminCourseItem) => void;
   onStatusChange: (id: string, status: AdminCourseItem['status']) => void;
-  onDelete: (id: string) => void;
+  onRequestDelete: (course: AdminCourseItem) => void;
 }
 
 const badgeColorMap: Record<CourseBadgeColor, string> = {
@@ -21,8 +33,10 @@ const badgeColorMap: Record<CourseBadgeColor, string> = {
 
 export const CourseCard: React.FC<CourseCardProps> = ({
   course,
+  canManage = false,
+  onEdit,
   onStatusChange,
-  onDelete,
+  onRequestDelete,
 }) => {
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -68,70 +82,104 @@ export const CourseCard: React.FC<CourseCardProps> = ({
               {course.category}
             </span>
 
-            {/* 3-dot Menu */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setMenuOpen((prev) => !prev)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                aria-label="Course actions"
-              >
-                <MoreVertical className="w-3.5 h-3.5" />
-              </button>
-
-              {menuOpen && (
-                <div
-                  onMouseLeave={() => setMenuOpen(false)}
-                  className="absolute right-0 top-7 w-36 bg-white rounded-xl shadow-lg border border-slate-100 py-1.5 z-30"
+            {/* 3-dot Menu (Superadmin only per PRD RBAC) */}
+            {canManage && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((prev) => !prev)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                  aria-label="Course actions"
                 >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onStatusChange(course.id, 'Pending Approval');
-                      setMenuOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                  <MoreVertical className="w-3.5 h-3.5" />
+                </button>
+
+                {menuOpen && (
+                  <div
+                    onMouseLeave={() => setMenuOpen(false)}
+                    className="absolute right-0 top-7 w-44 bg-white rounded-xl shadow-lg border border-slate-100 py-1.5 z-30"
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Submit for Approval</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onStatusChange(course.id, 'Draft');
-                      setMenuOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-700 cursor-pointer"
-                  >
-                    <Edit3 className="w-3.5 h-3.5" />
-                    <span>Move to Draft</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onStatusChange(course.id, 'Archived');
-                      setMenuOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    <Archive className="w-3.5 h-3.5" />
-                    <span>Archive</span>
-                  </button>
-                  <div className="my-1 border-t border-slate-100" />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onDelete(course.id);
-                      setMenuOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Delete</span>
-                  </button>
-                </div>
-              )}
-            </div>
+                    {onEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onEdit(course);
+                          setMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>Edit Course</span>
+                      </button>
+                    )}
+                    {course.status !== 'Published' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onStatusChange(course.id, 'Published');
+                          setMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                      >
+                        <Globe className="w-3.5 h-3.5" />
+                        <span>Publish Now</span>
+                      </button>
+                    )}
+                    {course.status !== 'Pending Approval' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onStatusChange(course.id, 'Pending Approval');
+                          setMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Pending Approval</span>
+                      </button>
+                    )}
+                    {course.status !== 'Draft' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onStatusChange(course.id, 'Draft');
+                          setMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-700 cursor-pointer"
+                      >
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>Move to Draft</span>
+                      </button>
+                    )}
+                    {course.status !== 'Archived' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onStatusChange(course.id, 'Archived');
+                          setMenuOpen(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <Archive className="w-3.5 h-3.5" />
+                        <span>Archive</span>
+                      </button>
+                    )}
+                    <div className="my-1 border-t border-slate-100" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRequestDelete(course);
+                        setMenuOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete Course</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <h3 className="text-xs font-extrabold text-slate-800 leading-snug mt-1.5 truncate">

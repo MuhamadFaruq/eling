@@ -8,6 +8,8 @@ export const gradeSubmissionSchema = z.object({
   score: z.number().min(0).max(100),
   notes: z.string().optional().default(''),
   status: z.enum(['Graded', 'Needs Revision', 'Pending']).optional().default('Graded'),
+  rubricId: z.coerce.number().int().min(1).nullable().optional(),
+  rubricScores: z.record(z.string(), z.number().min(0).max(100)).nullable().optional(),
 });
 
 export const createTeacherFeedbackSchema = z.object({
@@ -99,6 +101,13 @@ export const saveSuperadminCollectionSchema = z.object({
 
 export const issuePasswordResetSchema = z.object({
   email: z.string().trim().email('A valid email is required'),
+  mode: z.enum(['default', 'custom', 'code']).optional(),
+  newPassword: z
+    .string()
+    .trim()
+    .min(6, 'Password must be at least 6 characters')
+    .max(128, 'Password must be at most 128 characters')
+    .optional(),
 });
 
 export const createPlatformTicketSchema = z.object({
@@ -161,6 +170,7 @@ export const updatePlatformUserSchema = z.object({
     .enum(['Learner', 'Tutor', 'Program Manager', 'Institution Admin', 'System Admin'])
     .optional(),
   status: z.enum(['Active', 'Inactive']).optional(),
+  institutionId: z.coerce.number().int().min(1).max(2_147_483_647).optional(),
   avatarUrl: z
     .union([
       z.literal(''),
@@ -172,6 +182,14 @@ export const updatePlatformUserSchema = z.object({
         .regex(/^\/api\/files\/[0-9a-fA-F-]{36}\/download$/, 'Invalid avatar URL'),
     ])
     .optional(),
+});
+
+export const bulkUserStatusSchema = z.object({
+  ids: z
+    .array(z.union([z.number(), z.string()]))
+    .min(1, 'At least one user ID is required')
+    .max(200),
+  status: z.enum(['Active', 'Inactive']),
 });
 
 export const refreshTokenSchema = z.object({
@@ -211,6 +229,8 @@ export const createTeacherProposalSchema = z.object({
 export const reviewTeacherProposalSchema = z.object({
   status: z.enum(['Approved', 'Rejected']),
   reviewNote: z.string().trim().optional().default(''),
+  shuffleQuestions: z.boolean().optional(),
+  navigationMode: z.enum(['sequential', 'flexible']).optional(),
 });
 
 export const createLearningContentSchema = z.object({
@@ -322,6 +342,120 @@ export const createStudentGoalSchema = z.object({
 
 export const sendAiChatSchema = z.object({
   message: z.string().min(1, 'Message cannot be empty'),
-  contextModule: z.enum(['meet-eling', 'learnspace', 'support']).optional().default('meet-eling'),
+  contextModule: z
+    .enum(['meet-eling', 'learnspace', 'support', 'assessment', 'masterfeedback'])
+    .optional()
+    .default('meet-eling'),
   unitTitle: z.string().optional(),
+});
+
+export const accAssessmentsSchema = z.object({
+  recordIds: z.array(z.string()).optional().default([]),
+  titles: z.array(z.string().trim().min(1)).min(1, 'At least one assessment title is required'),
+  programCode: z.string().trim().min(2).max(50).optional().default('SHINE'),
+  shuffleQuestions: z.boolean().optional().default(true),
+  shuffleOptions: z.boolean().optional().default(true),
+  navigationMode: z.enum(['sequential', 'flexible']).optional().default('flexible'),
+  reviewNote: z.string().trim().optional().default(''),
+});
+
+export const updateExamQuestionSchema = createExamQuestionSchema.omit({ sectionId: true }).partial();
+
+export const rubricCriterionSchema = z.object({
+  key: z.string().trim().min(1, 'Criterion key is required'),
+  label: z.string().trim().min(2, 'Criterion label is required'),
+  maxPoints: z.coerce.number().int().min(1).max(100),
+  description: z.string().trim().optional().default(''),
+});
+
+export const createRubricSchema = z.object({
+  title: z.string().trim().min(2, 'Rubric title is required').max(255),
+  skillCategory: z.string().trim().min(2).max(60).default('Writing'),
+  cefrLevel: z.string().trim().max(20).optional().default('B1-B2'),
+  criteria: z.array(rubricCriterionSchema).min(1).max(10),
+  isActive: z.boolean().optional().default(true),
+  isDefault: z.boolean().optional().default(false),
+});
+
+export const updateRubricSchema = createRubricSchema.partial();
+
+export const createTeacherAnnouncementSchema = z.object({
+  title: z.string().trim().min(2, 'Title must be at least 2 characters').max(255),
+  content: z.string().trim().min(1, 'Message content is required').max(10000),
+  targetClass: z.string().trim().min(1, 'Target class is required').max(150),
+  type: z.string().trim().default('Academic'),
+  status: z.enum(['Published', 'Scheduled', 'Draft']).default('Published'),
+  publishDate: z.string().trim().max(80).optional(),
+  publishTime: z.string().trim().max(30).optional(),
+  scheduledAt: z.string().trim().max(60).nullable().optional(),
+  isPinned: z.boolean().optional(),
+});
+
+export const updateTeacherAnnouncementSchema = z.object({
+  title: z.string().trim().min(2, 'Title must be at least 2 characters').max(255).optional(),
+  content: z.string().trim().min(1, 'Message content cannot be empty').max(10000).optional(),
+  targetClass: z.string().trim().min(1, 'Target class cannot be empty').max(150).optional(),
+  type: z.string().trim().min(1).optional(),
+  status: z.enum(['Published', 'Scheduled', 'Draft', 'Archived']).optional(),
+  publishDate: z.string().trim().max(80).optional(),
+  publishTime: z.string().trim().max(30).optional(),
+  scheduledAt: z.string().trim().max(60).nullable().optional(),
+  isPinned: z.boolean().optional(),
+});
+
+export const createInstitutionSchema = z.object({
+  name: z.string().trim().min(2, 'Institution name must be at least 2 characters').max(255),
+  shortName: z.string().trim().max(60).optional().default(''),
+  type: z.enum(['Higher Education', 'Secondary School', 'Language Center']).default('Higher Education'),
+  location: z.string().trim().max(255).optional().default(''),
+  address: z.string().trim().max(1000).optional().default(''),
+  website: z.string().trim().max(255).optional().default(''),
+  contactName: z.string().trim().max(255).optional().default(''),
+  contactEmail: z.string().trim().email('A valid contact email is required').max(255),
+  contactPhone: z.string().trim().max(50).optional().default(''),
+  description: z.string().trim().max(2000).optional().default(''),
+  status: z.enum(['Active', 'Pending', 'Inactive']).default('Active'),
+  logo: z.string().trim().max(500).optional().default(''),
+});
+
+export const updateInstitutionPoliciesSchema = z.object({
+  ssoEnabled: z.boolean().optional(),
+  autoApproveLearners: z.boolean().optional(),
+  proctoringRequired: z.boolean().optional(),
+  weeklyDigest: z.boolean().optional(),
+});
+
+export const updateInstitutionProgramsSchema = z.object({
+  programCodes: z.array(z.string().trim().min(1).max(120)).max(100),
+});
+
+export const createPaymentSchema = z.object({
+  studentEmail: z.string().trim().email('Valid student email is required').max(255),
+  studentName: z.string().trim().min(2, 'Student name is required').max(255),
+  programCode: z.string().trim().min(2, 'Program code is required').max(60),
+  programName: z.string().trim().max(255).optional(),
+  amount: z.coerce.number().min(0, 'Amount cannot be negative').optional(),
+  currency: z.string().trim().min(2).max(10).optional(),
+  paymentMethod: z.string().trim().max(120).optional(),
+  paymentProofNote: z.string().trim().max(1000).optional(),
+});
+
+export const reviewPaymentSchema = z.object({
+  note: z.string().trim().max(1000).optional(),
+  reviewNote: z.string().trim().max(1000).optional(),
+  reason: z.string().trim().max(1000).optional(),
+});
+
+export const createPaymentMethodSchema = z.object({
+  name: z.string().trim().min(2, 'Payment method name is required').max(120),
+  accountNumber: z.string().trim().max(120).optional().default(''),
+  accountHolder: z.string().trim().max(160).optional().default(''),
+  instructions: z.string().trim().max(1000).optional().default(''),
+});
+
+export const createCurrencySchema = z.object({
+  code: z.string().trim().min(2, 'Currency code is required').max(10),
+  label: z.string().trim().max(80).optional(),
+  symbol: z.string().trim().max(10).optional(),
+  stepValue: z.coerce.number().positive('Step value must be positive').optional().default(1),
 });

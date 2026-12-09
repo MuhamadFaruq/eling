@@ -1,164 +1,183 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
-  PlusCircle,
   FileText,
   CalendarClock,
-  Folder,
   ChevronLeft,
   ChevronRight,
   Calendar,
+  X,
 } from 'lucide-react';
+import {
+  ANNOUNCEMENT_CATEGORIES,
+  AnnouncementDateRange,
+} from '../../../models/announcementsModel';
+import {
+  formatIsoToLabel,
+  toLocalIsoDate,
+} from '../../../controllers/useAnnouncements';
 
 interface AnnouncementsRightSidebarProps {
-  selectedDay: number;
-  onSelectDay: (day: number) => void;
-  draftAudience: string;
-  onDraftAudienceChange: (val: string) => void;
-  draftCategory: string;
-  onDraftCategoryChange: (val: string) => void;
-  draftStatus: string;
-  onDraftStatusChange: (val: string) => void;
-  draftDateRange: string;
-  onDraftDateRangeChange: (val: string) => void;
-  onApplyFilters: () => void;
+  readOnly?: boolean;
+  // Real interactive calendar props
+  calendarMonth: Date;
+  onChangeCalendarMonth: (delta: number) => void;
+  onJumpCalendarToday: () => void;
+  selectedDateIso: string | null;
+  onToggleSelectDate: (isoDate: string) => void;
+  announcementDateCounts: Record<string, number>;
+  // Live reactive filter props
+  audienceFilter: string;
+  onAudienceFilterChange: (val: string) => void;
+  categoryFilter: string;
+  onCategoryFilterChange: (val: string) => void;
+  statusFilter: string;
+  onStatusFilterChange: (val: string) => void;
+  dateRangeFilter: AnnouncementDateRange;
+  onDateRangeFilterChange: (val: AnnouncementDateRange) => void;
+  hasActiveFilters: boolean;
   onClearAllFilters: () => void;
-  onOpenCreate: () => void;
+  // Quick actions (non-redundant with primary table CTA)
   onOpenTemplates: () => void;
   onOpenSchedule: () => void;
-  onOpenCategories: () => void;
 }
 
-const march2025Calendar: { day: number; isCurrentMonth: boolean }[] = [
-  { day: 23, isCurrentMonth: false },
-  { day: 24, isCurrentMonth: false },
-  { day: 25, isCurrentMonth: false },
-  { day: 26, isCurrentMonth: false },
-  { day: 27, isCurrentMonth: false },
-  { day: 28, isCurrentMonth: false },
-  { day: 1, isCurrentMonth: true },
-  { day: 2, isCurrentMonth: true },
-  { day: 3, isCurrentMonth: true },
-  { day: 4, isCurrentMonth: true },
-  { day: 5, isCurrentMonth: true },
-  { day: 6, isCurrentMonth: true },
-  { day: 7, isCurrentMonth: true },
-  { day: 8, isCurrentMonth: true },
-  { day: 9, isCurrentMonth: true },
-  { day: 10, isCurrentMonth: true },
-  { day: 11, isCurrentMonth: true },
-  { day: 12, isCurrentMonth: true },
-  { day: 13, isCurrentMonth: true },
-  { day: 14, isCurrentMonth: true },
-  { day: 15, isCurrentMonth: true },
-  { day: 16, isCurrentMonth: true },
-  { day: 17, isCurrentMonth: true },
-  { day: 18, isCurrentMonth: true },
-  { day: 19, isCurrentMonth: true },
-  { day: 20, isCurrentMonth: true },
-  { day: 21, isCurrentMonth: true },
-  { day: 22, isCurrentMonth: true },
-  { day: 23, isCurrentMonth: true },
-  { day: 24, isCurrentMonth: true },
-  { day: 25, isCurrentMonth: true },
-  { day: 26, isCurrentMonth: true },
-  { day: 27, isCurrentMonth: true },
-  { day: 28, isCurrentMonth: true },
-  { day: 29, isCurrentMonth: true },
-  { day: 30, isCurrentMonth: true },
-  { day: 31, isCurrentMonth: true },
-  { day: 1, isCurrentMonth: false },
-  { day: 2, isCurrentMonth: false },
-  { day: 3, isCurrentMonth: false },
-  { day: 4, isCurrentMonth: false },
-  { day: 5, isCurrentMonth: false },
-];
+interface CalendarCell {
+  iso: string;
+  day: number;
+  isCurrentMonth: boolean;
+}
+
+function buildMonthGrid(monthStart: Date): CalendarCell[] {
+  const year = monthStart.getFullYear();
+  const month = monthStart.getMonth();
+  const firstDayOfWeek = new Date(year, month, 1).getDay(); // 0 = Sun
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const prevMonthDays = new Date(year, month, 0).getDate();
+
+  const cells: CalendarCell[] = [];
+
+  // Leading days from previous month
+  for (let i = firstDayOfWeek - 1; i >= 0; i--) {
+    const day = prevMonthDays - i;
+    const dt = new Date(year, month - 1, day);
+    cells.push({ iso: toLocalIsoDate(dt), day, isCurrentMonth: false });
+  }
+
+  // Current month days
+  for (let d = 1; d <= daysInMonth; d++) {
+    const dt = new Date(year, month, d);
+    cells.push({ iso: toLocalIsoDate(dt), day: d, isCurrentMonth: true });
+  }
+
+  // Trailing days from next month to fill full weeks (35 or 42 cells)
+  const totalCells = cells.length <= 35 ? 35 : 42;
+  let nextDay = 1;
+  while (cells.length < totalCells) {
+    const dt = new Date(year, month + 1, nextDay);
+    cells.push({ iso: toLocalIsoDate(dt), day: nextDay, isCurrentMonth: false });
+    nextDay += 1;
+  }
+
+  return cells;
+}
 
 export const AnnouncementsRightSidebar: React.FC<
   AnnouncementsRightSidebarProps
 > = ({
-  selectedDay,
-  onSelectDay,
-  draftAudience,
-  onDraftAudienceChange,
-  draftCategory,
-  onDraftCategoryChange,
-  draftStatus,
-  onDraftStatusChange,
-  draftDateRange,
-  onDraftDateRangeChange,
-  onApplyFilters,
+  readOnly = false,
+  calendarMonth,
+  onChangeCalendarMonth,
+  onJumpCalendarToday,
+  selectedDateIso,
+  onToggleSelectDate,
+  announcementDateCounts,
+  audienceFilter,
+  onAudienceFilterChange,
+  categoryFilter,
+  onCategoryFilterChange,
+  statusFilter,
+  onStatusFilterChange,
+  dateRangeFilter,
+  onDateRangeFilterChange,
+  hasActiveFilters,
   onClearAllFilters,
-  onOpenCreate,
   onOpenTemplates,
   onOpenSchedule,
-  onOpenCategories,
 }) => {
+  const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
+  const monthLabel = useMemo(
+    () =>
+      calendarMonth.toLocaleDateString('en-US', {
+        month: 'long',
+        year: 'numeric',
+      }),
+    [calendarMonth]
+  );
+  const calendarCells = useMemo(
+    () => buildMonthGrid(calendarMonth),
+    [calendarMonth]
+  );
+
   return (
     <div className="space-y-4">
-      {/* 1. Quick Actions Card */}
-      <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs">
-        <h3 className="text-sm font-extrabold text-slate-800 tracking-tight mb-3">
-          Quick Actions
-        </h3>
-        <div className="space-y-2">
-          <button
-            type="button"
-            onClick={onOpenCreate}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#E3F5EC] hover:bg-[#D1EFE0] text-[#117A4B] text-xs font-bold transition-colors cursor-pointer"
-          >
-            <PlusCircle className="w-4 h-4 shrink-0" />
-            <span>Create New Announcement</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenTemplates}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#E8F1FD] hover:bg-[#D8E7FC] text-[#1D5EC4] text-xs font-bold transition-colors cursor-pointer"
-          >
-            <FileText className="w-4 h-4 shrink-0" />
-            <span>Use Announcement Template</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenSchedule}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#F2ECFD] hover:bg-[#E7DCFC] text-[#6B21A8] text-xs font-bold transition-colors cursor-pointer"
-          >
-            <CalendarClock className="w-4 h-4 shrink-0" />
-            <span>Schedule Announcement</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenCategories}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#FEF5DE] hover:bg-[#FDEBC1] text-[#B45309] text-xs font-bold transition-colors cursor-pointer"
-          >
-            <Folder className="w-4 h-4 shrink-0" />
-            <span>Manage Categories</span>
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Mini Calendar Widget (March 2025) */}
-      <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-xs font-extrabold text-slate-800">
-            March 2025
+      {/* 1. Quick Shortcuts Card (Admin/Superadmin only — no duplicate Create CTA or static Categories) */}
+      {!readOnly && (
+        <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs">
+          <h3 className="text-sm font-extrabold text-slate-800 tracking-tight mb-3">
+            Quick Broadcast Tools
           </h3>
-          <div className="flex items-center gap-1">
+          <div className="space-y-2">
             <button
               type="button"
-              onClick={() => onSelectDay(Math.max(1, selectedDay - 1))}
+              onClick={onOpenSchedule}
+              className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#F2ECFD] hover:bg-[#E7DCFC] text-[#6B21A8] text-xs font-bold transition-colors cursor-pointer"
+            >
+              <CalendarClock className="w-4 h-4 shrink-0" />
+              <span>Schedule Broadcast</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenTemplates}
+              className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#E8F1FD] hover:bg-[#D8E7FC] text-[#1D5EC4] text-xs font-bold transition-colors cursor-pointer"
+            >
+              <FileText className="w-4 h-4 shrink-0" />
+              <span>Use Broadcast Template</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 2. Real Interactive Monthly Calendar Widget */}
+      <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h3 className="text-xs font-extrabold text-slate-800 truncate">
+              {monthLabel}
+            </h3>
+            <button
+              type="button"
+              onClick={onJumpCalendarToday}
+              className="px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-emerald-50 hover:text-emerald-700 text-[10px] font-bold text-slate-500 transition-colors cursor-pointer"
+              title="Jump to current month"
+            >
+              Today
+            </button>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => onChangeCalendarMonth(-1)}
               className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              aria-label="Previous day"
+              aria-label="Previous month"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
-              onClick={() => onSelectDay(Math.min(31, selectedDay + 1))}
+              onClick={() => onChangeCalendarMonth(1)}
               className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              aria-label="Next day"
+              aria-label="Next month"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -177,42 +196,80 @@ export const AnnouncementsRightSidebar: React.FC<
         </div>
 
         <div className="grid grid-cols-7 gap-1 text-center">
-          {march2025Calendar.map((cell, idx) => {
-            const isSelected = cell.isCurrentMonth && cell.day === selectedDay;
+          {calendarCells.map((cell) => {
+            const isSelected = selectedDateIso === cell.iso;
+            const isToday = cell.iso === todayIso;
+            const postCount = announcementDateCounts[cell.iso] || 0;
+
             return (
               <button
-                key={`${cell.day}-${idx}`}
+                key={cell.iso}
                 type="button"
-                disabled={!cell.isCurrentMonth}
-                onClick={() => cell.isCurrentMonth && onSelectDay(cell.day)}
-                className={`w-7 h-7 mx-auto rounded-full text-[11px] flex items-center justify-center transition-colors ${
-                  !cell.isCurrentMonth
-                    ? 'text-slate-300 font-medium cursor-default'
-                    : isSelected
-                      ? 'bg-[#10B981] text-white font-extrabold shadow-xs cursor-pointer'
-                      : 'text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer'
+                onClick={() => onToggleSelectDate(cell.iso)}
+                title={
+                  postCount > 0
+                    ? `${postCount} announcement(s) on ${formatIsoToLabel(cell.iso)}`
+                    : `Filter by ${formatIsoToLabel(cell.iso)}`
+                }
+                className={`relative w-8 h-8 mx-auto rounded-xl text-[11px] flex flex-col items-center justify-center transition-all cursor-pointer ${
+                  isSelected
+                    ? 'bg-[#10B981] text-white font-extrabold shadow-xs'
+                    : !cell.isCurrentMonth
+                      ? 'text-slate-300 font-medium hover:bg-slate-50'
+                      : isToday
+                        ? 'bg-emerald-50 text-emerald-700 font-extrabold ring-1 ring-emerald-200 hover:bg-emerald-100'
+                        : 'text-slate-700 font-semibold hover:bg-slate-100'
                 }`}
               >
-                {cell.day}
+                <span className="leading-none">{cell.day}</span>
+                {postCount > 0 && (
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full mt-0.5 ${
+                      isSelected ? 'bg-white' : 'bg-emerald-500'
+                    }`}
+                  />
+                )}
               </button>
             );
           })}
         </div>
+
+        {selectedDateIso ? (
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-bold text-emerald-700 truncate">
+              Filtered: {formatIsoToLabel(selectedDateIso)}
+            </span>
+            <button
+              type="button"
+              onClick={() => onToggleSelectDate(selectedDateIso)}
+              className="inline-flex items-center gap-0.5 text-slate-400 hover:text-slate-700 font-bold cursor-pointer shrink-0"
+            >
+              <X className="w-3 h-3" />
+              <span>Clear</span>
+            </button>
+          </div>
+        ) : (
+          <p className="mt-2.5 text-[10px] text-slate-400 text-center">
+            Dots mark dates with announcements. Click any day to filter.
+          </p>
+        )}
       </div>
 
-      {/* 3. Filters Card */}
+      {/* 3. Live Reactive Filters Card */}
       <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-extrabold text-slate-800 tracking-tight">
             Filters
           </h3>
-          <button
-            type="button"
-            onClick={onClearAllFilters}
-            className="text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
-          >
-            Clear All
-          </button>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={onClearAllFilters}
+              className="text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
+            >
+              Clear All
+            </button>
+          )}
         </div>
 
         {/* Audience */}
@@ -221,12 +278,12 @@ export const AnnouncementsRightSidebar: React.FC<
             Audience
           </label>
           <select
-            value={draftAudience}
-            onChange={(e) => onDraftAudienceChange(e.target.value)}
+            value={audienceFilter}
+            onChange={(e) => onAudienceFilterChange(e.target.value)}
             className="w-full px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
           >
             <option value="All Audiences">All Audiences</option>
-            <option value="All Learners">All Learners</option>
+            {!readOnly && <option value="All Learners">All Learners</option>}
             <option value="All Tutors">All Tutors</option>
             <option value="All Users">All Users</option>
           </select>
@@ -238,40 +295,40 @@ export const AnnouncementsRightSidebar: React.FC<
             Category
           </label>
           <select
-            value={draftCategory}
-            onChange={(e) => onDraftCategoryChange(e.target.value)}
+            value={categoryFilter}
+            onChange={(e) => onCategoryFilterChange(e.target.value)}
             className="w-full px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
           >
             <option value="All Categories">All Categories</option>
-            <option value="Academic">Academic</option>
-            <option value="System">System</option>
-            <option value="Learning Content">Learning Content</option>
-            <option value="Reminder">Reminder</option>
-            <option value="General">General</option>
-            <option value="Event">Event</option>
-            <option value="Survey">Survey</option>
+            {ANNOUNCEMENT_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
           </select>
         </div>
 
-        {/* Status */}
-        <div>
-          <label className="block text-[11px] font-bold text-slate-700 mb-1">
-            Status
-          </label>
-          <select
-            value={draftStatus}
-            onChange={(e) => onDraftStatusChange(e.target.value)}
-            className="w-full px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
-          >
-            <option value="All Statuses">All Statuses</option>
-            <option value="Published">Published</option>
-            <option value="Scheduled">Scheduled</option>
-            <option value="Draft">Draft</option>
-            <option value="Archived">Archived</option>
-          </select>
-        </div>
+        {/* Status (hidden in read-only educator mode) */}
+        {!readOnly && (
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              Status
+            </label>
+            <select
+              value={statusFilter}
+              onChange={(e) => onStatusFilterChange(e.target.value)}
+              className="w-full px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+            >
+              <option value="All Statuses">All Statuses</option>
+              <option value="Published">Published</option>
+              <option value="Scheduled">Scheduled</option>
+              <option value="Draft">Draft</option>
+              <option value="Archived">Archived</option>
+            </select>
+          </div>
+        )}
 
-        {/* Date Range */}
+        {/* Date Range (live!) */}
         <div>
           <label className="block text-[11px] font-bold text-slate-700 mb-1">
             Date Range
@@ -279,27 +336,20 @@ export const AnnouncementsRightSidebar: React.FC<
           <div className="relative">
             <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <select
-              value={draftDateRange}
-              onChange={(e) => onDraftDateRangeChange(e.target.value)}
+              value={dateRangeFilter}
+              onChange={(e) =>
+                onDateRangeFilterChange(e.target.value as AnnouncementDateRange)
+              }
               className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200/80 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
             >
+              <option value="All Time">All Time</option>
+              <option value="This Month">This Month</option>
               <option value="Last 3 Months">Last 3 Months</option>
               <option value="Last 6 Months">Last 6 Months</option>
-              <option value="This Month">This Month</option>
             </select>
           </div>
         </div>
-
-        {/* Apply Filters CTA */}
-        <button
-          type="button"
-          onClick={onApplyFilters}
-          className="w-full py-2 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
-        >
-          Apply Filters
-        </button>
       </div>
     </div>
   );
 };
-

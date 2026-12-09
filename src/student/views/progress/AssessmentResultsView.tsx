@@ -21,13 +21,50 @@ export const AssessmentResultsView: React.FC<AssessmentResultsViewProps> = ({
 }) => {
   const [typeFilter, setTypeFilter] = useState('All');
   const [unitFilter, setUnitFilter] = useState('All');
-  const [timeFilter, setTimeFilter] = useState('Last 6 Months');
+  const [timeFilter, setTimeFilter] = useState('All Time');
+
+  const timeDays =
+    timeFilter === 'Last Month'
+      ? 30
+      : timeFilter === 'Last 3 Months'
+      ? 90
+      : timeFilter === 'Last 6 Months'
+      ? 180
+      : 0;
 
   const filteredRecords = records.filter((r) => {
     if (typeFilter !== 'All' && r.type !== typeFilter) return false;
     if (unitFilter !== 'All' && !r.unit.includes(unitFilter)) return false;
+    if (timeDays > 0 && r.date) {
+      const parsed = new Date(r.date);
+      if (!Number.isNaN(parsed.getTime())) {
+        const diffDays = (Date.now() - parsed.getTime()) / (1000 * 60 * 60 * 24);
+        if (diffDays > timeDays) return false;
+      }
+    }
     return true;
   });
+
+  const numericScores = filteredRecords
+    .map((r) => {
+      const m = String(r.score || '').match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+      if (!m) return null;
+      const num = Number(m[1]);
+      const den = Number(m[2]);
+      if (!Number.isFinite(num) || !Number.isFinite(den) || den <= 0) return null;
+      return Math.round((num / den) * 100);
+    })
+    .filter((v): v is number => v !== null);
+
+  const avgScore =
+    numericScores.length > 0
+      ? Math.round(numericScores.reduce((a, b) => a + b, 0) / numericScores.length)
+      : null;
+  const completedCount = numericScores.length;
+  const inProgressCount = filteredRecords.filter((r) =>
+    String(r.score || '').toLowerCase().includes('pending')
+  ).length;
+  const notStartedCount = Math.max(0, filteredRecords.length - completedCount - inProgressCount);
 
   const getTypeBadge = (type: AssessmentRecord['type']) => {
     switch (type) {
@@ -108,7 +145,9 @@ export const AssessmentResultsView: React.FC<AssessmentResultsViewProps> = ({
           </div>
           <div>
             <div className="text-xs text-gray-500">Average Score</div>
-            <div className="text-lg font-bold text-gray-900">82 / 100</div>
+            <div className="text-lg font-bold text-gray-900">
+              {avgScore !== null ? `${avgScore} / 100` : '—'}
+            </div>
           </div>
         </div>
 
@@ -118,7 +157,7 @@ export const AssessmentResultsView: React.FC<AssessmentResultsViewProps> = ({
           </div>
           <div>
             <div className="text-xs text-gray-500">Completed</div>
-            <div className="text-lg font-bold text-gray-900">12</div>
+            <div className="text-lg font-bold text-gray-900">{completedCount}</div>
           </div>
         </div>
 
@@ -128,7 +167,7 @@ export const AssessmentResultsView: React.FC<AssessmentResultsViewProps> = ({
           </div>
           <div>
             <div className="text-xs text-gray-500">In Progress</div>
-            <div className="text-lg font-bold text-gray-900">2</div>
+            <div className="text-lg font-bold text-gray-900">{inProgressCount}</div>
           </div>
         </div>
 
@@ -138,7 +177,7 @@ export const AssessmentResultsView: React.FC<AssessmentResultsViewProps> = ({
           </div>
           <div>
             <div className="text-xs text-gray-500">Not Started</div>
-            <div className="text-lg font-bold text-gray-900">4</div>
+            <div className="text-lg font-bold text-gray-900">{notStartedCount}</div>
           </div>
         </div>
       </div>

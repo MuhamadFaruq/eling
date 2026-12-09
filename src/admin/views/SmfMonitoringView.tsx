@@ -1,6 +1,6 @@
 import React from 'react';
 import { downloadCsv } from '../../lib/downloadCsv';
-import { CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
 import { useSmfMonitoring } from '../controllers/useSmfMonitoring';
 import { SmfHero } from './components/smf/SmfHero';
 import { SmfFilterBar } from './components/smf/SmfFilterBar';
@@ -28,6 +28,7 @@ export const SmfMonitoringView: React.FC = () => {
     activeTab,
     setActiveTab,
     programOptions,
+    classOptions,
     selectedProgram,
     setSelectedProgram,
     selectedClass,
@@ -52,18 +53,84 @@ export const SmfMonitoringView: React.FC = () => {
     setIsInterventionModalOpen,
     selectedDimension,
     setSelectedDimension,
-    toastMessage,
+    toast,
     showToast,
     addIntervention,
   } = useSmfMonitoring();
 
+  const exportDimensionsReport = () => {
+    const rows = dimensions.flatMap((d) =>
+      d.subIndicators.map((sub) => [
+        d.code,
+        d.fullTitle,
+        d.score.toFixed(1),
+        d.delta,
+        sub.label,
+        sub.score.toFixed(1),
+      ])
+    );
+    downloadCsv(
+      'elingway-smf-dimensions.csv',
+      ['Instrument', 'Full Title', 'Overall Score (/5)', 'Volume', 'Sub-Indicator', 'Sub-Score (/5)'],
+      rows
+    );
+    showToast(`Exported ${rows.length} SMF dimension rows to CSV.`, 'success');
+  };
+
+  const exportAtRiskFollowUpReport = () => {
+    const rows = liveSmf.atRiskLearners.map((lr) => [
+      lr.learnerId,
+      lr.name,
+      lr.program,
+      lr.className,
+      `${lr.progress}%`,
+      lr.status,
+      lr.aiRecommendation,
+    ]);
+    downloadCsv(
+      'elingway-smf-at-risk-learners.csv',
+      ['Learner ID', 'Name', 'Program', 'Class', 'Progress', 'Status', 'AI Recommendation'],
+      rows
+    );
+    showToast(`Exported ${rows.length} at-risk learner row(s) to CSV.`, 'success');
+  };
+
+  const exportPhasesInterventionsReport = () => {
+    const rows = [
+      ...phases.map((p) => ['Phase', p.name, p.description, `${p.completionRate}%`, `${p.averageScore}/100`]),
+      ...interventions.map((i) => ['Intervention', i.title, i.targetGroup, i.phase, i.status]),
+    ];
+    downloadCsv(
+      'elingway-smf-phases-interventions.csv',
+      ['Type', 'Title / Phase', 'Target / Description', 'Completion / Phase', 'Score / Status'],
+      rows
+    );
+    showToast(`Exported ${rows.length} phase & intervention row(s) to CSV.`, 'success');
+  };
+
   return (
     <div className="p-4 sm:p-5 lg:p-6 bg-[#F8FAFC] relative">
       {/* Feedback Toast */}
-      {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-5 right-5 z-[95] flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg border ${
+            toast.tone === 'error'
+              ? 'bg-rose-950 text-rose-50 border-rose-800'
+              : toast.tone === 'info'
+                ? 'bg-slate-900 text-white border-slate-700'
+                : 'bg-slate-900 text-white border-slate-800'
+          }`}
+        >
+          {toast.tone === 'error' ? (
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          ) : toast.tone === 'info' ? (
+            <Info className="w-4 h-4 text-blue-400 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span>{toast.message}</span>
         </div>
       )}
 
@@ -79,6 +146,7 @@ export const SmfMonitoringView: React.FC = () => {
             programOptions={programOptions}
             onProgramChange={setSelectedProgram}
             selectedClass={selectedClass}
+            classOptions={classOptions}
             onClassChange={setSelectedClass}
             selectedPeriod={selectedPeriod}
             onPeriodChange={setSelectedPeriod}
@@ -235,11 +303,12 @@ export const SmfMonitoringView: React.FC = () => {
 
           {activeTab === 'reports' && (
             <SmfReportsTabView
-              onDownload={() => {
-                const rows = liveSmf.followUps.map((item) => [item.who, item.why, item.action]);
-                downloadCsv('elingway-smf-follow-ups.csv', ['Who', 'Why', 'Action'], rows);
-                showToast(`Downloaded ${rows.length} follow-up rows.`);
-              }}
+              dimensionsCount={dimensions.length}
+              atRiskCount={liveSmf.atRiskLearners.length}
+              interventionsCount={interventions.length}
+              onExportDimensions={exportDimensionsReport}
+              onExportAtRisk={exportAtRiskFollowUpReport}
+              onExportPhases={exportPhasesInterventionsReport}
             />
           )}
         </div>
@@ -251,11 +320,7 @@ export const SmfMonitoringView: React.FC = () => {
             alerts={alerts}
             insights={insights}
             onOpenGuide={() => setIsGuideModalOpen(true)}
-            onDownloadReport={() => {
-              const rows = liveSmf.followUps.map((item) => [item.who, item.why, item.action]);
-              downloadCsv('elingway-smf-follow-ups.csv', ['Who', 'Why', 'Action'], rows);
-              showToast(`Downloaded ${rows.length} follow-up rows.`);
-            }}
+            onDownloadReport={exportDimensionsReport}
             onOpenIntervention={() => setIsInterventionModalOpen(true)}
             onSwitchTab={setActiveTab}
           />
@@ -275,6 +340,11 @@ export const SmfMonitoringView: React.FC = () => {
 
       <SetInterventionModal
         isOpen={isInterventionModalOpen}
+        defaultTargetGroup={
+          liveSmf.atRiskLearners.length > 0
+            ? `${liveSmf.atRiskLearners.length} At-Risk Learners${selectedClass !== 'All Classes' ? ` (${selectedClass})` : ''}`
+            : ''
+        }
         onClose={() => setIsInterventionModalOpen(false)}
         onCreate={addIntervention}
       />

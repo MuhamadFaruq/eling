@@ -69,6 +69,7 @@ export const MasterFeedbackView: React.FC<MasterFeedbackViewProps> = ({
           <div className="xl:col-span-8">
             <FeedbackOverviewView
               recentFeedbacks={recentFeedbacks}
+              skillScores={skillScores}
               detailedFeedback={detailedFeedback}
               selectedDetailTab={selectedDetailTab}
               setSelectedDetailTab={setSelectedDetailTab}
@@ -98,7 +99,10 @@ export const MasterFeedbackView: React.FC<MasterFeedbackViewProps> = ({
 
       {/* 3. Feedback by Skill Tab */}
       {activeTab === 'by-skill' && (
-        <FeedbackBySkillView />
+        <FeedbackBySkillView
+          skillScores={skillScores}
+          recentFeedbacks={recentFeedbacks}
+        />
       )}
 
       {/* 4. Tutor Feedback Tab */}
@@ -122,6 +126,7 @@ export const MasterFeedbackView: React.FC<MasterFeedbackViewProps> = ({
           <div className="xl:col-span-8">
             <FeedbackOverviewView
               recentFeedbacks={recentFeedbacks.filter((f) => f.isAI)}
+              skillScores={skillScores}
               detailedFeedback={detailedFeedback}
               selectedDetailTab="ai"
               setSelectedDetailTab={setSelectedDetailTab}

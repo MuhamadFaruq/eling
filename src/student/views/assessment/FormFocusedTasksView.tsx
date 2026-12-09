@@ -28,6 +28,22 @@ export const FormFocusedTasksView: React.FC<FormFocusedTasksViewProps> = ({
   onOpenTask,
 }) => {
   const [openDetailId, setOpenDetailId] = useState<number | string | null>(null);
+  const normalizedStatusMap: Record<string, string> = {
+    'In Progress': 'in-progress',
+    'Not Started': 'not-started',
+    Locked: 'locked',
+  };
+  const filteredTasks = tasks.filter((t) => {
+    if (unitFilter && unitFilter !== 'All Units') {
+      const unitPrefix = unitFilter.split(':')[0].trim().toLowerCase();
+      if (unitPrefix && !t.unit.toLowerCase().includes(unitPrefix)) return false;
+    }
+    if (statusFilter && statusFilter !== 'All Status') {
+      const target = normalizedStatusMap[statusFilter] || statusFilter.toLowerCase();
+      if (t.status !== target) return false;
+    }
+    return true;
+  });
   return (
     <div className="space-y-4">
       {/* Title & Filter Dropdowns Row */}
@@ -49,6 +65,7 @@ export const FormFocusedTasksView: React.FC<FormFocusedTasksViewProps> = ({
               onChange={(e) => setUnitFilter(e.target.value)}
               className="appearance-none bg-white border border-slate-200/90 rounded-xl px-3 py-1.5 pr-8 text-xs font-bold text-slate-700 shadow-2xs cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
+              <option>All Units</option>
               <option>Unit 3: Campus Life</option>
               <option>Unit 2: Academic Goals</option>
               <option>Unit 1: Introductions</option>
@@ -73,9 +90,14 @@ export const FormFocusedTasksView: React.FC<FormFocusedTasksViewProps> = ({
         </div>
       </div>
 
-      {/* 4 Task Cards Stack */}
+      {/* Filtered Task Cards Stack */}
       <div className="space-y-3.5">
-        {tasks.map((task) => {
+        {filteredTasks.length === 0 ? (
+          <div className="p-6 rounded-2xl bg-white border border-slate-200 text-center text-xs text-slate-500">
+            Tidak ada tugas untuk filter yang dipilih.
+          </div>
+        ) : (
+          filteredTasks.map((task) => {
           const isLocked = task.status === 'locked';
           const isInProgress = task.status === 'in-progress';
 
@@ -218,7 +240,8 @@ export const FormFocusedTasksView: React.FC<FormFocusedTasksViewProps> = ({
               </div>
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );

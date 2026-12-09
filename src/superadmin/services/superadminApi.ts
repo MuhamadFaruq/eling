@@ -9,6 +9,106 @@ export const superadminApi = {
     return await res.json();
   },
 
+  async getTenantUsersSummary() {
+    const res = await apiFetch(`${API_SUPERADMIN}/tenants/users-summary`);
+    if (!res.ok) throw new Error('Failed to load campus users summary');
+    return await res.json();
+  },
+
+  async createInstitution(payload: {
+    name: string;
+    shortName?: string;
+    type: 'Higher Education' | 'Secondary School' | 'Language Center';
+    location?: string;
+    address?: string;
+    website?: string;
+    contactName?: string;
+    contactEmail: string;
+    contactPhone?: string;
+    description?: string;
+    status?: 'Active' | 'Pending' | 'Inactive';
+    logo?: string;
+  }) {
+    const res = await apiFetch(`${API_SUPERADMIN}/institutions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detail = Array.isArray(json?.errors) ? json.errors[0]?.message : '';
+      throw new Error(detail || json?.message || 'Failed to create institution');
+    }
+    return json;
+  },
+
+  async getInstitutionDetails(id: string | number) {
+    const res = await apiFetch(`${API_SUPERADMIN}/institutions/${id}/details`);
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to load institution details');
+    return json;
+  },
+
+  async updateInstitutionPolicies(
+    id: string | number,
+    policies: {
+      ssoEnabled?: boolean;
+      autoApproveLearners?: boolean;
+      proctoringRequired?: boolean;
+      weeklyDigest?: boolean;
+    }
+  ) {
+    const res = await apiFetch(`${API_SUPERADMIN}/institutions/${id}/policies`, {
+      method: 'PATCH',
+      body: JSON.stringify(policies),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to save institution policies');
+    return json;
+  },
+
+  async updateInstitutionPrograms(id: string | number, programCodes: string[]) {
+    const res = await apiFetch(`${API_SUPERADMIN}/institutions/${id}/programs`, {
+      method: 'PUT',
+      body: JSON.stringify({ programCodes }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to update assigned programs');
+    return json;
+  },
+
+  async deleteInstitution(id: string | number) {
+    const res = await apiFetch(`${API_SUPERADMIN}/institutions/${id}`, {
+      method: 'DELETE',
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to delete institution');
+    return json;
+  },
+
+  async getTenantUsers(
+    institutionId: number,
+    params?: {
+      role?: string;
+      status?: string;
+      search?: string;
+      page?: number;
+      limit?: number;
+    }
+  ) {
+    const qs = new URLSearchParams();
+    if (params?.role) qs.set('role', params.role);
+    if (params?.status) qs.set('status', params.status);
+    if (params?.search) qs.set('search', params.search);
+    if (params?.page) qs.set('page', String(params.page));
+    if (params?.limit) qs.set('limit', String(params.limit));
+    const query = qs.toString();
+    const res = await apiFetch(
+      `${API_SUPERADMIN}/tenants/${institutionId}/users${query ? `?${query}` : ''}`
+    );
+    if (!res.ok) throw new Error('Failed to load campus users');
+    return await res.json();
+  },
+
   async saveCollection(key: string, data: unknown, expectedVersion?: number) {
     const res = await apiFetch(`${API_SUPERADMIN}/collections/${key}`, {
       method: 'PUT',
@@ -61,6 +161,7 @@ export const superadminApi = {
       dateOfBirth?: string;
       role?: 'Learner' | 'Tutor' | 'Program Manager' | 'Institution Admin' | 'System Admin';
       status?: 'Active' | 'Inactive';
+      institutionId?: number;
       avatarUrl?: string | null;
     }
   ) {
@@ -75,6 +176,44 @@ export const superadminApi = {
       err.status = res.status;
       throw err;
     }
+    return json;
+  },
+
+  async searchUsers(query: string) {
+    const res = await apiFetch(
+      `${API_SUPERADMIN}/users/search?q=${encodeURIComponent(query.trim())}`
+    );
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to search platform users');
+    return json;
+  },
+
+  async getUserActivity(id: string | number) {
+    const res = await apiFetch(`${API_SUPERADMIN}/users/${id}/activity`);
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to load user activity logs');
+    return json;
+  },
+
+  async bulkUpdateUsersStatus(ids: Array<string | number>, status: 'Active' | 'Inactive') {
+    const res = await apiFetch(`${API_SUPERADMIN}/users/bulk-status`, {
+      method: 'POST',
+      body: JSON.stringify({ ids, status }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detail = Array.isArray(json?.errors) ? json.errors[0]?.message : '';
+      throw new Error(detail || json?.message || 'Failed to update selected users');
+    }
+    return json;
+  },
+
+  async deleteUser(id: string | number) {
+    const res = await apiFetch(`${API_SUPERADMIN}/users/${id}`, {
+      method: 'DELETE',
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to delete user account');
     return json;
   },
 
@@ -99,13 +238,27 @@ export const superadminApi = {
     return json;
   },
 
-  async issuePasswordReset(email: string) {
+  async issuePasswordReset(
+    email: string,
+    options?: { mode?: 'default' | 'custom' | 'code'; newPassword?: string } | string
+  ) {
+    const body =
+      typeof options === 'string'
+        ? { email, mode: 'custom', newPassword: options }
+        : {
+            email,
+            ...(options?.mode ? { mode: options.mode } : {}),
+            ...(options?.newPassword ? { newPassword: options.newPassword } : {}),
+          };
     const res = await apiFetch(`${API_SUPERADMIN}/users/reset-password`, {
       method: 'POST',
-      body: JSON.stringify({ email }),
+      body: JSON.stringify(body),
     });
     const json = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(json?.message || 'Could not create a reset code');
+    if (!res.ok) {
+      const detail = Array.isArray(json?.errors) ? json.errors[0]?.message : '';
+      throw new Error(detail || json?.message || 'Could not reset password');
+    }
     return json;
   },
 
@@ -191,7 +344,15 @@ export const superadminApi = {
     return await res.json();
   },
 
-  async reviewProposal(id: string, payload: { status: 'Approved' | 'Rejected'; reviewNote?: string }) {
+  async reviewProposal(
+    id: string,
+    payload: {
+      status: 'Approved' | 'Rejected';
+      reviewNote?: string;
+      shuffleQuestions?: boolean;
+      navigationMode?: 'sequential' | 'flexible';
+    }
+  ) {
     const res = await apiFetch(`${API_SUPERADMIN}/proposals/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -316,9 +477,81 @@ export const superadminApi = {
     return await res.json();
   },
 
+  async updateExamQuestion(
+    id: string,
+    payload: {
+      questionOrder?: number;
+      questionType?: string;
+      skillCategory?: string;
+      difficulty?: string;
+      weight?: number;
+      prompt?: string;
+      options?: string[];
+      correctAnswer?: string;
+    }
+  ) {
+    const res = await apiFetch(`${API_SUPERADMIN}/exam-questions/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to update exam question');
+    return await res.json();
+  },
+
   async deleteExamQuestion(id: string) {
     const res = await apiFetch(`${API_SUPERADMIN}/exam-questions/${id}`, { method: 'DELETE' });
     if (!res.ok) throw new Error('Failed to delete exam question');
+    return await res.json();
+  },
+
+  async accAssessments(payload: {
+    recordIds?: string[];
+    titles: string[];
+    programCode?: string;
+    shuffleQuestions?: boolean;
+    shuffleOptions?: boolean;
+    navigationMode?: 'sequential' | 'flexible';
+    reviewNote?: string;
+  }) {
+    const res = await apiFetch(`${API_SUPERADMIN}/assessments/acc`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to publish ACC assessments');
+    return await res.json();
+  },
+
+  async getRubrics() {
+    const res = await apiFetch(`${API_SUPERADMIN}/rubrics`);
+    if (!res.ok) throw new Error('Failed to fetch rubrics');
+    return await res.json();
+  },
+
+  async createRubric(payload: {
+    title: string;
+    skillCategory: string;
+    cefrLevel?: string;
+    criteria: { key: string; label: string; maxPoints: number; description?: string }[];
+    isActive?: boolean;
+    isDefault?: boolean;
+  }) {
+    const res = await apiFetch(`${API_SUPERADMIN}/rubrics`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error('Failed to create rubric');
+    return await res.json();
+  },
+
+  async toggleRubric(id: string) {
+    const res = await apiFetch(`${API_SUPERADMIN}/rubrics/${id}/toggle`, { method: 'PATCH' });
+    if (!res.ok) throw new Error('Failed to toggle rubric');
+    return await res.json();
+  },
+
+  async deleteRubric(id: string) {
+    const res = await apiFetch(`${API_SUPERADMIN}/rubrics/${id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error('Failed to delete rubric');
     return await res.json();
   },
 

@@ -13,6 +13,7 @@ export interface LearnerStatItem {
   value: string;
   change: string;
   isPositive: boolean;
+  trend?: 'up' | 'down' | 'neutral';
   type: 'total' | 'active' | 'new' | 'at-risk';
 }
 
@@ -22,16 +23,21 @@ export interface LearnerItem {
   email: string;
   studentId: string;
   avatar?: string;
+  institutionId?: number;
+  institutionName?: string;
   initials: string;
   initialsBg: string;
   program: string;
   classCode: string;
   tutorName?: string;
   progress: number;
+  attendance?: number;
+  avgScore?: number;
   status: LearnerStatus;
   lastActive: string;
   enrollmentDate: string;
   engagementScore: number;
+  hasActivityData?: boolean;
   completedUnits: number;
   totalUnits: number;
 }

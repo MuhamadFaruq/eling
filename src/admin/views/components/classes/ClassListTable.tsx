@@ -289,7 +289,7 @@ export const ClassListTable: React.FC<ClassListTableProps> = ({
               })
             ) : (
               <tr>
-                <td colSpan={8} className="py-8 text-center text-xs text-slate-500">
+                <td colSpan={9} className="py-8 text-center text-xs text-slate-500">
                   No classes match your current filter selection.
                 </td>
               </tr>

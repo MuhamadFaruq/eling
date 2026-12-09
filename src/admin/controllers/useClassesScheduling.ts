@@ -68,7 +68,7 @@ export function useClassesScheduling() {
   ]);
   const [availableTutors, setAvailableTutors] = useState<string[]>([]);
   const [tutorRecords, setTutorRecords] = useState<{ id: string; name: string }[]>([]);
-  const [rooms, setRooms] = useState<RoomPlatformItem[]>([]);
+  const [roomNames, setRoomNames] = useState<string[]>([]);
   const [startHourOptions, setStartHourOptions] = useState<number[]>([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
   const [durationOptions, setDurationOptions] = useState<number[]>([45, 60, 90, 120]);
   const [skillOptions, setSkillOptions] = useState<string[]>(['Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar']);
@@ -128,11 +128,12 @@ export function useClassesScheduling() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [editingClass, setEditingClass] = useState<ClassListItem | null>(null);
   const [detailClassId, setDetailClassId] = useState<string | null>(null);
-  const [prefillSlot, setPrefillSlot] = useState<{ date: string; startHour: number } | null>(null);
-  const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
+  const [deleteTargetClass, setDeleteTargetClass] = useState<ClassListItem | null>(null);
+  const [isDeletingClass, setIsDeletingClass] = useState(false);
+  const [prefillSlot, setPrefillSlot] = useState<{ date: string; startHour: number; room?: string } | null>(null);
   const [isAssignTutorModalOpen, setIsAssignTutorModalOpen] = useState(false);
   const [isRecurringModalOpen, setIsRecurringModalOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' | 'info' } | null>(null);
 
   const mapClassesData = (rows: any[]) => {
     const daySet = new Set(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
@@ -228,16 +229,7 @@ export function useClassesScheduling() {
             setSkillOptions(data.skills.map((s: any) => String(s)).filter(Boolean));
           }
           if (Array.isArray(data.rooms) && data.rooms.length > 0) {
-            setRooms(
-              data.rooms.map((name: string, idx: number) => ({
-                id: `room-${idx + 1}`,
-                name: String(name),
-                type: /zoom|meet|teams|virtual|online/i.test(String(name)) ? 'Virtual Platform' : 'Physical Room',
-                capacity: 0,
-                status: 'Available',
-                nextSession: '-',
-              }))
-            );
+            setRoomNames(data.rooms.map((r: any) => String(r).trim()).filter(Boolean));
           }
         }
       })
@@ -355,16 +347,48 @@ export function useClassesScheduling() {
     ];
   }, [classList]);
 
+  const rooms = useMemo<RoomPlatformItem[]>(() => {
+    const names = Array.from(
+      new Set([
+        ...roomNames,
+        ...classList.map((c) => String(c.roomOrPlatform || '').trim()).filter(Boolean),
+      ])
+    ).sort((a, b) => a.localeCompare(b));
+
+    return names.map((name, idx) => {
+      const assigned = classList.filter(
+        (c) => String(c.roomOrPlatform || '').trim().toLowerCase() === name.toLowerCase()
+      );
+      const ongoing = assigned.find((c) => c.status === 'Ongoing');
+      const scheduled = assigned.find((c) => c.status === 'Scheduled');
+      const maxCap = assigned.reduce((mx, c) => Math.max(mx, Number(c.capacity || 0)), 0);
+      const nextItem = ongoing || scheduled || null;
+
+      return {
+        id: `room-${idx + 1}`,
+        name,
+        type: /zoom|meet|teams|virtual|online|live room/i.test(name)
+          ? 'Virtual Platform'
+          : 'Physical Room',
+        capacity: maxCap || 20,
+        status: ongoing ? 'In Use' : scheduled ? 'Booked' : 'Available',
+        nextSession: nextItem
+          ? `${nextItem.className} · ${nextItem.dateLabel} (${nextItem.timeRange})`
+          : 'No upcoming session',
+      };
+    });
+  }, [roomNames, classList]);
+
   const detailClass = useMemo(
     () => (detailClassId ? classList.find((c) => c.id === detailClassId) ?? null : null),
     [classList, detailClassId]
   );
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
+  const showToast = (msg: string, tone: 'success' | 'error' | 'info' = 'success') => {
+    setToast({ message: msg, tone });
     setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3000);
+      setToast((prev) => (prev?.message === msg ? null : prev));
+    }, 3200);
   };
 
   const programOptions = useMemo(
@@ -486,10 +510,10 @@ export function useClassesScheduling() {
         setPrefillSlot(null);
         showToast(`Scheduled "${input.className}" (${payload.scheduleDay} ${payload.scheduleTime}).`);
       } else {
-        showToast(res?.message || 'Failed to schedule class.');
+        showToast(res?.message || 'Failed to schedule class.', 'error');
       }
     } catch (err: any) {
-      showToast(err?.message || 'Network error scheduling class.');
+      showToast(err?.message || 'Network error scheduling class.', 'error');
     }
   };
 
@@ -505,14 +529,16 @@ export function useClassesScheduling() {
         setEditingClass(null);
         showToast(`Updated "${input.className}" (${payload.scheduleDay} ${payload.scheduleTime}).`);
       } else {
-        showToast(res?.message || 'Failed to update class.');
+        showToast(res?.message || 'Failed to update class.', 'error');
       }
     } catch (err: any) {
-      showToast(err?.message || 'Network error updating class.');
+      showToast(err?.message || 'Network error updating class.', 'error');
     }
   };
 
   const updateClassStatus = (id: string, status: ClassStatus) => {
+    const prevClass = classList.find((c) => c.id === id);
+    const prevStatus = prevClass?.status;
     setClassList((prev) =>
       prev.map((c) => (c.id === id ? { ...c, status } : c))
     );
@@ -521,28 +547,78 @@ export function useClassesScheduling() {
     );
     adminApi
       .updateClassStatus(id, status)
-      .then(() => showToast(`Class status updated to ${status}.`))
-      .catch(() => showToast('Failed to save class status to server.'));
+      .then((res) => {
+        if (!res?.success) {
+          throw new Error(res?.message || 'Failed to save class status');
+        }
+        showToast(`Class status updated to ${status}.`, 'success');
+      })
+      .catch((err: any) => {
+        if (prevStatus) {
+          setClassList((prev) =>
+            prev.map((c) => (c.id === id ? { ...c, status: prevStatus } : c))
+          );
+          setEvents((prev) =>
+            prev.map((e) => (e.id === `ev-${id}` ? { ...e, status: prevStatus } : e))
+          );
+        }
+        showToast(err?.message || 'Failed to save class status to server.', 'error');
+      });
   };
 
-  const deleteClassItem = async (id: string) => {
+  const requestDeleteClass = (id: string) => {
+    const found = classList.find((c) => c.id === id) || null;
+    if (found) setDeleteTargetClass(found);
+  };
+
+  const confirmDeleteClass = async () => {
+    if (!deleteTargetClass) return;
+    const id = deleteTargetClass.id;
+    const title = deleteTargetClass.className;
+    setIsDeletingClass(true);
     try {
       const res = await adminApi.deleteClass(id);
       if (res?.success) {
         setClassList((prev) => prev.filter((c) => c.id !== id));
         setEvents((prev) => prev.filter((e) => e.id !== `ev-${id}`));
-        showToast('Class deleted.');
+        setDetailClassId((curr) => (curr === id ? null : curr));
+        setDeleteTargetClass(null);
+        showToast(`Deleted class "${title}".`, 'success');
+      } else {
+        showToast(res?.message || 'Failed to delete class.', 'error');
       }
-    } catch (err) {
-      console.error('Failed to delete class:', err);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete class from server.', 'error');
+    } finally {
+      setIsDeletingClass(false);
     }
   };
 
   const toggleRecurringRule = (id: string) => {
+    const prevRule = recurringRules.find((r) => r.id === id);
+    const prevActive = prevRule?.active;
     setRecurringRules((prev) =>
       prev.map((r) => (r.id === id ? { ...r, active: !r.active } : r))
     );
-    adminApi.toggleRecurringRule(id).catch(() => {});
+    adminApi
+      .toggleRecurringRule(id)
+      .then((res) => {
+        if (!res?.success) {
+          throw new Error(res?.message || 'Failed to update recurring rule');
+        }
+        showToast(
+          `Recurring rule ${!prevActive ? 'activated' : 'paused'}.`,
+          'success'
+        );
+      })
+      .catch((err: any) => {
+        if (prevActive !== undefined) {
+          setRecurringRules((prev) =>
+            prev.map((r) => (r.id === id ? { ...r, active: prevActive } : r))
+          );
+        }
+        showToast(err?.message || 'Failed to toggle recurring rule.', 'error');
+      });
   };
 
   const addRecurringRule = (
@@ -570,13 +646,24 @@ export function useClassesScheduling() {
       .then((res) => {
         if (res?.success && res.data?.id) {
           setRecurringRules((prev) =>
-            prev.map((r) => (r.id === optimisticId ? { ...r, id: String(res.data.id) } : r))
+            prev.map((r) =>
+              r.id === optimisticId
+                ? {
+                    ...r,
+                    id: String(res.data.id),
+                    tutor: res.data.tutor ?? r.tutor,
+                  }
+                : r
+            )
           );
+          showToast(`Recurring rule created and saved for "${className}".`, 'success');
+        } else {
+          throw new Error(res?.message || 'Failed to save recurring rule');
         }
-        showToast(`Recurring rule created and saved for "${className}".`);
       })
-      .catch(() => {
-        showToast(`Recurring rule created for "${className}".`);
+      .catch((err: any) => {
+        setRecurringRules((prev) => prev.filter((r) => r.id !== optimisticId));
+        showToast(err?.message || `Failed to create recurring rule for "${className}".`, 'error');
       });
   };
 
@@ -585,7 +672,7 @@ export function useClassesScheduling() {
       (t) => t.name.trim().toLowerCase() === tutorName.trim().toLowerCase()
     );
     if (!matchedTutor) {
-      showToast('Selected teacher was not found in the roster.');
+      showToast('Selected teacher was not found in the roster.', 'error');
       return;
     }
     try {
@@ -606,12 +693,12 @@ export function useClassesScheduling() {
           prev.map((e) => (e.id === `ev-${classId}` ? { ...e, tutor: assignedName } : e))
         );
         setIsAssignTutorModalOpen(false);
-        showToast(`${assignedName} assigned to class successfully.`);
+        showToast(`${assignedName} assigned to class successfully.`, 'success');
       } else {
-        showToast(res?.message || 'Failed to assign teacher to class.');
+        showToast(res?.message || 'Failed to assign teacher to class.', 'error');
       }
     } catch (err: any) {
-      showToast(err?.message || 'Failed to save teacher assignment to server.');
+      showToast(err?.message || 'Failed to save teacher assignment to server.', 'error');
     }
   };
 
@@ -655,21 +742,23 @@ export function useClassesScheduling() {
     setEditingClass,
     detailClass,
     setDetailClassId,
+    deleteTargetClass,
+    setDeleteTargetClass,
+    isDeletingClass,
     prefillSlot,
     setPrefillSlot,
     learnersRoster,
-    isRoomModalOpen,
-    setIsRoomModalOpen,
     isAssignTutorModalOpen,
     setIsAssignTutorModalOpen,
     isRecurringModalOpen,
     setIsRecurringModalOpen,
-    toastMessage,
+    toast,
     showToast,
     addClass,
     updateClass,
     updateClassStatus,
-    deleteClassItem,
+    requestDeleteClass,
+    confirmDeleteClass,
     assignTeacherToClass,
     toggleRecurringRule,
     addRecurringRule,

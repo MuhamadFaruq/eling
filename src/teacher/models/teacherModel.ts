@@ -23,6 +23,23 @@ export interface TeachingScheduleItem {
   pendingCount?: number;
 }
 
+export interface TeacherRubricCriterion {
+  key: string;
+  label: string;
+  maxPoints: number;
+  description?: string;
+}
+
+export interface TeacherRubricItem {
+  id: string;
+  title: string;
+  skillCategory: string;
+  cefrLevel: string;
+  criteria: TeacherRubricCriterion[];
+  maxScore: number;
+  isDefault: boolean;
+}
+
 export interface StudentSubmissionItem {
   id: string;
   studentName: string;
@@ -36,6 +53,9 @@ export interface StudentSubmissionItem {
   currentScore?: number;
   maxScore: number;
   notes?: string;
+  rubricId?: number;
+  rubricScores?: Record<string, number>;
+  examSectionId?: string;
   fileAttachment?: string;
   fileId?: string;
 }

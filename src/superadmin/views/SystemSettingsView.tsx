@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   Award,
   Bell,
   BookOpen,
-  CheckCircle2,
   Database,
   Download,
   Globe,
@@ -22,6 +22,7 @@ import {
   Trash2,
   Upload,
   Video,
+  X,
 } from 'lucide-react';
 import { useSuperadminStore } from '../controllers/SuperadminContext';
 import { superadminApi } from '../services/superadminApi';
@@ -114,8 +115,29 @@ export const SystemSettingsView: React.FC = () => {
 
   const [sectionPolicies, setSectionPolicies] = useState(DEFAULT_SECTION_POLICIES);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
-  const [healthSummary, setHealthSummary] = useState<string | null>(null);
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [healthError, setHealthError] = useState<string | null>(null);
+  const [healthMetrics, setHealthMetrics] = useState<{
+    uptimeSeconds: number;
+    memoryRssMb: number;
+    users: number;
+    programs: number;
+    teacherClasses: number;
+    studentSubmissions: number;
+    teacherFeedbacks: number;
+    auditLogs: number;
+  } | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!resetModalOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setResetModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [resetModalOpen]);
 
   const togglePolicy = (key: keyof typeof sectionPolicies, value: boolean | string) => {
     setSectionPolicies((prev) => {
@@ -149,7 +171,7 @@ export const SystemSettingsView: React.FC = () => {
     try {
       notify(await task(), 'success');
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : 'The action did not finish.', 'info');
+      notify(err instanceof Error ? err.message : 'The action did not finish.', 'error');
     } finally {
       setActionBusy(null);
     }
@@ -157,14 +179,15 @@ export const SystemSettingsView: React.FC = () => {
 
   const resetDefaultSettings = () => {
     if (actionBusy) return;
-    const confirmed = window.confirm(
-      'Replace the saved general settings and feature toggles with the platform defaults?',
-    );
-    if (!confirmed) return;
+    setResetModalOpen(true);
+  };
+
+  const confirmResetDefaultSettings = () => {
     const policies = { ...DEFAULT_SECTION_POLICIES };
     setSectionPolicies(policies);
     setForm({ ...initialGeneralSettings, policies } as GeneralSettingsForm);
     setFeatures(initialFeatureSettings.map((item) => ({ ...item })));
+    setResetModalOpen(false);
     notify('Settings restored to the platform defaults.', 'success');
   };
 
@@ -209,9 +232,64 @@ export const SystemSettingsView: React.FC = () => {
   };
 
   const saveDisplayedSettings = () => {
-    setForm({ ...form, policies: sectionPolicies } as GeneralSettingsForm);
+    const trimmedName = form.platformName.trim();
+    const trimmedUrl = form.platformUrl.trim();
+    const trimmedEmail = form.supportEmail.trim();
+    if (trimmedName.length < 2) {
+      notify('Platform Name must be at least 2 characters.', 'error');
+      return;
+    }
+    if (trimmedUrl && !/^https?:\/\/.+/i.test(trimmedUrl)) {
+      notify('Platform URL must start with http:// or https://.', 'error');
+      return;
+    }
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      notify('Please enter a valid Support Email address.', 'error');
+      return;
+    }
+    setForm({
+      ...form,
+      platformName: trimmedName,
+      platformUrl: trimmedUrl,
+      supportEmail: trimmedEmail,
+      policies: sectionPolicies,
+    } as GeneralSettingsForm);
     setFeatures(features.map((item) => ({ ...item })));
     notify('The settings on this page were saved.', 'success');
+  };
+
+  const loadSystemHealth = async () => {
+    if (healthLoading) return;
+    setHealthLoading(true);
+    setHealthError(null);
+    try {
+      const res = await superadminApi.getHealthMetrics();
+      const tables = res?.data?.tables;
+      const runtime = res?.data?.runtime;
+      if (!tables) {
+        const msg = 'System health metrics could not be read.';
+        setHealthError(msg);
+        notify(msg, 'error');
+        return;
+      }
+      setHealthMetrics({
+        uptimeSeconds: Number(runtime?.uptimeSeconds ?? 0),
+        memoryRssMb: Number(runtime?.memoryRssMb ?? 0),
+        users: Number(tables.users ?? 0),
+        programs: Number(tables.programs ?? 0),
+        teacherClasses: Number(tables.teacherClasses ?? 0),
+        studentSubmissions: Number(tables.studentSubmissions ?? 0),
+        teacherFeedbacks: Number(tables.teacherFeedbacks ?? 0),
+        auditLogs: Number(tables.auditLogs ?? 0),
+      });
+      notify('Live system health metrics refreshed.', 'success');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'System health could not be read.';
+      setHealthError(msg);
+      notify(msg, 'error');
+    } finally {
+      setHealthLoading(false);
+    }
   };
 
   const featureIcon = (icon: FeatureSettingItem['icon']) => {
@@ -252,73 +330,99 @@ export const SystemSettingsView: React.FC = () => {
               </button>
             }
           >
-            <div className="py-3 px-2 rounded-xl bg-slate-50/70 border border-slate-100 flex items-center justify-center gap-2.5">
+            <div className="py-3 px-2.5 rounded-xl bg-slate-50/70 border border-slate-100 flex items-center justify-center gap-2.5">
               <img
                 src="/image/logo-1-new.png"
-                alt="Elingway Logo"
-                className="w-11 h-11 object-contain"
+                alt={`${form.platformName || 'Elingway'} Logo`}
+                className="w-11 h-11 object-contain shrink-0"
               />
-              <div>
-                <p className="text-xl font-black tracking-tight bg-gradient-to-r from-amber-500 via-amber-600 to-emerald-600 bg-clip-text text-transparent">
-                  ELINGWAY
+              <div className="min-w-0">
+                <p className="text-lg font-black tracking-tight bg-gradient-to-r from-amber-500 via-amber-600 to-emerald-600 bg-clip-text text-transparent truncate">
+                  {(form.platformName || 'ELINGWAY').toUpperCase()}
                 </p>
-                <p className="text-[8px] font-bold tracking-wider text-emerald-700 uppercase -mt-0.5">
-                  LEARNING ANY LANGUAGE DIFFERENTLY
+                <p className="text-[8px] font-bold tracking-wider text-emerald-700 uppercase -mt-0.5 line-clamp-2">
+                  {form.platformTagline || 'LEARNING ANY LANGUAGE DIFFERENTLY'}
                 </p>
               </div>
             </div>
             <p className="text-[10.5px] text-slate-500 text-center mt-2">
-              Recommended size: 400 x 100 px (PNG/SVG)
+              Live preview synced with General Settings.
             </p>
-            <button
-              type="button"
-              onClick={() => notify('Logo upload is not installed. The current logo stays in place.', 'info')}
-              className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-[#111C4E] cursor-pointer"
-            >
-              <Upload className="w-3.5 h-3.5 text-blue-600" />
-              Change Logo
-            </button>
           </Panel>
 
           {/* System Status */}
           <Panel title="System Status">
-            <div className="p-3 rounded-xl bg-emerald-50/80 border border-emerald-100 flex items-start gap-2.5">
+            <div
+              className={`p-3 rounded-xl border flex items-start gap-2.5 ${
+                healthError
+                  ? 'bg-rose-50/80 border-rose-200'
+                  : 'bg-emerald-50/80 border-emerald-100'
+              }`}
+            >
               <span className="relative flex h-3 w-3 shrink-0 mt-1" aria-hidden>
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500" />
+                <span
+                  className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                    healthError ? 'bg-rose-400' : 'bg-emerald-400'
+                  }`}
+                />
+                <span
+                  className={`relative inline-flex rounded-full h-3 w-3 ${
+                    healthError ? 'bg-rose-500' : 'bg-emerald-500'
+                  }`}
+                />
               </span>
-              <div>
-                <p className="text-xs font-bold text-emerald-700">API is responding</p>
+              <div className="min-w-0">
+                <p
+                  className={`text-xs font-bold ${
+                    healthError ? 'text-rose-700' : 'text-emerald-700'
+                  }`}
+                >
+                  {healthError ? 'Health check failed' : 'API is responding'}
+                </p>
                 <p className="text-[10.5px] text-slate-500 mt-0.5">
-                  {healthSummary || 'Use View System Health for the live counts.'}
+                  {healthError
+                    ? healthError
+                    : healthMetrics
+                      ? `Uptime ${healthMetrics.uptimeSeconds}s · Memory ${healthMetrics.memoryRssMb} MB`
+                      : 'Click below to load live server & database counts.'}
                 </p>
               </div>
             </div>
+
+            {healthMetrics ? (
+              <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-[11px]">
+                {[
+                  { label: 'Users', value: healthMetrics.users },
+                  { label: 'Programs', value: healthMetrics.programs },
+                  { label: 'Classes', value: healthMetrics.teacherClasses },
+                  { label: 'Submissions', value: healthMetrics.studentSubmissions },
+                  { label: 'Feedback', value: healthMetrics.teacherFeedbacks },
+                  { label: 'Audit Logs', value: healthMetrics.auditLogs },
+                ].map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-100 flex items-center justify-between"
+                  >
+                    <span className="text-slate-500">{stat.label}</span>
+                    <span className="font-extrabold text-[#111C4E]">{stat.value}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
             <button
               type="button"
-              onClick={() => {
-                void superadminApi.getHealthMetrics().then((res) => {
-                  const tables = res?.data?.tables;
-                  const runtime = res?.data?.runtime;
-                  if (!tables) {
-                    notify('System health could not be read.', 'info');
-                    return;
-                  }
-                  setHealthSummary(
-                    `API up ${runtime?.uptimeSeconds ?? 0}s. Users ${tables.users}, programs ${tables.programs}, classes ${tables.teacherClasses}, submissions ${tables.studentSubmissions}, feedback ${tables.teacherFeedbacks}, audit logs ${tables.auditLogs}. Memory ${runtime?.memoryRssMb ?? 0} MB.`,
-                  );
-                }).catch((err: unknown) => {
-                  notify(err instanceof Error ? err.message : 'System health could not be read.', 'info');
-                });
-              }}
-              className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50/70 hover:bg-blue-100/70 border border-blue-100 text-xs font-bold text-blue-700 cursor-pointer"
+              disabled={healthLoading}
+              onClick={() => void loadSystemHealth()}
+              className="mt-2.5 w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-blue-50/70 hover:bg-blue-100/70 border border-blue-100 text-xs font-bold text-blue-700 disabled:opacity-60 cursor-pointer"
             >
               <Activity className="w-3.5 h-3.5" />
-              View System Health
+              {healthLoading
+                ? 'Checking health…'
+                : healthMetrics
+                  ? 'Refresh System Health'
+                  : 'View System Health'}
             </button>
-            {healthSummary ? (
-              <p className="mt-2 text-[11px] leading-relaxed text-slate-600">{healthSummary}</p>
-            ) : null}
           </Panel>
 
           {/* Quick Actions */}
@@ -453,6 +557,8 @@ export const SystemSettingsView: React.FC = () => {
                   <input
                     id="platformName"
                     type="text"
+                    required
+                    maxLength={80}
                     value={form.platformName}
                     onChange={(e) => updateField('platformName', e.target.value)}
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
@@ -472,6 +578,7 @@ export const SystemSettingsView: React.FC = () => {
                   <input
                     id="platformUrl"
                     type="url"
+                    maxLength={160}
                     value={form.platformUrl}
                     onChange={(e) => updateField('platformUrl', e.target.value)}
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
@@ -491,6 +598,7 @@ export const SystemSettingsView: React.FC = () => {
                   <input
                     id="platformTagline"
                     type="text"
+                    maxLength={120}
                     value={form.platformTagline}
                     onChange={(e) => updateField('platformTagline', e.target.value)}
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
@@ -510,6 +618,7 @@ export const SystemSettingsView: React.FC = () => {
                   <input
                     id="supportEmail"
                     type="email"
+                    maxLength={120}
                     value={form.supportEmail}
                     onChange={(e) => updateField('supportEmail', e.target.value)}
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
@@ -550,6 +659,7 @@ export const SystemSettingsView: React.FC = () => {
                   <input
                     id="contactNumber"
                     type="text"
+                    maxLength={40}
                     value={form.contactNumber}
                     onChange={(e) => updateField('contactNumber', e.target.value)}
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
@@ -588,6 +698,7 @@ export const SystemSettingsView: React.FC = () => {
                   <textarea
                     id="platformAddress"
                     rows={2}
+                    maxLength={280}
                     value={form.address}
                     onChange={(e) => updateField('address', e.target.value)}
                     className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 resize-none"
@@ -849,6 +960,14 @@ export const SystemSettingsView: React.FC = () => {
                 </p>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={saveDisplayedSettings}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              Save Changes
+            </button>
           </div>
           <div className="mt-4 space-y-3 text-xs">
             {[
@@ -993,41 +1112,39 @@ export const SystemSettingsView: React.FC = () => {
               <div>
                 <h2 className="text-sm font-extrabold text-[#111C4E]">Backup &amp; Maintenance</h2>
                 <p className="text-[11px] text-slate-500">
-                  Backup is not configured. The switch below only stores a preference.
+                  Export a JSON snapshot of platform configuration or store automated backup preferences.
                 </p>
               </div>
             </div>
             <button
               type="button"
-              onClick={() =>
-                notify('Database backup is not configured on this server.', 'info')
-              }
+              onClick={exportConfiguration}
               className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              Create Snapshot Now
+              Export Config Snapshot
             </button>
           </div>
           <div className="mt-4 space-y-3 text-xs">
-            <div className="p-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/40 flex items-center justify-between gap-3">
+            <div className="p-3.5 rounded-xl border border-amber-200/80 bg-amber-50/50 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                 <div>
-                  <p className="font-extrabold text-emerald-950">
-                    No backup snapshot is stored
+                  <p className="font-extrabold text-amber-950">
+                    Automated server-side DB snapshots not scheduled
                   </p>
-                  <p className="text-[11px] text-emerald-700 mt-0.5">
-                    This server has no backup job, file size, or replica.
+                  <p className="text-[11px] text-amber-800 mt-0.5">
+                    Use &ldquo;Export Config Snapshot&rdquo; above to download a JSON backup of your settings, or run MySQL dumps on the host server.
                   </p>
                 </div>
               </div>
-              <Badge tone="green">Healthy</Badge>
+              <Badge tone="amber">Manual Export</Badge>
             </div>
             <div className="p-3.5 rounded-xl border border-slate-200/70 bg-slate-50/40 flex items-center justify-between gap-3">
               <div>
-                <p className="font-extrabold text-[#111C4E]">Backup preference</p>
+                <p className="font-extrabold text-[#111C4E]">Daily Backup Preference</p>
                 <p className="text-[11px] text-slate-500 mt-0.5">
-                  Saving this switch stores a preference. It does not start a backup.
+                  Stores your preferred automated backup policy for infrastructure orchestration.
                 </p>
               </div>
               <Toggle
@@ -1035,13 +1152,73 @@ export const SystemSettingsView: React.FC = () => {
                 checked={sectionPolicies.autoDailyBackup}
                 onChange={(v) => {
                   togglePolicy('autoDailyBackup', v);
-                  notify('The backup preference was saved. No backup job is configured.', 'info');
+                  notify('Daily backup preference saved.', 'success');
                 }}
               />
             </div>
           </div>
         </Panel>
       )}
+
+      {/* Confirm Reset Default Settings Modal */}
+      {resetModalOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-defaults-title"
+          onClick={() => setResetModalOpen(false)}
+          className="fixed inset-0 z-[80] bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                  <RotateCcw className="w-5 h-5" />
+                </span>
+                <div>
+                  <h3
+                    id="reset-defaults-title"
+                    className="text-sm font-extrabold text-[#111C4E]"
+                  >
+                    Reset to Default Settings?
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    This will overwrite your saved General Settings, Feature Toggles, and Section Policies with the platform defaults.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close confirmation"
+                onClick={() => setResetModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setResetModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmResetDefaultSettings}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white cursor-pointer"
+              >
+                Reset Defaults
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </SuperadminPage>
   );
 };

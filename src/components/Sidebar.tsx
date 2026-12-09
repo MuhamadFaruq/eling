@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Home,
   BookOpen,
@@ -18,8 +18,6 @@ import {
   ChartColumn,
   Headset,
   ShieldCheck,
-  PanelLeftClose,
-  PanelLeftOpen,
   Layers,
   UserCheck,
   Megaphone,
@@ -71,6 +69,7 @@ interface SidebarProps {
   onSelectProgressSubTab?: (tab: MyProgressTab) => void;
   helpSubTab?: HelpSupportTab;
   onSelectHelpSubTab?: (tab: HelpSupportTab) => void;
+  unreadAnnouncementsCount?: number;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -91,11 +90,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectProgressSubTab,
   helpSubTab = 'help-center',
   onSelectHelpSubTab,
+  unreadAnnouncementsCount = 0,
 }) => {
   const isSuperadmin = currentRole === 'superadmin';
   const isRoleAdmin = currentRole === 'admin';
   const isStudent = currentRole === 'student';
   const isTeacher = currentRole === 'teacher';
+
+  const [hoveredTip, setHoveredTip] = useState<{
+    label: string;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isCollapsed) setHoveredTip(null);
+  }, [isCollapsed]);
+
+  const showCollapsedTip = (label: string, el: HTMLElement) => {
+    if (!isCollapsed) return;
+    const rect = el.getBoundingClientRect();
+    setHoveredTip({
+      label,
+      top: rect.top + rect.height / 2,
+      left: rect.right + 10,
+    });
+  };
 
   // Navigation items for Teacher / Tutor
   const teacherNavItems: {
@@ -103,57 +123,57 @@ export const Sidebar: React.FC<SidebarProps> = ({
     label: string;
     icon: React.ReactNode;
   }[] = [
-    {
-      key: 'teacher-dashboard',
-      label: 'Tutor Dashboard',
-      icon: <Home className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'teacher-classes',
-      label: 'My Classes & Roster',
-      icon: <Layers className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'teacher-attendance',
-      label: 'Session Attendance',
-      icon: <CalendarCheck className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'teacher-discussions',
-      label: 'Course Discussions',
-      icon: <MessageSquare className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'teacher-schedule',
-      label: 'Teaching Calendar',
-      icon: <Calendar className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'teacher-grading',
-      label: 'Assessment & Grading',
-      icon: <CheckSquare className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'teacher-feedback',
-      label: 'MasterFeedback Hub',
-      icon: <MessageSquare className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'teacher-students',
-      label: 'Learners Directory',
-      icon: <Users className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'teacher-materials',
-      label: 'Teaching Materials',
-      icon: <BookOpen className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'announcements',
-      label: 'Announcements',
-      icon: <Megaphone className="w-4 h-4 shrink-0" />,
-    },
-  ];
+      {
+        key: 'teacher-dashboard',
+        label: 'Tutor Dashboard',
+        icon: <Home className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'teacher-classes',
+        label: 'My Classes & Roster',
+        icon: <Layers className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'teacher-attendance',
+        label: 'Session Attendance',
+        icon: <CalendarCheck className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'teacher-discussions',
+        label: 'Course Discussions',
+        icon: <MessageSquare className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'teacher-schedule',
+        label: 'Teaching Calendar',
+        icon: <Calendar className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'teacher-grading',
+        label: 'Assessment & Grading',
+        icon: <CheckSquare className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'teacher-feedback',
+        label: 'MasterFeedback Hub',
+        icon: <MessageSquare className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'teacher-students',
+        label: 'Learners Directory',
+        icon: <Users className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'teacher-materials',
+        label: 'Teaching Materials',
+        icon: <BookOpen className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'announcements',
+        label: 'Announcements',
+        icon: <Megaphone className="w-4 h-4 shrink-0" />,
+      },
+    ];
 
   // Navigation items for Student
   const studentNavItems: {
@@ -161,62 +181,62 @@ export const Sidebar: React.FC<SidebarProps> = ({
     label: string;
     icon: React.ReactNode;
   }[] = [
-    {
-      key: 'home',
-      label: 'Home',
-      icon: <Home className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'learning-program',
-      label: 'My Learning Program',
-      icon: <BookOpen className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'learnspace',
-      label: 'LearnSpace',
-      icon: <LayoutGrid className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'assessment',
-      label: 'Assessment Tasks',
-      icon: <CheckSquare className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'masterfeedback',
-      label: 'MasterFeedback',
-      icon: <MessageSquare className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'meet-eling',
-      label: 'Meet Eling',
-      icon: <Bot className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'e-talks',
-      label: 'Student ETalks',
-      icon: <Radio className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'progress',
-      label: 'My Progress',
-      icon: <BarChart3 className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'calendar',
-      label: 'Calendar',
-      icon: <Calendar className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'announcements',
-      label: 'Announcements',
-      icon: <Megaphone className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'help',
-      label: 'Help & Support',
-      icon: <HelpCircle className="w-4 h-4 shrink-0" />,
-    },
-  ];
+      {
+        key: 'home',
+        label: 'Home',
+        icon: <Home className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'learning-program',
+        label: 'My Learning Program',
+        icon: <BookOpen className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'learnspace',
+        label: 'LearnSpace',
+        icon: <LayoutGrid className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'assessment',
+        label: 'Assessment Tasks',
+        icon: <CheckSquare className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'masterfeedback',
+        label: 'MasterFeedback',
+        icon: <MessageSquare className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'meet-eling',
+        label: 'Meet Eling',
+        icon: <Bot className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'e-talks',
+        label: 'Student ETalks',
+        icon: <Radio className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'progress',
+        label: 'My Progress',
+        icon: <BarChart3 className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'calendar',
+        label: 'Calendar',
+        icon: <Calendar className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'announcements',
+        label: 'Announcements',
+        icon: <Megaphone className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'help',
+        label: 'Help & Support',
+        icon: <HelpCircle className="w-4 h-4 shrink-0" />,
+      },
+    ];
 
   // Sub-items for Student Views
   const learnSpaceSubItems = [
@@ -271,170 +291,181 @@ export const Sidebar: React.FC<SidebarProps> = ({
     label: string;
     icon: React.ReactNode;
   }[] = [
-    {
-      key: 'learners',
-      label: 'Learners',
-      icon: <Users className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'payment-status',
-      label: 'Payment Status',
-      icon: <CreditCard className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'classes-scheduling',
-      label: 'Classes & Scheduling',
-      icon: <Calendar className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'masterfeedback',
-      label: 'MasterFeedback',
-      icon: <MessageSquare className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'smf-monitoring',
-      label: 'SMF Monitoring',
-      icon: <Activity className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'reports-analytics',
-      label: 'Reports & Analytics',
-      icon: <BarChart3 className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'announcements',
-      label: 'Announcements',
-      icon: <Megaphone className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'settings',
-      label: 'Settings',
-      icon: <Settings className="w-4 h-4 shrink-0" />,
-    },
-  ];
+      {
+        key: 'learners',
+        label: 'Learners',
+        icon: <Users className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'payment-status',
+        label: 'Payment Status',
+        icon: <CreditCard className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'classes-scheduling',
+        label: 'Classes & Scheduling',
+        icon: <Calendar className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'masterfeedback',
+        label: 'MasterFeedback',
+        icon: <MessageSquare className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'smf-monitoring',
+        label: 'SMF Monitoring',
+        icon: <Activity className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'reports-analytics',
+        label: 'Reports & Analytics',
+        icon: <BarChart3 className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'announcements',
+        label: 'Announcements',
+        icon: <Megaphone className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'settings',
+        label: 'Settings',
+        icon: <Settings className="w-4 h-4 shrink-0" />,
+      },
+    ];
 
-  // Navigation items for Superadmin (Full Academic & Platform Control)
+  // Navigation items for Superadmin (Grouped Platform & Academic Control)
   const superadminNavItems: {
     key: NavItemKey;
     label: string;
     icon: React.ReactNode;
+    section?: string;
   }[] = [
-    {
-      key: 'dashboard',
-      label: 'Dashboard',
-      icon: <Home className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'institutions',
-      label: 'Institutions',
-      icon: <Landmark className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'user-management',
-      label: 'User Management',
-      icon: <Users className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'program-management',
-      label: 'Program Management',
-      icon: <Layers className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'program-catalogue',
-      label: 'Program Catalogue',
-      icon: <BookOpenText className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'payments',
-      label: 'Payments & Access',
-      icon: <CreditCard className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'course-content',
-      label: 'Course & Content',
-      icon: <BookOpen className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'content-management',
-      label: 'Content Management',
-      icon: <FileText className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'learners',
-      label: 'Learners',
-      icon: <Users className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'payment-status',
-      label: 'Payment Status',
-      icon: <CreditCard className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'tutors',
-      label: 'Tutors',
-      icon: <UserCheck className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'classes-scheduling',
-      label: 'Classes & Scheduling',
-      icon: <Calendar className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'assessment',
-      label: 'Assessment',
-      icon: <CheckSquare className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'assessment-library',
-      label: 'Assessment Library',
-      icon: <ClipboardList className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'smf-monitoring',
-      label: 'SMF Monitoring',
-      icon: <Activity className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'system-settings',
-      label: 'System Settings',
-      icon: <Settings className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'analytics',
-      label: 'Analytics & Reports',
-      icon: <ChartColumn className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'support-helpdesk',
-      label: 'Support & Helpdesk',
-      icon: <Headset className="w-4 h-4 shrink-0" />,
-    },
-    {
-      key: 'logs-security',
-      label: 'Logs & Security',
-      icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
-    },
-  ];
+      {
+        key: 'dashboard',
+        label: 'Dashboard',
+        icon: <Home className="w-4 h-4 shrink-0" />,
+        section: 'Overview',
+      },
+      {
+        key: 'institutions',
+        label: 'Institutions',
+        icon: <Landmark className="w-4 h-4 shrink-0" />,
+        section: 'Tenants & People',
+      },
+      {
+        key: 'user-management',
+        label: 'User Management',
+        icon: <Users className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'learners',
+        label: 'Learners Roster',
+        icon: <Users className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'tutors',
+        label: 'Tutors Roster',
+        icon: <UserCheck className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'program-management',
+        label: 'Program Overview',
+        icon: <Layers className="w-4 h-4 shrink-0" />,
+        section: 'Curriculum & Exams',
+      },
+      {
+        key: 'program-catalogue',
+        label: 'Program Catalogue',
+        icon: <BookOpenText className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'course-content',
+        label: 'Course & Content',
+        icon: <BookOpen className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'content-management',
+        label: 'Content Approval',
+        icon: <FileText className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'classes-scheduling',
+        label: 'Classes & Scheduling',
+        icon: <Calendar className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'assessment',
+        label: 'Assessment Schedule',
+        icon: <CheckSquare className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'assessment-library',
+        label: 'Assessment Library',
+        icon: <ClipboardList className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'payments',
+        label: 'Payments & Access',
+        icon: <CreditCard className="w-4 h-4 shrink-0" />,
+        section: 'Finance & Quality',
+      },
+      {
+        key: 'smf-monitoring',
+        label: 'SMF Monitoring',
+        icon: <Activity className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'analytics',
+        label: 'Analytics & Reports',
+        icon: <ChartColumn className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'announcements',
+        label: 'Announcements',
+        icon: <Megaphone className="w-4 h-4 shrink-0" />,
+        section: 'Platform',
+      },
+      {
+        key: 'system-settings',
+        label: 'System Settings',
+        icon: <Settings className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'support-helpdesk',
+        label: 'Support & Helpdesk',
+        icon: <Headset className="w-4 h-4 shrink-0" />,
+      },
+      {
+        key: 'logs-security',
+        label: 'Logs & Security',
+        icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
+      },
+    ];
 
-  const navItems = isSuperadmin
+  const navItems: {
+    key: NavItemKey;
+    label: string;
+    icon: React.ReactNode;
+    section?: string;
+  }[] = isSuperadmin
     ? superadminNavItems
     : isRoleAdmin
-    ? adminNavItems
-    : isTeacher
-    ? teacherNavItems
-    : studentNavItems;
+      ? adminNavItems
+      : isTeacher
+        ? teacherNavItems
+        : studentNavItems;
 
   const activeClasses = isSuperadmin
     ? 'bg-[#EDE9FE] text-[#5B21B6] font-bold shadow-[0_2px_8px_-2px_rgba(91,33,182,0.18)]'
     : isTeacher
-    ? 'bg-teal-50 text-teal-800 font-bold shadow-2xs'
-    : 'bg-[#E3F4EA] text-[#1E7E44] font-bold shadow-2xs';
+      ? 'bg-teal-50 text-teal-800 font-bold shadow-2xs'
+      : 'bg-[#E3F4EA] text-[#1E7E44] font-bold shadow-2xs';
 
   const activeIconClass = isSuperadmin
     ? 'text-[#5B21B6]'
     : isTeacher
-    ? 'text-teal-600'
-    : 'text-[#1E7E44]';
+      ? 'text-teal-600'
+      : 'text-[#1E7E44]';
 
   return (
     <>
@@ -448,11 +479,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       <aside
-        className={`h-full overflow-y-auto overflow-x-hidden shrink-0 pt-3 pb-4 px-2.5 flex flex-col justify-between bg-white border-r border-slate-100/80 select-none transition-all duration-300 ease-in-out z-30 fixed md:static inset-y-14 md:inset-y-0 left-0 ${
-          isCollapsed
-            ? '-translate-x-full md:translate-x-0 w-52 md:w-16'
-            : 'translate-x-0 w-56 shadow-xl md:shadow-none'
-        }`}
+        onScroll={() => {
+          if (hoveredTip) setHoveredTip(null);
+        }}
+        className={`h-full overflow-y-auto overflow-x-hidden shrink-0 pt-3 pb-4 px-2.5 flex flex-col justify-between bg-white border-r border-slate-100/80 select-none transition-all duration-300 ease-in-out z-30 fixed md:static inset-y-14 md:inset-y-0 left-0 ${isCollapsed
+          ? '-translate-x-full md:translate-x-0 w-52 md:w-16'
+          : 'translate-x-0 w-56 shadow-xl md:shadow-none'
+          }`}
       >
         {/* Top Navigation Items */}
         <nav aria-label="Main navigation" className="space-y-1">
@@ -470,9 +503,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
             return (
               <div key={item.key} className="space-y-1">
+                {item.section && !isCollapsed && (
+                  <p className="px-3 pt-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {item.section}
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={() => {
+                    setHoveredTip(null);
                     onSelect(item.key);
 
                     if (
@@ -483,41 +522,61 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       onToggleCollapse();
                     }
                   }}
-                  title={isCollapsed ? item.label : undefined}
+                  onMouseEnter={(e) => showCollapsedTip(item.label, e.currentTarget)}
+                  onMouseLeave={() => setHoveredTip(null)}
+                  onFocus={(e) => showCollapsedTip(item.label, e.currentTarget)}
+                  onBlur={() => setHoveredTip(null)}
                   aria-label={isCollapsed ? item.label : undefined}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`group relative w-full flex items-center rounded-xl text-xs font-medium transition-all duration-200 cursor-pointer ${
-                    isCollapsed
-                      ? 'px-0 py-2.5 justify-center'
-                      : 'px-3 py-2.5 gap-3'
-                  } ${
-                    isActive
+                  className={`group relative w-full flex items-center rounded-xl text-xs font-medium transition-all duration-200 cursor-pointer ${isCollapsed
+                    ? 'px-0 py-2.5 justify-center'
+                    : 'px-3 py-2.5 gap-3'
+                    } ${isActive
                       ? activeClasses
                       : 'text-slate-700 hover:text-slate-900 hover:bg-slate-50'
-                  }`}
+                    }`}
                 >
                   {isActive && (
                     <span
                       aria-hidden
-                      className={`absolute left-0 top-2 bottom-2 w-1 rounded-r-full ${
-                        isSuperadmin ? 'bg-[#5B21B6]' : 'bg-[#1E7E44]'
-                      }`}
+                      className={`absolute left-0 top-2 bottom-2 w-1 rounded-r-full ${isSuperadmin ? 'bg-[#5B21B6]' : 'bg-[#1E7E44]'
+                        }`}
                     />
                   )}
 
                   <span
-                    className={`transition-transform duration-200 group-hover:scale-110 ${
-                      isActive ? activeIconClass : 'text-slate-600'
-                    }`}
+                    className={`relative transition-transform duration-200 group-hover:scale-110 ${isActive ? activeIconClass : 'text-slate-600'
+                      }`}
                   >
                     {item.icon}
+                    {isCollapsed &&
+                      item.key === 'announcements' &&
+                      unreadAnnouncementsCount > 0 && (
+                        <span
+                          aria-label={`${unreadAnnouncementsCount} unread announcements`}
+                          className="absolute -top-1.5 -right-1.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-extrabold flex items-center justify-center ring-2 ring-white"
+                        >
+                          {unreadAnnouncementsCount > 9 ? '9+' : unreadAnnouncementsCount}
+                        </span>
+                      )}
                   </span>
 
                   {!isCollapsed && (
-                    <span className="truncate whitespace-nowrap">
+                    <span className="truncate whitespace-nowrap flex-1 text-left">
                       {item.label}
                     </span>
                   )}
+
+                  {!isCollapsed &&
+                    item.key === 'announcements' &&
+                    unreadAnnouncementsCount > 0 && (
+                      <span
+                        aria-label={`${unreadAnnouncementsCount} unread announcements`}
+                        className="ml-auto px-1.5 py-0.5 min-w-[18px] text-center rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none shrink-0"
+                      >
+                        {unreadAnnouncementsCount > 99 ? '99+' : unreadAnnouncementsCount}
+                      </span>
+                    )}
                 </button>
 
                 {/* Sub-items for Superadmin Payments & Access */}
@@ -533,11 +592,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           key={sub.key}
                           type="button"
                           onClick={() => onSelect(sub.key)}
-                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
-                            isSubActive
-                              ? 'text-[#5B21B6] bg-purple-50 font-bold'
-                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-                          }`}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${isSubActive
+                            ? 'text-[#5B21B6] bg-purple-50 font-bold'
+                            : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                            }`}
                         >
                           <span className="shrink-0">{sub.icon}</span>
                           <span className="truncate">{sub.label}</span>
@@ -560,11 +618,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             onSelect('learnspace');
                             onSelectLearnSpaceSubTab?.(sub.key);
                           }}
-                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
-                            isSubActive
-                              ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
-                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-                          }`}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${isSubActive
+                            ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
+                            : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                            }`}
                         >
                           <span className="shrink-0">{sub.icon}</span>
                           <span className="truncate">{sub.label}</span>
@@ -587,11 +644,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             onSelect('assessment');
                             onSelectAssessmentSubTab?.(sub.key);
                           }}
-                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
-                            isSubActive
-                              ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
-                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-                          }`}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${isSubActive
+                            ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
+                            : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                            }`}
                         >
                           <span className="shrink-0">{sub.icon}</span>
                           <span className="truncate">{sub.label}</span>
@@ -614,11 +670,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             onSelect('masterfeedback');
                             onSelectMasterFeedbackSubTab?.(sub.key);
                           }}
-                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
-                            isSubActive
-                              ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
-                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-                          }`}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${isSubActive
+                            ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
+                            : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                            }`}
                         >
                           <span className="shrink-0">{sub.icon}</span>
                           <span className="truncate">{sub.label}</span>
@@ -641,11 +696,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             onSelect('meet-eling');
                             onSelectMeetElingSubTab?.(sub.key);
                           }}
-                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
-                            isSubActive
-                              ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
-                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-                          }`}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${isSubActive
+                            ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
+                            : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                            }`}
                         >
                           <span className="shrink-0">{sub.icon}</span>
                           <span className="truncate">{sub.label}</span>
@@ -668,11 +722,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             onSelect('progress');
                             onSelectProgressSubTab?.(sub.key);
                           }}
-                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
-                            isSubActive
-                              ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
-                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-                          }`}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${isSubActive
+                            ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
+                            : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                            }`}
                         >
                           <span className="shrink-0">{sub.icon}</span>
                           <span className="truncate">{sub.label}</span>
@@ -695,11 +748,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             onSelect('help');
                             onSelectHelpSubTab?.(sub.key);
                           }}
-                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${
-                            isSubActive
-                              ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
-                              : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-                          }`}
+                          className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer text-left ${isSubActive
+                            ? 'text-[#1E7E44] bg-[#E3F4EA]/70 font-bold'
+                            : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                            }`}
                         >
                           <span className="shrink-0">{sub.icon}</span>
                           <span className="truncate">{sub.label}</span>
@@ -714,116 +766,108 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         {/* Bottom Section */}
-        <div className="mt-4 pt-2 space-y-2.5">
-          {/* Admin / Teacher Help & Support */}
-          {(isRoleAdmin || isTeacher) && (
-            <button
-              type="button"
-              onClick={() => onSelect('help')}
-              title={isCollapsed ? 'Help & Support' : undefined}
-              className={`w-full flex items-center rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                isCollapsed
+        {((isRoleAdmin || isTeacher) || (isTeacher && !isCollapsed) || (isStudent && !isCollapsed)) && (
+          <div className="mt-4 pt-2 space-y-2.5">
+            {/* Admin / Teacher Help & Support */}
+            {(isRoleAdmin || isTeacher) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setHoveredTip(null);
+                  onSelect('help');
+                }}
+                onMouseEnter={(e) => showCollapsedTip('Help & Support', e.currentTarget)}
+                onMouseLeave={() => setHoveredTip(null)}
+                onFocus={(e) => showCollapsedTip('Help & Support', e.currentTarget)}
+                onBlur={() => setHoveredTip(null)}
+                aria-label={isCollapsed ? 'Help & Support' : undefined}
+                className={`w-full flex items-center rounded-xl text-xs font-medium transition-all cursor-pointer ${isCollapsed
                   ? 'px-0 py-2.5 justify-center'
                   : 'px-3 py-2.5 gap-3'
-              } ${
-                activeKey === 'help'
-                  ? 'bg-teal-50 text-teal-800 font-bold shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
-              }`}
-            >
-              <span
-                className={
-                  activeKey === 'help'
-                    ? 'text-teal-600'
-                    : 'text-slate-400'
-                }
+                  } ${activeKey === 'help'
+                    ? 'bg-teal-50 text-teal-800 font-bold shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                  }`}
               >
-                <HelpCircle className="w-4 h-4 shrink-0" />
-              </span>
-
-              {!isCollapsed && (
-                <span className="truncate whitespace-nowrap">
-                  Help & Support
+                <span
+                  className={
+                    activeKey === 'help'
+                      ? 'text-teal-600'
+                      : 'text-slate-400'
+                  }
+                >
+                  <HelpCircle className="w-4 h-4 shrink-0" />
                 </span>
-              )}
-            </button>
-          )}
 
-          {/* Teacher Educator Card */}
-          {isTeacher && !isCollapsed && (
-            <div className="rounded-2xl bg-gradient-to-b from-teal-50 to-emerald-50 border border-teal-100/90 p-3.5 relative overflow-hidden flex flex-col shadow-2xs">
-              <div>
-                <h4 className="text-xs sm:text-sm font-extrabold text-teal-900 leading-tight">
-                  Educator Workspace
-                </h4>
-                <p className="text-[10.5px] text-teal-700 font-semibold mt-0.5 leading-snug">
-                  Inspire, Teach & Empower!
-                </p>
-              </div>
-              <div className="mt-2 flex justify-center">
-                <img
-                  src="/image/hero-eling-robot-cropped.jpeg"
-                  alt="Educator Mascot"
-                  className="w-16 h-16 rounded-xl object-cover drop-shadow-sm border border-teal-200"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Student Mascot Card */}
-          {isStudent && !isCollapsed && (
-            <div className="rounded-2xl bg-gradient-to-b from-[#EBF5EF] to-[#D9ECE0] border border-emerald-100/90 p-3.5 relative overflow-hidden flex flex-col shadow-2xs">
-              <div>
-                <h4 className="text-xs sm:text-sm font-extrabold text-[#0D4D2B] leading-tight">
-                  Your Learning Journey
-                </h4>
-                <p className="text-[10.5px] text-[#196B3E] font-semibold mt-0.5 leading-snug">
-                  Better Skills, Brighter Future!
-                </p>
-              </div>
-              <div className="mt-2 flex justify-center">
-                <img
-                  src="/image/girl.png"
-                  alt="Student Mascot"
-                  className="w-20 h-20 object-contain drop-shadow-sm"
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Sidebar Collapse / Expand Toggle */}
-          <button
-            type="button"
-            onClick={onToggleCollapse}
-            title={
-              isCollapsed
-                ? 'Buka Sidebar'
-                : 'Sembunyikan Teks Sidebar'
-            }
-            aria-label={
-              isCollapsed
-                ? 'Buka Sidebar'
-                : 'Sembunyikan Teks Sidebar'
-            }
-            className={`w-full flex items-center rounded-xl text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100/80 border border-transparent hover:border-slate-200/70 transition-all cursor-pointer ${
-              isCollapsed
-                ? 'px-0 py-2.5 justify-center'
-                : 'px-3 py-2 gap-2.5'
-            }`}
-          >
-            {isCollapsed ? (
-              <PanelLeftOpen className="w-4 h-4 shrink-0" />
-            ) : (
-              <>
-                <PanelLeftClose className="w-4 h-4 shrink-0" />
-                <span className="truncate whitespace-nowrap">
-                  Hide Sidebar
-                </span>
-              </>
+                {!isCollapsed && (
+                  <span className="truncate whitespace-nowrap">
+                    Help & Support
+                  </span>
+                )}
+              </button>
             )}
-          </button>
-        </div>
+
+            {/* Teacher Educator Card */}
+            {isTeacher && !isCollapsed && (
+              <div className="rounded-2xl bg-gradient-to-b from-teal-50 to-emerald-50 border border-teal-100/90 p-3.5 relative overflow-hidden flex flex-col shadow-2xs">
+                <div>
+                  <h4 className="text-xs sm:text-sm font-extrabold text-teal-900 leading-tight">
+                    Educator Workspace
+                  </h4>
+                  <p className="text-[10.5px] text-teal-700 font-semibold mt-0.5 leading-snug">
+                    Inspire, Teach & Empower!
+                  </p>
+                </div>
+                <div className="mt-2 flex justify-center">
+                  <img
+                    src="/image/hero-eling-robot-cropped.jpeg"
+                    alt="Educator Mascot"
+                    className="w-16 h-16 rounded-xl object-cover drop-shadow-sm border border-teal-200"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Student Mascot Card */}
+            {isStudent && !isCollapsed && (
+              <div className="rounded-2xl bg-gradient-to-b from-[#EBF5EF] to-[#D9ECE0] border border-emerald-100/90 p-3.5 relative overflow-hidden flex flex-col shadow-2xs">
+                <div>
+                  <h4 className="text-xs sm:text-sm font-extrabold text-[#0D4D2B] leading-tight">
+                    Your Learning Journey
+                  </h4>
+                  <p className="text-[10.5px] text-[#196B3E] font-semibold mt-0.5 leading-snug">
+                    Better Skills, Brighter Future!
+                  </p>
+                </div>
+                <div className="mt-2 flex justify-center">
+                  <img
+                    src="/image/girl.png"
+                    alt="Student Mascot"
+                    className="w-20 h-20 object-contain drop-shadow-sm"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </aside>
+
+      {/* Floating Hover Tooltip when Sidebar is Collapsed */}
+      {isCollapsed && hoveredTip && (
+        <div
+          role="tooltip"
+          style={{ top: hoveredTip.top, left: hoveredTip.left }}
+          className="hidden md:flex fixed z-[90] -translate-y-1/2 items-center pointer-events-none animate-in fade-in duration-150"
+        >
+          <span
+            aria-hidden
+            className="w-2 h-2 rotate-45 bg-[#111C4E] -mr-1 shrink-0 rounded-[1px]"
+          />
+          <span className="px-3 py-1.5 rounded-lg bg-[#111C4E] text-white text-xs font-semibold shadow-lg whitespace-nowrap">
+            {hoveredTip.label}
+          </span>
+        </div>
+      )}
     </>
   );
 };

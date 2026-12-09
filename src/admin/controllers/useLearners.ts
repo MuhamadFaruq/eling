@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { adminApi } from '../services/adminApi';
 import {
   CANONICAL_PROGRAM_FALLBACK,
@@ -23,16 +23,160 @@ export interface NewLearnerInput {
   status: LearnerStatus;
 }
 
-export function useLearners() {
+export interface AssignSuccessPayload {
+  targetClass: string;
+  learners: { id: string; name: string; previousClass: string }[];
+}
+
+export interface AssignableClassOption {
+  institutionId?: number;
+  name: string;
+  classCode?: string;
+  program: string;
+  status: string;
+  enrolled: number;
+  capacity: number;
+}
+
+export interface AddLearnerResult {
+  success: boolean;
+  learnerId?: string;
+  name?: string;
+  email?: string;
+  className?: string;
+  tempPassword?: string;
+  message?: string;
+}
+
+export interface ImportLearnersResult {
+  success: boolean;
+  imported?: number;
+  skipped?: number;
+  tempPassword?: string;
+  firstClass?: string;
+  message?: string;
+}
+
+export interface ResetPasswordResult {
+  success: boolean;
+  email?: string;
+  tempPassword?: string;
+  message?: string;
+}
+
+export type ProgressFilterPreset = 'all' | 'not-started' | 'behind' | 'on-track' | 'high';
+
+export interface EditLearnerInput {
+  name: string;
+  email: string;
+  studentId: string;
+  program: string;
+  classCode: string;
+  status: LearnerStatus;
+}
+
+export interface EditLearnerResult {
+  success: boolean;
+  message?: string;
+}
+
+export interface CampusOption {
+  id: number;
+  name: string;
+}
+
+export interface CampusSummaryItem {
+  institutionId: number;
+  name: string;
+  shortName: string;
+  type: string;
+  status: string;
+  logo?: string;
+  totalLearners: number;
+  activeLearners: number;
+  atRiskLearners: number;
+  inactiveLearners: number;
+  newLast30Days: number;
+  classesCount: number;
+  activeClassesCount: number;
+  avgProgress: number;
+}
+
+export interface CampusDirectoryData {
+  totals: {
+    campuses: number;
+    totalLearners: number;
+    activeLearners: number;
+    atRiskLearners: number;
+    inactiveLearners: number;
+    newLast30Days: number;
+    totalClasses: number;
+    activeClasses: number;
+    avgProgress: number;
+  };
+  campuses: CampusSummaryItem[];
+}
+
+function mapApiLearnerRow(l: any, idx: number): LearnerItem {
+  const cleanName = String(l.name || 'Learner').trim();
+  const parts = cleanName.split(/\s+/);
+  const initials =
+    parts.length >= 2
+      ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+      : cleanName.slice(0, 2).toUpperCase();
+  return {
+    id: String(l.id || `lr-${idx}`),
+    name: cleanName,
+    email: String(l.email || ''),
+    studentId: String(l.learnerId || `STD-${idx + 1}`),
+    avatar: l.avatar ? String(l.avatar) : undefined,
+    institutionId: l.institutionId ? Number(l.institutionId) : undefined,
+    institutionName: l.institutionName ? String(l.institutionName) : undefined,
+    initials,
+    initialsBg: 'bg-emerald-100 text-emerald-700',
+    program: String(l.program || 'General Program'),
+    classCode: String(l.className || 'Unassigned'),
+    progress: Number(l.progress || 0),
+    attendance: Number(l.attendance || 0),
+    avgScore: Number(l.avgScore || 0),
+    status: (l.status as LearnerStatus) || 'Active',
+    lastActive: String(l.lastActive || 'Never logged in'),
+    enrollmentDate: l.joinDate ? String(l.joinDate).slice(0, 10) : '',
+    engagementScore: Number(l.engagementScore || 0),
+    hasActivityData: Boolean(l.hasActivityData),
+    completedUnits: Number(l.completedUnits || 0),
+    totalUnits: Number(l.totalUnits || 0),
+  };
+}
+
+export function useLearners(portalRole: 'admin' | 'superadmin' = 'admin') {
   const [activeTab, setActiveTab] = useState<LearnersTab>('learner-list');
   const [learners, setLearners] = useState<LearnerItem[]>([]);
+  const [isLoading, setIsLoading] = useState(portalRole === 'admin');
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
+  const [isTruncated, setIsTruncated] = useState(false);
+  const [totalInDatabase, setTotalInDatabase] = useState(0);
+  const [serverSummary, setServerSummary] = useState<{
+    total: number;
+    active: number;
+    atRisk: number;
+    inactive: number;
+    newLast30Days: number;
+  } | null>(null);
+  const [campusOptions, setCampusOptions] = useState<CampusOption[]>([]);
+  const [campusDirectory, setCampusDirectory] = useState<CampusDirectoryData | null>(null);
+  const [directoryLoading, setDirectoryLoading] = useState(portalRole === 'superadmin');
+  // For Superadmin: null = Level 1 (Campus Directory), number = Level 2 (Campus-Scoped Roster Drill-Down)
+  const [selectedInstitutionId, setSelectedInstitutionId] = useState<number | null>(null);
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
     ...CANONICAL_PROGRAM_FALLBACK,
   ]);
   const [availableClasses, setAvailableClasses] = useState<string[]>([]);
   const [classRecords, setClassRecords] = useState<
     {
+      institutionId?: number;
       name: string;
+      classCode?: string;
       program: string;
       tutor: string;
       enrolled?: number;
@@ -60,20 +204,13 @@ export function useLearners() {
     }[]
   >([]);
 
-  // Search & applied filters
+  // Live search & filters (instant apply, auto-reset pagination)
   const [searchQuery, setSearchQuery] = useState('');
-  const [appliedProgram, setAppliedProgram] = useState('All Programs');
-  const [appliedClass, setAppliedClass] = useState('All Classes');
-  const [appliedStatus, setAppliedStatus] = useState('All Status');
-  const [appliedMaxProgress, setAppliedMaxProgress] = useState(100);
-  const [appliedDate, setAppliedDate] = useState('');
-
-  // Draft sidebar filter states (committed on "Apply Filters")
-  const [draftProgram, setDraftProgram] = useState('All Programs');
-  const [draftClass, setDraftClass] = useState('All Classes');
-  const [draftStatus, setDraftStatus] = useState('All Status');
-  const [draftMaxProgress, setDraftMaxProgress] = useState(100);
-  const [draftDate, setDraftDate] = useState('');
+  const [selectedProgram, setSelectedProgram] = useState('All Programs');
+  const [selectedClass, setSelectedClass] = useState('All Classes');
+  const [selectedStatus, setSelectedStatus] = useState('All Status');
+  const [progressPreset, setProgressPreset] = useState<ProgressFilterPreset>('all');
+  const [enrollmentDate, setEnrollmentDate] = useState('');
 
   // Selection & pagination
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -85,42 +222,210 @@ export function useLearners() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
   const [isAssignClassModalOpen, setIsAssignClassModalOpen] = useState(false);
+  const [assignSuccess, setAssignSuccess] = useState<AssignSuccessPayload | null>(null);
+  const assignSuccessTimerRef = useRef<number | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const isDirectoryView = portalRole === 'superadmin' && selectedInstitutionId === null;
+
+  const activeInstitutionId =
+    portalRole === 'superadmin' && selectedInstitutionId !== null
+      ? selectedInstitutionId
+      : undefined;
+
+  const writeInstitutionId =
+    portalRole === 'superadmin'
+      ? selectedInstitutionId !== null
+        ? selectedInstitutionId
+        : campusOptions[0]?.id ?? 1
+      : undefined;
+
+  const activeCampusInfo = useMemo<CampusSummaryItem | null>(() => {
+    if (portalRole !== 'superadmin' || selectedInstitutionId === null) return null;
+    return (
+      campusDirectory?.campuses.find((c) => c.institutionId === selectedInstitutionId) ?? null
+    );
+  }, [portalRole, selectedInstitutionId, campusDirectory]);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 3000);
+  }, []);
+
+  const refreshCampusDirectory = useCallback(async () => {
+    if (portalRole !== 'superadmin') return;
+    setDirectoryLoading(true);
+    try {
+      const res = await adminApi.getLearnerCampusesSummary();
+      if (res?.success && res.data) {
+        const data = res.data as CampusDirectoryData;
+        setCampusDirectory(data);
+        if (Array.isArray(data.campuses) && data.campuses.length > 0) {
+          setCampusOptions(
+            data.campuses.map((c) => ({
+              id: Number(c.institutionId),
+              name: c.shortName ? `${c.name} (${c.shortName})` : c.name,
+            }))
+          );
+        }
+      }
+    } catch {
+      showToast('Failed to load campus directory summary.');
+    } finally {
+      setDirectoryLoading(false);
+    }
+  }, [portalRole, showToast]);
+
+  const searchLearnersAcrossCampuses = useCallback(async (query: string): Promise<LearnerItem[]> => {
+    const res = await adminApi.getLearners({ search: query, limit: 25 });
+    if (res?.success && Array.isArray(res.data)) {
+      return res.data.map((l: any, idx: number) => mapApiLearnerRow(l, idx));
+    }
+    return [];
+  }, []);
+
+  const refreshClasses = useCallback(async () => {
+    if (isDirectoryView) return;
+    try {
+      const targetInst =
+        portalRole === 'superadmin' && selectedInstitutionId !== null
+          ? selectedInstitutionId
+          : undefined;
+      const schedRes = await adminApi
+        .getClasses(targetInst, false)
+        .catch(() => null);
+      if (!schedRes?.success || !Array.isArray(schedRes.data)) return;
+
+      const nextRecords: {
+        institutionId?: number;
+        name: string;
+        classCode?: string;
+        program: string;
+        tutor: string;
+        enrolled?: number;
+        capacity?: number;
+        status?: string;
+      }[] = [];
+      const seenKeys = new Set<string>();
+      const uniqueClassNames = new Set<string>();
+
+      for (const c of schedRes.data) {
+        const name = String(c.name || '').trim();
+        if (!name) continue;
+        const instId = Number(c.institutionId || targetInst || 1) || 1;
+        const key = `${instId}:${name.toLowerCase()}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        uniqueClassNames.add(name);
+        nextRecords.push({
+          institutionId: instId,
+          name,
+          classCode: c.classCode ? String(c.classCode).trim() : undefined,
+          program: String(c.program || ''),
+          tutor: String(c.tutor || ''),
+          enrolled: Number(c.enrolled || 0),
+          capacity: Number(c.capacity || 0),
+          status: String(c.status || 'Scheduled'),
+        });
+      }
+
+      setClassRecords(nextRecords);
+      setAvailableClasses(Array.from(uniqueClassNames));
+    } catch {
+      // ignore background refresh error
+    }
+  }, [portalRole, selectedInstitutionId, isDirectoryView]);
+
+  const refreshLearners = useCallback(async () => {
+    if (isDirectoryView) return;
+    setIsLoading(true);
+    try {
+      const res = await adminApi.getLearners({
+        limit: 500,
+        institutionId: activeInstitutionId,
+      });
+      if (res?.success && Array.isArray(res.data)) {
+        const mapped = res.data.map((l: any, idx: number) => mapApiLearnerRow(l, idx));
+        setLearners(mapped);
+        setIsTruncated(Boolean(res.meta?.isTruncated));
+        setTotalInDatabase(Number(res.meta?.total ?? mapped.length));
+        if (res.meta?.summary && typeof res.meta.summary === 'object') {
+          setServerSummary({
+            total: Number(res.meta.summary.total || 0),
+            active: Number(res.meta.summary.active || 0),
+            atRisk: Number(res.meta.summary.atRisk || 0),
+            inactive: Number(res.meta.summary.inactive || 0),
+            newLast30Days: Number(res.meta.summary.newLast30Days || 0),
+          });
+        } else {
+          setServerSummary(null);
+        }
+        if (
+          portalRole === 'superadmin' &&
+          campusOptions.length === 0 &&
+          Array.isArray(res.meta?.campuses) &&
+          res.meta.campuses.length > 0
+        ) {
+          setCampusOptions(
+            res.meta.campuses.map((c: any) => ({
+              id: Number(c.id),
+              name: String(c.name || `Campus #${c.id}`),
+            }))
+          );
+        }
+      }
+    } catch {
+      showToast('Failed to load learners from server (ensure backend port 5001 is running).');
+    } finally {
+      setIsLoading(false);
+      setHasLoadedOnce(true);
+    }
+  }, [activeInstitutionId, isDirectoryView, portalRole, campusOptions.length, showToast]);
+
+  useEffect(() => {
+    if (portalRole === 'superadmin') {
+      void refreshCampusDirectory();
+    }
+  }, [portalRole, refreshCampusDirectory]);
+
+  useEffect(() => {
+    if (isDirectoryView) return;
+    void refreshClasses();
+  }, [refreshClasses, isDirectoryView]);
+
+  useEffect(() => {
+    if (isDirectoryView) return;
+    void refreshLearners();
+  }, [refreshLearners, isDirectoryView]);
+
+  useEffect(() => {
+    setSelectedIds([]);
+    setCurrentPage(1);
+    setSearchQuery('');
+    setSelectedProgram('All Programs');
+    setSelectedClass('All Classes');
+    setSelectedStatus('All Status');
+    setProgressPreset('all');
+    setEnrollmentDate('');
+    if (selectedInstitutionId !== null) {
+      setLearners([]);
+      setClassRecords([]);
+      setAvailableClasses([]);
+    }
+  }, [selectedInstitutionId]);
+
+  useEffect(() => {
+    return () => {
+      if (assignSuccessTimerRef.current !== null) {
+        window.clearTimeout(assignSuccessTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
-    adminApi.getLearners({ limit: 200 })
-      .then((res) => {
-        if (active && res?.success && Array.isArray(res.data)) {
-          const mapped: LearnerItem[] = res.data.map((l: any, idx: number) => {
-            const initials = l.name.split(' ').map((n: string) => n[0]).slice(0, 2).join('').toUpperCase();
-            return {
-              id: l.id || `lr-${idx}`,
-              name: l.name,
-              email: l.email,
-              studentId: l.learnerId || `USH24-00${idx + 1}`,
-              avatarUrl: l.avatar,
-              initials,
-              initialsBg: 'bg-emerald-100 text-emerald-700',
-              program: l.program,
-              classCode: l.className,
-              progress: l.progress || 0,
-              status: (l.status as LearnerStatus) || 'Active',
-              lastActive: 'Active today',
-              enrollmentDate: l.joinDate ? String(l.joinDate).slice(0, 10) : '2024-09-01',
-              engagementScore: 85,
-              completedUnits: Math.round((l.progress || 50) / 10),
-              totalUnits: 10,
-            };
-          });
-          setLearners(mapped);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          showToast('Failed to load learners from server (ensure backend port 5001 is running).');
-        }
-      });
     adminApi.getPrograms()
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data) && res.data.length > 0) {
@@ -141,48 +446,6 @@ export function useLearners() {
               };
             })
           );
-        }
-      })
-      .catch(() => {});
-    adminApi.getClasses()
-      .then((res) => {
-        if (active && res?.success && Array.isArray(res.data)) {
-          const schedNames = res.data.map((c: any) => c.name).filter(Boolean);
-          setAvailableClasses((prev) => Array.from(new Set([...prev, ...schedNames])));
-          setClassRecords((prev) => {
-            const mapped = res.data.map((c: any) => ({
-              name: String(c.name || ''),
-              program: String(c.program || ''),
-              tutor: String(c.tutor || ''),
-              enrolled: Number(c.enrolled || 0),
-              capacity: Number(c.capacity || 0),
-              status: String(c.status || 'Scheduled'),
-            }));
-            const seen = new Set(mapped.map((m: any) => m.name));
-            return [...mapped, ...prev.filter((p) => !seen.has(p.name))];
-          });
-        }
-      })
-      .catch(() => {});
-    adminApi.getInstitutionClasses()
-      .then((res) => {
-        if (active && res?.success && Array.isArray(res.data)) {
-          const instNames = res.data.map((c: any) => c.name).filter(Boolean);
-          setAvailableClasses((prev) => Array.from(new Set([...instNames, ...prev])));
-          setClassRecords((prev) => {
-            const seen = new Set(prev.map((p) => p.name));
-            const extras = res.data
-              .filter((c: any) => c.name && !seen.has(c.name))
-              .map((c: any) => ({
-                name: String(c.name),
-                program: String(c.program || ''),
-                tutor: 'Institution Class',
-                enrolled: 0,
-                capacity: 0,
-                status: 'Scheduled',
-              }));
-            return [...extras, ...prev];
-          });
         }
       })
       .catch(() => {});
@@ -208,37 +471,42 @@ export function useLearners() {
     };
   }, []);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3000);
-  };
-
   const stats = useMemo<LearnerStatItem[]>(() => {
-    const total = learners.length;
-    const active = learners.filter((l) => l.status === 'Active').length;
-    const atRisk = learners.filter((l) => l.status === 'At Risk').length;
+    const useServerTotals = isTruncated && serverSummary !== null;
+    const total = useServerTotals ? serverSummary.total : learners.length;
+    const active = useServerTotals
+      ? serverSummary.active
+      : learners.filter((l) => l.status === 'Active').length;
+    const atRisk = useServerTotals
+      ? serverSummary.atRisk
+      : learners.filter((l) => l.status === 'At Risk').length;
     const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
-    const neu = learners.filter((l) => {
-      const t = Date.parse(l.enrollmentDate);
-      return Number.isFinite(t) && t >= thirtyDaysAgo;
-    }).length;
+    const neu = useServerTotals
+      ? serverSummary.newLast30Days
+      : learners.filter((l) => {
+          const t = Date.parse(l.enrollmentDate);
+          return Number.isFinite(t) && t >= thirtyDaysAgo;
+        }).length;
     return [
       {
         id: 'ls-1',
         label: 'Total Learners',
         value: String(total),
-        change: 'From live roster',
+        change:
+          portalRole === 'superadmin' && activeCampusInfo
+            ? activeCampusInfo.shortName || activeCampusInfo.name
+            : 'In current roster',
         isPositive: true,
+        trend: 'neutral',
         type: 'total',
       },
       {
         id: 'ls-2',
         label: 'Active Learners',
         value: String(active),
-        change: total ? `${Math.round((active / total) * 100)}% of total` : 'No data',
+        change: total ? `${Math.round((active / total) * 100)}% of roster` : 'No learners yet',
         isPositive: true,
+        trend: 'neutral',
         type: 'active',
       },
       {
@@ -247,49 +515,64 @@ export function useLearners() {
         value: String(neu),
         change: 'Joined in last 30 days',
         isPositive: true,
+        trend: 'neutral',
         type: 'new',
       },
       {
         id: 'ls-4',
         label: 'At Risk Learners',
         value: String(atRisk),
-        change: total ? `${Math.round((atRisk / total) * 100)}% of total` : 'No data',
-        isPositive: false,
+        change: total ? `${Math.round((atRisk / total) * 100)}% of roster` : 'No learners yet',
+        isPositive: atRisk === 0,
+        trend: 'neutral',
         type: 'at-risk',
       },
     ];
-  }, [learners]);
+  }, [learners, isTruncated, serverSummary, portalRole, activeCampusInfo]);
+
+  const atRiskCount = useMemo(() => {
+    if (isTruncated && serverSummary !== null) return serverSummary.atRisk;
+    return learners.filter((l) => l.status === 'At Risk').length;
+  }, [learners, isTruncated, serverSummary]);
 
   const summarySegments = useMemo<LearnerSummarySegment[]>(() => {
-    const total = Math.max(learners.length, 1);
-    const active = learners.filter((l) => l.status === 'Active').length;
-    const atRisk = learners.filter((l) => l.status === 'At Risk').length;
-    const inactive = learners.filter((l) => l.status === 'Inactive').length;
+    const useServerTotals = isTruncated && serverSummary !== null;
+    const rawTotal = useServerTotals ? serverSummary.total : learners.length;
+    const total = Math.max(rawTotal, 1);
+    const active = useServerTotals
+      ? serverSummary.active
+      : learners.filter((l) => l.status === 'Active').length;
+    const atRisk = useServerTotals
+      ? serverSummary.atRisk
+      : learners.filter((l) => l.status === 'At Risk').length;
+    const inactive = useServerTotals
+      ? serverSummary.inactive
+      : learners.filter((l) => l.status === 'Inactive').length;
     const pct = (n: number) => Math.round((n / total) * 100);
     return [
       {
         label: 'Active',
         count: active,
-        percentage: learners.length ? pct(active) : 0,
+        percentage: rawTotal ? pct(active) : 0,
         colorHex: '#10B981',
         dotClass: 'bg-emerald-500',
       },
       {
         label: 'At Risk',
         count: atRisk,
-        percentage: learners.length ? pct(atRisk) : 0,
+        percentage: rawTotal ? pct(atRisk) : 0,
         colorHex: '#F43F5E',
         dotClass: 'bg-rose-500',
       },
       {
         label: 'Inactive',
         count: inactive,
-        percentage: learners.length ? pct(inactive) : 0,
+        percentage: rawTotal ? pct(inactive) : 0,
         colorHex: '#CBD5E1',
         dotClass: 'bg-slate-300',
       },
     ];
-  }, [learners]);
+  }, [learners, isTruncated, serverSummary]);
 
   // Entire Admin program catalogue comes from Superadmin-managed programs API only.
   const programOptions = useMemo(
@@ -301,6 +584,38 @@ export function useLearners() {
     const unique = Array.from(new Set([...availableClasses, ...learners.map((l) => l.classCode)]));
     return ['All Classes', ...unique];
   }, [learners, availableClasses]);
+
+  // Strict DB-only active classes for Assign to Class (excludes phantom learner strings & completed/cancelled classes)
+  const assignableClasses = useMemo<AssignableClassOption[]>(() => {
+    return classRecords
+      .filter((cls) => {
+        if (!cls.name?.trim()) return false;
+        const st = String(cls.status || 'Scheduled').trim().toLowerCase();
+        return !['completed', 'cancelled', 'archived'].includes(st);
+      })
+      .map((cls) => {
+        const clsInst = cls.institutionId ?? 1;
+        const keys = new Set(
+          [cls.name, cls.classCode]
+            .filter(Boolean)
+            .map((v) => String(v).trim().toLowerCase())
+        );
+        const liveCount = learners.filter(
+          (l) =>
+            (l.institutionId ?? 1) === clsInst &&
+            keys.has(String(l.classCode || '').trim().toLowerCase())
+        ).length;
+        return {
+          institutionId: clsInst,
+          name: cls.name.trim(),
+          classCode: cls.classCode,
+          program: cls.program || '',
+          status: cls.status || 'Scheduled',
+          enrolled: liveCount,
+          capacity: Number(cls.capacity || 0),
+        };
+      });
+  }, [classRecords, learners]);
 
   const enrichedClassRecords = useMemo(() => {
     const resolvePrice = (programName: string) => {
@@ -323,18 +638,21 @@ export function useLearners() {
         : { unitPrice: 0, currency: 'IDR', code: code.toUpperCase() };
     };
 
-    // Prefer scheduled classes; if empty, synthesize from learner roster + payments.
-    const byName = new Map<string, (typeof classRecords)[number]>();
+    // Prefer scheduled classes tagged by institutionId; if empty, synthesize from learner roster.
+    const byKey = new Map<string, (typeof classRecords)[number]>();
     for (const cls of classRecords) {
       if (!cls.name) continue;
-      byName.set(cls.name.toLowerCase(), { ...cls });
+      const inst = cls.institutionId ?? 1;
+      byKey.set(`${inst}:${cls.name.toLowerCase()}`, { ...cls, institutionId: inst });
     }
     for (const l of learners) {
       const name = String(l.classCode || '').trim();
       if (!name || name.toLowerCase() === 'unassigned') continue;
-      const key = name.toLowerCase();
-      if (!byName.has(key)) {
-        byName.set(key, {
+      const inst = l.institutionId ?? 1;
+      const key = `${inst}:${name.toLowerCase()}`;
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          institutionId: inst,
           name,
           program: String(l.program || ''),
           tutor: '',
@@ -344,26 +662,14 @@ export function useLearners() {
         });
       }
     }
-    for (const pay of classPayments) {
-      const name = String(pay.className || '').trim();
-      if (!name) continue;
-      const key = name.toLowerCase();
-      if (!byName.has(key)) {
-        byName.set(key, {
-          name,
-          program: pay.programCode || '',
-          tutor: '',
-          status: 'Scheduled',
-          enrolled: 0,
-          capacity: 0,
-        });
-      }
-    }
 
-    return Array.from(byName.values()).map((cls) => {
+    return Array.from(byKey.values()).map((cls) => {
       const classLower = cls.name.toLowerCase();
+      const clsInst = cls.institutionId ?? 1;
       const liveCount = learners.filter(
-        (l) => String(l.classCode || '').toLowerCase() === classLower
+        (l) =>
+          (l.institutionId ?? 1) === clsInst &&
+          String(l.classCode || '').toLowerCase() === classLower
       ).length;
       const price = resolvePrice(cls.program);
       const pay =
@@ -397,24 +703,20 @@ export function useLearners() {
   const enrichedLearners = useMemo(() => {
     if (classRecords.length === 0) return learners;
     return learners.map((learner) => {
-      const codeLower = String(learner.classCode || '').toLowerCase();
-      const progLower = String(learner.program || '').toLowerCase();
+      const codeLower = String(learner.classCode || '').trim().toLowerCase();
+      const learnerInst = learner.institutionId ?? 1;
       const matched =
-        classRecords.find(
-          (c) =>
-            codeLower &&
-            (c.name.toLowerCase() === codeLower || c.name.toLowerCase().includes(codeLower))
-        ) ||
-        classRecords.find(
-          (c) =>
-            progLower &&
-            (c.program.toLowerCase() === progLower ||
-              c.program.toLowerCase().includes(progLower) ||
-              progLower.includes(c.program.toLowerCase()))
-        );
+        codeLower && codeLower !== 'unassigned'
+          ? classRecords.find(
+              (c) =>
+                (c.institutionId ?? 1) === learnerInst &&
+                (c.name.trim().toLowerCase() === codeLower ||
+                  (c.classCode && c.classCode.trim().toLowerCase() === codeLower))
+            )
+          : undefined;
       return {
         ...learner,
-        tutorName: matched?.tutor || learner.tutorName || 'Pending Superadmin Assignment',
+        tutorName: matched?.tutor || learner.tutorName || 'Pending Teacher Assignment',
       };
     });
   }, [learners, classRecords]);
@@ -424,19 +726,26 @@ export function useLearners() {
 
     return enrichedLearners.filter((learner) => {
       if (activeTab === 'at-risk' && learner.status !== 'At Risk') return false;
-      if (appliedProgram !== 'All Programs' && learner.program !== appliedProgram) {
+      if (selectedProgram !== 'All Programs' && learner.program !== selectedProgram) {
         return false;
       }
-      if (appliedClass !== 'All Classes' && learner.classCode !== appliedClass) {
+      if (selectedClass !== 'All Classes' && learner.classCode !== selectedClass) {
         return false;
       }
-      if (appliedStatus !== 'All Status' && learner.status !== appliedStatus) {
+      if (selectedStatus !== 'All Status' && learner.status !== selectedStatus) {
         return false;
       }
-      if (learner.progress > appliedMaxProgress) return false;
-      if (appliedDate && learner.enrollmentDate < appliedDate) return false;
+      if (progressPreset === 'not-started' && learner.progress > 0) return false;
+      if (progressPreset === 'behind' && (learner.progress < 1 || learner.progress >= 40)) {
+        return false;
+      }
+      if (progressPreset === 'on-track' && (learner.progress < 40 || learner.progress >= 70)) {
+        return false;
+      }
+      if (progressPreset === 'high' && learner.progress < 70) return false;
+      if (enrollmentDate && learner.enrollmentDate < enrollmentDate) return false;
       if (q) {
-        const hay = `${learner.name} ${learner.email} ${learner.studentId} ${learner.program} ${learner.classCode} ${learner.tutorName || ''}`.toLowerCase();
+        const hay = `${learner.name} ${learner.email} ${learner.studentId} ${learner.program} ${learner.classCode} ${learner.tutorName || ''} ${learner.institutionName || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -444,40 +753,50 @@ export function useLearners() {
   }, [
     enrichedLearners,
     activeTab,
-    appliedProgram,
-    appliedClass,
-    appliedStatus,
-    appliedMaxProgress,
-    appliedDate,
+    selectedProgram,
+    selectedClass,
+    selectedStatus,
+    progressPreset,
+    enrollmentDate,
     searchQuery,
   ]);
 
-  const applyFilters = () => {
-    setAppliedProgram(draftProgram);
-    setAppliedClass(draftClass);
-    setAppliedStatus(draftStatus);
-    setAppliedMaxProgress(draftMaxProgress);
-    setAppliedDate(draftDate);
+  // Auto-reset pagination whenever search, live filters, or tab change
+  useEffect(() => {
     setCurrentPage(1);
-  };
+  }, [
+    searchQuery,
+    selectedProgram,
+    selectedClass,
+    selectedStatus,
+    progressPreset,
+    enrollmentDate,
+    activeTab,
+  ]);
 
   const clearAllFilters = () => {
     setSearchQuery('');
-    setDraftProgram('All Programs');
-    setDraftClass('All Classes');
-    setDraftStatus('All Status');
-    setDraftMaxProgress(100);
-    setDraftDate('');
-    setAppliedProgram('All Programs');
-    setAppliedClass('All Classes');
-    setAppliedStatus('All Status');
-    setAppliedMaxProgress(100);
-    setAppliedDate('');
+    setSelectedProgram('All Programs');
+    setSelectedClass('All Classes');
+    setSelectedStatus('All Status');
+    setProgressPreset('all');
+    setEnrollmentDate('');
     setCurrentPage(1);
   };
 
+  const activeFilterCount =
+    (selectedProgram !== 'All Programs' ? 1 : 0) +
+    (selectedClass !== 'All Classes' ? 1 : 0) +
+    (selectedStatus !== 'All Status' ? 1 : 0) +
+    (progressPreset !== 'all' ? 1 : 0) +
+    (enrollmentDate ? 1 : 0);
+
+  const hasActiveFilters = Boolean(searchQuery.trim() || activeFilterCount > 0);
+
+  const clearSelection = () => setSelectedIds([]);
+
   const toggleSelectAll = () => {
-    if (selectedIds.length === filteredLearners.length) {
+    if (selectedIds.length === filteredLearners.length && filteredLearners.length > 0) {
       setSelectedIds([]);
     } else {
       setSelectedIds(filteredLearners.map((l) => l.id));
@@ -490,61 +809,57 @@ export function useLearners() {
     );
   };
 
-  const addLearner = (input: NewLearnerInput) => {
-    const parts = input.name.trim().split(/\s+/);
-    const initials =
-      parts.length >= 2
-        ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-        : input.name.slice(0, 2).toUpperCase();
+  const addLearner = async (
+    input: NewLearnerInput,
+    targetInstitutionId?: number
+  ): Promise<AddLearnerResult> => {
+    const cleanName = input.name.trim();
+    const cleanEmail = input.email.trim().toLowerCase();
+    const effectiveInst = targetInstitutionId ?? writeInstitutionId;
 
-    const nextNum = String(learners.length + 1).padStart(3, '0');
-    const newLearner: LearnerItem = {
-      id: `lr-${Date.now()}`,
-      name: input.name.trim(),
-      email: input.email.trim(),
-      studentId: `USH24-${nextNum}`,
-      initials,
-      initialsBg: 'bg-emerald-100 text-emerald-700',
-      program: input.program,
-      classCode: input.classCode,
-      progress: input.status === 'Active' ? 20 : 10,
-      status: input.status,
-      lastActive: 'Just now',
-      enrollmentDate: new Date().toISOString().slice(0, 10),
-      engagementScore: 80,
-      completedUnits: 1,
-      totalUnits: 10,
-    };
+    try {
+      const res = await adminApi.createLearner(
+        {
+          name: cleanName,
+          email: cleanEmail,
+          program: input.program,
+          className: input.classCode,
+          status: input.status,
+        },
+        effectiveInst
+      );
+      if (!res?.success) {
+        const msg = res?.message || 'Failed to save learner to server.';
+        showToast(msg);
+        return { success: false, message: msg };
+      }
+      void refreshLearners();
+      void refreshClasses();
+      const created = res.data || {};
+      const resolvedClass = String(created.className || input.classCode || 'Unassigned');
+      showToast(`${cleanName} added to learner roster.`);
+      return {
+        success: true,
+        learnerId: created.learnerId ? String(created.learnerId) : undefined,
+        name: cleanName,
+        email: cleanEmail,
+        className: resolvedClass,
+        tempPassword: created.tempPassword ? String(created.tempPassword) : undefined,
+      };
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to save learner to server.';
+      showToast(msg);
+      return { success: false, message: msg };
+    }
+  };
 
-    // Persist first — then open Payment Status for bukti transfer.
-    adminApi
-      .createLearner({
-        learnerId: newLearner.studentId,
-        name: newLearner.name,
-        email: newLearner.email,
-        program: newLearner.program,
-        className: newLearner.classCode,
-        status: newLearner.status,
-      })
-      .then((res) => {
-        if (!res?.success) {
-          showToast(res?.message || 'Gagal menyimpan learner ke server.');
-          return;
-        }
-        const savedId = res.data?.id ? String(res.data.id) : newLearner.id;
-        setLearners((prev) => [{ ...newLearner, id: savedId }, ...prev]);
-        setIsAddModalOpen(false);
-        showToast(`${newLearner.name} tersimpan. Lanjut ke status pembayaran.`);
-        setPaymentFocus({
-          source: 'learner-add',
-          email: newLearner.email,
-          className: newLearner.classCode,
-        });
-        navigateTo('payment-status');
-      })
-      .catch(() => {
-        showToast('Gagal menyimpan learner ke server.');
-      });
+  const continueToPaymentStatus = (opts: {
+    source: 'learner-add' | 'learner-import';
+    email?: string;
+    className?: string;
+  }) => {
+    setPaymentFocus(opts);
+    navigateTo('payment-status');
   };
 
   const importLearnersCsv = async (
@@ -556,113 +871,257 @@ export function useLearners() {
       status?: string;
       batchClassName?: string;
     }>,
-    batchClassName?: string
-  ) => {
+    batchClassName?: string,
+    targetInstitutionId?: number
+  ): Promise<ImportLearnersResult> => {
+    const effectiveInst = targetInstitutionId ?? writeInstitutionId;
     try {
-      const res = await adminApi.bulkImportLearners({ batchClassName, rows });
+      const res = await adminApi.bulkImportLearners(
+        { batchClassName, rows },
+        effectiveInst
+      );
       if (res?.success && res.data) {
-        const importedList: any[] = res.data.learners || [];
-        const mappedNew: LearnerItem[] = importedList.map((item: any, idx: number) => {
-          const parts = String(item.name || '').trim().split(/\s+/);
-          const initials =
-            parts.length >= 2
-              ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-              : String(item.name || 'ST').slice(0, 2).toUpperCase();
-          return {
-            id: String(item.id || `lr-${Date.now()}-${idx}`),
-            name: item.name,
-            email: item.email,
-            studentId: item.learnerId,
-            initials,
-            initialsBg: 'bg-emerald-100 text-emerald-700',
-            program: item.program,
-            classCode: item.className,
-            progress: 0,
-            status: (item.status as LearnerStatus) || 'Active',
-            lastActive: 'Just now',
-            enrollmentDate: new Date().toISOString().slice(0, 10),
-            engagementScore: 80,
-            completedUnits: 0,
-            totalUnits: 10,
-          };
-        });
-        if (mappedNew.length > 0) {
-          setLearners((prev) => {
-            const existingEmails = new Set(mappedNew.map((m) => m.email.toLowerCase()));
-            return [...mappedNew, ...prev.filter((p) => !existingEmails.has(p.email.toLowerCase()))];
-          });
-        }
-        setIsImportModalOpen(false);
+        void refreshLearners();
+        void refreshClasses();
         const firstClass =
-          mappedNew[0]?.classCode ||
+          res.data.learners?.[0]?.className ||
           String(batchClassName || rows[0]?.batchClassName || rows[0]?.classCode || '').trim();
-        showToast(
-          `Berhasil import ${res.data.imported} siswa. Lanjut ke Payment Status untuk upload bukti.`
-        );
-        setPaymentFocus({
-          source: 'learner-import',
-          className: firstClass || undefined,
-        });
-        navigateTo('payment-status');
-      } else {
-        showToast('Gagal mengimport siswa.');
+        showToast(`Imported ${res.data.imported} learner(s) into roster.`);
+        return {
+          success: true,
+          imported: Number(res.data.imported || 0),
+          skipped: Number(res.data.skipped || 0),
+          tempPassword: res.data.tempPassword ? String(res.data.tempPassword) : undefined,
+          firstClass: firstClass || undefined,
+        };
       }
-    } catch {
-      showToast('Gagal mengimport siswa ke server.');
+      const msg = res?.message || 'Failed to import learners.';
+      showToast(msg);
+      return { success: false, message: msg };
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to import learners to server.';
+      showToast(msg);
+      return { success: false, message: msg };
     }
   };
 
-  const resetLearnerPassword = async (email: string, name?: string, newPassword?: string) => {
+  const resetLearnerPassword = async (
+    email: string,
+    name?: string,
+    newPassword?: string,
+    targetInstitutionId?: number
+  ): Promise<ResetPasswordResult> => {
+    const effectiveInst = targetInstitutionId ?? writeInstitutionId;
     try {
-      const res = await adminApi.resetLearnerPassword({ email, name, newPassword });
+      const res = await adminApi.resetLearnerPassword({
+        email,
+        name,
+        newPassword,
+        institutionId: effectiveInst,
+      });
       if (res?.success) {
-        showToast(`Password ${email} direset ke: ${res.data?.tempPassword || 'student123'}`);
-        return true;
+        showToast(`Password updated for ${email}.`);
+        return {
+          success: true,
+          email: res.data?.email || email,
+          tempPassword: res.data?.tempPassword ? String(res.data.tempPassword) : undefined,
+        };
       }
-    } catch {
-      showToast('Gagal mereset password siswa.');
+      const msg = res?.message || 'Failed to reset learner password.';
+      showToast(msg);
+      return { success: false, message: msg };
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to reset learner password.';
+      showToast(msg);
+      return { success: false, message: msg };
     }
-    return false;
   };
 
-  const updateLearnerStatus = (id: string, status: LearnerStatus) => {
+  const editLearner = async (
+    id: string,
+    input: EditLearnerInput,
+    targetInstitutionId?: number
+  ): Promise<EditLearnerResult> => {
+    try {
+      const res = await adminApi.updateLearner(
+        id,
+        {
+          name: input.name.trim(),
+          email: input.email.trim().toLowerCase(),
+          learnerId: input.studentId.trim(),
+          program: input.program,
+          className: input.classCode || 'Unassigned',
+          status: input.status,
+        },
+        targetInstitutionId ?? activeInstitutionId
+      );
+      if (!res?.success) {
+        const msg = res?.message || 'Failed to update learner.';
+        showToast(msg);
+        return { success: false, message: msg };
+      }
+      void refreshLearners();
+      void refreshClasses();
+      showToast(`${input.name.trim()} updated successfully.`);
+      return { success: true };
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to update learner on server.';
+      showToast(msg);
+      return { success: false, message: msg };
+    }
+  };
+
+  const updateLearnerStatus = async (id: string, status: LearnerStatus) => {
+    const prevLearner = learners.find((l) => l.id === id);
+    if (!prevLearner || prevLearner.status === status) return;
+    const prevStatus = prevLearner.status;
     setLearners((prev) =>
       prev.map((l) => (l.id === id ? { ...l, status } : l))
     );
-    adminApi
-      .updateLearner(id, { status })
-      .then(() => showToast(`Learner status updated to ${status}.`))
-      .catch(() => showToast('Failed to save learner status to server.'));
+    try {
+      const res = await adminApi.updateLearner(id, { status }, activeInstitutionId);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to save learner status.');
+      }
+      showToast(`Learner status updated to ${status}.`);
+    } catch (err: any) {
+      setLearners((prev) =>
+        prev.map((l) => (l.id === id ? { ...l, status: prevStatus } : l))
+      );
+      showToast(err?.message || 'Failed to save learner status to server.');
+    }
   };
 
-  const assignLearnersToClass = (targetClass: string) => {
-    const targetIds =
-      selectedIds.length > 0 ? selectedIds : learners.slice(0, 1).map((l) => l.id);
+  const bulkUpdateStatus = async (
+    learnerIds: string[],
+    status: LearnerStatus
+  ): Promise<boolean> => {
+    if (learnerIds.length === 0) return false;
+    const idSet = new Set(learnerIds);
+    const prevSnapshot = learners;
     setLearners((prev) =>
-      prev.map((l) =>
-        targetIds.includes(l.id) ? { ...l, classCode: targetClass } : l
-      )
+      prev.map((l) => (idSet.has(l.id) ? { ...l, status } : l))
     );
-    setIsAssignClassModalOpen(false);
-    setSelectedIds([]);
-    adminApi
-      .bulkAssignLearners(targetIds, targetClass)
-      .then(() => showToast(`Assigned ${targetIds.length} learner(s) to ${targetClass}.`))
-      .catch(() => showToast('Failed to save class assignment to server.'));
+    try {
+      const res = await adminApi.bulkUpdateLearnerStatus(
+        learnerIds,
+        status,
+        activeInstitutionId
+      );
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to update learner status.');
+      }
+      setSelectedIds([]);
+      showToast(
+        `Updated ${res.data?.updatedCount ?? learnerIds.length} learner(s) to ${status}.`
+      );
+      if (isTruncated) {
+        void refreshLearners();
+      }
+      return true;
+    } catch (err: any) {
+      setLearners(prevSnapshot);
+      showToast(err?.message || 'Failed to update learner status on server.');
+      return false;
+    }
   };
 
-  const deleteLearner = (id: string) => {
+  const assignLearnersToClass = async (
+    learnerIds: string[],
+    targetClass: string,
+    targetInstitutionId?: number
+  ): Promise<{ success: boolean; message?: string }> => {
+    const cleanTarget = targetClass.trim();
+    if (learnerIds.length === 0 || !cleanTarget) {
+      const msg = 'Please select at least one learner and a destination class.';
+      showToast(msg);
+      return { success: false, message: msg };
+    }
+    const idSet = new Set(learnerIds);
+    const snapshot = learners
+      .filter((l) => idSet.has(l.id))
+      .map((l) => ({
+        id: l.id,
+        name: l.name,
+        previousClass: l.classCode || 'Unassigned',
+      }));
+
+    try {
+      const res = await adminApi.bulkAssignLearners(
+        learnerIds,
+        cleanTarget,
+        targetInstitutionId ?? writeInstitutionId
+      );
+      if (res?.success) {
+        const canonicalTarget = String(res.data?.targetClass || cleanTarget).trim();
+        const syncedProgram = res.data?.targetProgram
+          ? String(res.data.targetProgram).trim()
+          : undefined;
+        setLearners((prev) =>
+          prev.map((l) =>
+            idSet.has(l.id)
+              ? {
+                  ...l,
+                  classCode: canonicalTarget,
+                  ...(syncedProgram ? { program: syncedProgram } : {}),
+                }
+              : l
+          )
+        );
+        setSelectedIds([]);
+        setIsAssignClassModalOpen(false);
+        void refreshClasses();
+        if (assignSuccessTimerRef.current !== null) {
+          window.clearTimeout(assignSuccessTimerRef.current);
+        }
+        assignSuccessTimerRef.current = window.setTimeout(() => {
+          setAssignSuccess({
+            targetClass: canonicalTarget,
+            learners:
+              snapshot.length > 0
+                ? snapshot
+                : learnerIds.map((id) => ({
+                    id,
+                    name: 'Learner',
+                    previousClass: 'Unassigned',
+                  })),
+          });
+          assignSuccessTimerRef.current = null;
+        }, 150);
+        return { success: true };
+      }
+      const errMsg = res?.message || 'Failed to save class assignment to server.';
+      showToast(errMsg);
+      return { success: false, message: errMsg };
+    } catch (err: any) {
+      const errMsg = err?.message || 'Failed to save class assignment to server.';
+      showToast(errMsg);
+      return { success: false, message: errMsg };
+    }
+  };
+
+  const deleteLearner = async (id: string): Promise<boolean> => {
+    const prevSnapshot = learners;
     setLearners((prev) => prev.filter((l) => l.id !== id));
     setSelectedIds((prev) => prev.filter((item) => item !== id));
-    adminApi
-      .deleteLearner(id)
-      .then(() => showToast('Learner deleted from MySQL.'))
-      .catch(() => showToast('Failed to delete learner on server.'));
+    try {
+      const res = await adminApi.deleteLearner(id, activeInstitutionId);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Failed to delete learner.');
+      }
+      void refreshClasses();
+      showToast('Learner removed from roster.');
+      return true;
+    } catch (err: any) {
+      setLearners(prevSnapshot);
+      showToast(err?.message || 'Failed to delete learner on server.');
+      return false;
+    }
   };
 
   const exportLearnersCsv = () => {
     adminApi
-      .downloadLearnersCsv()
+      .downloadLearnersCsv(activeInstitutionId)
       .then(() => showToast('Learners CSV exported successfully.'))
       .catch(() => showToast('Failed to download learners CSV from server.'));
   };
@@ -670,30 +1129,51 @@ export function useLearners() {
   return {
     activeTab,
     setActiveTab,
+    isLoading,
+    hasLoadedOnce,
+    isTruncated,
+    totalInDatabase,
+    atRiskCount,
     stats,
     learners: filteredLearners,
     allLearners: enrichedLearners,
+    campusOptions,
+    campusDirectory,
+    directoryLoading,
+    refreshCampusDirectory,
+    searchLearnersAcrossCampuses,
+    isDirectoryView,
+    activeCampusInfo,
+    selectedInstitutionId,
+    setSelectedInstitutionId,
+    activeInstitutionId,
+    writeInstitutionId,
+    activeFilterCount,
+    hasActiveFilters,
     summarySegments,
     searchQuery,
     setSearchQuery,
     programOptions,
     classOptions,
+    assignableClasses,
+    refreshClasses,
+    refreshLearners,
     classRecords: enrichedClassRecords,
     programPrices,
     classPayments,
-    draftProgram,
-    setDraftProgram,
-    draftClass,
-    setDraftClass,
-    draftStatus,
-    setDraftStatus,
-    draftMaxProgress,
-    setDraftMaxProgress,
-    draftDate,
-    setDraftDate,
-    applyFilters,
+    selectedProgram,
+    setSelectedProgram,
+    selectedClass,
+    setSelectedClass,
+    selectedStatus,
+    setSelectedStatus,
+    progressPreset,
+    setProgressPreset,
+    enrollmentDate,
+    setEnrollmentDate,
     clearAllFilters,
     selectedIds,
+    clearSelection,
     toggleSelectAll,
     toggleSelectRow,
     currentPage,
@@ -708,12 +1188,17 @@ export function useLearners() {
     setIsMessageModalOpen,
     isAssignClassModalOpen,
     setIsAssignClassModalOpen,
+    assignSuccess,
+    setAssignSuccess,
     toastMessage,
     showToast,
     addLearner,
+    editLearner,
+    continueToPaymentStatus,
     importLearnersCsv,
     resetLearnerPassword,
     updateLearnerStatus,
+    bulkUpdateStatus,
     assignLearnersToClass,
     deleteLearner,
     exportLearnersCsv,

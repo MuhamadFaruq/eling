@@ -133,7 +133,11 @@ export function requireRoles(...allowedRoles: string[]) {
  */
 export function guardRoles(...allowedRoles: string[]) {
   return (req: Request, res: Response, next: NextFunction) => {
-    const enforce = env.ENFORCE_RBAC || req.headers['x-enforce-rbac'] === 'true' || Boolean(req.user);
+    const enforce =
+      env.isProduction ||
+      env.ENFORCE_RBAC ||
+      req.headers['x-enforce-rbac'] === 'true' ||
+      Boolean(req.user);
     if (!enforce) {
       return next();
     }

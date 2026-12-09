@@ -151,50 +151,71 @@ export const SmfInterventionTabView: React.FC<{
       </button>
     </div>
 
-    <div className="divide-y divide-slate-100">
-      {interventions.map((intv) => (
-        <div
-          key={intv.id}
-          className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-        >
-          <div>
-            <p className="text-xs font-bold text-slate-800">{intv.title}</p>
-            <p className="text-[11px] text-slate-500">
-              Target: {intv.targetGroup} &bull; Phase: {intv.phase}
-            </p>
-          </div>
-          <span
-            className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold self-start sm:self-auto ${
-              intv.status === 'Active'
-                ? 'bg-emerald-50 text-emerald-700'
-                : intv.status === 'Scheduled'
-                  ? 'bg-blue-50 text-blue-700'
-                  : 'bg-slate-100 text-slate-600'
-            }`}
+    {interventions.length === 0 ? (
+      <div className="p-6 rounded-xl border border-dashed border-slate-200 text-center text-xs text-slate-400">
+        No interventions activated yet. Click <strong>+ Set Intervention</strong> to create one.
+      </div>
+    ) : (
+      <div className="divide-y divide-slate-100">
+        {interventions.map((intv) => (
+          <div
+            key={intv.id}
+            className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
           >
-            {intv.status}
-          </span>
-        </div>
-      ))}
-    </div>
+            <div>
+              <p className="text-xs font-bold text-slate-800">{intv.title}</p>
+              <p className="text-[11px] text-slate-500">
+                Target: {intv.targetGroup} &bull; Phase: {intv.phase}
+              </p>
+            </div>
+            <span
+              className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold self-start sm:self-auto ${
+                intv.status === 'Active'
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : intv.status === 'Scheduled'
+                    ? 'bg-blue-50 text-blue-700'
+                    : 'bg-slate-100 text-slate-600'
+              }`}
+            >
+              {intv.status}
+            </span>
+          </div>
+        ))}
+      </div>
+    )}
   </div>
 );
 
-export const SmfReportsTabView: React.FC<{ onDownload: () => void }> = ({
-  onDownload,
+export const SmfReportsTabView: React.FC<{
+  dimensionsCount: number;
+  atRiskCount: number;
+  interventionsCount: number;
+  onExportDimensions: () => void;
+  onExportAtRisk: () => void;
+  onExportPhases: () => void;
+}> = ({
+  dimensionsCount,
+  atRiskCount,
+  interventionsCount,
+  onExportDimensions,
+  onExportAtRisk,
+  onExportPhases,
 }) => {
   const reports = [
     {
-      title: 'Monthly SMF Implementation Report (March 2025)',
-      meta: 'PDF • 2.8 MB • Includes MOELAS, FUSPOEL, OSEL-OSE',
+      title: 'SMF Instruments & Dimensions Summary',
+      meta: `CSV • Live DB • ${dimensionsCount} instruments (MOELAS, FUSPOEL, OSEL-OSE) & subscales`,
+      onClick: onExportDimensions,
     },
     {
-      title: 'At-Risk Learner Intervention Summary',
-      meta: 'XLSX • 840 KB • Cohort GE-A1, GE-B1, TOEFL-B1',
+      title: 'At-Risk Learners & AI Follow-Up Queue',
+      meta: `CSV • Live DB • ${atRiskCount} at-risk learner(s) with AI intervention recommendations`,
+      onClick: onExportAtRisk,
     },
     {
-      title: 'Semester 2 Phase Progression Audit',
-      meta: 'PDF • 4.1 MB • Preparation → Mastery comparison',
+      title: 'SMF Phases & Interventions Audit',
+      meta: `CSV • Live DB • 4 learning phases + ${interventionsCount} active intervention(s)`,
+      onClick: onExportPhases,
     },
   ];
 
@@ -209,7 +230,7 @@ export const SmfReportsTabView: React.FC<{ onDownload: () => void }> = ({
             SMF Monitoring Reports
           </h3>
           <p className="text-xs text-slate-500">
-            Downloadable analytical snapshots for academic leadership.
+            Downloadable live CSV snapshots generated from current SMF metrics.
           </p>
         </div>
       </div>
@@ -226,11 +247,11 @@ export const SmfReportsTabView: React.FC<{ onDownload: () => void }> = ({
             </div>
             <button
               type="button"
-              onClick={onDownload}
+              onClick={rep.onClick}
               className="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export</span>
+              <span>Export CSV</span>
             </button>
           </div>
         ))}

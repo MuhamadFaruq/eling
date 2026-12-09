@@ -6,11 +6,36 @@ import {
   ChevronDown,
 } from 'lucide-react';
 import { navigateTo } from '../../../lib/navigate';
+import { RecentFeedbackCard, SkillScore } from '../../models/masterFeedbackModel';
 
-export const FeedbackBySkillView: React.FC = () => {
+interface FeedbackBySkillViewProps {
+  skillScores?: SkillScore[];
+  recentFeedbacks?: RecentFeedbackCard[];
+}
+
+export const FeedbackBySkillView: React.FC<FeedbackBySkillViewProps> = ({
+  skillScores = [],
+  recentFeedbacks = [],
+}) => {
   const [activeSkill, setActiveSkill] = useState<string>('Grammar');
+  const [taskTypeFilter, setTaskTypeFilter] = useState<string>('All Tasks');
 
   const skills = ['Grammar', 'Vocabulary', 'Reading', 'Listening', 'Speaking', 'Writing'];
+  const currentSkillScore = skillScores.find(
+    (s) => s.name.toLowerCase() === activeSkill.toLowerCase()
+  )?.score ?? 0;
+
+  const skillFeedbacks = recentFeedbacks.filter((f) => {
+    const hay = `${f.title} ${f.summary} ${f.category}`.toLowerCase();
+    const matchesSkill = hay.includes(activeSkill.toLowerCase());
+    const matchesType = taskTypeFilter === 'All Tasks' || f.category === taskTypeFilter;
+    return matchesSkill && matchesType;
+  });
+
+  const displayList =
+    skillFeedbacks.length > 0
+      ? skillFeedbacks
+      : recentFeedbacks.filter((f) => taskTypeFilter === 'All Tasks' || f.category === taskTypeFilter);
 
   return (
     <div className="space-y-4">
@@ -63,7 +88,7 @@ export const FeedbackBySkillView: React.FC = () => {
         </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-center">
-          {/* Donut chart 80% */}
+          {/* Live Skill Donut chart */}
           <div className="flex items-center gap-3">
             <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
               <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
@@ -80,22 +105,30 @@ export const FeedbackBySkillView: React.FC = () => {
                   cx="50"
                   cy="50"
                   r="38"
-                  stroke="#10B981"
+                  stroke={currentSkillScore >= 70 ? '#10B981' : '#F59E0B'}
                   strokeWidth="10"
                   strokeDasharray={2 * Math.PI * 38}
-                  strokeDashoffset={2 * Math.PI * 38 * (1 - 0.8)}
+                  strokeDashoffset={2 * Math.PI * 38 * (1 - currentSkillScore / 100)}
                   strokeLinecap="round"
                   fill="transparent"
                 />
               </svg>
               <span className="absolute inset-0 flex items-center justify-center text-sm font-black text-slate-800">
-                80%
+                {currentSkillScore}%
               </span>
             </div>
             <div>
-              <p className="text-xs font-bold text-slate-800">Good Progress</p>
+              <p className="text-xs font-bold text-slate-800">
+                {currentSkillScore >= 80
+                  ? 'Strong Mastery'
+                  : currentSkillScore >= 60
+                  ? 'Good Progress'
+                  : currentSkillScore > 0
+                  ? 'Needs Focus'
+                  : 'Not Yet Assessed'}
+              </p>
               <p className="text-[11px] text-slate-500 leading-snug">
-                You have a good understanding of basic and intermediate {activeSkill.toLowerCase()}.
+                Live evaluated performance in {activeSkill.toLowerCase()} across graded exams &amp; tasks.
               </p>
             </div>
           </div>
@@ -103,56 +136,46 @@ export const FeedbackBySkillView: React.FC = () => {
           {/* Progress Trend mini graph */}
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
             <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
-              <span>Progress Trend</span>
-              <span className="text-emerald-600 font-extrabold">+30%</span>
+              <span>Evaluated Score</span>
+              <span className="text-emerald-600 font-extrabold">{currentSkillScore}%</span>
             </div>
-            <div className="h-14 flex items-end">
-              <svg className="w-full h-full" viewBox="0 0 120 40">
-                <polyline
-                  fill="none"
-                  stroke="#10B981"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  points="10,32 40,24 80,14 110,6"
-                />
-                <circle cx="10" cy="32" r="2.5" fill="#10B981" />
-                <circle cx="40" cy="24" r="2.5" fill="#10B981" />
-                <circle cx="80" cy="14" r="2.5" fill="#10B981" />
-                <circle cx="110" cy="6" r="3" fill="#10B981" />
-              </svg>
+            <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden mt-3">
+              <div
+                className="h-full bg-emerald-500 rounded-full transition-all"
+                style={{ width: `${currentSkillScore}%` }}
+              />
             </div>
-            <div className="flex justify-between text-[9px] text-slate-400 font-semibold px-1">
-              <span>Jan</span>
-              <span>Feb</span>
-              <span>Mar</span>
-              <span>Apr</span>
-            </div>
+            <p className="text-[10px] text-slate-400 pt-1">
+              {skillFeedbacks.length} feedback item(s) tagged with {activeSkill}
+            </p>
           </div>
 
           {/* Common Strengths */}
           <div className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-100 space-y-1.5 text-xs">
             <div className="flex items-center gap-1 font-bold text-emerald-800 text-[11.5px]">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Common Strengths</span>
+              <span>Skill Status</span>
             </div>
-            <ul className="text-[11px] text-slate-600 space-y-1">
-              <li>• Good use of basic sentence structures.</li>
-              <li>• Improved accuracy in verb tenses.</li>
-              <li>• Able to use connectors in longer sentences.</li>
-            </ul>
+            <p className="text-[11px] text-slate-600">
+              {currentSkillScore >= 70
+                ? `Anda mencapai target minimum (70%) pada ${activeSkill}. Pertahankan latihan kontekstual.`
+                : currentSkillScore > 0
+                ? `Skor ${activeSkill} saat ini ${currentSkillScore}%. Fokus pada umpan balik tutor di bawah.`
+                : `Belum ada nilai ${activeSkill} yang masuk. Selesaikan kuis atau ujian untuk melihat progres.`}
+            </p>
           </div>
 
           {/* Areas for Improvement */}
           <div className="p-3 rounded-xl bg-rose-50/50 border border-rose-100 space-y-1.5 text-xs">
             <div className="flex items-center gap-1 font-bold text-rose-800 text-[11.5px]">
               <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
-              <span>Areas for Improvement</span>
+              <span>Recommended Action</span>
             </div>
-            <ul className="text-[11px] text-slate-600 space-y-1">
-              <li>• Subject-verb agreement in complex clauses.</li>
-              <li>• Use of articles (a, an, the).</li>
-              <li>• More varied sentence structures.</li>
-            </ul>
+            <p className="text-[11px] text-slate-600">
+              {currentSkillScore < 70
+                ? `Latih kembali materi ${activeSkill} di LearnSpace dan ajukan pertanyaan ke Eling AI.`
+                : `Lanjutkan ke latihan tingkat lanjut pada ${activeSkill} untuk meningkatkan skor CEFR.`}
+            </p>
           </div>
         </div>
       </div>
@@ -161,23 +184,20 @@ export const FeedbackBySkillView: React.FC = () => {
       <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-2xs space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h4 className="text-sm font-extrabold text-slate-800">
-            Feedback Details
+            Feedback Details ({displayList.length})
           </h4>
 
           <div className="flex items-center gap-2">
             <div className="relative">
-              <select className="appearance-none bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 pr-6 text-xs font-bold text-slate-700 cursor-pointer focus:outline-none">
+              <select
+                value={taskTypeFilter}
+                onChange={(e) => setTaskTypeFilter(e.target.value)}
+                className="appearance-none bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 pr-6 text-xs font-bold text-slate-700 cursor-pointer focus:outline-none"
+              >
                 <option>All Tasks</option>
                 <option>Form-focused Task</option>
                 <option>Quiz</option>
-              </select>
-              <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-
-            <div className="relative">
-              <select className="appearance-none bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1 pr-6 text-xs font-bold text-slate-700 cursor-pointer focus:outline-none">
-                <option>Last 3 Months</option>
-                <option>Last Month</option>
+                <option>Individual Assignment</option>
               </select>
               <ChevronDown className="w-3 h-3 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
@@ -186,71 +206,37 @@ export const FeedbackBySkillView: React.FC = () => {
 
         {/* Rows */}
         <div className="space-y-2.5">
-          <div className="p-3.5 rounded-xl border border-slate-150 hover:border-purple-300 transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-            <div className="space-y-1 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                  Form-focused Task
-                </span>
-                <h5 className="font-bold text-slate-800">Grammar in Context</h5>
-                <span className="px-2 py-0.5 rounded-md font-bold text-[10.5px] bg-emerald-50 text-emerald-700">
-                  8 / 10
-                </span>
-                <span className="text-slate-400 text-[10.5px]">10 Mar 2025</span>
+          {displayList.length === 0 ? (
+            <p className="text-xs text-slate-400 py-4 text-center">
+              Belum ada catatan feedback untuk skill {activeSkill}.
+            </p>
+          ) : (
+            displayList.map((item) => (
+              <div
+                key={item.id}
+                className="p-3.5 rounded-xl border border-slate-150 hover:border-purple-300 transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs"
+              >
+                <div className="space-y-1 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${item.categoryColor}`}>
+                      {item.category}
+                    </span>
+                    <h5 className="font-bold text-slate-800">{item.title}</h5>
+                    <span className="text-slate-400 text-[10.5px]">{item.date}</span>
+                  </div>
+                  <p className="text-slate-600 italic">&ldquo;{item.summary}&rdquo;</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigateTo('assessment')}
+                  className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  <span>View Details</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <p className="text-slate-600 italic">
-                &ldquo;Good use of past tense. Pay attention to subject-verb agreement in negative sentences.&rdquo;
-              </p>
-            </div>
-            <button type="button" onClick={() => navigateTo('assessment')} className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1 cursor-pointer shrink-0">
-              <span>View Details</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="p-3.5 rounded-xl border border-slate-150 hover:border-purple-300 transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-            <div className="space-y-1 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                  Quiz
-                </span>
-                <h5 className="font-bold text-slate-800">Modal Verbs</h5>
-                <span className="px-2 py-0.5 rounded-md font-bold text-[10.5px] bg-emerald-50 text-emerald-700">
-                  7 / 10
-                </span>
-                <span className="text-slate-400 text-[10.5px]">2 Mar 2025</span>
-              </div>
-              <p className="text-slate-600 italic">
-                &ldquo;You can use modal verbs correctly in most cases. Review the use of should and could.&rdquo;
-              </p>
-            </div>
-            <button type="button" onClick={() => navigateTo('assessment')} className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1 cursor-pointer shrink-0">
-              <span>View Details</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="p-3.5 rounded-xl border border-slate-150 hover:border-purple-300 transition-colors flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-            <div className="space-y-1 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200">
-                  Individual Assignment
-                </span>
-                <h5 className="font-bold text-slate-800">Error Correction</h5>
-                <span className="px-2 py-0.5 rounded-md font-bold text-[10.5px] bg-emerald-50 text-emerald-700">
-                  8.5 / 10
-                </span>
-                <span className="text-slate-400 text-[10.5px]">20 Feb 2025</span>
-              </div>
-              <p className="text-slate-600 italic">
-                &ldquo;Well done! You can identify and correct grammatical errors accurately.&rdquo;
-              </p>
-            </div>
-            <button type="button" onClick={() => navigateTo('assessment')} className="text-blue-600 hover:text-blue-700 font-bold flex items-center gap-1 cursor-pointer shrink-0">
-              <span>View Details</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
+            ))
+          )}
         </div>
       </div>
     </div>

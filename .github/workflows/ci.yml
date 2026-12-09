@@ -1,0 +1,112 @@
+name: Elingway CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend Typecheck & Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: VITE_DEMO_MODE=false npm run build
+
+  backend:
+    name: Backend Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - run: npm --prefix server ci
+      - run: npm --prefix server run build
+
+  api-integration-tests:
+    name: API & Security Integration Suite (MySQL 8.4)
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password_2026
+          MYSQL_DATABASE: elingways
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -pci_root_password_2026"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - run: npm --prefix server ci
+
+      - name: Start Backend Server
+        env:
+          NODE_ENV: test
+          PORT: 5001
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: ci_root_password_2026
+          DB_NAME: elingways
+          ENFORCE_RBAC: 'true'
+          JWT_SECRET: ci_test_jwt_secret_key_for_github_actions_only_2026
+          JWT_REFRESH_SECRET: ci_test_refresh_secret_key_for_github_actions_only_2026
+        run: |
+          npm --prefix server start > /tmp/server.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:5001/api/health > /dev/null; then
+              echo "Backend is healthy"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend failed to become healthy:"
+          cat /tmp/server.log
+          exit 1
+
+      - name: Run Integration Tests
+        env:
+          NODE_ENV: test
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: ci_root_password_2026
+          DB_NAME: elingways
+          JWT_SECRET: ci_test_jwt_secret_key_for_github_actions_only_2026
+          JWT_REFRESH_SECRET: ci_test_refresh_secret_key_for_github_actions_only_2026
+          TEST_API_URL: http://127.0.0.1:5001
+        run: npm --prefix server test
+
+      - name: Dump Server Logs on Failure
+        if: failure()
+        run: cat /tmp/server.log || true

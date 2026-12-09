@@ -14,6 +14,13 @@ import { teacherApi } from '../services/teacherApi';
 export const TeacherGradingView: React.FC = () => {
   const {
     submissions,
+    rubrics,
+    activeRubric,
+    selectedRubricId,
+    handleSelectRubric,
+    rubricScores,
+    handleCriterionScoreChange,
+    applyAiRubricSuggestion,
     pendingCount,
     gradedCount,
     statusFilter,
@@ -44,6 +51,9 @@ export const TeacherGradingView: React.FC = () => {
       const res = await teacherApi.generateAiFeedbackDraft(selectedSubmission.id);
       if (res?.success && res.data?.aiFeedbackDraft) {
         setFeedbackInput(res.data.aiFeedbackDraft);
+        if (res.data.rubricId && res.data.suggestedRubricScores) {
+          applyAiRubricSuggestion(res.data.rubricId, res.data.suggestedRubricScores, res.data.suggestedScore);
+        }
       }
     } catch {
       setDownloadError('Failed to generate AI Draft Feedback.');
@@ -261,7 +271,55 @@ export const TeacherGradingView: React.FC = () => {
               )}
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
+              {rubrics.length > 0 && (
+                <div className="p-3 rounded-xl bg-indigo-50/50 border border-indigo-100 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-bold text-indigo-900">
+                      Rubrik CEFR (Opsional)
+                    </label>
+                    <select
+                      value={selectedRubricId}
+                      onChange={(e) => handleSelectRubric(e.target.value)}
+                      className="px-2.5 py-1 rounded-lg border border-indigo-200 bg-white text-xs font-semibold text-slate-700"
+                    >
+                      <option value="">Tanpa Rubrik (Skor Manual)</option>
+                      {rubrics.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.title} ({r.skillCategory} · {r.cefrLevel})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {activeRubric && (
+                    <div className="space-y-2 pt-1">
+                      {activeRubric.criteria.map((c) => {
+                        const val = rubricScores[c.key] ?? 0;
+                        return (
+                          <div key={c.key} className="bg-white p-2.5 rounded-xl border border-indigo-100 space-y-1">
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-bold text-slate-700">{c.label}</span>
+                              <span className="font-extrabold text-indigo-700 tabular-nums">
+                                {val} / {c.maxPoints}
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={c.maxPoints}
+                              value={val}
+                              onChange={(e) => handleCriterionScoreChange(c.key, Number(e.target.value))}
+                              className="w-full accent-indigo-600"
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   Score Input (0 - 100):

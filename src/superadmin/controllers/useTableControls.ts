@@ -82,6 +82,7 @@ export function useTableControls<T>({
     from,
     to,
     total,
+    filteredRows,
     visibleRows,
     selection,
     resetPage: () => setPage(1),

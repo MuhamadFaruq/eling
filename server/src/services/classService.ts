@@ -3,23 +3,38 @@ import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from './auditService.ts';
 
 export const classService = {
-  async getAllClasses(institutionId = 1) {
+  async getAllClasses(institutionId: number | undefined = 1) {
+    const classSql =
+      institutionId !== undefined
+        ? 'SELECT * FROM classes WHERE COALESCE(institution_id, 1) = ? ORDER BY id ASC LIMIT 200'
+        : 'SELECT * FROM classes ORDER BY COALESCE(institution_id, 1) ASC, id ASC LIMIT 500';
     const [rows]: any = await pool.query(
-      'SELECT * FROM classes WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
-      [institutionId]
+      classSql,
+      institutionId !== undefined ? [institutionId] : []
     );
+
+    const learnerSql =
+      institutionId !== undefined
+        ? 'SELECT id, class_id, class_name, program, COALESCE(institution_id, 1) AS institution_id FROM learners WHERE COALESCE(institution_id, 1) = ?'
+        : 'SELECT id, class_id, class_name, program, COALESCE(institution_id, 1) AS institution_id FROM learners';
     const [learnerRows]: any = await pool.query(
-      'SELECT id, class_name, program FROM learners WHERE institution_id = ?',
-      [institutionId]
+      learnerSql,
+      institutionId !== undefined ? [institutionId] : []
     );
 
     return rows.map((c: any) => {
+      const classId = Number(c.id);
+      const classInstId = Number(c.institution_id || 1) || 1;
       const classCode = String(c.class_code || `CLS-${c.id}`);
       const cc = classCode.toLowerCase();
-      const cn = String(c.name || '').toLowerCase();
+      const cn = String(c.name || '').toLowerCase().trim();
 
-      // Count by class name/code only — never by program (that inflated every class).
+      // Count by class_id or class name/code strictly within the same institution — never by program.
       const matchedCount = (learnerRows || []).filter((l: any) => {
+        if (Number(l.institution_id || 1) !== classInstId) return false;
+        if (l.class_id !== null && l.class_id !== undefined && Number(l.class_id) === classId) {
+          return true;
+        }
         const lc = String(l.class_name || '').toLowerCase().trim();
         if (!lc) return false;
         return lc === cn || lc === cc;
@@ -30,6 +45,7 @@ export const classService = {
 
       return {
         id: String(c.id),
+        institutionId: classInstId,
         classCode,
         name: c.name,
         program: c.program,
@@ -92,11 +108,18 @@ export const classService = {
     if (!data.classCode) {
       await pool.query('UPDATE classes SET class_code = ? WHERE id = ?', [classCode, result.insertId]);
     }
-    const [tutorRows]: any = await pool.query(
-      'SELECT email FROM tutors WHERE institution_id = ? AND name = ? LIMIT 1',
-      [institutionId, data.tutor]
-    );
-    const tutorEmail = tutorRows[0]?.email || 'maya@tutor.ush.ac.id';
+    const isPendingTutor =
+      !data.tutor ||
+      String(data.tutor).toLowerCase().includes('pending') ||
+      String(data.tutor).toLowerCase().includes('tba');
+    let tutorEmail = '';
+    if (!isPendingTutor) {
+      const [tutorRows]: any = await pool.query(
+        'SELECT email FROM tutors WHERE COALESCE(institution_id, 1) = ? AND name = ? LIMIT 1',
+        [institutionId, data.tutor]
+      );
+      tutorEmail = String(tutorRows[0]?.email || '').trim();
+    }
 
     await pool.query(
       `INSERT INTO teacher_classes
@@ -208,11 +231,18 @@ export const classService = {
       ]
     );
 
-    const [tutorRows]: any = await pool.query(
-      'SELECT email FROM tutors WHERE institution_id = ? AND name = ? LIMIT 1',
-      [institutionId, nextTutor]
-    );
-    const tutorEmail = tutorRows[0]?.email || 'maya@tutor.ush.ac.id';
+    const isPendingNextTutor =
+      !nextTutor ||
+      String(nextTutor).toLowerCase().includes('pending') ||
+      String(nextTutor).toLowerCase().includes('tba');
+    let tutorEmail = '';
+    if (!isPendingNextTutor) {
+      const [tutorRows]: any = await pool.query(
+        'SELECT email FROM tutors WHERE COALESCE(institution_id, 1) = ? AND name = ? LIMIT 1',
+        [institutionId, nextTutor]
+      );
+      tutorEmail = String(tutorRows[0]?.email || '').trim();
+    }
 
     await pool.query(
       `UPDATE teacher_classes
@@ -220,6 +250,24 @@ export const classService = {
        WHERE institution_id = ? AND (class_code = ? OR class_name = ?)`,
       [nextName, nextProgram, nextDay, nextTime, nextMode, nextCapacity, tutorEmail, nextSkillFocus, nextSkillSet, institutionId, nextCode, prev.name]
     );
+
+    // Cascade class rename/program change to linked learners & teacher_students (single source of truth)
+    if (nextName !== prev.name || nextProgram !== prev.program) {
+      await pool.query(
+        `UPDATE learners
+         SET class_id = ?, class_name = ?, program = ?
+         WHERE COALESCE(institution_id, 1) = ?
+           AND (class_id = ? OR LOWER(TRIM(class_name)) = LOWER(?))`,
+        [Number(id), nextName, nextProgram, institutionId, Number(id), String(prev.name || '').trim()]
+      );
+      await pool.query(
+        `UPDATE teacher_students
+         SET class_code = ?, program = ?
+         WHERE COALESCE(institution_id, 1) = ?
+           AND LOWER(TRIM(class_code)) IN (LOWER(?), LOWER(?))`,
+        [nextName, nextProgram, institutionId, String(prev.name || '').trim(), String(prev.class_code || nextCode).trim()]
+      );
+    }
 
     await pool.query(
       `UPDATE teaching_schedules
@@ -271,54 +319,92 @@ export const classService = {
   },
 
   async updateClassStatus(id: string, status: string, author = 'Admin', institutionId = 1) {
-    await pool.query(
-      'UPDATE classes SET status = ? WHERE id = ? AND institution_id = ?',
-      [status, id, institutionId]
+    const allowedStatuses = new Set(['Scheduled', 'Ongoing', 'Completed']);
+    const normalizedStatus = String(status || '').trim();
+    if (!allowedStatuses.has(normalizedStatus)) {
+      throw ApiError.badRequest(
+        `Invalid class status "${normalizedStatus}". Allowed: Scheduled, Ongoing, Completed.`
+      );
+    }
+
+    const [existing]: any = await pool.query(
+      'SELECT id, name, class_code FROM classes WHERE id = ? AND COALESCE(institution_id, 1) = ? LIMIT 1',
+      [id, institutionId]
     );
-    const classCode = `CLS-${id}`;
-    const mappedSchedStatus =
-      status === 'Ongoing' ? 'Live Now' : status === 'Completed' ? 'Completed' : 'Upcoming';
+    if (!existing.length) {
+      throw ApiError.notFound('Class not found');
+    }
+
     await pool.query(
-      'UPDATE teaching_schedules SET status = ? WHERE class_code = ? AND institution_id = ?',
-      [mappedSchedStatus, classCode, institutionId]
+      'UPDATE classes SET status = ? WHERE id = ? AND COALESCE(institution_id, 1) = ?',
+      [normalizedStatus, id, institutionId]
+    );
+    const classCode = String(existing[0].class_code || `CLS-${id}`);
+    const className = String(existing[0].name || '').trim();
+    const mappedSchedStatus =
+      normalizedStatus === 'Ongoing'
+        ? 'Live Now'
+        : normalizedStatus === 'Completed'
+          ? 'Completed'
+          : 'Upcoming';
+    await pool.query(
+      'UPDATE teaching_schedules SET status = ? WHERE COALESCE(institution_id, 1) = ? AND (class_code = ? OR class_name = ?)',
+      [mappedSchedStatus, institutionId, classCode, className]
     );
 
     await auditService.record({
       action: 'UPDATE',
       resource: 'CLASSES',
-      details: `Updated class ID ${id} status to ${status}`,
+      details: `Updated class ID ${id} (${classCode}) status to ${normalizedStatus}`,
       userName: author,
       institutionId,
     });
 
-    return { id, status };
+    return { id: String(id), status: normalizedStatus };
   },
 
   async deleteClass(id: string, author = 'Admin', institutionId = 1) {
     const [existing]: any = await pool.query(
-      'SELECT name FROM classes WHERE id = ? AND institution_id = ? LIMIT 1',
+      'SELECT id, name, class_code FROM classes WHERE id = ? AND COALESCE(institution_id, 1) = ? LIMIT 1',
       [id, institutionId]
     );
-    const [result]: any = await pool.query('DELETE FROM classes WHERE id = ? AND institution_id = ?', [id, institutionId]);
+    const [result]: any = await pool.query(
+      'DELETE FROM classes WHERE id = ? AND COALESCE(institution_id, 1) = ?',
+      [id, institutionId]
+    );
     if (result.affectedRows === 0) {
       throw ApiError.notFound('Class not found');
     }
 
-    const classCode = `CLS-${id}`;
-    const className = existing[0]?.name || '';
+    const classCode = existing[0]?.class_code || `CLS-${id}`;
+    const className = String(existing[0]?.name || '').trim();
+
+    // Detach any learners pointing to the deleted class so no orphan ghost class remains
     await pool.query(
-      'DELETE FROM teacher_classes WHERE institution_id = ? AND (class_code = ? OR class_name = ?)',
+      `UPDATE learners
+       SET class_id = NULL, class_name = 'Unassigned'
+       WHERE COALESCE(institution_id, 1) = ?
+         AND (
+           class_id = ?
+           OR LOWER(TRIM(class_name)) = LOWER(?)
+           OR LOWER(TRIM(class_name)) = LOWER(?)
+         )`,
+      [institutionId, Number(id), className, classCode]
+    );
+
+    await pool.query(
+      'DELETE FROM teacher_classes WHERE COALESCE(institution_id, 1) = ? AND (class_code = ? OR class_name = ?)',
       [institutionId, classCode, className]
     );
     await pool.query(
-      'DELETE FROM teaching_schedules WHERE institution_id = ? AND (class_code = ? OR class_name = ?)',
+      'DELETE FROM teaching_schedules WHERE COALESCE(institution_id, 1) = ? AND (class_code = ? OR class_name = ?)',
       [institutionId, classCode, className]
     );
 
     await auditService.record({
       action: 'DELETE',
       resource: 'CLASSES',
-      details: `Deleted class ID ${id}`,
+      details: `Deleted class ID ${id} (${className})`,
       userName: author,
       institutionId,
     });

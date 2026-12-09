@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
   FileText,
   Gamepad2,
+  Info,
   LayoutGrid,
   ListFilter,
   Plus,
@@ -27,8 +29,8 @@ import {
 } from './components/assessment/AssessmentSubTabs';
 import {
   BulkScheduleModal,
+  ConfirmDeleteAssessmentModal,
   CreateAssessmentModal,
-  ImportQuestionBankModal,
 } from './components/assessment/AssessmentModals';
 
 interface CategoryVisual {
@@ -109,6 +111,7 @@ export const AssessmentView: React.FC = () => {
     allAssessments,
     assessmentCategories,
     overviewSegments,
+    questionBank,
     recentSubmissions,
     rubrics,
     scoreTrendData,
@@ -118,12 +121,11 @@ export const AssessmentView: React.FC = () => {
     programFilter,
     setProgramFilter,
     programOptions,
+    classOptions,
     sortBy,
     setSortBy,
     searchQuery,
     setSearchQuery,
-    overviewPeriod,
-    setOverviewPeriod,
     trendPeriod,
     setTrendPeriod,
     resetFilters,
@@ -136,16 +138,19 @@ export const AssessmentView: React.FC = () => {
     setPerPage,
     isCreateModalOpen,
     setIsCreateModalOpen,
-    isImportModalOpen,
-    setIsImportModalOpen,
     isBulkScheduleModalOpen,
     setIsBulkScheduleModalOpen,
-    toastMessage,
+    deleteTargetAssessment,
+    setDeleteTargetAssessment,
+    isDeletingAssessment,
+    toast,
     showToast,
     addAssessment,
     updateAssessmentStatus,
-    deleteAssessment,
+    requestDeleteAssessment,
+    confirmDeleteAssessment,
     applyBulkSchedule,
+    verifySubmission,
   } = useAssessment();
 
   const handleOpenCategory = (categoryLabel: string) => {
@@ -175,10 +180,26 @@ export const AssessmentView: React.FC = () => {
   return (
     <div className="p-4 sm:p-5 lg:p-6 bg-[#F8FAFC] relative">
       {/* Feedback Toast */}
-      {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-5 right-5 z-[95] flex items-center gap-2 text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg border ${
+            toast.tone === 'error'
+              ? 'bg-rose-950 text-rose-50 border-rose-800'
+              : toast.tone === 'info'
+                ? 'bg-slate-900 text-white border-slate-700'
+                : 'bg-slate-900 text-white border-slate-800'
+          }`}
+        >
+          {toast.tone === 'error' ? (
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          ) : toast.tone === 'info' ? (
+            <Info className="w-4 h-4 text-blue-400 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span>{toast.message}</span>
         </div>
       )}
 
@@ -192,7 +213,9 @@ export const AssessmentView: React.FC = () => {
           <AssessmentStats stats={stats} />
 
           {/* 3. Navigation Sub-Tabs */}
-          <AssessmentTabs activeTab={activeTab} onChange={setActiveTab} />
+          <div id="assessment-tabs-anchor" className="scroll-mt-4">
+            <AssessmentTabs activeTab={activeTab} onChange={setActiveTab} />
+          </div>
 
           {/* 4. Sub-Tab Content */}
           {activeTab === 'assessment-list' && selectedCategoryCard === null && (
@@ -347,7 +370,7 @@ export const AssessmentView: React.FC = () => {
                 onToggleSelectAll={toggleSelectAll}
                 onToggleSelectRow={toggleSelectRow}
                 onStatusChange={updateAssessmentStatus}
-                onDelete={deleteAssessment}
+                onDelete={requestDeleteAssessment}
                 currentPage={currentPage}
                 onPageChange={setCurrentPage}
                 perPage={perPage}
@@ -356,14 +379,14 @@ export const AssessmentView: React.FC = () => {
             </div>
           )}
 
-          {activeTab === 'question-bank' && <AssessmentQuestionBankTabView />}
+          {activeTab === 'question-bank' && (
+            <AssessmentQuestionBankTabView questions={questionBank} />
+          )}
 
           {activeTab === 'grading-feedback' && (
             <GradingFeedbackTabView
               submissions={recentSubmissions}
-              onApproveScore={(name) =>
-                showToast(`Verified grade submission for ${name}.`)
-              }
+              onVerifySubmission={verifySubmission}
             />
           )}
 
@@ -384,16 +407,20 @@ export const AssessmentView: React.FC = () => {
         <div className="xl:col-span-3">
           <AssessmentRightSidebar
             overviewSegments={overviewSegments}
-            overviewPeriod={overviewPeriod}
-            onOverviewPeriodChange={setOverviewPeriod}
             scoreTrendData={scoreTrendData}
             trendPeriod={trendPeriod}
             onTrendPeriodChange={setTrendPeriod}
             recentSubmissions={recentSubmissions}
             onOpenCreateAssessment={() => setIsCreateModalOpen(true)}
-            onOpenImportBank={() => setIsImportModalOpen(true)}
             onOpenBulkSchedule={() => setIsBulkScheduleModalOpen(true)}
-            onSwitchTab={setActiveTab}
+            onSwitchTab={(tab) => {
+              setActiveTab(tab);
+              requestAnimationFrame(() => {
+                document
+                  .getElementById('assessment-tabs-anchor')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              });
+            }}
           />
         </div>
       </div>
@@ -404,6 +431,7 @@ export const AssessmentView: React.FC = () => {
         onClose={() => setIsCreateModalOpen(false)}
         onCreate={addAssessment}
         programOptions={programOptions}
+        classOptions={classOptions}
         categoryOptions={assessmentCategories}
         defaultType={
           selectedCategoryCard && selectedCategoryCard !== '__ALL__'
@@ -412,19 +440,20 @@ export const AssessmentView: React.FC = () => {
         }
       />
 
-      <ImportQuestionBankModal
-        isOpen={isImportModalOpen}
-        onClose={() => setIsImportModalOpen(false)}
-        onImport={() => {
-          setIsImportModalOpen(false);
-          showToast('Question bank import is not installed. No questions were added.');
+      <ConfirmDeleteAssessmentModal
+        assessment={deleteTargetAssessment}
+        isDeleting={isDeletingAssessment}
+        onClose={() => {
+          if (!isDeletingAssessment) setDeleteTargetAssessment(null);
         }}
+        onConfirm={confirmDeleteAssessment}
       />
 
       <BulkScheduleModal
         isOpen={isBulkScheduleModalOpen}
         onClose={() => setIsBulkScheduleModalOpen(false)}
         selectedCount={selectedIds.length}
+        draftCount={allAssessments.filter((a) => a.status === 'Draft').length}
         onConfirm={applyBulkSchedule}
       />
     </div>

@@ -5,6 +5,7 @@ interface SmfFilterBarProps {
   onProgramChange: (val: string) => void;
   programOptions?: string[];
   selectedClass: string;
+  classOptions?: string[];
   onClassChange: (val: string) => void;
   selectedPeriod: string;
   onPeriodChange: (val: string) => void;
@@ -16,6 +17,7 @@ export const SmfFilterBar: React.FC<SmfFilterBarProps> = ({
   onProgramChange,
   programOptions = ['All Programs'],
   selectedClass,
+  classOptions = ['All Classes'],
   onClassChange,
   selectedPeriod,
   onPeriodChange,
@@ -49,11 +51,11 @@ export const SmfFilterBar: React.FC<SmfFilterBarProps> = ({
           onChange={(e) => onClassChange(e.target.value)}
           className="w-full px-3 py-2 rounded-xl border border-slate-200/80 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
         >
-          <option value="All Classes">All Classes</option>
-          <option value="GE-A1">GE-A1</option>
-          <option value="GE-B1">GE-B1</option>
-          <option value="TOEFL-B1">TOEFL-B1</option>
-          <option value="AE-A2">AE-A2</option>
+          {classOptions.map((cls) => (
+            <option key={cls} value={cls}>
+              {cls}
+            </option>
+          ))}
         </select>
       </div>
 
@@ -66,15 +68,10 @@ export const SmfFilterBar: React.FC<SmfFilterBarProps> = ({
           onChange={(e) => onPeriodChange(e.target.value)}
           className="w-full px-3 py-2 rounded-xl border border-slate-200/80 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
         >
-          <option value="Mar 1, 2025 – Mar 31, 2025">
-            Mar 1, 2025 – Mar 31, 2025
-          </option>
-          <option value="Feb 1, 2025 – Feb 28, 2025">
-            Feb 1, 2025 – Feb 28, 2025
-          </option>
-          <option value="Semester 2 (2024/2025)">
-            Semester 2 (2024/2025)
-          </option>
+          <option value="All Time">All Time</option>
+          <option value="Last 30 Days">Last 30 Days</option>
+          <option value="Last 90 Days">Last 90 Days</option>
+          <option value="This Semester">This Semester</option>
         </select>
       </div>
 

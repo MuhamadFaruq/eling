@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, SlidersHorizontal, Plus, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Plus, RotateCcw, Search, X } from 'lucide-react';
 import { useCourseContent } from '../controllers/useCourseContent';
 import { CourseStatusFilter } from '../models/courseContentModel';
 import { CourseContentHero } from './components/course-content/CourseContentHero';
@@ -14,12 +14,16 @@ import {
   ContentTemplatesTabView,
 } from './components/course-content/CourseContentSubTabs';
 import {
+  ConfirmDeleteCourseModal,
   CreateCourseModal,
+  EditCourseModal,
   UploadMaterialModal,
 } from './components/course-content/CourseContentModals';
 
 export const CourseContentView: React.FC = () => {
   const {
+    isSuperadmin,
+    loading,
     activeTab,
     setActiveTab,
     stats,
@@ -45,9 +49,15 @@ export const CourseContentView: React.FC = () => {
     toggleCategoryFilter,
     isCreateModalOpen,
     setIsCreateModalOpen,
+    editTarget,
+    setEditTarget,
+    deleteTarget,
+    setDeleteTarget,
     isUploadModalOpen,
     setIsUploadModalOpen,
+    toast,
     addCourse,
+    editCourse,
     updateCourseStatus,
     deleteCourse,
     addUpload,
@@ -62,21 +72,43 @@ export const CourseContentView: React.FC = () => {
   ];
 
   return (
-    <div className="p-4 sm:p-5 lg:p-6 bg-[#F8FAFC]">
+    <div className="p-4 sm:p-5 lg:p-6 bg-[#F8FAFC] relative">
+      {/* Feedback Toast */}
+      {toast && (
+        <div
+          role={toast.tone === 'error' ? 'alert' : 'status'}
+          className={`fixed bottom-5 right-5 z-[95] flex items-center gap-2 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xl ${
+            toast.tone === 'error' ? 'bg-rose-600' : 'bg-slate-900'
+          }`}
+        >
+          {toast.tone === 'error' ? (
+            <AlertCircle className="w-4 h-4 text-rose-100 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          )}
+          <span>{toast.message}</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Main Left/Center Column (9 cols) */}
         <div className="xl:col-span-9 space-y-4 min-w-0">
-          {/* 1. Hero Banner with hero_oke.jpg */}
+          {/* 1. Hero Banner */}
           <CourseContentHero />
 
-          {/* PRD RBAC Notice */}
-          <div className="px-4 py-2.5 rounded-xl bg-blue-50/80 border border-blue-200/70 text-[11.5px] text-blue-800 flex items-center justify-between gap-2">
-            <span>
-              <strong>Access Info:</strong> Core Program structures (SHINE, GLORY, TRIUMPH, EXCLUSIVE), Courses, Materials, and Assessments are managed by <strong>Superadmin</strong>. Admins can monitor the course catalog and assist with scheduling &amp; class operations.
-            </span>
-          </div>
+          {/* PRD RBAC Notice (shown to non-Superadmin campus admins) */}
+          {!isSuperadmin && (
+            <div className="px-4 py-2.5 rounded-xl bg-blue-50/80 border border-blue-200/70 text-[11.5px] text-blue-800 flex items-center justify-between gap-2">
+              <span>
+                <strong>Access Info:</strong> Core Program structures (SHINE, GLORY, TRIUMPH,
+                EXCLUSIVE), Courses, Materials, and Assessments are managed by{' '}
+                <strong>Superadmin</strong>. Admins can monitor the course catalog and assist with
+                scheduling &amp; class operations.
+              </span>
+            </div>
+          )}
 
-          {/* 2. Top 5 Stat Cards */}
+          {/* 2. Top Stat Cards */}
           <CourseContentStats stats={stats} />
 
           {/* 3. Navigation Sub-Tabs */}
@@ -104,35 +136,38 @@ export const CourseContentView: React.FC = () => {
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search courses, keywords, or tags.."
+                      placeholder="Search courses, keywords, or tags…"
                       className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50/80 border border-slate-200/80 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:bg-white text-slate-700 placeholder:text-slate-400"
                     />
                   </div>
 
-                  {/* Filter Button */}
+                  {/* Reset Filters Button */}
                   <button
                     type="button"
                     onClick={() => {
                       setStatusFilter('All');
                       setProgramFilter('All Programs');
                       setSearchQuery('');
+                      if (selectedCategory) toggleCategoryFilter(selectedCategory);
                     }}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer transition-colors"
-                    title="Reset filters"
+                    title="Reset all filters"
                   >
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Filter</span>
+                    <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Reset</span>
                   </button>
 
-                  {/* Create Course CTA */}
-                  <button
-                    type="button"
-                    onClick={() => setIsCreateModalOpen(true)}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                    <span>Create Course</span>
-                  </button>
+                  {/* Create Course CTA (Superadmin only per PRD RBAC) */}
+                  {isSuperadmin && (
+                    <button
+                      type="button"
+                      onClick={() => setIsCreateModalOpen(true)}
+                      className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                      <span>Create Course</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -199,14 +234,25 @@ export const CourseContentView: React.FC = () => {
               </div>
 
               {/* 3x3 Courses Grid */}
-              {courses.length > 0 ? (
+              {loading && courses.length === 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
+                  {[1, 2, 3, 4, 5, 6].map((n) => (
+                    <div
+                      key={n}
+                      className="h-44 rounded-2xl bg-slate-100/70 animate-pulse border border-slate-100"
+                    />
+                  ))}
+                </div>
+              ) : courses.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
                   {courses.map((course) => (
                     <CourseCard
                       key={course.id}
                       course={course}
-                      onStatusChange={updateCourseStatus}
-                      onDelete={deleteCourse}
+                      canManage={isSuperadmin}
+                      onEdit={(c) => setEditTarget(c)}
+                      onStatusChange={(id, status) => void updateCourseStatus(id, status)}
+                      onRequestDelete={(c) => setDeleteTarget(c)}
                     />
                   ))}
                 </div>
@@ -250,7 +296,9 @@ export const CourseContentView: React.FC = () => {
           {activeTab === 'content-templates' && (
             <ContentTemplatesTabView
               templates={templates}
-              onUseTemplate={() => setIsCreateModalOpen(true)}
+              onUseTemplate={() => {
+                if (isSuperadmin) setIsCreateModalOpen(true);
+              }}
             />
           )}
         </div>
@@ -262,7 +310,9 @@ export const CourseContentView: React.FC = () => {
             recentUploads={recentUploads}
             selectedCategory={selectedCategory}
             onSelectCategory={toggleCategoryFilter}
-            onOpenCreateCourse={() => setIsCreateModalOpen(true)}
+            onOpenCreateCourse={() => {
+              if (isSuperadmin) setIsCreateModalOpen(true);
+            }}
             onOpenUploadMaterial={() => setIsUploadModalOpen(true)}
             onSwitchTab={setActiveTab}
           />
@@ -272,10 +322,25 @@ export const CourseContentView: React.FC = () => {
       {/* Modals */}
       <CreateCourseModal
         isOpen={isCreateModalOpen}
+        isSuperadmin={isSuperadmin}
         onClose={() => setIsCreateModalOpen(false)}
         onCreate={addCourse}
         programOptions={programOptions}
         categoryOptions={courseCategoryOptions}
+      />
+
+      <EditCourseModal
+        course={editTarget}
+        programOptions={programOptions}
+        categoryOptions={courseCategoryOptions}
+        onClose={() => setEditTarget(null)}
+        onSave={editCourse}
+      />
+
+      <ConfirmDeleteCourseModal
+        course={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={deleteCourse}
       />
 
       <UploadMaterialModal
@@ -286,4 +351,3 @@ export const CourseContentView: React.FC = () => {
     </div>
   );
 };
-

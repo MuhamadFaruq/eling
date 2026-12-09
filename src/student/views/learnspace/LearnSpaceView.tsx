@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { Lock } from 'lucide-react';
 import { useLearnSpace } from '../../controllers/useLearnSpace';
 import { LearnSpaceHero } from './LearnSpaceHero';
 import { LearnSpaceTabs } from './LearnSpaceTabs';
@@ -19,6 +20,8 @@ export const LearnSpaceView: React.FC<LearnSpaceViewProps> = ({
     activeTab,
     setActiveTab,
     unitContents,
+    approvedPrograms,
+    pendingPayments,
     markContentProgress,
     chatInput,
     setChatInput,
@@ -61,6 +64,27 @@ export const LearnSpaceView: React.FC<LearnSpaceViewProps> = ({
       <div className="flex items-center justify-between border-b border-slate-100 pb-2">
         <LearnSpaceTabs activeTab={activeTab} onSelect={handleTabChange} />
       </div>
+
+      {/* Payment Lock / Pending ACC Banner */}
+      {(pendingPayments.length > 0 || (approvedPrograms !== null && approvedPrograms.length === 0)) && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+            <Lock className="w-4 h-4" />
+          </div>
+          <div className="text-xs text-amber-900 space-y-1">
+            <p className="font-extrabold">
+              {pendingPayments.length > 0
+                ? 'Akses Kelas Menunggu ACC Pembayaran'
+                : 'Akses Program LearnSpace Belum Aktif'}
+            </p>
+            <p className="text-amber-800/90 leading-relaxed">
+              {pendingPayments.length > 0
+                ? `Pembayaran untuk program ${pendingPayments.map((p) => p.programName || p.programCode).join(', ')} sedang dalam proses verifikasi oleh Superadmin. Materi unit dan kelas akan otomatis terbuka setelah pembayaran di-ACC.`
+                : 'Akun Anda belum memiliki akses program aktif. Hubungi Admin kampus atau selesaikan pembayaran program untuk membuka materi LearnSpace.'}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* 1. Watch & Explore Tab Content */}
       {activeTab === 'watch-explore' && (

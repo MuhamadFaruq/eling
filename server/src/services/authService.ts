@@ -6,6 +6,7 @@ import { env } from '../config/env.ts';
 import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from './auditService.ts';
 import { invalidateTokenVersionCache } from '../middlewares/auth.ts';
+import { mailService } from './mailService.ts';
 
 function signAccessToken(user: any) {
   return jwt.sign(
@@ -63,17 +64,22 @@ async function issueRefreshToken(user: any): Promise<string> {
   return refreshToken;
 }
 
+// Constant dummy bcrypt hash used to equalize response timing when an email does not exist
+const DUMMY_BCRYPT_HASH = bcrypt.hashSync('elingway_dummy_timing_guard_secret', 12);
+
 export const authService = {
   async login(email: string, pass: string, ipAddress = '127.0.0.1') {
+    const cleanEmail = email.trim().toLowerCase();
     const [rows]: any = await pool.query(
       `SELECT id, name, email, password_hash, role, avatar_url, institution_id, token_version, is_active
        FROM users WHERE email = ? LIMIT 1`,
-      [email]
+      [cleanEmail]
     );
 
     if (rows.length === 0) {
+      await bcrypt.compare(pass, DUMMY_BCRYPT_HASH);
       await auditService.record({
-        userName: email,
+        userName: cleanEmail,
         userRole: 'unknown',
         action: 'LOGIN',
         resource: 'AUTH',
@@ -84,10 +90,6 @@ export const authService = {
     }
 
     const user = rows[0];
-
-    if (!user.is_active) {
-      throw ApiError.forbidden('Your account has been deactivated. Please contact the administrator.');
-    }
 
     const isMatch = await bcrypt.compare(pass, user.password_hash);
     if (!isMatch) {
@@ -102,6 +104,10 @@ export const authService = {
         institutionId: Number(user.institution_id || 1),
       });
       throw ApiError.unauthorized('Invalid email or password');
+    }
+
+    if (!user.is_active) {
+      throw ApiError.forbidden('Your account has been deactivated. Please contact the administrator.');
     }
 
     await pool.query('UPDATE users SET last_login_at = NOW() WHERE id = ?', [user.id]);
@@ -305,14 +311,25 @@ export const authService = {
     }
 
     const user = rows[0];
-    const rawToken = crypto.randomBytes(4).toString('hex').toUpperCase();
+    const rawToken = crypto.randomBytes(32).toString('hex');
     const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
+    await pool.query(
+      'UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL',
+      [user.id]
+    );
     await pool.query(
       `INSERT INTO password_reset_tokens (token_hash, user_id, email, expires_at)
        VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))`,
       [tokenHash, user.id, user.email]
     );
+
+    const mailResult = await mailService.sendPasswordResetEmail({
+      to: user.email,
+      name: user.name,
+      resetToken: rawToken,
+      expiresMinutes: 15,
+    });
 
     await auditService.record({
       userId: user.id,
@@ -320,19 +337,20 @@ export const authService = {
       userRole: user.role,
       action: 'UPDATE',
       resource: 'AUTH_PASSWORD_RESET',
-      details: `Requested password reset token from ${ipAddress}`,
+      details: `Requested password reset token from ${ipAddress} (delivery=${mailResult.provider})`,
       ipAddress,
       institutionId: Number(user.institution_id || 1),
     });
 
     return {
       resetRequested: true,
+      emailSent: mailResult.delivered,
       ...(env.isProduction ? {} : { resetToken: rawToken }),
     };
   },
 
   async resetPassword(rawToken: string, newPassword: string, ipAddress = '127.0.0.1') {
-    const cleanToken = rawToken.trim().toUpperCase();
+    const cleanToken = rawToken.trim().toLowerCase();
     const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
 
     const [rows]: any = await pool.query(

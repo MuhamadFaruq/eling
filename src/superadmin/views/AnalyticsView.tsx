@@ -1,17 +1,20 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   BookOpen,
-  Calendar,
   ChartColumn,
+  CheckCircle2,
   Clock,
   Database,
+  Download,
   FileText,
   GraduationCap,
   Mic,
+  RefreshCw,
   RotateCcw,
-  Server,
   Users,
 } from 'lucide-react';
+import { downloadCsv } from '../../lib/downloadCsv';
 import { LiveGradeReport } from '../../admin/views/components/reports/LiveGradeReport';
 import { adminApi } from '../../admin/services/adminApi';
 import {
@@ -83,31 +86,43 @@ function axisMax(values: number[]) {
 export const AnalyticsView: React.FC = () => {
   const notify = useToast();
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [dateRange, setDateRange] = useState<'6m' | '3m'>('6m');
   const [programFilter, setProgramFilter] = useState('All Programs');
   const [roleFilter, setRoleFilter] = useState('All User Roles');
   const [contentFilter, setContentFilter] = useState('All Content Types');
 
-  useEffect(() => {
-    let active = true;
+  const fetchSummary = useCallback(() => {
+    setLoading(true);
+    setLoadError(null);
     adminApi
       .getAnalyticsSummary()
       .then((res) => {
-        if (!active || !res?.success || !res.data) return;
-        setSummary(res.data);
+        if (res?.success && res.data) {
+          setSummary(res.data);
+        } else {
+          setLoadError(res?.message || 'Could not load analytics summary.');
+        }
       })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
+      .catch((err: unknown) => {
+        setLoadError(err instanceof Error ? err.message : 'Failed to load analytics summary.');
+      })
+      .finally(() => setLoading(false));
   }, []);
 
-  const months = summary?.months?.length
+  useEffect(() => {
+    fetchSummary();
+  }, [fetchSummary]);
+
+  const allMonths = summary?.months?.length
     ? summary.months
     : Array.from({ length: 6 }, (_, index) => {
         const date = new Date();
         date.setMonth(date.getMonth() - (5 - index));
         return { label: date.toLocaleString('en-US', { month: 'short' }), submissions: 0, exams: 0, avgScore: 0 };
       });
+  const months = dateRange === '3m' && allMonths.length > 3 ? allMonths.slice(-3) : allMonths;
 
   const programs = summary?.programsDetail || [];
   const visiblePrograms =
@@ -128,6 +143,7 @@ export const AnalyticsView: React.FC = () => {
   );
 
   const isFiltered =
+    dateRange !== '6m' ||
     programFilter !== 'All Programs' ||
     roleFilter !== 'All User Roles' ||
     contentFilter !== 'All Content Types';
@@ -154,6 +170,15 @@ export const AnalyticsView: React.FC = () => {
     ],
     [programs]
   );
+  const roleOptions = useMemo(() => {
+    const labels = Array.from(
+      new Set((summary?.roles || []).map((item) => roleLabel(item.role)).filter(Boolean))
+    );
+    return [
+      { value: 'All User Roles', label: 'All User Roles' },
+      ...labels.map((label) => ({ value: label, label })),
+    ];
+  }, [summary]);
   const contentOptions = useMemo(
     () => [
       { value: 'All Content Types', label: 'All Content Types' },
@@ -164,6 +189,31 @@ export const AnalyticsView: React.FC = () => {
     ],
     [summary]
   );
+
+  const handleExportSummary = () => {
+    const rows = [
+      ...visiblePrograms.map((p) => [
+        'Program',
+        p.name,
+        String(p.learners),
+        `${p.avgScore}%`,
+        `${p.completion}%`,
+      ]),
+      ...topClasses.map((c) => [
+        'Class',
+        `${c.name} (${c.program})`,
+        String(c.learners),
+        `${c.avgScore}%`,
+        '-',
+      ]),
+    ];
+    downloadCsv(
+      'elingway-analytics-summary.csv',
+      ['Scope', 'Name', 'Learners', 'Average Score', 'Completion Rate'],
+      rows
+    );
+    notify(`Exported ${rows.length} analytics summary row(s) to CSV.`, 'success');
+  };
 
   const contentGroups = contentTypes.length
     ? contentTypes.map((item) => ({
@@ -207,26 +257,38 @@ export const AnalyticsView: React.FC = () => {
         </div>
 
         <div className="xl:col-span-4 bg-white border border-slate-200/70 rounded-2xl p-3 flex flex-col justify-between gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
-          <div className="relative">
-            <Calendar
-              className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none z-10"
-              aria-hidden
-            />
-            <SelectField
-              label="Date Range"
-              hideLabel
-              value="Last 6 months"
-              options={[{ value: 'Last 6 months', label: '    Last 6 months' }]}
-              onChange={() => {}}
-            />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold text-slate-700">Global Filters</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={fetchSummary}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportSummary}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#10B981] hover:bg-emerald-600 text-[11px] font-bold text-white cursor-pointer"
+              >
+                <Download className="w-3 h-3" />
+                <span>Export CSV</span>
+              </button>
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <SelectField
-              label="Institution"
+              label="Date Range"
               hideLabel
-              value="This institution"
-              options={[{ value: 'This institution', label: 'This institution' }]}
-              onChange={() => {}}
+              value={dateRange}
+              options={[
+                { value: '6m', label: 'Last 6 Months' },
+                { value: '3m', label: 'Last 3 Months' },
+              ]}
+              onChange={(v) => setDateRange(v as '6m' | '3m')}
             />
             <SelectField
               label="Program"
@@ -239,12 +301,7 @@ export const AnalyticsView: React.FC = () => {
               label="User Role"
               hideLabel
               value={roleFilter}
-              options={[
-                { value: 'All User Roles', label: 'All User Roles' },
-                { value: 'Students', label: 'Students' },
-                { value: 'Tutors', label: 'Tutors' },
-                { value: 'Admins', label: 'Admins' },
-              ]}
+              options={roleOptions}
               onChange={setRoleFilter}
             />
             <SelectField
@@ -259,6 +316,7 @@ export const AnalyticsView: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                setDateRange('6m');
                 setProgramFilter('All Programs');
                 setRoleFilter('All User Roles');
                 setContentFilter('All Content Types');
@@ -272,6 +330,22 @@ export const AnalyticsView: React.FC = () => {
           )}
         </div>
       </div>
+
+      {loadError && (
+        <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2 text-rose-800 font-semibold">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchSummary}
+            className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       <KpiGrid
         columns={5}
@@ -398,13 +472,13 @@ export const AnalyticsView: React.FC = () => {
           />
         </Panel>
 
-        <Panel title="Saved Totals" className="lg:col-span-3">
+        <Panel title="Grading & Exam Breakdown" className="lg:col-span-3">
           <div className="grid grid-cols-2 gap-2">
             {[
-              { label: 'Users', value: String(summary?.users ?? 0), icon: <Server className="w-3.5 h-3.5" />, tile: 'bg-emerald-50 text-emerald-600' },
-              { label: 'Learners', value: String(summary?.learners ?? 0), icon: <Users className="w-3.5 h-3.5" />, tile: 'bg-violet-50 text-violet-600' },
               { label: 'Graded work', value: String(summary?.gradedSubmissions ?? 0), icon: <Database className="w-3.5 h-3.5" />, tile: 'bg-blue-50 text-blue-600' },
               { label: 'Submitted exams', value: String(summary?.submittedExams ?? 0), icon: <Clock className="w-3.5 h-3.5" />, tile: 'bg-amber-50 text-amber-500' },
+              { label: 'Units completed', value: String(completedTotal), icon: <CheckCircle2 className="w-3.5 h-3.5" />, tile: 'bg-emerald-50 text-emerald-600' },
+              { label: 'Units in progress', value: String(inProgressTotal), icon: <BookOpen className="w-3.5 h-3.5" />, tile: 'bg-violet-50 text-violet-600' },
             ].map((item) => (
               <div key={item.label} className="p-2 rounded-xl bg-slate-50/70 border border-slate-100 flex items-start gap-2 min-w-0">
                 <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${item.tile}`}>

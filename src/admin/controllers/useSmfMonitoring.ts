@@ -10,7 +10,6 @@ import {
   SmfPillarItem,
   SmfStatItem,
   initialSmfDimensions,
-  initialSmfInterventions,
   initialSmfPhases,
   initialSmfPillars,
 } from '../models/smfMonitoringModel';
@@ -29,11 +28,10 @@ export function useSmfMonitoring() {
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
     ...CANONICAL_PROGRAM_FALLBACK,
   ]);
+  const [classOptions, setClassOptions] = useState<string[]>(['All Classes']);
   const [selectedProgram, setSelectedProgram] = useState('All Programs');
   const [selectedClass, setSelectedClass] = useState('All Classes');
-  const [selectedPeriod, setSelectedPeriod] = useState(
-    'Mar 1, 2025 – Mar 31, 2025'
-  );
+  const [selectedPeriod, setSelectedPeriod] = useState('All Time');
 
   // Datasets
   const [pillars] = useState<SmfPillarItem[]>(initialSmfPillars);
@@ -42,9 +40,7 @@ export function useSmfMonitoring() {
     useState<SmfDimensionCardItem[]>(initialSmfDimensions);
   const [insights, setInsights] = useState<SmfInsightItem[]>([]);
   const [alerts, setAlerts] = useState<SmfAlertItem[]>([]);
-  const [interventions, setInterventions] = useState<SmfInterventionItem[]>(
-    initialSmfInterventions
-  );
+  const [interventions, setInterventions] = useState<SmfInterventionItem[]>([]);
   const [liveSmf, setLiveSmf] = useState<{
     atRiskLearners: {
       id: string;
@@ -78,7 +74,7 @@ export function useSmfMonitoring() {
   const [isInterventionModalOpen, setIsInterventionModalOpen] = useState(false);
   const [selectedDimension, setSelectedDimension] =
     useState<SmfDimensionCardItem | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' | 'info' } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -94,21 +90,115 @@ export function useSmfMonitoring() {
         }
       })
       .catch(() => {});
+    adminApi
+      .getClasses()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          const names: string[] = Array.from(
+            new Set<string>(
+              res.data
+                .map((c: any) => String(c.classCode || c.name || '').trim())
+                .filter(Boolean)
+            )
+          ).sort((a, b) => a.localeCompare(b));
+          setClassOptions(['All Classes', ...names]);
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
 
+  const applyLiveSmfData = (data: any) => {
+    const { moelas, fuspoel, oselOse, atRiskLearners, recentReflections, followUps } = data;
+    const risk = Array.isArray(atRiskLearners) ? atRiskLearners : [];
+    const reflections = Array.isArray(recentReflections) ? recentReflections : [];
+    const follow = Array.isArray(followUps) ? followUps : [];
+    setLiveSmf({
+      atRiskLearners: risk,
+      recentReflections: reflections,
+      counts: {
+        moelas: Number(moelas?.recordsCount || 0),
+        fuspoel: Number(fuspoel?.responseCount || 0),
+        oselOse: Number(oselOse?.responseCount || 0),
+      },
+      followUps: follow,
+    });
+    setAlerts(
+      risk.slice(0, 6).map((l: any, idx: number) => ({
+        id: `alert-${l.id || idx}`,
+        text: `${l.name} is at risk (${l.progress}% progress) — ${l.aiRecommendation || 'needs follow-up'}`,
+        severity: 'warning' as const,
+      })),
+    );
+    setInsights(
+      reflections.slice(0, 5).map((r: any, idx: number) => ({
+        id: `ins-${r.id || idx}`,
+        rank: idx + 1,
+        text: `${r.studentName}: ${r.note || r.instrument}`,
+        badgeColor: 'bg-blue-50 text-blue-700',
+      })),
+    );
+    setDimensions([
+      {
+        id: 'live-moelas',
+        code: 'MOELAS',
+        fullTitle: 'Monitoring for Online English Language Assessment Scale (Live DB)',
+        score: Number(moelas?.score ?? 0),
+        delta: `${moelas?.recordsCount ?? 0} records`,
+        color: 'blue',
+        subIndicators: [
+          { label: 'Quiz Analytics', score: Number(((Number(moelas?.quizAnalytics ?? 0) / 100) * 5).toFixed(1)) },
+          { label: 'Test Analytics', score: Number(((Number(moelas?.testAnalytics ?? 0) / 100) * 5).toFixed(1)) },
+          { label: 'Assignment Analytics', score: Number(((Number(moelas?.assignmentAnalytics ?? 0) / 100) * 5).toFixed(1)) },
+          { label: 'Overall Assessment', score: Number(moelas?.score ?? 0) },
+        ],
+      },
+      {
+        id: 'live-fuspoel',
+        code: 'FUSPOEL',
+        fullTitle: 'Feedback, Usefulness, Satisfaction, and Perception (Live Surveys)',
+        score: Number(fuspoel?.score ?? 0),
+        delta: `${fuspoel?.responseCount ?? 0} responses`,
+        color: 'rose',
+        subIndicators: [
+          { label: 'Feedback Quality', score: Number(fuspoel?.feedbackQuality ?? 0) },
+          { label: 'Usefulness', score: Number(fuspoel?.usefulness ?? 0) },
+          { label: 'Satisfaction', score: Number(fuspoel?.satisfaction ?? 0) },
+          { label: 'Perception', score: Number(fuspoel?.perception ?? 0) },
+        ],
+      },
+      {
+        id: 'live-osel',
+        code: 'OSEL-OSE',
+        fullTitle: 'Online Self-Regulated English Learning – Student Engagement (Live)',
+        score: Number(oselOse?.score ?? 0),
+        delta: `${oselOse?.responseCount ?? 0} responses`,
+        color: 'amber',
+        subIndicators: [
+          { label: 'Goal Setting (OSEL)', score: Number(oselOse?.goalSetting ?? 0) },
+          { label: 'Strategy & Reflection', score: Number(oselOse?.strategyReflection ?? 0) },
+          { label: 'Behavioral Engagement', score: Number(oselOse?.behavioralEngagement ?? 0) },
+          { label: 'Cognitive & Emotional', score: Number((((Number(oselOse?.cognitiveEngagement ?? 0) + Number(oselOse?.emotionalEngagement ?? 0)) / 2)).toFixed(1)) },
+        ],
+      },
+    ]);
+  };
+
   useEffect(() => {
     let active = true;
-    adminApi
-      .getSmf()
-      .then((res) => {
-        if (!active || !res.success || !res.data) return;
+    Promise.allSettled([adminApi.getSmf(), adminApi.getSmfLive()]).then(([smfResult, liveResult]) => {
+      if (!active) return;
 
-        if (Array.isArray(res.data.dimensions) && res.data.dimensions.length > 0) {
+      const smfRes = smfResult.status === 'fulfilled' ? smfResult.value : null;
+      const liveRes = liveResult.status === 'fulfilled' ? liveResult.value : null;
+      const hasLiveDimensions = Boolean(liveRes?.success && liveRes.data);
+
+      if (smfRes?.success && smfRes.data) {
+        if (!hasLiveDimensions && Array.isArray(smfRes.data.dimensions) && smfRes.data.dimensions.length > 0) {
           setDimensions((prev) =>
-            res.data.dimensions.map((d: any, idx: number) => {
+            smfRes.data.dimensions.map((d: any, idx: number) => {
               const existing = prev.find((p) => p.code === d.code) || prev[idx];
               const code: SmfDimensionCardItem['code'] =
                 d.code === 'MOELAS' || d.code === 'FUSPOEL' || d.code === 'OSEL-OSE'
@@ -132,10 +222,10 @@ export function useSmfMonitoring() {
           );
         }
 
-        if (Array.isArray(res.data.phases) && res.data.phases.length > 0) {
+        if (Array.isArray(smfRes.data.phases) && smfRes.data.phases.length > 0) {
           setPhases((prev) =>
             prev.map((phase) => {
-              const dbPhase = res.data.phases.find(
+              const dbPhase = smfRes.data.phases.find(
                 (p: any) =>
                   String(p.phaseName || '').toLowerCase() ===
                   phase.name.toLowerCase()
@@ -152,109 +242,33 @@ export function useSmfMonitoring() {
           );
         }
 
-        if (Array.isArray(res.data.interventions) && res.data.interventions.length > 0) {
-          setInterventions((prev) => {
-            const existingIds = new Set(prev.map((i) => i.id));
-            const dbItems = res.data.interventions.filter(
-              (i: SmfInterventionItem) => !existingIds.has(String(i.id))
-            );
-            return [...dbItems, ...prev];
-          });
+        if (Array.isArray(smfRes.data.interventions)) {
+          setInterventions(
+            smfRes.data.interventions.map((i: any) => ({
+              id: String(i.id),
+              title: String(i.title || ''),
+              targetGroup: String(i.targetGroup || ''),
+              phase: String(i.phase || 'Adjustment'),
+              status: (i.status as SmfInterventionItem['status']) || 'Active',
+            }))
+          );
         }
-      })
-      .catch(() => {
-        // Keep initial seed data gracefully on error
-      });
+      }
 
-    adminApi
-      .getSmfLive()
-      .then((res) => {
-        if (!active || !res?.success || !res.data) return;
-        const { moelas, fuspoel, oselOse, atRiskLearners, recentReflections, followUps } = res.data;
-        const risk = Array.isArray(atRiskLearners) ? atRiskLearners : [];
-        const reflections = Array.isArray(recentReflections) ? recentReflections : [];
-        const follow = Array.isArray(followUps) ? followUps : [];
-        setLiveSmf({
-          atRiskLearners: risk,
-          recentReflections: reflections,
-          counts: {
-            moelas: Number(moelas?.recordsCount || 0),
-            fuspoel: Number(fuspoel?.responseCount || 0),
-            oselOse: Number(oselOse?.responseCount || 0),
-          },
-          followUps: follow,
-        });
-        setAlerts(
-          risk.slice(0, 6).map((l, idx) => ({
-            id: `alert-${l.id || idx}`,
-            text: `${l.name} is at risk (${l.progress}% progress) — ${l.aiRecommendation || 'needs follow-up'}`,
-            severity: 'warning' as const,
-          })),
-        );
-        setInsights(
-          reflections.slice(0, 5).map((r, idx) => ({
-            id: `ins-${r.id || idx}`,
-            rank: idx + 1,
-            text: `${r.studentName}: ${r.note || r.instrument}`,
-            badgeColor: 'bg-blue-50 text-blue-700',
-          })),
-        );
-        setDimensions([
-          {
-            id: 'live-moelas',
-            code: 'MOELAS',
-            fullTitle: 'Monitoring for Online English Language Assessment Scale (Live DB)',
-            score: Number(moelas?.score ?? 0),
-            delta: `${moelas?.recordsCount ?? 0} records`,
-            color: 'blue',
-            subIndicators: [
-              { label: 'Quiz Analytics', score: Number(((Number(moelas?.quizAnalytics ?? 0) / 100) * 5).toFixed(1)) },
-              { label: 'Test Analytics', score: Number(((Number(moelas?.testAnalytics ?? 0) / 100) * 5).toFixed(1)) },
-              { label: 'Assignment Analytics', score: Number(((Number(moelas?.assignmentAnalytics ?? 0) / 100) * 5).toFixed(1)) },
-              { label: 'Overall Assessment', score: Number(moelas?.score ?? 0) },
-            ],
-          },
-          {
-            id: 'live-fuspoel',
-            code: 'FUSPOEL',
-            fullTitle: 'Feedback, Usefulness, Satisfaction, and Perception (Live Surveys)',
-            score: Number(fuspoel?.score ?? 0),
-            delta: `${fuspoel?.responseCount ?? 0} responses`,
-            color: 'rose',
-            subIndicators: [
-              { label: 'Feedback Quality', score: Number(fuspoel?.feedbackQuality ?? 0) },
-              { label: 'Usefulness', score: Number(fuspoel?.usefulness ?? 0) },
-              { label: 'Satisfaction', score: Number(fuspoel?.satisfaction ?? 0) },
-              { label: 'Perception', score: Number(fuspoel?.perception ?? 0) },
-            ],
-          },
-          {
-            id: 'live-osel',
-            code: 'OSEL-OSE',
-            fullTitle: 'Online Self-Regulated English Learning – Student Engagement (Live)',
-            score: Number(oselOse?.score ?? 0),
-            delta: `${oselOse?.responseCount ?? 0} responses`,
-            color: 'amber',
-            subIndicators: [
-              { label: 'Goal Setting (OSEL)', score: Number(oselOse?.goalSetting ?? 0) },
-              { label: 'Strategy & Reflection', score: Number(oselOse?.strategyReflection ?? 0) },
-              { label: 'Behavioral Engagement', score: Number(oselOse?.behavioralEngagement ?? 0) },
-              { label: 'Cognitive & Emotional', score: Number((((Number(oselOse?.cognitiveEngagement ?? 0) + Number(oselOse?.emotionalEngagement ?? 0)) / 2)).toFixed(1)) },
-            ],
-          },
-        ]);
-      })
-      .catch(() => {});
+      if (hasLiveDimensions && liveRes?.data) {
+        applyLiveSmfData(liveRes.data);
+      }
+    });
     return () => {
       active = false;
     };
   }, []);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
+  const showToast = (msg: string, tone: 'success' | 'error' | 'info' = 'success') => {
+    setToast({ message: msg, tone });
     setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3000);
+      setToast((prev) => (prev?.message === msg ? null : prev));
+    }, 3200);
   };
 
   const stats = useMemo<SmfStatItem[]>(() => {
@@ -332,9 +346,26 @@ export function useSmfMonitoring() {
   }, [liveSmf]);
 
   const applyFilterBar = () => {
-    showToast(
-      `Applied SMF filter: ${selectedProgram} • ${selectedClass} (${selectedPeriod})`
-    );
+    adminApi
+      .getSmfLive({
+        program: selectedProgram,
+        classCode: selectedClass,
+        period: selectedPeriod,
+      })
+      .then((res) => {
+        if (res?.success && res.data) {
+          applyLiveSmfData(res.data);
+          showToast(
+            `Applied SMF filter: ${selectedProgram} • ${selectedClass} (${selectedPeriod})`,
+            'success'
+          );
+        } else {
+          showToast(res?.message || 'Gagal memuat ulang metrik SMF berdasarkan filter.', 'error');
+        }
+      })
+      .catch(() => {
+        showToast('Gagal memuat ulang metrik SMF berdasarkan filter.', 'error');
+      });
   };
 
   const addIntervention = (
@@ -363,11 +394,14 @@ export function useSmfMonitoring() {
           setInterventions((prev) =>
             prev.map((i) => (i.id === optimisticId ? { ...i, id: String(res.data.id) } : i))
           );
+          showToast(`Intervention "${cleanTitle}" activated and saved to MySQL.`, 'success');
+        } else {
+          throw new Error(res?.message || 'Failed to save intervention');
         }
-        showToast(`Intervention "${cleanTitle}" activated and saved to MySQL.`);
       })
-      .catch(() => {
-        showToast(`Intervention "${cleanTitle}" activated.`);
+      .catch((err: any) => {
+        setInterventions((prev) => prev.filter((i) => i.id !== optimisticId));
+        showToast(err?.message || `Failed to save intervention "${cleanTitle}".`, 'error');
       });
   };
 
@@ -380,6 +414,7 @@ export function useSmfMonitoring() {
     activeTab,
     setActiveTab,
     programOptions,
+    classOptions,
     selectedProgram,
     setSelectedProgram,
     selectedClass,
@@ -404,7 +439,7 @@ export function useSmfMonitoring() {
     setIsInterventionModalOpen,
     selectedDimension,
     setSelectedDimension,
-    toastMessage,
+    toast,
     showToast,
     addIntervention,
   };

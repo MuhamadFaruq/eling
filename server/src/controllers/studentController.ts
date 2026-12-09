@@ -6,6 +6,7 @@ import { asyncHandler } from '../utils/asyncHandler.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
 import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from '../services/auditService.ts';
+import { announcementService } from '../services/announcementService.ts';
 
 function resolveStudentIdentity(req: Request) {
   return {
@@ -13,6 +14,19 @@ function resolveStudentIdentity(req: Request) {
     name: req.user?.name || 'Rina Wijaya',
     institutionId: req.user?.institutionId || 1,
   };
+}
+
+function seededShuffle<T>(items: T[], seed: number): T[] {
+  const arr = [...items];
+  let state = (seed >>> 0) || 1;
+  for (let i = arr.length - 1; i > 0; i--) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    const j = state % (i + 1);
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr;
 }
 
 function isoFromDate(date: Date) {
@@ -277,28 +291,39 @@ export const studentController = {
       [institutionId, email]
     );
 
-    const mapped = rows.map((sub: any) => ({
-      id: String(sub.id),
-      studentName: sub.student_name,
-      studentEmail: sub.student_email,
-      studentAvatar: sub.student_avatar,
-      studentId: sub.student_id_code,
-      classCode: sub.class_code,
-      taskTitle: sub.task_title,
-      taskType: sub.task_type,
-      submittedAt: sub.submitted_at_label,
-      status: sub.status,
-      currentScore: sub.current_score !== null ? Number(sub.current_score) : undefined,
-      maxScore: sub.max_score,
-      notes: sub.notes || undefined,
-      directAnswer: sub.direct_answer || undefined,
-      groupId: sub.group_id ? Number(sub.group_id) : undefined,
-      groupName: sub.group_name || undefined,
-      fileAttachment: sub.file_attachment || undefined,
-      fileId: sub.file_id || undefined,
-      gradedBy: sub.graded_by || undefined,
-      aiFeedbackStatus: sub.ai_feedback_status || 'none',
-    }));
+    const mapped = rows.map((sub: any) => {
+      let rubricScores: Record<string, number> | undefined;
+      if (sub.rubric_scores_json) {
+        try {
+          rubricScores = JSON.parse(sub.rubric_scores_json);
+        } catch {}
+      }
+      return {
+        id: String(sub.id),
+        studentName: sub.student_name,
+        studentEmail: sub.student_email,
+        studentAvatar: sub.student_avatar,
+        studentId: sub.student_id_code,
+        classCode: sub.class_code,
+        taskTitle: sub.task_title,
+        taskType: sub.task_type,
+        submittedAt: sub.submitted_at_label,
+        status: sub.status,
+        currentScore: sub.current_score !== null ? Number(sub.current_score) : undefined,
+        maxScore: sub.max_score,
+        notes: sub.notes || undefined,
+        directAnswer: sub.direct_answer || undefined,
+        groupId: sub.group_id ? Number(sub.group_id) : undefined,
+        groupName: sub.group_name || undefined,
+        rubricId: sub.rubric_id ? Number(sub.rubric_id) : undefined,
+        rubricScores,
+        examSectionId: sub.exam_section_id ? String(sub.exam_section_id) : undefined,
+        fileAttachment: sub.file_attachment || undefined,
+        fileId: sub.file_id || undefined,
+        gradedBy: sub.graded_by || undefined,
+        aiFeedbackStatus: sub.ai_feedback_status || 'none',
+      };
+    });
 
     res.json(ApiResponse.ok(mapped, 'Student submissions retrieved'));
   }),
@@ -430,23 +455,26 @@ export const studentController = {
   saveQuizProgress: asyncHandler(async (req: Request, res: Response) => {
     const { email, institutionId } = resolveStudentIdentity(req);
     const { quizKey } = req.params;
-    const { selectedOption, currentQuestion, score, attemptsUsed } = req.body;
+    const { selectedOption, currentQuestion } = req.body;
 
-    // Server-side authoritative quiz answer grading when selectedOption is submitted
+    // Server-side authoritative quiz answer grading (never trust client-supplied score or attemptsUsed)
     const SERVER_ANSWER_KEYS: Record<string, string> = {
       'unit3-vocab': 'B',
       'unit3-listening': 'A',
       'unit4-grammar': 'C',
     };
     const expectedKey = SERVER_ANSWER_KEYS[quizKey] || 'B';
-    const computedScore =
-      score !== undefined && score !== null
-        ? Number(score)
-        : selectedOption
-        ? String(selectedOption).toUpperCase() === expectedKey
-          ? 100
-          : 70
-        : null;
+    const computedScore = selectedOption
+      ? String(selectedOption).toUpperCase() === expectedKey
+        ? 100
+        : 70
+      : null;
+
+    const [existing]: any = await pool.query(
+      'SELECT attempts_used FROM student_quiz_attempts WHERE institution_id = ? AND student_email = ? AND quiz_key = ? LIMIT 1',
+      [institutionId, email, quizKey]
+    );
+    const nextAttempts = existing.length > 0 ? Number(existing[0].attempts_used || 1) : 1;
 
     await pool.query(
       `INSERT INTO student_quiz_attempts (student_email, quiz_key, selected_option, current_question, score, attempts_used, institution_id)
@@ -454,9 +482,8 @@ export const studentController = {
        ON DUPLICATE KEY UPDATE
          selected_option = VALUES(selected_option),
          current_question = VALUES(current_question),
-         score = COALESCE(VALUES(score), score),
-         attempts_used = COALESCE(VALUES(attempts_used), attempts_used)`,
-      [email, quizKey, selectedOption ?? null, currentQuestion || 1, computedScore, attemptsUsed || 1, institutionId]
+         score = COALESCE(VALUES(score), score)`,
+      [email, quizKey, selectedOption ?? null, currentQuestion || 1, computedScore, nextAttempts, institutionId]
     );
 
     res.json(
@@ -466,7 +493,7 @@ export const studentController = {
           selectedOption: selectedOption ?? null,
           currentQuestion: currentQuestion || 1,
           score: computedScore,
-          attemptsUsed: attemptsUsed || 1,
+          attemptsUsed: nextAttempts,
         },
         'Quiz progress saved'
       )
@@ -765,10 +792,10 @@ export const studentController = {
     );
 
     const [examRows]: any = await pool.query(
-      `SELECT d.updated_at, d.total_score, d.skill_breakdown_json, s.title
+      `SELECT d.id, d.section_id, d.status, d.updated_at, d.total_score, d.skill_breakdown_json, s.title, s.passing_score
        FROM student_exam_drafts d
        LEFT JOIN assessment_sections s ON s.id = d.section_id
-       WHERE d.student_email = ? AND d.institution_id = ? AND d.status = 'submitted'
+       WHERE d.student_email = ? AND d.institution_id = ? AND d.status IN ('submitted', 'graded', 'needs_grading')
        ORDER BY d.updated_at DESC`,
       [email, institutionId]
     );
@@ -817,6 +844,24 @@ export const studentController = {
           score: `${q.score}/100`,
           status: Number(q.score) >= 70 ? 'Passed' : 'Needs Review',
         })),
+      ...examRows.map((e: any) => ({
+        id: `exam-${e.id || e.section_id}`,
+        name: e.title || `Exam Section #${e.section_id}`,
+        type: 'Interactive Exam',
+        date: new Date(e.updated_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+        score:
+          e.status === 'needs_grading'
+            ? e.total_score !== null && e.total_score !== undefined
+              ? `${e.total_score}/100 (Pending Review)`
+              : 'Pending Grading'
+            : `${e.total_score ?? 0}/100`,
+        status:
+          e.status === 'needs_grading'
+            ? 'In Review'
+            : Number(e.total_score ?? 0) >= Number(e.passing_score ?? 70)
+            ? 'Passed'
+            : 'Needs Review',
+      })),
     ];
 
     const skillReport = await buildGradeReport(institutionId, [email]);
@@ -1001,6 +1046,14 @@ export const studentController = {
             approvedCodes.includes(String(r.program_code || '').toUpperCase())
           )
         : [];
+
+    const filteredMaterials =
+      approvedCodes.length > 0
+        ? materials.filter((m: any) => {
+            const mProg = String(m.program || '').toUpperCase();
+            return approvedCodes.some((code: string) => mProg.includes(code));
+          })
+        : [];
     const [progressRows]: any = await pool.query(
       'SELECT content_id, status, quiz_score FROM student_unit_content_progress WHERE institution_id = ? AND student_email = ?',
       [institutionId, email]
@@ -1068,12 +1121,24 @@ export const studentController = {
       thumbnail: c.thumbnail || '/image/hero_laptop.webp',
     }));
 
+    const pendingPayments = (paymentRows || [])
+      .filter((p: any) => String(p.status || '') === 'Pending')
+      .map((p: any) => ({
+        programCode: p.program_code,
+        programName: p.program_name || `${p.program_code} Program`,
+        amount: Number(p.amount || 0),
+        currency: p.currency || 'IDR',
+        status: p.status,
+      }));
+
     res.json(
       ApiResponse.ok(
         {
+          approvedPrograms: approvedCodes,
+          pendingPayments,
           videos,
           unitContents,
-          materials: materials.map((m: any) => ({
+          materials: filteredMaterials.map((m: any) => ({
             id: String(m.id),
             title: m.title,
             program: m.program,
@@ -1098,21 +1163,37 @@ export const studentController = {
     }
     const { status, quizScore } = req.body;
     const [currentRows]: any = await pool.query(
-      'SELECT content_type, unit_number FROM learning_contents WHERE id = ? AND institution_id = ? LIMIT 1',
+      'SELECT program_code, content_type, unit_number FROM learning_contents WHERE id = ? AND institution_id = ? LIMIT 1',
       [contentId, institutionId]
     );
     if (!currentRows.length) throw ApiError.notFound('Unit content not found');
     const current = currentRows[0];
+
+    const [accessRows]: any = await pool.query(
+      'SELECT id FROM student_programs WHERE COALESCE(institution_id, 1) = ? AND LOWER(student_email) = LOWER(?) AND UPPER(program_code) = UPPER(?) LIMIT 1',
+      [institutionId, email, current.program_code]
+    );
+    if (!accessRows.length) {
+      throw ApiError.forbidden('Course access is locked until payment is approved by Superadmin.');
+    }
     const [blocked]: any = await pool.query(
       `SELECT c.id
        FROM learning_contents c
        LEFT JOIN student_unit_content_progress p
          ON p.content_id = c.id AND p.student_email = ? AND p.institution_id = c.institution_id
-       WHERE c.institution_id = ? AND c.status = 'Published' AND c.content_type = ?
+       WHERE c.institution_id = ? AND c.status = 'Published' AND c.program_code = ? AND c.content_type = ?
          AND (c.unit_number < ? OR (c.unit_number = ? AND c.id < ?))
          AND (p.status IS NULL OR p.status <> 'completed')
        LIMIT 1`,
-      [email, institutionId, current.content_type, current.unit_number, current.unit_number, contentId]
+      [
+        email,
+        institutionId,
+        current.program_code,
+        current.content_type,
+        current.unit_number,
+        current.unit_number,
+        contentId,
+      ]
     );
     if (blocked.length) {
       throw ApiError.badRequest('Finish the previous unit before opening this one.');
@@ -1256,13 +1337,26 @@ export const studentController = {
     );
   }),
 
-  // --- Fase 3 PRD: Interactive Exam Runner (Auto-Save Draft, Submit, & 6-Skill Progress) ---
+  // --- Fase 3 PRD: Interactive Exam Runner (Start Attempt, Auto-Save Draft, Submit, & 6-Skill Progress) ---
   getExams: asyncHandler(async (req: Request, res: Response) => {
     const { email, institutionId } = resolveStudentIdentity(req);
-    const [sections]: any = await pool.query(
+    const [enrolledRows]: any = await pool.query(
+      'SELECT program_code FROM student_programs WHERE institution_id = ? AND student_email = ?',
+      [institutionId, email]
+    );
+    const enrolledPrograms = new Set(
+      enrolledRows.map((r: any) => String(r.program_code || '').toUpperCase()).filter(Boolean)
+    );
+
+    const [allSections]: any = await pool.query(
       "SELECT * FROM assessment_sections WHERE institution_id = ? AND status = 'Published' ORDER BY section_order ASC, id ASC LIMIT 100",
       [institutionId]
     );
+    const sections =
+      enrolledPrograms.size > 0
+        ? allSections.filter((s: any) => enrolledPrograms.has(String(s.program_code || '').toUpperCase()))
+        : allSections;
+
     const [questions]: any = await pool.query(
       'SELECT * FROM assessment_questions WHERE institution_id = ? ORDER BY section_id ASC, question_order ASC, id ASC LIMIT 500',
       [institutionId]
@@ -1285,8 +1379,11 @@ export const studentController = {
       draftBySection.set(Number(d.section_id), {
         status: d.status || 'draft',
         answers,
-        totalScore: d.total_score !== null ? Number(d.total_score) : null,
+        totalScore: d.total_score !== null && d.total_score !== undefined ? Number(d.total_score) : null,
         attemptsUsed: Number(d.attempts_used || 0),
+        startedAt: d.started_at ? new Date(d.started_at).toISOString() : null,
+        expiresAt: d.expires_at ? new Date(d.expires_at).toISOString() : null,
+        randomSeed: d.random_seed !== null && d.random_seed !== undefined ? Number(d.random_seed) : null,
         skillBreakdown,
         updatedAt: d.updated_at,
       });
@@ -1316,6 +1413,21 @@ export const studentController = {
       ApiResponse.ok(
         sections.map((s: any) => {
           const d = draftBySection.get(Number(s.id));
+          const seed = d?.randomSeed || Number(s.id) * 9973 + email.length * 31;
+          let secQuestions = [...(bySection.get(Number(s.id)) || [])];
+          if (Boolean(s.shuffle_questions)) {
+            secQuestions = seededShuffle(secQuestions, seed);
+          }
+          if (Boolean(s.shuffle_options)) {
+            secQuestions = secQuestions.map((q) => ({
+              ...q,
+              options:
+                Array.isArray(q.options) && q.options.length > 1
+                  ? seededShuffle(q.options, seed + Number(q.id || 1) * 17)
+                  : q.options,
+            }));
+          }
+
           return {
             id: String(s.id),
             title: s.title,
@@ -1328,8 +1440,11 @@ export const studentController = {
             shuffleQuestions: Boolean(s.shuffle_questions),
             shuffleOptions: Boolean(s.shuffle_options),
             reviewPolicy: s.review_policy || 'full_review',
-            questions: bySection.get(Number(s.id)) || [],
+            deadlineAt: s.deadline_at ? new Date(s.deadline_at).toISOString() : null,
+            questions: secQuestions,
             draftStatus: d?.status || 'draft',
+            startedAt: d?.startedAt || null,
+            expiresAt: d?.expiresAt || null,
             savedAnswers: d?.answers || {},
             totalScore: d?.totalScore ?? null,
             attemptsUsed: d?.attemptsUsed ?? 0,
@@ -1341,12 +1456,121 @@ export const studentController = {
     );
   }),
 
+  startExam: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const sectionId = Number(req.params.sectionId);
+    if (!Number.isFinite(sectionId) || sectionId <= 0) {
+      throw ApiError.badRequest('Invalid sectionId');
+    }
+
+    const [secRows]: any = await pool.query(
+      "SELECT * FROM assessment_sections WHERE id = ? AND institution_id = ? AND status = 'Published' LIMIT 1",
+      [sectionId, institutionId]
+    );
+    if (secRows.length === 0) {
+      throw ApiError.notFound('Exam section not found or not published');
+    }
+    const sec = secRows[0];
+
+    const [enrolledRows]: any = await pool.query(
+      'SELECT program_code FROM student_programs WHERE institution_id = ? AND student_email = ?',
+      [institutionId, email]
+    );
+    if (enrolledRows.length > 0) {
+      const enrolledSet = new Set(enrolledRows.map((r: any) => String(r.program_code || '').toUpperCase()));
+      if (!enrolledSet.has(String(sec.program_code || '').toUpperCase())) {
+        throw ApiError.forbidden('You are not enrolled in the program for this exam section.');
+      }
+    }
+
+    if (sec.navigation_mode === 'sequential') {
+      const [prevSecs]: any = await pool.query(
+        `SELECT s.id FROM assessment_sections s
+         WHERE s.institution_id = ? AND s.status = 'Published' AND s.program_code = ? AND s.section_order < ?`,
+        [institutionId, sec.program_code, Number(sec.section_order || 1)]
+      );
+      if (prevSecs.length > 0) {
+        const prevIds = prevSecs.map((p: any) => Number(p.id));
+        const [donePrev]: any = await pool.query(
+          `SELECT COUNT(*) AS cnt FROM student_exam_drafts
+           WHERE institution_id = ? AND student_email = ? AND section_id IN (?) AND status IN ('submitted', 'needs_grading', 'graded')`,
+          [institutionId, email, prevIds]
+        );
+        if (Number(donePrev[0]?.cnt || 0) < prevIds.length) {
+          throw ApiError.forbidden('Complete the previous exam section before starting this one.');
+        }
+      }
+    }
+
+    const [draftRows]: any = await pool.query(
+      'SELECT attempts_used FROM student_exam_drafts WHERE institution_id = ? AND student_email = ? AND section_id = ? LIMIT 1',
+      [institutionId, email, sectionId]
+    );
+    const prevAttempts = Number(draftRows[0]?.attempts_used || 0);
+    const maxAttempts = Number(sec.max_attempts ?? 3);
+    if (maxAttempts > 0 && prevAttempts >= maxAttempts) {
+      throw ApiError.forbidden(`Maximum attempts (${maxAttempts}) reached for this section.`);
+    }
+
+    const randomSeed = crypto.randomInt(1, 2147483647);
+    const timeLimitMinutes = Number(sec.time_limit_minutes ?? 15);
+    const startedAt = new Date();
+    const expiresAt = timeLimitMinutes > 0 ? new Date(startedAt.getTime() + timeLimitMinutes * 60_000) : null;
+
+    await pool.query(
+      `INSERT INTO student_exam_drafts (student_email, section_id, answers_json, status, started_at, expires_at, random_seed, institution_id)
+       VALUES (?, ?, '{}', 'draft', ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         answers_json = '{}',
+         status = 'draft',
+         started_at = VALUES(started_at),
+         expires_at = VALUES(expires_at),
+         random_seed = VALUES(random_seed)`,
+      [email, sectionId, startedAt, expiresAt, randomSeed, institutionId]
+    );
+
+    res.json(
+      ApiResponse.ok(
+        {
+          sectionId: String(sectionId),
+          status: 'draft',
+          startedAt: startedAt.toISOString(),
+          expiresAt: expiresAt ? expiresAt.toISOString() : null,
+          randomSeed,
+          attemptsUsed: prevAttempts,
+        },
+        'Exam attempt started'
+      )
+    );
+  }),
+
   saveExamDraft: asyncHandler(async (req: Request, res: Response) => {
     const { email, institutionId } = resolveStudentIdentity(req);
     const sectionId = Number(req.params.sectionId);
     if (!Number.isFinite(sectionId) || sectionId <= 0) {
       throw ApiError.badRequest('Invalid sectionId');
     }
+
+    const [secRows]: any = await pool.query(
+      "SELECT id FROM assessment_sections WHERE id = ? AND institution_id = ? AND status = 'Published' LIMIT 1",
+      [sectionId, institutionId]
+    );
+    if (secRows.length === 0) {
+      throw ApiError.notFound('Exam section not found or not published');
+    }
+
+    const [existingDraft]: any = await pool.query(
+      'SELECT status FROM student_exam_drafts WHERE institution_id = ? AND student_email = ? AND section_id = ? LIMIT 1',
+      [institutionId, email, sectionId]
+    );
+    if (
+      existingDraft.length > 0 &&
+      existingDraft[0].status &&
+      existingDraft[0].status !== 'draft'
+    ) {
+      throw ApiError.conflict('This attempt has already been submitted. Start a new attempt to retake.');
+    }
+
     const { answers } = req.body;
     await pool.query(
       `INSERT INTO student_exam_drafts (student_email, section_id, answers_json, status, institution_id)
@@ -1358,7 +1582,7 @@ export const studentController = {
   }),
 
   submitExam: asyncHandler(async (req: Request, res: Response) => {
-    const { email, institutionId } = resolveStudentIdentity(req);
+    const { email, name, institutionId } = resolveStudentIdentity(req);
     const sectionId = Number(req.params.sectionId);
     if (!Number.isFinite(sectionId) || sectionId <= 0) {
       throw ApiError.badRequest('Invalid sectionId');
@@ -1367,15 +1591,50 @@ export const studentController = {
     const answerMap: Record<string, string> = answers || {};
 
     const [secRows]: any = await pool.query(
-      'SELECT max_attempts, passing_score, review_policy FROM assessment_sections WHERE id = ? LIMIT 1',
-      [sectionId]
+      "SELECT id, title, section_order, navigation_mode, program_code, max_attempts, passing_score, review_policy, deadline_at FROM assessment_sections WHERE id = ? AND institution_id = ? AND status = 'Published' LIMIT 1",
+      [sectionId, institutionId]
     );
-    const maxAttempts = Number(secRows[0]?.max_attempts ?? 3);
-    const passingScore = Number(secRows[0]?.passing_score ?? 70);
-    const reviewPolicy = String(secRows[0]?.review_policy || 'full_review');
+    if (secRows.length === 0) {
+      throw ApiError.notFound('Exam section not found or not published');
+    }
+    const sec = secRows[0];
+
+    const [enrolledRows]: any = await pool.query(
+      'SELECT program_code FROM student_programs WHERE institution_id = ? AND student_email = ?',
+      [institutionId, email]
+    );
+    if (enrolledRows.length > 0) {
+      const enrolledSet = new Set(enrolledRows.map((r: any) => String(r.program_code || '').toUpperCase()));
+      if (!enrolledSet.has(String(sec.program_code || '').toUpperCase())) {
+        throw ApiError.forbidden('You are not enrolled in the program for this exam section.');
+      }
+    }
+
+    if (sec.navigation_mode === 'sequential') {
+      const [prevSecs]: any = await pool.query(
+        `SELECT s.id FROM assessment_sections s
+         WHERE s.institution_id = ? AND s.status = 'Published' AND s.program_code = ? AND s.section_order < ?`,
+        [institutionId, sec.program_code, Number(sec.section_order || 1)]
+      );
+      if (prevSecs.length > 0) {
+        const prevIds = prevSecs.map((p: any) => Number(p.id));
+        const [donePrev]: any = await pool.query(
+          `SELECT COUNT(*) AS cnt FROM student_exam_drafts
+           WHERE institution_id = ? AND student_email = ? AND section_id IN (?) AND status IN ('submitted', 'needs_grading', 'graded')`,
+          [institutionId, email, prevIds]
+        );
+        if (Number(donePrev[0]?.cnt || 0) < prevIds.length) {
+          throw ApiError.forbidden('Complete the previous exam section before submitting this one.');
+        }
+      }
+    }
+
+    const maxAttempts = Number(sec.max_attempts ?? 3);
+    const passingScore = Number(sec.passing_score ?? 70);
+    const reviewPolicy = String(sec.review_policy || 'full_review');
 
     const [draftRows]: any = await pool.query(
-      'SELECT attempts_used FROM student_exam_drafts WHERE institution_id = ? AND student_email = ? AND section_id = ? LIMIT 1',
+      'SELECT attempts_used, expires_at FROM student_exam_drafts WHERE institution_id = ? AND student_email = ? AND section_id = ? LIMIT 1',
       [institutionId, email, sectionId]
     );
     const prevAttempts = Number(draftRows[0]?.attempts_used || 0);
@@ -1383,70 +1642,131 @@ export const studentController = {
       throw ApiError.forbidden(`Maximum attempts (${maxAttempts}) reached for this section.`);
     }
 
+    const draftExpiresAt = draftRows[0]?.expires_at ? new Date(draftRows[0].expires_at).getTime() : null;
+    const isLate = Boolean(draftExpiresAt && Date.now() > draftExpiresAt + 15_000);
+
     const [questions]: any = await pool.query(
-      'SELECT * FROM assessment_questions WHERE section_id = ? ORDER BY question_order ASC',
-      [sectionId]
+      'SELECT * FROM assessment_questions WHERE section_id = ? AND institution_id = ? ORDER BY question_order ASC',
+      [sectionId, institutionId]
     );
 
-    let totalEarned = 0;
-    let totalPossible = 0;
+    let objectiveEarned = 0;
+    let objectivePossible = 0;
     const skillBreakdown: Record<string, { earned: number; possible: number }> = {};
     const answerKey: Record<string, string> = {};
+    const subjectiveEntries: string[] = [];
 
     for (const q of questions) {
       const weight = Number(q.weight || 10);
       const skill = String(q.skill_category || 'Grammar');
       if (!skillBreakdown[skill]) skillBreakdown[skill] = { earned: 0, possible: 0 };
-      totalPossible += weight;
-      skillBreakdown[skill].possible += weight;
 
       const userAns = String(answerMap[String(q.id)] || '').trim();
       const expected = String(q.correct_answer || '').trim();
-      if (reviewPolicy === 'full_review' && expected) {
-        answerKey[String(q.id)] = expected;
-      }
+      const isObjective = q.question_type === 'Multiple Choice' || q.question_type === 'Fill in the Blank';
 
-      if (q.question_type === 'Multiple Choice' || q.question_type === 'Fill in the Blank') {
+      if (isObjective) {
+        objectivePossible += weight;
+        skillBreakdown[skill].possible += weight;
+        if (expected) {
+          answerKey[String(q.id)] = expected;
+        }
         if (expected && userAns.toLowerCase() === expected.toLowerCase()) {
-          totalEarned += weight;
+          objectiveEarned += weight;
           skillBreakdown[skill].earned += weight;
         }
-      } else if (userAns.length > 0) {
-        totalEarned += weight;
-        skillBreakdown[skill].earned += weight;
+      } else {
+        skillBreakdown[skill].possible += weight;
+        subjectiveEntries.push(
+          `[Q${q.question_order} · ${q.question_type} · ${skill} · ${weight} pts]\nPrompt: ${q.prompt}\nAnswer: ${userAns || '(No answer submitted)'}`
+        );
       }
     }
 
-    const totalScore = totalPossible > 0 ? Math.round((totalEarned / totalPossible) * 100) : 100;
+    const hasSubjective = subjectiveEntries.length > 0;
+    const finalStatus: 'graded' | 'needs_grading' = hasSubjective ? 'needs_grading' : 'graded';
+    const totalScore =
+      objectivePossible > 0
+        ? Math.round((objectiveEarned / objectivePossible) * 100)
+        : hasSubjective
+        ? null
+        : 100;
     const nextAttempts = prevAttempts + 1;
-    const passed = totalScore >= passingScore;
+    const passed = totalScore !== null ? totalScore >= passingScore : false;
 
     await pool.query(
-      `INSERT INTO student_exam_drafts (student_email, section_id, answers_json, status, total_score, attempts_used, skill_breakdown_json, institution_id)
-       VALUES (?, ?, ?, 'submitted', ?, ?, ?, ?)
+      `INSERT INTO student_exam_drafts (student_email, section_id, answers_json, status, total_score, attempts_used, skill_breakdown_json, expires_at, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
        ON DUPLICATE KEY UPDATE
          answers_json = VALUES(answers_json),
-         status = 'submitted',
+         status = VALUES(status),
          total_score = VALUES(total_score),
          attempts_used = VALUES(attempts_used),
-         skill_breakdown_json = VALUES(skill_breakdown_json)`,
-      [email, sectionId, JSON.stringify(answerMap), totalScore, nextAttempts, JSON.stringify(skillBreakdown), institutionId]
+         skill_breakdown_json = VALUES(skill_breakdown_json),
+         expires_at = NULL`,
+      [
+        email,
+        sectionId,
+        JSON.stringify(answerMap),
+        finalStatus,
+        totalScore,
+        nextAttempts,
+        JSON.stringify(skillBreakdown),
+        institutionId,
+      ]
     );
+
+    // Route subjective exam answers into Teacher Grading Queue (student_submissions)
+    if (hasSubjective) {
+      const [learnerRows]: any = await pool.query(
+        'SELECT learner_id, name, avatar, class_name FROM learners WHERE institution_id = ? AND email = ? LIMIT 1',
+        [institutionId, email]
+      );
+      const learner = learnerRows[0];
+      const classCode = learner?.class_name || sec.program_code || 'GE-A1';
+      await pool.query(
+        `INSERT INTO student_submissions
+         (student_id_code, student_name, student_email, student_avatar, class_code, task_title, task_type, submitted_at_label, status, current_score, max_score, direct_answer, notes, exam_section_id, institution_id)
+         VALUES (?, ?, ?, ?, ?, ?, 'Interactive Exam (Subjective)', 'Baru saja', 'Pending', NULL, 100, ?, ?, ?, ?)`,
+        [
+          learner?.learner_id || 'STU-EXAM',
+          learner?.name || name,
+          email,
+          learner?.avatar || '/image/avatar-rina.png',
+          classCode,
+          `${sec.title} (Attempt #${nextAttempts})`,
+          subjectiveEntries.join('\n\n---\n\n'),
+          isLate ? 'Submitted after time limit (auto-submitted).' : '',
+          sectionId,
+          institutionId,
+        ]
+      );
+    }
+
+    const deadlinePassed = Boolean(sec.deadline_at && Date.now() >= new Date(sec.deadline_at).getTime());
+    const canRevealAnswers =
+      (reviewPolicy === 'full_review' && (maxAttempts === 0 || nextAttempts >= maxAttempts)) ||
+      (reviewPolicy === 'after_deadline' && deadlinePassed);
 
     res.json(
       ApiResponse.ok(
         {
           sectionId: String(sectionId),
-          status: 'submitted',
+          status: finalStatus,
           totalScore,
           passingScore,
           passed,
+          hasSubjective,
+          isLate,
           attemptsUsed: nextAttempts,
+          maxAttempts,
           reviewPolicy,
-          answerKey: reviewPolicy === 'full_review' ? answerKey : undefined,
+          answerKey: canRevealAnswers ? answerKey : undefined,
           skillBreakdown,
         },
-        'Exam submitted and scored successfully'
+        hasSubjective
+          ? 'Exam submitted. Subjective responses have been routed to your teacher for grading.'
+          : 'Exam submitted and scored successfully'
       )
     );
   }),
@@ -1470,27 +1790,93 @@ export const studentController = {
   }),
 
   getAnnouncements: asyncHandler(async (req: Request, res: Response) => {
-    const { institutionId } = resolveStudentIdentity(req);
-    const [rows]: any = await pool.query(
-      `SELECT id, title, content, audience, type, status, publish_date, views_count, created_at
-       FROM announcements
-       WHERE institution_id = ?
-         AND status = 'Published'
-         AND (audience LIKE '%All%' OR audience LIKE '%Learner%' OR audience LIKE '%Student%')
-       ORDER BY id DESC LIMIT 100`,
-      [institutionId]
-    );
-    const mapped = rows.map((a: any, idx: number) => ({
-      id: String(a.id),
-      title: a.title,
-      content: a.content,
-      audience: a.audience || 'All Learners',
-      category: a.type || 'General',
-      publishDate: a.publish_date || (a.created_at ? String(a.created_at).slice(0, 16) : 'Recent'),
-      important: idx < 2 || String(a.type || '').toLowerCase().includes('exam') || String(a.title || '').toLowerCase().includes('exam'),
-      viewsCount: Number(a.views_count || 0),
-    }));
-    res.json(ApiResponse.ok(mapped, 'Student announcements retrieved'));
+    const { email, institutionId } = resolveStudentIdentity(req);
+    let userId = req.user?.id;
+    if (!userId && email) {
+      const [uRows]: any = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [email]
+      );
+      if (uRows[0]) userId = Number(uRows[0].id);
+    }
+    const announcements = await announcementService.listForStudent({
+      studentEmail: email,
+      userId,
+      institutionId,
+    });
+    res.json(ApiResponse.ok(announcements, 'Student announcements retrieved'));
+  }),
+
+  getAnnouncementUnreadCount: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    let userId = req.user?.id;
+    if (!userId && email) {
+      const [uRows]: any = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [email]
+      );
+      if (uRows[0]) userId = Number(uRows[0].id);
+    }
+    const unreadCount = await announcementService.getUnreadCountForStudent({
+      studentEmail: email,
+      userId,
+      institutionId,
+    });
+    res.json(ApiResponse.ok({ unreadCount }, 'Student unread announcement count retrieved'));
+  }),
+
+  markAnnouncementRead: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const annId = Number(req.params.id);
+    if (!Number.isFinite(annId) || annId <= 0) {
+      throw ApiError.badRequest('Invalid announcement ID.');
+    }
+    let userId = req.user?.id;
+    if (!userId && email) {
+      const [uRows]: any = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [email]
+      );
+      if (uRows[0]) userId = Number(uRows[0].id);
+    }
+    if (!userId) {
+      throw ApiError.unauthorized('Unable to resolve student account for read receipt.');
+    }
+    const result = await announcementService.markRead(annId, userId, institutionId, true);
+    res.json(ApiResponse.ok(result, 'Announcement marked as read'));
+  }),
+
+  markAllAnnouncementsRead: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    let userId = req.user?.id;
+    if (!userId && email) {
+      const [uRows]: any = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [email]
+      );
+      if (uRows[0]) userId = Number(uRows[0].id);
+    }
+    if (!userId) {
+      throw ApiError.unauthorized('Unable to resolve student account for read receipts.');
+    }
+
+    let ids: number[] = Array.isArray(req.body?.ids)
+      ? req.body.ids.map((v: any) => Number(v)).filter((n: number) => Number.isFinite(n) && n > 0)
+      : [];
+
+    if (ids.length === 0) {
+      const visible = await announcementService.listForStudent({
+        studentEmail: email,
+        userId,
+        institutionId,
+      });
+      ids = visible
+        .map((a: { id: string }) => Number(a.id))
+        .filter((n: number) => Number.isFinite(n) && n > 0);
+    }
+
+    const result = await announcementService.markAllRead(ids, userId, institutionId, true);
+    res.json(ApiResponse.ok(result, 'All announcements marked as read'));
   }),
 
   getSmfSurveys: asyncHandler(async (req: Request, res: Response) => {
@@ -1507,7 +1893,7 @@ export const studentController = {
       [institutionId, email]
     );
     const [examRows]: any = await pool.query(
-      "SELECT total_score FROM student_exam_drafts WHERE institution_id = ? AND student_email = ? AND status = 'submitted'",
+      "SELECT total_score FROM student_exam_drafts WHERE institution_id = ? AND student_email = ? AND status IN ('submitted', 'graded')",
       [institutionId, email]
     );
     const [subRows]: any = await pool.query(
@@ -1518,11 +1904,24 @@ export const studentController = {
     const avgOf = (vals: number[]) =>
       vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
 
-    const quizAvg = avgOf(quizRows.map((r: any) => Number(r.score || 0)).filter((n: number) => n > 0));
-    const testAvg = avgOf(examRows.map((r: any) => Number(r.total_score || 0)).filter((n: number) => n > 0));
-    const assignmentAvg = avgOf(subRows.map((r: any) => Number(r.current_score || 0)).filter((n: number) => n > 0));
-    const nonZero = [quizAvg, testAvg, assignmentAvg].filter((n) => n > 0);
-    const moelasOverallPct = nonZero.length > 0 ? avgOf(nonZero) : 82;
+    const extractFinite = (rows: any[], field: string) =>
+      rows
+        .map((r: any) => (r[field] !== null && r[field] !== undefined ? Number(r[field]) : NaN))
+        .filter((n: number) => Number.isFinite(n));
+
+    const quizNums = extractFinite(quizRows, 'score');
+    const testNums = extractFinite(examRows, 'total_score');
+    const assignNums = extractFinite(subRows, 'current_score');
+
+    const quizAvg = avgOf(quizNums);
+    const testAvg = avgOf(testNums);
+    const assignmentAvg = avgOf(assignNums);
+
+    const activeAvgs: number[] = [];
+    if (quizNums.length > 0) activeAvgs.push(quizAvg);
+    if (testNums.length > 0) activeAvgs.push(testAvg);
+    if (assignNums.length > 0) activeAvgs.push(assignmentAvg);
+    const moelasOverallPct = activeAvgs.length > 0 ? avgOf(activeAvgs) : 0;
 
     const surveys = surveyRows.map((r: any) => {
       let scores: Record<string, number> = {};
@@ -1543,9 +1942,9 @@ export const studentController = {
       ApiResponse.ok(
         {
           personalMoelas: {
-            quizAvg: quizAvg || 84,
-            testAvg: testAvg || 80,
-            assignmentAvg: assignmentAvg || 86,
+            quizAvg,
+            testAvg,
+            assignmentAvg,
             overallPct: moelasOverallPct,
             overall5Scale: Number(((moelasOverallPct / 100) * 5).toFixed(1)),
           },

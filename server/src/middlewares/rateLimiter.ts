@@ -6,10 +6,12 @@ import { ApiError } from '../utils/ApiError.ts';
 // (prevents shared campus Wi-Fi NAT IPs from throttling hundreds of concurrent learners)
 const apiStore = new MemoryStore();
 const authStore = new MemoryStore();
+const authIpStore = new MemoryStore();
 
 export async function clearRequestCounters() {
   await apiStore.resetAll();
   await authStore.resetAll();
+  await authIpStore.resetAll();
 }
 
 export const apiLimiter = rateLimit({
@@ -31,10 +33,23 @@ export const apiLimiter = rateLimit({
   },
 });
 
+// Auth IP Limiter: prevents password spraying across many different emails from a single IP
+export const authIpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: authIpStore,
+  keyGenerator: (req) => ipKeyGenerator(req.ip || '127.0.0.1'),
+  handler: (req, res, next) => {
+    next(new ApiError(429, 'Too many authentication attempts from this network. Please wait 15 minutes before trying again.'));
+  },
+});
+
 // Auth Limiter: keyed by normalized IP + target email so one failed login doesn't lock out a whole campus NAT
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 25,
+  max: 10,
   standardHeaders: true,
   legacyHeaders: false,
   store: authStore,

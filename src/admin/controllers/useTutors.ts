@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../services/adminApi';
 import {
   CANONICAL_PROGRAM_FALLBACK,
@@ -19,23 +19,62 @@ import {
 export interface NewTutorInput {
   name: string;
   email: string;
+  phone?: string;
   expertisePrimary: string;
   expertiseSecondary: string;
   program: string;
+  availability?: string;
   status: TutorStatus;
+  password?: string;
+  institutionId?: number;
+}
+
+export interface EditTutorInput {
+  name: string;
+  email: string;
+  phone: string;
+  specialization: string;
+  availability: string;
+  status: TutorStatus;
+}
+
+export interface CampusOption {
+  id: number;
+  name: string;
 }
 
 export type TutorStatusTab = 'All' | TutorStatus;
 
+export interface TutorToast {
+  message: string;
+  tone: 'success' | 'error';
+}
+
+function readPortalRole(): string {
+  try {
+    const raw = localStorage.getItem('elingway_user');
+    if (!raw) return 'admin';
+    const parsed = JSON.parse(raw);
+    return String(parsed?.role || 'admin').toLowerCase();
+  } catch {
+    return 'admin';
+  }
+}
+
 export function useTutors() {
+  const isSuperadmin = useMemo(() => readPortalRole() === 'superadmin', []);
+
   const [activeTab, setActiveTab] = useState<TutorsTab>('tutor-list');
+  const [loading, setLoading] = useState(true);
   const [tutors, setTutors] = useState<TutorItem[]>([]);
+  const [campusList, setCampusList] = useState<CampusOption[]>([]);
   const [availableClasses, setAvailableClasses] = useState<
     {
       id: string;
       name: string;
       program: string;
       tutor: string;
+      institutionId?: number;
       scheduleDay?: string;
       scheduleTime?: string;
       mode?: string;
@@ -47,11 +86,12 @@ export function useTutors() {
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
     ...CANONICAL_PROGRAM_FALLBACK,
   ]);
-  const [feedbacks] = useState<TutorFeedbackRecord[]>([]);
-  const [developmentCourses] = useState<TutorDevelopmentCourse[]>([]);
+  const [feedbacks, setFeedbacks] = useState<TutorFeedbackRecord[]>([]);
+  const [developmentCourses, setDevelopmentCourses] = useState<TutorDevelopmentCourse[]>([]);
 
   // Table controls
   const [statusTab, setStatusTab] = useState<TutorStatusTab>('All');
+  const [selectedInstitution, setSelectedInstitution] = useState<string>('All Campuses');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'name' | 'rating' | 'classes'>('name');
 
@@ -73,45 +113,72 @@ export function useTutors() {
 
   // Modals & toast
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<TutorItem | null>(null);
+  const [resetPasswordTarget, setResetPasswordTarget] = useState<TutorItem | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TutorItem | null>(null);
   const [isAnnouncementModalOpen, setIsAnnouncementModalOpen] = useState(false);
   const [isAssignClassModalOpen, setIsAssignClassModalOpen] = useState(false);
+  const [assignPreselectedTutorId, setAssignPreselectedTutorId] = useState<string | null>(null);
   const [isAvailabilityModalOpen, setIsAvailabilityModalOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<TutorToast | null>(null);
 
-  const mapApiTutors = (rows: any[]): TutorItem[] =>
-    rows.map((t: any) => {
+  const showToast = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
+    setToast({ message, tone });
+    window.setTimeout(() => {
+      setToast((prev) => (prev?.message === message ? null : prev));
+    }, 3500);
+  }, []);
+
+  const mapApiTutors = useCallback((rows: any[]): TutorItem[] => {
+    return rows.map((t: any) => {
       const cleanName = String(t.name || 'Tutor');
       const parts = cleanName.split(/\s+/);
       const initials =
         parts.length >= 2
           ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
           : cleanName.slice(0, 2).toUpperCase();
-      const specs = String(t.specialization || 'General English')
+      const rawSpec = String(t.specialization || 'General English').trim();
+      const specs = rawSpec
         .split('&')
         .map((s) => s.trim())
         .filter(Boolean);
       return {
         id: String(t.id),
+        tutorId: t.tutorId ? String(t.tutorId) : undefined,
         name: cleanName,
-        email: t.email || '',
+        email: String(t.email || ''),
+        phone: String(t.phone || '').trim(),
+        specialization: rawSpec,
         avatar: t.avatar,
+        institutionId: t.institutionId ? Number(t.institutionId) : undefined,
+        institutionName: t.institutionName ? String(t.institutionName) : undefined,
         initials,
         initialsBg: 'bg-emerald-100 text-emerald-700',
-        expertise: specs.map((label, idx) => ({
+        expertise: (specs.length > 0 ? specs : ['General English']).map((label, idx) => ({
           label,
           color: idx === 0 ? 'purple' : 'blue',
         })),
-        programs: [specs[0] || 'General English (USH)'],
-        classesThisMonth: t.assignedClasses || 0,
+        programs: [specs[0] || 'General English'],
+        classesThisMonth: Number(t.assignedClasses || 0),
         rating: Number(t.rating || 5.0),
         status: (t.status as TutorStatus) || 'Active',
-        availability: 'Mon–Fri, 09:00–17:00',
-        feedbackCount: t.activeLearners || 0,
+        availability: String(t.availability || 'Mon–Fri, 09:00–17:00'),
+        feedbackCount: Number(t.activeLearners || 0),
       };
     });
+  }, []);
+
+  const refreshTutors = useCallback(async () => {
+    const res = await adminApi.getTutors();
+    if (res?.success && Array.isArray(res.data)) {
+      setTutors(mapApiTutors(res.data));
+    }
+  }, [mapApiTutors]);
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+
     adminApi
       .getTutors()
       .then((res) => {
@@ -122,12 +189,31 @@ export function useTutors() {
       .catch((err) => {
         console.error('Failed to load tutors:', err);
         if (active) {
-          showToast('Failed to load tutors from server (ensure backend port 5001 is running).');
+          showToast('Failed to load tutors from server.', 'error');
         }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
 
+    if (isSuperadmin) {
+      adminApi
+        .getLearnerCampusesSummary()
+        .then((res) => {
+          if (active && res?.success && Array.isArray(res.data?.campuses)) {
+            setCampusList(
+              res.data.campuses.map((c: any) => ({
+                id: Number(c.institutionId),
+                name: String(c.name || `Institution #${c.institutionId}`),
+              }))
+            );
+          }
+        })
+        .catch(() => {});
+    }
+
     adminApi
-      .getClasses()
+      .getClasses(undefined, isSuperadmin)
       .then((res) => {
         if (active && res?.success && Array.isArray(res.data)) {
           setAvailableClasses(
@@ -136,6 +222,7 @@ export function useTutors() {
               name: String(c.name || ''),
               program: String(c.program || ''),
               tutor: String(c.tutor || ''),
+              institutionId: c.institutionId ? Number(c.institutionId) : undefined,
               scheduleDay: c.scheduleDay || c.schedule_day || '-',
               scheduleTime: c.scheduleTime || c.schedule_time || '-',
               mode: c.mode || 'Online',
@@ -147,6 +234,7 @@ export function useTutors() {
         }
       })
       .catch(() => {});
+
     adminApi
       .getPrograms()
       .then((res) => {
@@ -155,17 +243,46 @@ export function useTutors() {
         }
       })
       .catch(() => {});
+
+    adminApi
+      .getFeedbacks()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          setFeedbacks(
+            res.data.slice(0, 30).map((f: any, idx: number) => ({
+              id: String(f.id || `tfb-${idx}`),
+              tutorName: String(f.tutorName || f.author || 'Tutor'),
+              program: String(f.program || 'General English'),
+              rating: Number(f.rating || 5),
+              comment: String(f.comment || f.summary || f.feedbackText || ''),
+              date: String(f.date || f.createdAt || 'Recent'),
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+
+    adminApi
+      .getCourses()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          setDevelopmentCourses(
+            res.data.slice(0, 20).map((c: any, idx: number) => ({
+              id: String(c.id || `tcrs-${idx}`),
+              title: String(c.title || 'Course Module'),
+              participantsCount: Number(c.enrolled || c.learnersCount || 0),
+              completionRate: Number(c.completionRate || c.progress || 0),
+              category: String(c.program || c.category || 'Curriculum'),
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+
     return () => {
       active = false;
     };
-  }, []);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3000);
-  };
+  }, [isSuperadmin, mapApiTutors, showToast]);
 
   const programOptions = useMemo(
     () => buildProgramOptions(availablePrograms),
@@ -176,6 +293,28 @@ export function useTutors() {
     const allExp = tutors.flatMap((t) => t.expertise.map((e) => e.label));
     return ['All Expertise', ...Array.from(new Set(allExp))];
   }, [tutors]);
+
+  const institutionOptions = useMemo(() => {
+    const names = Array.from(
+      new Set(
+        tutors
+          .map((t) => String(t.institutionName || '').trim())
+          .filter(Boolean)
+      )
+    ).sort((a, b) => a.localeCompare(b));
+    return ['All Campuses', ...names];
+  }, [tutors]);
+
+  const effectiveCampusOptions = useMemo<CampusOption[]>(() => {
+    if (campusList.length > 0) return campusList;
+    const map = new Map<number, string>();
+    for (const t of tutors) {
+      if (t.institutionId && t.institutionName) {
+        map.set(t.institutionId, t.institutionName);
+      }
+    }
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [campusList, tutors]);
 
   const statusCounts = useMemo(() => {
     const active = tutors.filter((t) => t.status === 'Active').length;
@@ -281,6 +420,12 @@ export function useTutors() {
 
     const filtered = tutors.filter((tutor) => {
       if (statusTab !== 'All' && tutor.status !== statusTab) return false;
+      if (
+        selectedInstitution !== 'All Campuses' &&
+        tutor.institutionName !== selectedInstitution
+      ) {
+        return false;
+      }
       if (appliedStatus !== 'All Status' && tutor.status !== appliedStatus) {
         return false;
       }
@@ -315,6 +460,7 @@ export function useTutors() {
   }, [
     tutors,
     statusTab,
+    selectedInstitution,
     appliedStatus,
     appliedProgram,
     appliedExpertise,
@@ -333,6 +479,7 @@ export function useTutors() {
 
   const clearAllFilters = () => {
     setStatusTab('All');
+    setSelectedInstitution('All Campuses');
     setSearchQuery('');
     setDraftProgram('All Programs');
     setDraftExpertise('All Expertise');
@@ -348,9 +495,12 @@ export function useTutors() {
   const handleTableProgramChange = (program: string) => {
     setDraftProgram(program);
     setAppliedProgram(program);
+    setCurrentPage(1);
   };
 
-  const addTutor = async (input: NewTutorInput) => {
+  const addTutor = async (
+    input: NewTutorInput
+  ): Promise<{ success: boolean; tempPassword?: string; email?: string; message?: string }> => {
     const cleanName = input.name.trim();
     const specialization = [input.expertisePrimary, input.expertiseSecondary]
       .filter(Boolean)
@@ -360,41 +510,154 @@ export function useTutors() {
       const res = await adminApi.createTutor({
         name: cleanName,
         email: input.email.trim(),
-        phone: '-',
+        phone: input.phone?.trim() || '',
         specialization: specialization || input.program,
+        availability: input.availability?.trim() || 'Mon–Fri, 09:00–17:00',
         status: input.status,
+        ...(input.password?.trim() ? { password: input.password.trim() } : {}),
+        ...(input.institutionId ? { institutionId: input.institutionId } : {}),
       });
       if (res?.success) {
-        const listRes = await adminApi.getTutors();
-        if (listRes?.success && Array.isArray(listRes.data)) {
-          setTutors(mapApiTutors(listRes.data));
-        }
-        setIsAddModalOpen(false);
-        showToast(`${cleanName} added to tutor roster.`);
-      } else {
-        showToast(res?.message || 'Failed to add tutor.');
+        await refreshTutors();
+        showToast(`${cleanName} added to tutor roster with login account.`);
+        return {
+          success: true,
+          tempPassword: res.data?.tempPassword,
+          email: res.data?.email || input.email.trim(),
+        };
       }
-    } catch (err: any) {
-      showToast(err?.message || 'Network error adding tutor.');
+      const msg = res?.message || 'Failed to add tutor.';
+      showToast(msg, 'error');
+      return { success: false, message: msg };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Network error adding tutor.';
+      showToast(msg, 'error');
+      return { success: false, message: msg };
     }
   };
 
-  const updateTutorStatus = (id: string, status: TutorStatus) => {
-    setTutors((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, status } : t))
-    );
-    adminApi
-      .updateTutorStatus(id, status)
-      .then(() => showToast(`Tutor status updated to ${status}.`))
-      .catch(() => showToast('Failed to save tutor status to server.'));
+  const editTutor = async (
+    id: string,
+    input: EditTutorInput
+  ): Promise<{ success: boolean; message?: string }> => {
+    try {
+      const res = await adminApi.updateTutor(id, {
+        name: input.name.trim(),
+        email: input.email.trim(),
+        phone: input.phone.trim(),
+        specialization: input.specialization.trim(),
+        availability: input.availability.trim(),
+        status: input.status,
+      });
+      if (res?.success) {
+        await refreshTutors();
+        showToast(
+          res.data?.sessionRevoked
+            ? `${input.name.trim()} updated and active sessions revoked.`
+            : `${input.name.trim()} profile updated.`
+        );
+        return { success: true };
+      }
+      const msg = res?.message || 'Failed to update tutor.';
+      showToast(msg, 'error');
+      return { success: false, message: msg };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to update tutor.';
+      showToast(msg, 'error');
+      return { success: false, message: msg };
+    }
   };
 
-  const deleteTutor = (id: string) => {
+  const saveTutorAvailability = async (
+    id: string,
+    availability: string
+  ): Promise<{ success: boolean; message?: string }> => {
+    const clean = availability.trim() || 'Mon–Fri, 09:00–17:00';
+    const prevTutors = tutors;
+    setTutors((prev) => prev.map((t) => (t.id === id ? { ...t, availability: clean } : t)));
+    try {
+      const res = await adminApi.updateTutor(id, { availability: clean });
+      if (!res?.success) {
+        setTutors(prevTutors);
+        const msg = res?.message || 'Failed to save availability.';
+        showToast(msg, 'error');
+        return { success: false, message: msg };
+      }
+      showToast('Tutor availability updated.');
+      return { success: true };
+    } catch (err: unknown) {
+      setTutors(prevTutors);
+      const msg = err instanceof Error ? err.message : 'Failed to save availability.';
+      showToast(msg, 'error');
+      return { success: false, message: msg };
+    }
+  };
+
+  const resetTutorPassword = async (
+    email: string,
+    mode: 'default' | 'custom',
+    newPassword?: string,
+    institutionId?: number
+  ): Promise<{ success: boolean; tempPassword?: string; message?: string }> => {
+    try {
+      const res = await adminApi.resetTutorPassword({
+        email,
+        mode,
+        ...(mode === 'custom' && newPassword ? { newPassword } : {}),
+        ...(institutionId ? { institutionId } : {}),
+      });
+      if (res?.success) {
+        showToast(`Password reset complete for ${email}.`);
+        return { success: true, tempPassword: res.data?.tempPassword };
+      }
+      const msg = res?.message || 'Failed to reset tutor password.';
+      showToast(msg, 'error');
+      return { success: false, message: msg };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to reset tutor password.';
+      showToast(msg, 'error');
+      return { success: false, message: msg };
+    }
+  };
+
+  const updateTutorStatus = async (id: string, status: TutorStatus) => {
+    const prevTutors = tutors;
+    setTutors((prev) => prev.map((t) => (t.id === id ? { ...t, status } : t)));
+    try {
+      const res = await adminApi.updateTutorStatus(id, status);
+      if (!res?.success) {
+        setTutors(prevTutors);
+        showToast(res?.message || 'Failed to save tutor status.', 'error');
+        return;
+      }
+      showToast(
+        status === 'Inactive'
+          ? 'Tutor deactivated and active sessions revoked.'
+          : `Tutor status updated to ${status}.`
+      );
+    } catch {
+      setTutors(prevTutors);
+      showToast('Failed to save tutor status to server.', 'error');
+    }
+  };
+
+  const deleteTutor = async (id: string): Promise<boolean> => {
+    const prevTutors = tutors;
     setTutors((prev) => prev.filter((t) => t.id !== id));
-    adminApi
-      .deleteTutor(id)
-      .then(() => showToast('Tutor deleted from MySQL.'))
-      .catch(() => showToast('Failed to delete tutor from server.'));
+    try {
+      const res = await adminApi.deleteTutor(id);
+      if (!res?.success) {
+        setTutors(prevTutors);
+        showToast(res?.message || 'Failed to delete tutor.', 'error');
+        return false;
+      }
+      showToast('Tutor and login account permanently removed.');
+      return true;
+    } catch {
+      setTutors(prevTutors);
+      showToast('Failed to delete tutor from server.', 'error');
+      return false;
+    }
   };
 
   const assignTutorToClass = async (tutorId: string, classId: string, note?: string) => {
@@ -415,21 +678,30 @@ export function useTutors() {
           prev.map((c) => (c.id === classId ? { ...c, tutor: assignedName } : c))
         );
         setIsAssignClassModalOpen(false);
+        setAssignPreselectedTutorId(null);
         showToast(`${assignedName} successfully assigned to ${className}.`);
       } else {
-        showToast(res?.message || 'Failed to assign tutor to class.');
+        showToast(res?.message || 'Failed to assign tutor to class.', 'error');
       }
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to connect to server.');
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'Failed to connect to server.', 'error');
     }
   };
 
+  const openAssignClassForTutor = (tutorId?: string) => {
+    setAssignPreselectedTutorId(tutorId ?? null);
+    setIsAssignClassModalOpen(true);
+  };
+
   return {
+    isSuperadmin,
+    loading,
     activeTab,
     setActiveTab,
     stats,
     tutors: filteredTutors,
     allTutors: tutors,
+    campusOptions: effectiveCampusOptions,
     availableClasses,
     summarySegments,
     schedule,
@@ -437,6 +709,9 @@ export function useTutors() {
     developmentCourses,
     statusTab,
     setStatusTab,
+    selectedInstitution,
+    setSelectedInstitution,
+    institutionOptions,
     statusCounts,
     searchQuery,
     setSearchQuery,
@@ -462,18 +737,28 @@ export function useTutors() {
     setPerPage,
     isAddModalOpen,
     setIsAddModalOpen,
+    editTarget,
+    setEditTarget,
+    resetPasswordTarget,
+    setResetPasswordTarget,
+    deleteTarget,
+    setDeleteTarget,
     isAnnouncementModalOpen,
     setIsAnnouncementModalOpen,
     isAssignClassModalOpen,
     setIsAssignClassModalOpen,
+    assignPreselectedTutorId,
+    openAssignClassForTutor,
     isAvailabilityModalOpen,
     setIsAvailabilityModalOpen,
-    toastMessage,
+    toast,
     showToast,
     addTutor,
+    editTutor,
+    saveTutorAvailability,
+    resetTutorPassword,
     updateTutorStatus,
     deleteTutor,
     assignTutorToClass,
   };
 }
-

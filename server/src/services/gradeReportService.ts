@@ -66,7 +66,7 @@ export async function buildGradeReport(
   );
   const [exams]: any = await pool.query(
     `SELECT student_email, total_score, skill_breakdown_json
-     FROM student_exam_drafts WHERE institution_id = ? AND status = 'submitted'`,
+     FROM student_exam_drafts WHERE institution_id = ? AND status IN ('submitted', 'graded')`,
     [institutionId]
   );
   const [roster]: any = await pool.query(
@@ -231,7 +231,11 @@ export function gradeReportToCsv(rows: GradeReportRow[]) {
     'Exam Avg',
     'Overall',
   ];
-  const quote = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const quote = (value: unknown) => {
+    const raw = String(value ?? '');
+    const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${neutralized.replace(/"/g, '""')}"`;
+  };
   const lines = [headers.join(',')];
   for (const row of rows) {
     const bySkill = Object.fromEntries(row.skills.map((skill) => [skill.skill, skill.percentage]));
@@ -318,7 +322,7 @@ export async function buildAnalyticsSummary(institutionId: number) {
   );
   const [examRows]: any = await pool.query(
     `SELECT student_email, updated_at, total_score
-     FROM student_exam_drafts WHERE institution_id = ? AND status = 'submitted'`,
+     FROM student_exam_drafts WHERE institution_id = ? AND status IN ('submitted', 'graded')`,
     [institutionId]
   );
 

@@ -9,6 +9,8 @@ import {
   createMaterialSchema,
   createTeacherProposalSchema,
   createStudentGroupSchema,
+  createTeacherAnnouncementSchema,
+  updateTeacherAnnouncementSchema,
 } from '../validators/lmsValidators.ts';
 
 const router = Router();
@@ -24,6 +26,7 @@ router.patch('/classes/:id/progress', validate({ body: updateClassProgressSchema
 router.get('/schedules', teacherController.getSchedules);
 
 router.get('/submissions', teacherController.getSubmissions);
+router.get('/rubrics', teacherController.getRubrics);
 router.put('/submissions/:id/grade', validate({ body: gradeSubmissionSchema }), teacherController.gradeSubmission);
 router.post('/submissions/:id/ai-draft', teacherController.generateAiFeedbackDraft);
 
@@ -50,5 +53,13 @@ router.get('/attendance', teacherController.getAttendance);
 router.post('/attendance', teacherController.saveAttendance);
 router.get('/discussions', teacherController.getDiscussions);
 router.post('/discussions', teacherController.createDiscussion);
+
+// Teacher Class-Scoped Announcements & Campus Notices
+router.get('/announcements/unread-count', teacherController.getAnnouncementUnreadCount);
+router.get('/announcements', teacherController.getAnnouncements);
+router.post('/announcements', validate({ body: createTeacherAnnouncementSchema }), teacherController.createAnnouncement);
+router.put('/announcements/:id', validate({ body: updateTeacherAnnouncementSchema }), teacherController.updateAnnouncement);
+router.delete('/announcements/:id', teacherController.deleteAnnouncement);
+router.post('/announcements/:id/read', teacherController.markAnnouncementRead);
 
 export default router;

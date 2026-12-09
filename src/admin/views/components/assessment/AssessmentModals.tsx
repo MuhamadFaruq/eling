@@ -1,15 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { X, PlusCircle, UploadCloud, CalendarClock } from 'lucide-react';
-import { AssessmentStatus, AssessmentType } from '../../../models/assessmentModel';
+import { AlertTriangle, X, PlusCircle, CalendarClock } from 'lucide-react';
+import { AdminAssessmentItem, AssessmentStatus, AssessmentType } from '../../../models/assessmentModel';
 import { NewAssessmentInput } from '../../../controllers/useAssessment';
 
 import { CatalogCategoryItem, DEFAULT_CATALOG_CATEGORIES } from '../../../../config/catalogDefaults';
+
+function getTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
 
 interface CreateAssessmentModalProps {
   isOpen: boolean;
   onClose: () => void;
   onCreate: (input: NewAssessmentInput) => void;
   programOptions: string[];
+  classOptions?: string[];
   categoryOptions?: CatalogCategoryItem[];
   defaultType?: AssessmentType;
 }
@@ -19,24 +28,40 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
   onClose,
   onCreate,
   programOptions,
+  classOptions = [],
   categoryOptions = DEFAULT_CATALOG_CATEGORIES.assessmentCategories,
   defaultType,
 }) => {
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [type, setType] = useState<AssessmentType>(defaultType || 'Quiz');
-
-  useEffect(() => {
-    if (isOpen && defaultType) {
-      setType(defaultType);
-    }
-  }, [isOpen, defaultType]);
   const [program, setProgram] = useState(
     programOptions.find((p) => p !== 'All Programs') ?? 'General English'
   );
-  const [classCode, setClassCode] = useState('GE-A1');
-  const [dueDate, setDueDate] = useState('May 12, 2025');
-  const [status, setStatus] = useState<AssessmentStatus>('Draft');
+  const [classCode, setClassCode] = useState('');
+  const [dueDate, setDueDate] = useState(getTodayIso);
+  const [status, setStatus] = useState<AssessmentStatus>('Scheduled');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (defaultType) setType(defaultType);
+    const validPrograms = programOptions.filter((p) => p !== 'All Programs');
+    if (validPrograms.length > 0 && !validPrograms.includes(program)) {
+      setProgram(validPrograms[0]!);
+    }
+    if (!classCode && classOptions.length > 0) {
+      setClassCode(classOptions[0]!);
+    }
+  }, [isOpen, defaultType, programOptions, classOptions]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -48,8 +73,8 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
       subtitle: subtitle.trim(),
       type,
       program,
-      classCode,
-      dueDate,
+      classCode: classCode.trim() || '-',
+      dueDate: dueDate || getTodayIso(),
       status,
     });
     setTitle('');
@@ -57,8 +82,14 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md overflow-hidden">
+    <div
+      className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -85,9 +116,10 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
             <input
               type="text"
               required
+              maxLength={140}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Unit 6 Quiz:"
+              placeholder="e.g. Unit 6 Quiz"
               className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
             />
           </div>
@@ -98,6 +130,7 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
             </label>
             <input
               type="text"
+              maxLength={160}
               value={subtitle}
               onChange={(e) => setSubtitle(e.target.value)}
               placeholder="e.g. Academic Listening Practice"
@@ -149,20 +182,31 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
               </label>
               <input
                 type="text"
+                maxLength={60}
+                list="assessment-class-options"
                 value={classCode}
                 onChange={(e) => setClassCode(e.target.value)}
+                placeholder="e.g. SHINE-A1"
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
               />
+              {classOptions.length > 0 && (
+                <datalist id="assessment-class-options">
+                  {classOptions.map((cls) => (
+                    <option key={cls} value={cls} />
+                  ))}
+                </datalist>
+              )}
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
                 Due Date
               </label>
               <input
-                type="text"
+                type="date"
+                required
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200"
+                className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
               />
             </div>
             <div>
@@ -204,67 +248,64 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
   );
 };
 
-export const ImportQuestionBankModal: React.FC<{
-  isOpen: boolean;
+export const ConfirmDeleteAssessmentModal: React.FC<{
+  assessment: AdminAssessmentItem | null;
+  isDeleting?: boolean;
   onClose: () => void;
-  onImport: () => void;
-}> = ({ isOpen, onClose, onImport }) => {
-  if (!isOpen) return null;
+  onConfirm: () => void;
+}> = ({ assessment, isDeleting = false, onClose, onConfirm }) => {
+  useEffect(() => {
+    if (!assessment) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isDeleting) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [assessment, isDeleting, onClose]);
+
+  if (!assessment) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-md p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <UploadCloud className="w-4 h-4" />
-            </div>
-            <h3 className="text-sm font-extrabold text-slate-800">
-              Import from Question Bank
-            </h3>
+    <div
+      className="fixed inset-0 z-[80] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={() => {
+        if (!isDeleting) onClose();
+      }}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+            <AlertTriangle className="w-4 h-4" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="min-w-0">
+            <h3 className="text-sm font-extrabold text-slate-800">Delete Assessment</h3>
+            <p className="text-xs text-slate-500 mt-1">
+              Are you sure you want to permanently delete{' '}
+              <strong className="text-slate-700">&ldquo;{assessment.title}&rdquo;</strong> (
+              {assessment.program})? This action cannot be undone.
+            </p>
+          </div>
         </div>
 
-        <p className="text-xs text-slate-500">
-          Select question packs to import directly into your active quiz or test builder.
-        </p>
-
-        <div className="space-y-2 text-xs">
-          <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-100">
-            <input type="checkbox" defaultChecked className="accent-blue-600" />
-            <span className="font-bold text-slate-700">
-              Listening Comprehension Set B (15 items)
-            </span>
-          </label>
-          <label className="flex items-center gap-2 p-2.5 rounded-xl border border-slate-100">
-            <input type="checkbox" defaultChecked className="accent-blue-600" />
-            <span className="font-bold text-slate-700">
-              TOEFL Structure &amp; Written Expression (20 items)
-            </span>
-          </label>
-        </div>
-
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
           <button
             type="button"
+            disabled={isDeleting}
             onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="button"
-            onClick={onImport}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white cursor-pointer"
+            disabled={isDeleting}
+            onClick={onConfirm}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-50"
           >
-            Import Selected
+            {isDeleting ? 'Deleting...' : 'Delete Assessment'}
           </button>
         </div>
       </div>
@@ -276,15 +317,33 @@ export const BulkScheduleModal: React.FC<{
   isOpen: boolean;
   onClose: () => void;
   selectedCount: number;
+  draftCount?: number;
   onConfirm: (dateStr: string) => void;
-}> = ({ isOpen, onClose, selectedCount, onConfirm }) => {
-  const [targetDate, setTargetDate] = useState('May 15, 2025');
+}> = ({ isOpen, onClose, selectedCount, draftCount = 0, onConfirm }) => {
+  const [targetDate, setTargetDate] = useState(getTodayIso);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
+  const effectiveCount = selectedCount > 0 ? selectedCount : draftCount;
+
   return (
-    <div className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-sm p-5 space-y-4">
+    <div
+      className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-sm p-5 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
@@ -306,14 +365,17 @@ export const BulkScheduleModal: React.FC<{
         <p className="text-xs text-slate-500">
           {selectedCount > 0
             ? `Schedule ${selectedCount} selected assessment(s) for:`
-            : 'Schedule all Draft assessments for:'}
+            : draftCount > 0
+              ? `Schedule ${draftCount} Draft assessment(s) for:`
+              : 'No assessments are selected and there are currently 0 Draft assessments.'}
         </p>
 
         <input
-          type="text"
+          type="date"
+          required
           value={targetDate}
           onChange={(e) => setTargetDate(e.target.value)}
-          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 font-semibold"
+          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 font-semibold bg-white"
         />
 
         <div className="flex justify-end gap-2">
@@ -326,10 +388,11 @@ export const BulkScheduleModal: React.FC<{
           </button>
           <button
             type="button"
+            disabled={effectiveCount === 0 || !targetDate}
             onClick={() => onConfirm(targetDate)}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white cursor-pointer"
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white cursor-pointer"
           >
-            Schedule All
+            Schedule ({effectiveCount})
           </button>
         </div>
       </div>

@@ -99,38 +99,44 @@ export const DonutChart: React.FC<DonutChartProps> = ({
         </div>
 
         <ul className="flex-1 min-w-0 w-full space-y-1 text-[11px]">
-          {slices.map((s, idx) => {
-            const isHovered = hoveredIdx === idx;
-            return (
-              <li
-                key={s.label}
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                className={`flex items-center justify-between gap-1.5 px-1 py-1 rounded-lg min-w-0 transition-colors cursor-pointer ${
-                  isHovered ? 'bg-slate-100/90' : 'hover:bg-slate-50'
-                }`}
-              >
-                <span className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden text-slate-700">
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 transition-transform duration-200 ${
-                      toneClasses[s.tone].dot
-                    } ${isHovered ? 'scale-125' : ''}`}
-                    aria-hidden
-                  />
-                  <span
-                    title={s.label}
-                    className={`truncate min-w-0 ${isHovered ? 'font-bold text-slate-900' : ''}`}
-                  >
-                    {s.label}
+          {slices.length === 0 ? (
+            <li className="text-slate-400 text-xs py-2 text-center @[265px]:text-left">
+              No distribution data available yet.
+            </li>
+          ) : (
+            slices.map((s, idx) => {
+              const isHovered = hoveredIdx === idx;
+              return (
+                <li
+                  key={s.label}
+                  onMouseEnter={() => setHoveredIdx(idx)}
+                  onMouseLeave={() => setHoveredIdx(null)}
+                  className={`flex items-center justify-between gap-1.5 px-1 py-1 rounded-lg min-w-0 transition-colors cursor-pointer ${
+                    isHovered ? 'bg-slate-100/90' : 'hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 min-w-0 flex-1 overflow-hidden text-slate-700">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 transition-transform duration-200 ${
+                        toneClasses[s.tone].dot
+                      } ${isHovered ? 'scale-125' : ''}`}
+                      aria-hidden
+                    />
+                    <span
+                      title={s.label}
+                      className={`truncate min-w-0 ${isHovered ? 'font-bold text-slate-900' : ''}`}
+                    >
+                      {s.label}
+                    </span>
                   </span>
-                </span>
-                <span className="shrink-0 tabular-nums whitespace-nowrap text-right">
-                  <span className="font-bold text-slate-800">{s.primaryText}</span>
-                  {s.secondaryText && <span className="text-slate-400 ml-1">{s.secondaryText}</span>}
-                </span>
-              </li>
-            );
-          })}
+                  <span className="shrink-0 tabular-nums whitespace-nowrap text-right">
+                    <span className="font-bold text-slate-800">{s.primaryText}</span>
+                    {s.secondaryText && <span className="text-slate-400 ml-1">{s.secondaryText}</span>}
+                  </span>
+                </li>
+              );
+            })
+          )}
         </ul>
       </div>
     </div>
@@ -169,7 +175,20 @@ export const LineChart: React.FC<LineChartProps> = ({
   callout,
 }) => {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const count = series[0]?.values.length ?? 1;
+  const count = series[0]?.values.length ?? 0;
+
+  if (count === 0) {
+    return (
+      <div
+        style={{ minHeight: height }}
+        className="flex flex-col items-center justify-center rounded-xl bg-slate-50/70 border border-dashed border-slate-200 text-xs text-slate-400 font-medium px-4 text-center"
+      >
+        No activity recorded in this window yet.
+      </div>
+    );
+  }
+
+  const safeYMax = Math.max(1, yMax || 4);
   const W = 520;
   const H = height;
   const padL = 36;
@@ -180,7 +199,7 @@ export const LineChart: React.FC<LineChartProps> = ({
   const plotH = H - padT - padB;
 
   const xAt = (i: number) => padL + (count <= 1 ? plotW / 2 : (i / (count - 1)) * plotW);
-  const yAt = (v: number) => padT + plotH - (Math.min(Math.max(v, 0), yMax) / yMax) * plotH;
+  const yAt = (v: number) => padT + plotH - (Math.min(Math.max(v, 0), safeYMax) / safeYMax) * plotH;
 
   const activeIndex = hoverIdx ?? callout?.index ?? null;
 
@@ -219,7 +238,7 @@ export const LineChart: React.FC<LineChartProps> = ({
         >
           {/* Horizontal grid lines & Y labels */}
           {Array.from({ length: ySteps + 1 }, (_, idx) => {
-            const val = Math.round((yMax / ySteps) * idx);
+            const val = Math.round((safeYMax / ySteps) * idx);
             const y = yAt(val);
             return (
               <g key={idx}>
@@ -251,6 +270,7 @@ export const LineChart: React.FC<LineChartProps> = ({
 
           {/* Series */}
           {series.map((s) => {
+            if (s.values.length === 0) return null;
             const pts = s.values.map((v, i) => `${xAt(i)},${yAt(v)}`).join(' ');
             const area = `${padL},${padT + plotH} ${pts} ${xAt(s.values.length - 1)},${padT + plotH}`;
             const color = toneHex[s.tone];

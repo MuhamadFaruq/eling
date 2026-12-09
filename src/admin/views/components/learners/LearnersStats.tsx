@@ -11,9 +11,17 @@ import { LearnerStatItem } from '../../../models/learnersModel';
 
 interface LearnersStatsProps {
   stats: LearnerStatItem[];
+  isLoading?: boolean;
+  activeStatType?: LearnerStatItem['type'] | null;
+  onSelectStat?: (type: LearnerStatItem['type']) => void;
 }
 
-export const LearnersStats: React.FC<LearnersStatsProps> = ({ stats }) => {
+export const LearnersStats: React.FC<LearnersStatsProps> = ({
+  stats,
+  isLoading = false,
+  activeStatType = null,
+  onSelectStat,
+}) => {
   const getIconConfig = (type: LearnerStatItem['type']) => {
     switch (type) {
       case 'total':
@@ -39,16 +47,39 @@ export const LearnersStats: React.FC<LearnersStatsProps> = ({ stats }) => {
     }
   };
 
+  if (isLoading) {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {[0, 1, 2, 3].map((idx) => (
+          <div
+            key={idx}
+            className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs flex items-center gap-3.5 animate-pulse"
+          >
+            <div className="w-11 h-11 rounded-xl bg-slate-100 shrink-0" />
+            <div className="flex-1 space-y-2 min-w-0">
+              <div className="h-3 w-20 bg-slate-100 rounded" />
+              <div className="h-6 w-12 bg-slate-200/80 rounded" />
+              <div className="h-2.5 w-24 bg-slate-100 rounded" />
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
       {stats.map((stat) => {
         const { icon, bg } = getIconConfig(stat.type);
+        const isActive = activeStatType === stat.type;
+        const interactiveClass = onSelectStat
+          ? isActive
+            ? 'border-emerald-300 ring-2 ring-emerald-500/20 bg-emerald-50/20 cursor-pointer text-left'
+            : 'border-slate-100 hover:border-slate-200 hover:shadow-sm cursor-pointer text-left'
+          : 'border-slate-100 hover:shadow-sm';
 
-        return (
-          <div
-            key={stat.id}
-            className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs hover:shadow-sm transition-all flex items-center gap-3.5"
-          >
+        const cardBody = (
+          <>
             <div
               className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${bg}`}
             >
@@ -63,18 +94,46 @@ export const LearnersStats: React.FC<LearnersStatsProps> = ({ stats }) => {
                 {stat.value}
               </span>
               <div
-                className={`mt-1 flex items-center gap-1 text-[10.5px] font-bold ${
-                  stat.isPositive ? 'text-emerald-600' : 'text-rose-600'
+                className={`mt-1 flex items-center gap-1 text-[10.5px] font-semibold ${
+                  stat.trend === 'neutral'
+                    ? 'text-slate-400'
+                    : stat.isPositive
+                      ? 'text-emerald-600 font-bold'
+                      : 'text-rose-600 font-bold'
                 }`}
               >
-                {stat.isPositive ? (
+                {stat.trend === 'up' && (
                   <ArrowUp className="w-3 h-3 stroke-[2.5] shrink-0" />
-                ) : (
+                )}
+                {stat.trend === 'down' && (
                   <ArrowDown className="w-3 h-3 stroke-[2.5] shrink-0" />
                 )}
                 <span className="truncate">{stat.change}</span>
               </div>
             </div>
+          </>
+        );
+
+        if (onSelectStat) {
+          return (
+            <button
+              key={stat.id}
+              type="button"
+              onClick={() => onSelectStat(stat.type)}
+              aria-pressed={isActive}
+              className={`bg-white rounded-2xl border p-4 shadow-xs transition-all flex items-center gap-3.5 w-full ${interactiveClass}`}
+            >
+              {cardBody}
+            </button>
+          );
+        }
+
+        return (
+          <div
+            key={stat.id}
+            className={`bg-white rounded-2xl border p-4 shadow-xs transition-all flex items-center gap-3.5 ${interactiveClass}`}
+          >
+            {cardBody}
           </div>
         );
       })}

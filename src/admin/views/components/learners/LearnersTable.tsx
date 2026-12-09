@@ -1,32 +1,43 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Search,
-  SlidersHorizontal,
-  Plus,
-  Download,
+  RotateCcw,
   MoreVertical,
   CheckCircle2,
   AlertTriangle,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Pencil,
   Trash2,
+  UserX,
+  Users,
+  X,
 } from 'lucide-react';
 import { LearnerItem, LearnerStatus } from '../../../models/learnersModel';
-import { adminApi } from '../../../services/adminApi';
 import { paginateMeta } from '../../../lib/pagination';
 import { TablePagination } from '../TablePagination';
 
+type SortKey = 'name' | 'program' | 'progress' | 'status' | 'lastActive';
+
 interface LearnersTableProps {
   learners: LearnerItem[];
+  isLoading?: boolean;
+  hideSearch?: boolean;
   searchQuery: string;
   onSearchChange: (q: string) => void;
+  hasActiveFilters?: boolean;
   onResetFilters: () => void;
-  onOpenAddLearner: () => void;
-  onOpenImport?: () => void;
-  onExportCsv?: () => void;
+  onOpenAssignClass?: () => void;
+  onBulkStatusChange?: (ids: string[], status: LearnerStatus) => void;
+  onClearSelection?: () => void;
+  showCampusBadge?: boolean;
   selectedIds: string[];
   onToggleSelectAll: () => void;
   onToggleSelectRow: (id: string) => void;
   onStatusChange: (id: string, status: LearnerStatus) => void;
-  onDelete: (id: string) => void;
+  onEditLearner?: (learner: LearnerItem) => void;
+  onRequestDelete: (learner: LearnerItem) => void;
   onSelectLearner?: (learner: LearnerItem) => void;
   currentPage: number;
   onPageChange: (page: number) => void;
@@ -36,17 +47,22 @@ interface LearnersTableProps {
 
 export const LearnersTable: React.FC<LearnersTableProps> = ({
   learners,
+  isLoading = false,
+  hideSearch = false,
   searchQuery,
   onSearchChange,
+  hasActiveFilters = false,
   onResetFilters,
-  onOpenAddLearner,
-  onOpenImport,
-  onExportCsv,
+  onOpenAssignClass,
+  onBulkStatusChange,
+  onClearSelection,
+  showCampusBadge = false,
   selectedIds,
   onToggleSelectAll,
   onToggleSelectRow,
   onStatusChange,
-  onDelete,
+  onEditLearner,
+  onRequestDelete,
   onSelectLearner,
   currentPage,
   onPageChange,
@@ -54,8 +70,80 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
   onPerPageChange,
 }) => {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const { start, end } = paginateMeta(learners.length, currentPage, perPage);
-  const pageRows = learners.slice(start, end);
+  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const openMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (openMenuRef.current && !openMenuRef.current.contains(e.target as Node)) {
+        setOpenMenuId(null);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuId(null);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [openMenuId]);
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      if (sortDir === 'asc') {
+        setSortDir('desc');
+      } else {
+        setSortKey(null);
+        setSortDir('asc');
+      }
+    } else {
+      setSortKey(key);
+      setSortDir(key === 'progress' ? 'desc' : 'asc');
+    }
+    onPageChange(1);
+  };
+
+  const sortedLearners = useMemo(() => {
+    if (!sortKey) return learners;
+    const mult = sortDir === 'asc' ? 1 : -1;
+    const statusOrder: Record<LearnerStatus, number> = { Active: 0, 'At Risk': 1, Inactive: 2 };
+    return [...learners].sort((a, b) => {
+      switch (sortKey) {
+        case 'name':
+          return a.name.localeCompare(b.name) * mult;
+        case 'program':
+          return a.program.localeCompare(b.program) * mult;
+        case 'progress':
+          return (a.progress - b.progress) * mult;
+        case 'status':
+          return (statusOrder[a.status] - statusOrder[b.status]) * mult;
+        case 'lastActive': {
+          const aNever = a.lastActive.toLowerCase().includes('never') ? 1 : 0;
+          const bNever = b.lastActive.toLowerCase().includes('never') ? 1 : 0;
+          if (aNever !== bNever) return (aNever - bNever) * mult;
+          return a.lastActive.localeCompare(b.lastActive) * mult;
+        }
+      }
+    });
+  }, [learners, sortKey, sortDir]);
+
+  const renderSortIcon = (key: SortKey) => {
+    if (sortKey !== key) {
+      return <ArrowUpDown className="w-3 h-3 text-slate-300 group-hover:text-slate-500" />;
+    }
+    return sortDir === 'asc' ? (
+      <ArrowUp className="w-3 h-3 text-emerald-600" />
+    ) : (
+      <ArrowDown className="w-3 h-3 text-emerald-600" />
+    );
+  };
+
+  const { start, end } = paginateMeta(sortedLearners.length, currentPage, perPage);
+  const pageRows = sortedLearners.slice(start, end);
 
   const getProgressBarColor = (progress: number) => {
     if (progress >= 70) return 'bg-[#10B981]';
@@ -79,77 +167,107 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
 
   return (
     <div className="bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-xs space-y-4">
-      {/* Header Controls */}
+      {/* Header Controls — single-source controls (Export lives in Quick Actions sidebar) */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <h2 className="text-sm sm:text-base font-extrabold text-slate-800 tracking-tight">
-            Learner List
+            Learner Roster
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            View detailed information about all learners in your programs.
+            {isLoading
+              ? 'Loading learner roster...'
+              : `Showing ${learners.length} learner(s) matching current filters.`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Search Input */}
-          <div className="relative flex-1 sm:flex-initial min-w-[220px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search learners by name, email, or ID.."
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50/80 border border-slate-200/80 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:bg-white text-slate-700 placeholder:text-slate-400"
-            />
-          </div>
-
-          {/* Filter Reset Button */}
-          <button
-            type="button"
-            onClick={onResetFilters}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer transition-colors"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
-            <span>Filter</span>
-          </button>
-
-          {/* Export CSV Button */}
-          <button
-            type="button"
-            onClick={() => {
-              if (onExportCsv) {
-                onExportCsv();
-              } else {
-                adminApi.downloadLearnersCsv().catch(() => {});
-              }
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer transition-colors"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export CSV</span>
-          </button>
-
-          {onOpenImport && (
-            <button
-              type="button"
-              onClick={onOpenImport}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-bold text-blue-700 cursor-pointer transition-colors"
-            >
-              <span>Import Excel</span>
-            </button>
+          {!hideSearch && (
+            <div className="relative flex-1 sm:flex-initial min-w-[220px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => onSearchChange(e.target.value)}
+                placeholder="Search name, email, ID, or class..."
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50/80 border border-slate-200/80 rounded-xl focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:bg-white text-slate-700 placeholder:text-slate-400"
+              />
+            </div>
           )}
 
-          {/* Add Learner CTA */}
-          <button
-            type="button"
-            onClick={onOpenAddLearner}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Add Learner</span>
-          </button>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-800 cursor-pointer transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Filters</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Contextual Bulk Action Bar */}
+      {selectedIds.length > 0 && (
+        <div className="animate-row-enter flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50/90 border border-amber-200/80 text-xs">
+          <div className="flex items-center gap-2 font-bold text-amber-900">
+            <span className="inline-flex items-center justify-center px-2 py-0.5 rounded-full bg-amber-500 text-white text-[11px]">
+              {selectedIds.length}
+            </span>
+            <span>learner(s) selected</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onOpenAssignClass && (
+              <button
+                type="button"
+                onClick={onOpenAssignClass}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold cursor-pointer transition-colors"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Assign to Class</span>
+              </button>
+            )}
+            {onBulkStatusChange && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onBulkStatusChange(selectedIds, 'Active')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 hover:bg-emerald-50 text-emerald-700 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Mark Active</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onBulkStatusChange(selectedIds, 'At Risk')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>Flag At Risk</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onBulkStatusChange(selectedIds, 'Inactive')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <UserX className="w-3.5 h-3.5" />
+                  <span>Deactivate</span>
+                </button>
+              </>
+            )}
+            {onClearSelection && (
+              <button
+                type="button"
+                onClick={onClearSelection}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-amber-800 hover:bg-amber-100 text-xs font-bold cursor-pointer transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Clear</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Table */}
       <div className="overflow-x-auto">
@@ -165,22 +283,92 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
                   aria-label="Select all learners"
                 />
               </th>
-              <th className="py-2.5 pr-3 font-bold">Name</th>
+              <th className="py-2.5 pr-3 font-bold">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('name')}
+                  className="group inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer"
+                >
+                  <span>Name</span>
+                  {renderSortIcon('name')}
+                </button>
+              </th>
               <th className="py-2.5 px-2 font-bold">Student ID</th>
-              <th className="py-2.5 px-2 font-bold">Program</th>
+              <th className="py-2.5 px-2 font-bold">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('program')}
+                  className="group inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer"
+                >
+                  <span>Program</span>
+                  {renderSortIcon('program')}
+                </button>
+              </th>
               <th className="py-2.5 px-2 font-bold">Class &amp; Teacher</th>
-              <th className="py-2.5 px-2 font-bold">Progress</th>
-              <th className="py-2.5 px-2 font-bold">Status</th>
-              <th className="py-2.5 px-2 font-bold">Last Active</th>
+              <th className="py-2.5 px-2 font-bold">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('progress')}
+                  className="group inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer"
+                >
+                  <span>Progress</span>
+                  {renderSortIcon('progress')}
+                </button>
+              </th>
+              <th className="py-2.5 px-2 font-bold">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('status')}
+                  className="group inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer"
+                >
+                  <span>Status</span>
+                  {renderSortIcon('status')}
+                </button>
+              </th>
+              <th className="py-2.5 px-2 font-bold">
+                <button
+                  type="button"
+                  onClick={() => toggleSort('lastActive')}
+                  className="group inline-flex items-center gap-1 hover:text-slate-800 cursor-pointer"
+                >
+                  <span>Last Active</span>
+                  {renderSortIcon('lastActive')}
+                </button>
+              </th>
               <th className="py-2.5 pl-2 text-right font-bold">Action</th>
             </tr>
           </thead>
 
           <tbody className="divide-y divide-slate-50">
-            {learners.length > 0 ? (
-              pageRows.map((learner) => {
+            {isLoading ? (
+              Array.from({ length: 6 }).map((_, idx) => (
+                <tr key={idx} className="animate-pulse">
+                  <td className="py-3 pr-2">
+                    <div className="w-4 h-4 rounded bg-slate-100" />
+                  </td>
+                  <td className="py-3 pr-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-full bg-slate-100 shrink-0" />
+                      <div className="space-y-1.5">
+                        <div className="h-3 w-28 bg-slate-200/80 rounded" />
+                        <div className="h-2.5 w-36 bg-slate-100 rounded" />
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-3 px-2"><div className="h-3 w-20 bg-slate-100 rounded" /></td>
+                  <td className="py-3 px-2"><div className="h-3 w-24 bg-slate-100 rounded" /></td>
+                  <td className="py-3 px-2"><div className="h-3 w-24 bg-slate-100 rounded" /></td>
+                  <td className="py-3 px-2"><div className="h-2 w-20 bg-slate-100 rounded-full" /></td>
+                  <td className="py-3 px-2"><div className="h-4 w-14 bg-slate-100 rounded" /></td>
+                  <td className="py-3 px-2"><div className="h-3 w-16 bg-slate-100 rounded" /></td>
+                  <td className="py-3 pl-2 text-right"><div className="h-4 w-5 bg-slate-100 rounded ml-auto" /></td>
+                </tr>
+              ))
+            ) : learners.length > 0 ? (
+              pageRows.map((learner, rowIdx) => {
                 const isSelected = selectedIds.includes(learner.id);
                 const isMenuOpen = openMenuId === learner.id;
+                const openUpward = pageRows.length > 2 && rowIdx >= pageRows.length - 2;
 
                 return (
                   <tr
@@ -223,6 +411,11 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
                           <p className="text-[10.5px] text-slate-400 font-medium truncate mt-0.5">
                             {learner.email}
                           </p>
+                          {showCampusBadge && learner.institutionName && (
+                            <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[9.5px] font-bold">
+                              {learner.institutionName}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -287,70 +480,109 @@ export const LearnersTable: React.FC<LearnersTableProps> = ({
                       className="py-2.5 pl-2 text-right relative"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setOpenMenuId(isMenuOpen ? null : learner.id)
-                        }
-                        className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                        aria-label="Learner actions"
+                      <div
+                        ref={isMenuOpen ? openMenuRef : null}
+                        className="relative inline-block"
                       >
-                        <MoreVertical className="w-3.5 h-3.5" />
-                      </button>
-
-                      {isMenuOpen && (
-                        <div
-                          onMouseLeave={() => setOpenMenuId(null)}
-                          className="absolute right-2 top-9 w-36 bg-white rounded-xl shadow-lg border border-slate-100 py-1.5 z-30 text-left"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenMenuId(isMenuOpen ? null : learner.id)
+                          }
+                          aria-expanded={isMenuOpen}
+                          aria-haspopup="menu"
+                          className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                          aria-label={`Actions for ${learner.name}`}
                         >
-                          {onSelectLearner && (
+                          <MoreVertical className="w-3.5 h-3.5" />
+                        </button>
+
+                        {isMenuOpen && (
+                          <div
+                            role="menu"
+                            className={`absolute right-0 w-40 bg-white rounded-xl shadow-lg border border-slate-100 py-1.5 z-30 text-left ${
+                              openUpward ? 'bottom-full mb-1' : 'top-full mt-1'
+                            }`}
+                          >
+                            {onSelectLearner && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  onSelectLearner(learner);
+                                  setOpenMenuId(null);
+                                }}
+                                className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                              >
+                                <span>View Details</span>
+                              </button>
+                            )}
+                            {onEditLearner && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  onEditLearner(learner);
+                                  setOpenMenuId(null);
+                                }}
+                                className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                                <span>Edit Learner</span>
+                              </button>
+                            )}
                             <button
                               type="button"
+                              role="menuitem"
                               onClick={() => {
-                                onSelectLearner(learner);
+                                onStatusChange(learner.id, 'Active');
                                 setOpenMenuId(null);
                               }}
-                              className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                              className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
                             >
-                              <span>View Details</span>
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Mark Active</span>
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onStatusChange(learner.id, 'Active');
-                              setOpenMenuId(null);
-                            }}
-                            className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 cursor-pointer"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Mark Active</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onStatusChange(learner.id, 'At Risk');
-                              setOpenMenuId(null);
-                            }}
-                            className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                          >
-                            <AlertTriangle className="w-3.5 h-3.5" />
-                            <span>Flag At Risk</span>
-                          </button>
-                          <div className="my-1 border-t border-slate-100" />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDelete(learner.id);
-                              setOpenMenuId(null);
-                            }}
-                            className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            <span>Remove</span>
-                          </button>
-                        </div>
-                      )}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                onStatusChange(learner.id, 'At Risk');
+                                setOpenMenuId(null);
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            >
+                              <AlertTriangle className="w-3.5 h-3.5" />
+                              <span>Flag At Risk</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                onStatusChange(learner.id, 'Inactive');
+                                setOpenMenuId(null);
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            >
+                              <UserX className="w-3.5 h-3.5" />
+                              <span>Set Inactive</span>
+                            </button>
+                            <div className="my-1 border-t border-slate-100" />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                onRequestDelete(learner);
+                                setOpenMenuId(null);
+                              }}
+                              className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Remove</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );

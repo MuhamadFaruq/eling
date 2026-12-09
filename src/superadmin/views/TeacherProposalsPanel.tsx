@@ -12,13 +12,16 @@ interface TeacherProposal {
   submittedByEmail: string;
   status: 'Pending' | 'Approved' | 'Rejected';
   reviewNote: string;
+  publishedSectionId?: string | null;
 }
 
 export const TeacherProposalsPanel: React.FC<{
-  onNotify: (msg: string, tone?: 'success' | 'info') => void;
+  onNotify: (msg: string, tone?: 'success' | 'info' | 'error') => void;
 }> = ({ onNotify }) => {
   const [proposals, setProposals] = useState<TeacherProposal[]>([]);
   const [selectedProposal, setSelectedProposal] = useState<TeacherProposal | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<TeacherProposal | null>(null);
+  const [rejectNote, setRejectNote] = useState('');
   const [questionOrderMode, setQuestionOrderMode] = useState<'acak' | 'urut'>('acak');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -37,34 +40,65 @@ export const TeacherProposalsPanel: React.FC<{
     load();
   }, []);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || isSubmitting) return;
+      if (rejectTarget) {
+        setRejectTarget(null);
+        setRejectNote('');
+      } else if (selectedProposal) {
+        setSelectedProposal(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isSubmitting, rejectTarget, selectedProposal]);
+
   if (proposals.length === 0) return null;
 
-  const handleReview = async (id: string, status: 'Approved' | 'Rejected', orderMode?: 'acak' | 'urut') => {
+  const handleReview = async (
+    id: string,
+    status: 'Approved' | 'Rejected',
+    orderMode?: 'acak' | 'urut',
+    customNote?: string,
+  ) => {
     setIsSubmitting(true);
     try {
       const modeLabel = orderMode === 'acak' ? 'dengan urutan Acak (Shuffled)' : 'dengan urutan Tetap (Sequential)';
       const note =
         status === 'Approved'
           ? `Disetujui oleh Superadmin ${modeLabel}.`
-          : 'Perlu revisi sebelum dipublikasikan.';
+          : (customNote?.trim() || 'Perlu revisi sebelum dipublikasikan.');
       const res = await superadminApi.reviewProposal(id, {
         status,
         reviewNote: note,
+        shuffleQuestions: status === 'Approved' ? orderMode === 'acak' : undefined,
+        navigationMode: status === 'Approved' ? (orderMode === 'urut' ? 'sequential' : 'flexible') : undefined,
       });
       if (res?.success) {
+        const pubId = res.data?.publishedSectionId || null;
         setProposals((prev) =>
-          prev.map((p) => (p.id === id ? { ...p, status } : p))
+          prev.map((p) => (p.id === id ? { ...p, status, reviewNote: note, publishedSectionId: pubId } : p))
         );
         onNotify(
-          `Proposal guru disetujui ${status === 'Approved' ? modeLabel : 'dan ditolak'}.`,
+          status === 'Approved'
+            ? `Proposal guru disetujui ${modeLabel}${pubId ? ` & diterbitkan ke Exam Section #${pubId}` : ''}.`
+            : 'Proposal guru ditolak dan dikembalikan untuk revisi.',
           status === 'Approved' ? 'success' : 'info'
         );
+        setSelectedProposal(null);
+        setRejectTarget(null);
+        setRejectNote('');
+      } else {
+        onNotify(res?.message || 'Gagal memproses review proposal.', 'error');
       }
-    } catch {
-      onNotify('Gagal memproses review proposal.', 'info');
+    } catch (err: unknown) {
+      onNotify(
+        err instanceof Error ? err.message : 'Gagal memproses review proposal.',
+        'error'
+      );
     } finally {
       setIsSubmitting(false);
-      setSelectedProposal(null);
     }
   };
 
@@ -130,7 +164,10 @@ export const TeacherProposalsPanel: React.FC<{
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleReview(p.id, 'Rejected')}
+                    onClick={() => {
+                      setRejectTarget(p);
+                      setRejectNote('');
+                    }}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold cursor-pointer"
                   >
                     <XCircle className="w-3.5 h-3.5" />
@@ -146,6 +183,7 @@ export const TeacherProposalsPanel: React.FC<{
                   }`}
                 >
                   {p.status}
+                  {p.publishedSectionId ? ` · Section #${p.publishedSectionId}` : ''}
                 </span>
               )}
             </div>
@@ -156,8 +194,10 @@ export const TeacherProposalsPanel: React.FC<{
       {/* ACC Question Proposal Modal */}
       {selectedProposal && (
         <div
-          className="fixed inset-0 z-50 bg-white/40 backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
-          onClick={() => setSelectedProposal(null)}
+          className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          onClick={() => {
+            if (!isSubmitting) setSelectedProposal(null);
+          }}
         >
           <div
             className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md p-5 space-y-4 animate-scale-in"
@@ -253,6 +293,91 @@ export const TeacherProposalsPanel: React.FC<{
                 <span>
                   {questionOrderMode === 'acak' ? '✓ ACC Soal (Urutan Acak)' : '✓ ACC Soal (Urutan Tetap)'}
                 </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Reject Proposal Confirmation Modal */}
+      {rejectTarget && (
+        <div
+          className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          onClick={() => {
+            if (!isSubmitting) {
+              setRejectTarget(null);
+              setRejectNote('');
+            }
+          }}
+        >
+          <div
+            className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md p-5 space-y-4 animate-scale-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
+                  <XCircle className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-extrabold text-slate-800">Tolak Proposal Guru</h4>
+                  <p className="text-[11px] text-slate-500">
+                    {rejectTarget.submittedByName} ({rejectTarget.programCode})
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setRejectTarget(null);
+                  setRejectNote('');
+                }}
+                className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-400 hover:text-slate-600 flex items-center justify-center cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+              <p className="font-bold text-slate-800">{rejectTarget.title}</p>
+              <p className="text-[11px] text-slate-500 mt-0.5">{rejectTarget.description}</p>
+            </div>
+
+            <div className="space-y-1.5 text-xs">
+              <label className="font-bold text-slate-700 block">
+                Catatan Revisi (opsional)
+              </label>
+              <textarea
+                rows={3}
+                maxLength={300}
+                value={rejectNote}
+                onChange={(e) => setRejectNote(e.target.value)}
+                placeholder="Contoh: Mohon lengkapi kunci jawaban atau sesuaikan tingkat kesulitan dengan silabus..."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-rose-400"
+              />
+              <p className="text-[10.5px] text-slate-400 text-right">{rejectNote.length}/300</p>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setRejectTarget(null);
+                  setRejectNote('');
+                }}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => handleReview(rejectTarget.id, 'Rejected', undefined, rejectNote)}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                <span>{isSubmitting ? 'Memproses...' : 'Tolak Proposal'}</span>
               </button>
             </div>
           </div>

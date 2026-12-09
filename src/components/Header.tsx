@@ -260,7 +260,7 @@ export const Header: React.FC<HeaderProps> = ({
     ...liveNotifications,
     ...(NOTIFICATIONS_BY_ROLE[currentRole] || []),
   ].slice(0, 4);
-  const unreadCount = notificationsRead ? 0 : isSuperadmin ? 5 : 3;
+  const unreadCount = notificationsRead ? 0 : liveNotifications.length;
 
   const handleSelectNav = (navKey: NavItemKey) => {
     onNavigate?.(navKey);
@@ -306,26 +306,34 @@ export const Header: React.FC<HeaderProps> = ({
             currentRole === 'teacher' ? (
               <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 bg-teal-50 border border-teal-200 rounded-full text-[11px] font-bold text-teal-800 ml-2 shadow-2xs">
                 <span className="w-1.5 h-1.5 rounded-full bg-teal-600" />
-                <span>Educator Portal • USH</span>
+                <span>Educator Portal</span>
+              </div>
+            ) : currentRole === 'admin' ? (
+              <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 bg-emerald-50/70 border border-emerald-100/80 rounded-full text-[11px] font-semibold text-emerald-800 ml-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span>Institution Admin Portal</span>
               </div>
             ) : (
               <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 bg-emerald-50/70 border border-emerald-100/80 rounded-full text-[11px] font-semibold text-emerald-800 ml-2">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                <span>Universitas Sugeng Hartono</span>
+                <span>Student Learning Portal</span>
               </div>
             )
           ) : (
-            <div className="hidden lg:flex items-center gap-2 ml-2 pl-3 border-l border-slate-200">
+            <button
+              type="button"
+              onClick={() => onNavigate?.('institutions')}
+              title="Manage partner institutions"
+              className="hidden lg:flex items-center gap-2 ml-2 pl-3 border-l border-slate-200 cursor-pointer group"
+            >
               <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold bg-[#EDE9FE] text-[#5B21B6] border border-[#DDD6FE]">
                 Enterprise Mode
               </span>
 
-              <span className="text-xs text-slate-500 font-medium truncate max-w-[200px]">
-                Universitas Sugeng Hartono (USH)
+              <span className="text-xs text-slate-500 group-hover:text-slate-800 font-medium transition-colors">
+                Multi-Tenant Console
               </span>
-
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-            </div>
+            </button>
           )}
         </div>
 

@@ -1,8 +1,7 @@
 import React from 'react';
 import {
   PlusCircle,
-  UploadCloud,
-  LayoutTemplate,
+  BookOpen,
   ListChecks,
   CalendarClock,
 } from 'lucide-react';
@@ -15,28 +14,22 @@ import {
 
 interface AssessmentRightSidebarProps {
   overviewSegments: AssessmentOverviewSegment[];
-  overviewPeriod: string;
-  onOverviewPeriodChange: (val: string) => void;
   scoreTrendData: ScoreTrendPoint[];
   trendPeriod: string;
   onTrendPeriodChange: (val: string) => void;
   recentSubmissions: RecentSubmissionItem[];
   onOpenCreateAssessment: () => void;
-  onOpenImportBank: () => void;
   onOpenBulkSchedule: () => void;
   onSwitchTab: (tab: AdminAssessmentTab) => void;
 }
 
 export const AssessmentRightSidebar: React.FC<AssessmentRightSidebarProps> = ({
   overviewSegments,
-  overviewPeriod,
-  onOverviewPeriodChange,
   scoreTrendData,
   trendPeriod,
   onTrendPeriodChange,
   recentSubmissions,
   onOpenCreateAssessment,
-  onOpenImportBank,
   onOpenBulkSchedule,
   onSwitchTab,
 }) => {
@@ -84,20 +77,11 @@ export const AssessmentRightSidebar: React.FC<AssessmentRightSidebarProps> = ({
 
           <button
             type="button"
-            onClick={onOpenImportBank}
+            onClick={() => onSwitchTab('question-bank')}
             className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#E8F1FD] hover:bg-[#D8E7FC] text-[#1D5EC4] text-xs font-bold transition-colors cursor-pointer"
           >
-            <UploadCloud className="w-4 h-4 shrink-0" />
-            <span>Import from Question Bank</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenCreateAssessment}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#F2ECFD] hover:bg-[#E7DCFC] text-[#6B21A8] text-xs font-bold transition-colors cursor-pointer"
-          >
-            <LayoutTemplate className="w-4 h-4 shrink-0" />
-            <span>Create from Template</span>
+            <BookOpen className="w-4 h-4 shrink-0" />
+            <span>Browse Question Bank</span>
           </button>
 
           <button
@@ -126,15 +110,9 @@ export const AssessmentRightSidebar: React.FC<AssessmentRightSidebarProps> = ({
           <h3 className="text-xs sm:text-sm font-extrabold text-slate-800 tracking-tight truncate">
             Assessment Overview
           </h3>
-          <select
-            value={overviewPeriod}
-            onChange={(e) => onOverviewPeriodChange(e.target.value)}
-            className="px-2 py-1 rounded-lg border border-slate-200/80 bg-white text-[10.5px] font-semibold text-slate-600 cursor-pointer focus:outline-none"
-          >
-            <option value="This Month">This Month</option>
-            <option value="Last 3 Months">Last 3 Months</option>
-            <option value="This Semester">This Semester</option>
-          </select>
+          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-500">
+            Live
+          </span>
         </div>
 
         <div className="flex items-center justify-between gap-3">
@@ -209,7 +187,7 @@ export const AssessmentRightSidebar: React.FC<AssessmentRightSidebarProps> = ({
             className="px-2 py-1 rounded-lg border border-slate-200/80 bg-white text-[10.5px] font-semibold text-slate-600 cursor-pointer focus:outline-none"
           >
             <option value="Last 6 Months">Last 6 Months</option>
-            <option value="Last 12 Months">Last 12 Months</option>
+            <option value="Last 3 Months">Last 3 Months</option>
           </select>
         </div>
 
@@ -305,47 +283,61 @@ export const AssessmentRightSidebar: React.FC<AssessmentRightSidebarProps> = ({
           </button>
         </div>
 
-        <div className="space-y-2.5">
-          {recentSubmissions.map((sub) => (
-            <div
-              key={sub.id}
-              className="flex items-center justify-between gap-2 py-1"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {sub.avatar ? (
-                  <img
-                    src={sub.avatar}
-                    alt={sub.learnerName}
-                    className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-100"
-                  />
-                ) : (
-                  <div
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 ${sub.initialsBg}`}
-                  >
-                    {sub.initials}
+        {recentSubmissions.length === 0 ? (
+          <p className="text-[11px] text-slate-400 text-center py-3">
+            No recent submissions yet.
+          </p>
+        ) : (
+          <div className="space-y-2.5">
+            {recentSubmissions.slice(0, 5).map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => onSwitchTab('grading-feedback')}
+                className="w-full text-left flex items-center justify-between gap-2 py-1.5 px-1.5 -mx-1.5 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {sub.avatar ? (
+                    <img
+                      src={sub.avatar}
+                      alt={sub.learnerName}
+                      className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-100"
+                    />
+                  ) : (
+                    <div
+                      className={`w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-extrabold shrink-0 ${sub.initialsBg}`}
+                    >
+                      {sub.initials}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-slate-800 truncate leading-tight">
+                      {sub.learnerName}
+                    </p>
+                    <p className="text-[10px] text-slate-400 font-medium truncate">
+                      {sub.assessmentTitle}
+                    </p>
                   </div>
-                )}
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold text-slate-800 truncate leading-tight">
-                    {sub.learnerName}
-                  </p>
-                  <p className="text-[10px] text-slate-400 font-medium truncate">
-                    {sub.assessmentTitle}
-                  </p>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[9.5px] text-slate-400 font-medium">
-                  {sub.timeAgo}
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-extrabold">
-                  {sub.score}%
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[9.5px] text-slate-400 font-medium">
+                    {sub.timeAgo}
+                  </span>
+                  {sub.score !== null && sub.score !== undefined ? (
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[10px] font-extrabold">
+                      {sub.score}%
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 text-[10px] font-bold">
+                      Pending
+                    </span>
+                  )}
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

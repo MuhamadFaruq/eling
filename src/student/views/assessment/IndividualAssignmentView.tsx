@@ -666,7 +666,7 @@ During my observation at Universitas Sugeng Hartono, the modern language laborat
                             Tarik dan letakkan berkas di sini, atau klik untuk memilih
                           </p>
                           <p className="text-[11px] text-slate-400 mt-0.5">
-                            Mendukung PDF, DOC, DOCX, TXT hingga 15 MB
+                            Mendukung PDF, DOC, DOCX, TXT hingga 10 MB
                           </p>
                           <span className="mt-3 px-4 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition-all shadow-2xs inline-block">
                             Pilih Berkas

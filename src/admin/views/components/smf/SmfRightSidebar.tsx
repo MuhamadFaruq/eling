@@ -201,31 +201,37 @@ export const SmfRightSidebar: React.FC<SmfRightSidebarProps> = ({
           </button>
         </div>
 
-        <div className="space-y-2">
-          {alerts.map((al) => {
-            const st = getAlertStyle(al.severity);
-            return (
-              <button
-                key={al.id}
-                type="button"
-                onClick={() => onSwitchTab('intervention-followup')}
-                className={`w-full text-left flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer ${st.wrap}`}
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div
-                    className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${st.iconWrap}`}
-                  >
-                    {st.icon}
+        {alerts.length === 0 ? (
+          <p className="text-[11px] text-slate-400 text-center py-3">
+            No active alerts at the moment.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {alerts.map((al) => {
+              const st = getAlertStyle(al.severity);
+              return (
+                <button
+                  key={al.id}
+                  type="button"
+                  onClick={() => onSwitchTab('intervention-followup')}
+                  className={`w-full text-left flex items-center justify-between gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer ${st.wrap}`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${st.iconWrap}`}
+                    >
+                      {st.icon}
+                    </div>
+                    <span className="text-[10.5px] font-bold text-slate-700 leading-snug">
+                      {al.text}
+                    </span>
                   </div>
-                  <span className="text-[10.5px] font-bold text-slate-700 leading-snug">
-                    {al.text}
-                  </span>
-                </div>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              </button>
-            );
-          })}
-        </div>
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* 4. Top Insights Card (Numbered colorful circles) */}
@@ -246,28 +252,34 @@ export const SmfRightSidebar: React.FC<SmfRightSidebarProps> = ({
           </button>
         </div>
 
-        <div className="space-y-2">
-          {insights.map((ins) => (
-            <button
-              key={ins.id}
-              type="button"
-              onClick={() => onSwitchTab('reports')}
-              className="w-full text-left flex items-center justify-between gap-2.5 py-1 hover:bg-slate-50 rounded-lg px-1 transition-colors cursor-pointer"
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className={`w-5 h-5 rounded-full text-white text-[10px] font-black flex items-center justify-center shrink-0 ${ins.badgeColor}`}
-                >
-                  {ins.rank}
-                </span>
-                <span className="text-[10.5px] font-semibold text-slate-700 leading-snug">
-                  {ins.text}
-                </span>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-            </button>
-          ))}
-        </div>
+        {insights.length === 0 ? (
+          <p className="text-[11px] text-slate-400 text-center py-3">
+            No survey insights recorded yet.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {insights.map((ins) => (
+              <button
+                key={ins.id}
+                type="button"
+                onClick={() => onSwitchTab('reports')}
+                className="w-full text-left flex items-center justify-between gap-2.5 py-1 hover:bg-slate-50 rounded-lg px-1 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-5 h-5 rounded-full text-[10px] font-black flex items-center justify-center shrink-0 ${ins.badgeColor || 'bg-blue-100 text-blue-700'}`}
+                  >
+                    {ins.rank}
+                  </span>
+                  <span className="text-[10.5px] font-semibold text-slate-700 leading-snug">
+                    {ins.text}
+                  </span>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-300 shrink-0" />
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -2,8 +2,16 @@ import { z } from 'zod';
 
 // Auth Validators
 export const loginSchema = z.object({
-  email: z.string().email('Please enter a valid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters long'),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(255, 'Email address is too long')
+    .email('Please enter a valid email address'),
+  password: z
+    .string()
+    .min(6, 'Password must be at least 6 characters long')
+    .max(128, 'Password is too long'),
 });
 
 export const registerSchema = z.object({
@@ -21,6 +29,7 @@ export const learnerQuerySchema = z.object({
   search: z.string().optional(),
   program: z.string().optional(),
   status: z.string().optional(),
+  institutionId: z.string().optional(),
   sortBy: z.enum(['name', 'progress', 'avg_score', 'join_date', 'id']).optional(),
   sortOrder: z.enum(['ASC', 'DESC', 'asc', 'desc']).optional(),
 });
@@ -33,21 +42,45 @@ export const createLearnerSchema = z.object({
   program: z.string().min(1, 'Program is required'),
   className: z.string().min(1, 'Class is required'),
   status: z.enum(['Active', 'At Risk', 'Inactive']).default('Active'),
+  institutionId: z.union([z.number(), z.string()]).optional(),
 });
 
-export const updateLearnerSchema = createLearnerSchema.partial();
+export const updateLearnerSchema = z.object({
+  learnerId: z.string().min(1).optional(),
+  name: z.string().min(2, 'Name is required').optional(),
+  email: z.string().email('Valid email is required').optional(),
+  avatar: z.string().url().optional(),
+  program: z.string().min(1).optional(),
+  className: z.string().min(1).optional(),
+  status: z.enum(['Active', 'At Risk', 'Inactive']).optional(),
+  progress: z.number().min(0).max(100).optional(),
+  institutionId: z.union([z.number(), z.string()]).optional(),
+});
 
 // Course Validators
 export const createCourseSchema = z.object({
-  title: z.string().min(3, 'Course title is required'),
-  category: z.string().min(2, 'Category is required'),
+  title: z.string().trim().min(3, 'Course title is required').max(255),
+  category: z.string().trim().min(2, 'Category is required').max(120),
   categoryKey: z.string().default('general'),
   categoryColor: z.string().default('blue'),
-  program: z.string().min(2, 'Program name is required'),
-  description: z.string().min(3, 'Description must be at least 3 characters'),
-  unitsCount: z.number().int().min(0).default(0),
-  materialsCount: z.number().int().min(0).default(0),
+  program: z.string().trim().min(2, 'Program name is required').max(255),
+  description: z.string().trim().min(3, 'Description must be at least 3 characters').max(2000),
+  unitsCount: z.number().int().min(0).max(100).default(0),
+  materialsCount: z.number().int().min(0).max(500).default(0),
   status: z.enum(['Published', 'Pending Approval', 'Draft', 'Archived']).default('Pending Approval'),
+  thumbnail: z.string().optional(),
+});
+
+export const updateCourseSchema = z.object({
+  title: z.string().trim().min(3, 'Course title is required').max(255).optional(),
+  category: z.string().trim().min(2, 'Category is required').max(120).optional(),
+  categoryKey: z.string().optional(),
+  categoryColor: z.string().optional(),
+  program: z.string().trim().min(2, 'Program name is required').max(255).optional(),
+  description: z.string().trim().min(3, 'Description must be at least 3 characters').max(2000).optional(),
+  unitsCount: z.number().int().min(0).max(100).optional(),
+  materialsCount: z.number().int().min(0).max(500).optional(),
+  status: z.enum(['Published', 'Pending Approval', 'Draft', 'Archived']).optional(),
   thumbnail: z.string().optional(),
 });
 
@@ -90,12 +123,45 @@ export const createAssessmentSchema = z.object({
 
 // Announcement Validators
 export const createAnnouncementSchema = z.object({
-  title: z.string().min(3, 'Title is required'),
-  content: z.string().min(5, 'Content is required'),
-  audience: z.string().default('All Users'),
-  type: z.string().default('General'),
-  status: z.enum(['Published', 'Scheduled', 'Draft']).default('Published'),
-  publishDate: z.string().optional(),
+  title: z.string().trim().min(2, 'Title must be at least 2 characters').max(255),
+  content: z.string().trim().min(1, 'Content is required').max(10000),
+  audience: z.string().trim().default('All Users'),
+  type: z.string().trim().default('General'),
+  status: z.enum(['Published', 'Scheduled', 'Draft', 'Archived']).default('Published'),
+  publishDate: z.string().trim().max(80).optional(),
+  publishTime: z.string().trim().max(30).optional(),
+  scheduledAt: z.string().trim().max(60).nullable().optional(),
+  targetProgram: z.string().trim().max(120).nullable().optional(),
+  targetClass: z.string().trim().max(120).nullable().optional(),
+  isPinned: z.boolean().optional(),
+  broadcastAllCampuses: z.boolean().optional(),
+  institutionId: z.union([z.number(), z.string()]).optional(),
+});
+
+export const updateAnnouncementSchema = z.object({
+  title: z.string().trim().min(2, 'Title must be at least 2 characters').max(255).optional(),
+  content: z.string().trim().min(1, 'Content cannot be empty').max(10000).optional(),
+  audience: z.string().trim().min(1).optional(),
+  type: z.string().trim().min(1).optional(),
+  status: z.enum(['Published', 'Scheduled', 'Draft', 'Archived']).optional(),
+  publishDate: z.string().trim().max(80).optional(),
+  publishTime: z.string().trim().max(30).optional(),
+  scheduledAt: z.string().trim().max(60).nullable().optional(),
+  targetProgram: z.string().trim().max(120).nullable().optional(),
+  targetClass: z.string().trim().max(120).nullable().optional(),
+  isPinned: z.boolean().optional(),
+  institutionId: z.union([z.number(), z.string()]).optional(),
+});
+
+export const updateAnnouncementStatusSchema = z.object({
+  status: z.enum(['Published', 'Scheduled', 'Draft', 'Archived']),
+  institutionId: z.union([z.number(), z.string()]).optional(),
+});
+
+export const bulkAnnouncementActionSchema = z.object({
+  ids: z.array(z.union([z.string(), z.number()])).min(1, 'At least one announcement ID is required'),
+  action: z.enum(['publish', 'archive', 'draft', 'delete']),
+  institutionId: z.union([z.number(), z.string()]).optional(),
 });
 
 export const createProgramSchema = z.object({
@@ -112,17 +178,49 @@ export const createProgramSchema = z.object({
 
 export const bulkAssignLearnersSchema = z.object({
   learnerIds: z.array(z.union([z.string(), z.number()])).min(1, 'At least one learner ID is required'),
-  targetClass: z.string().min(1, 'Target class is required'),
+  targetClass: z.string().trim().min(1, 'Target class is required'),
+  institutionId: z.union([z.number(), z.string()]).optional(),
+});
+
+export const bulkStatusLearnersSchema = z.object({
+  learnerIds: z.array(z.union([z.string(), z.number()])).min(1, 'At least one learner ID is required'),
+  status: z.enum(['Active', 'At Risk', 'Inactive']),
+  institutionId: z.union([z.number(), z.string()]).optional(),
 });
 
 export const createTutorSchema = z.object({
   tutorId: z.string().optional(),
-  name: z.string().min(2, 'Tutor name is required'),
-  email: z.string().email('Valid email is required'),
+  name: z.string().trim().min(2, 'Tutor name is required').max(255),
+  email: z.string().trim().email('Valid email is required').max(255),
   avatar: z.string().optional(),
-  phone: z.string().optional().default(''),
-  specialization: z.string().min(2, 'Specialization is required'),
+  phone: z.string().trim().max(50).optional().default(''),
+  specialization: z.string().trim().min(2, 'Specialization is required').max(255),
+  availability: z.string().trim().max(255).optional().default('Mon–Fri, 09:00–17:00'),
   status: z.enum(['Active', 'On Leave', 'Inactive']).optional().default('Active'),
+  password: z.string().trim().min(6, 'Password must be at least 6 characters').max(128).optional(),
+  institutionId: z.union([z.number(), z.string()]).optional(),
+});
+
+export const updateTutorSchema = z.object({
+  name: z.string().trim().min(2, 'Tutor name is required').max(255).optional(),
+  email: z.string().trim().email('Valid email is required').max(255).optional(),
+  phone: z.string().trim().max(50).optional(),
+  specialization: z.string().trim().min(2, 'Specialization is required').max(255).optional(),
+  availability: z.string().trim().max(255).optional(),
+  status: z.enum(['Active', 'On Leave', 'Inactive']).optional(),
+  avatar: z.string().optional(),
+});
+
+export const resetTutorPasswordSchema = z.object({
+  email: z.string().trim().email('Valid tutor email is required').max(255),
+  mode: z.enum(['default', 'custom']).optional().default('default'),
+  newPassword: z
+    .string()
+    .trim()
+    .min(6, 'Password must be at least 6 characters')
+    .max(128, 'Password must be at most 128 characters')
+    .optional(),
+  institutionId: z.union([z.number(), z.string()]).optional(),
 });
 
 export const updateStatusSchema = z.object({

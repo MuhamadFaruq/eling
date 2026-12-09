@@ -1,8 +1,8 @@
 import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
-import { CircleCheck, Info, X } from 'lucide-react';
+import { AlertCircle, CircleCheck, Info, X } from 'lucide-react';
 import { cn } from '../../../lib/cn';
 
-type ToastTone = 'info' | 'success';
+type ToastTone = 'info' | 'success' | 'error';
 
 interface ToastItem {
   id: number;
@@ -34,19 +34,31 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <ToastContext.Provider value={notify}>
       {children}
-      <div aria-live="polite" className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 w-[min(340px,calc(100vw-2rem))]">
+      <div aria-live="polite" className="fixed bottom-4 right-4 z-[95] flex flex-col gap-2 w-[min(340px,calc(100vw-2rem))]">
         {toasts.map((t) => (
           <div
             key={t.id}
             role="status"
-            className="flex items-start gap-2.5 bg-white border border-slate-200 rounded-xl shadow-lg px-3.5 py-3"
+            className={cn(
+              'flex items-start gap-2.5 bg-white border rounded-xl shadow-lg px-3.5 py-3',
+              t.tone === 'error' ? 'border-rose-200 bg-rose-50/95' : 'border-slate-200'
+            )}
           >
             {t.tone === 'success' ? (
               <CircleCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-px" aria-hidden />
+            ) : t.tone === 'error' ? (
+              <AlertCircle className="w-4 h-4 text-rose-500 shrink-0 mt-px" aria-hidden />
             ) : (
               <Info className="w-4 h-4 text-blue-500 shrink-0 mt-px" aria-hidden />
             )}
-            <p className={cn('flex-1 text-xs text-slate-700 leading-snug')}>{t.message}</p>
+            <p
+              className={cn(
+                'flex-1 text-xs leading-snug',
+                t.tone === 'error' ? 'text-rose-800 font-semibold' : 'text-slate-700'
+              )}
+            >
+              {t.message}
+            </p>
             <button
               type="button"
               onClick={() => dismiss(t.id)}

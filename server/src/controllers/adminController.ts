@@ -1,18 +1,35 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { Request, Response } from 'express';
-import { pool } from '../config/db.ts';
+import { pool, withTransaction } from '../config/db.ts';
 import { asyncHandler } from '../utils/asyncHandler.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
 import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from '../services/auditService.ts';
 import { overviewService } from '../services/overviewService.ts';
-import { learnerService } from '../services/learnerService.ts';
+import {
+  learnerService,
+  ensureMasterClass,
+  syncClassEnrolledCount,
+  generateTempPassword,
+  generateUniqueLearnerId,
+  loadInstitutionDirectory,
+} from '../services/learnerService.ts';
 import { classService } from '../services/classService.ts';
 import { courseService } from '../services/courseService.ts';
+import { announcementService } from '../services/announcementService.ts';
 import { buildAnalyticsSummary, buildGradeReport, gradeReportToCsv } from '../services/gradeReportService.ts';
+import { invalidateTokenVersionCache } from '../middlewares/auth.ts';
 
 function resolveInstitutionId(req: Request): number {
+  if (req.user?.role === 'superadmin') {
+    const raw =
+      req.query?.institutionId ??
+      req.body?.institutionId ??
+      req.headers['x-institution-id'];
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
   return req.user?.institutionId || 1;
 }
 
@@ -36,11 +53,73 @@ function parseScheduleDurationMinutes(value: string): number | null {
   return duration;
 }
 
+async function syncTutorsFromUsers(scopedInstitutionId?: number): Promise<void> {
+  const userSql = scopedInstitutionId
+    ? `SELECT id, name, email, avatar_url, phone, COALESCE(institution_id, 1) AS institution_id, is_active
+       FROM users
+       WHERE role IN ('tutor', 'teacher') AND COALESCE(institution_id, 1) = ?
+       ORDER BY id ASC`
+    : `SELECT id, name, email, avatar_url, phone, COALESCE(institution_id, 1) AS institution_id, is_active
+       FROM users
+       WHERE role IN ('tutor', 'teacher')
+       ORDER BY id ASC`;
+  const [userRows]: any = await pool.query(
+    userSql,
+    scopedInstitutionId ? [scopedInstitutionId] : []
+  );
+  if (!Array.isArray(userRows) || userRows.length === 0) return;
+
+  const existingSql = scopedInstitutionId
+    ? 'SELECT LOWER(email) AS email, COALESCE(institution_id, 1) AS institution_id, tutor_id FROM tutors WHERE COALESCE(institution_id, 1) = ?'
+    : 'SELECT LOWER(email) AS email, COALESCE(institution_id, 1) AS institution_id, tutor_id FROM tutors';
+  const [existingRows]: any = await pool.query(
+    existingSql,
+    scopedInstitutionId ? [scopedInstitutionId] : []
+  );
+
+  const existingKeys = new Set<string>();
+  const existingTutorIds = new Set<string>();
+  for (const r of existingRows) {
+    existingKeys.add(`${Number(r.institution_id || 1)}:${String(r.email || '').toLowerCase()}`);
+    if (r.tutor_id) existingTutorIds.add(String(r.tutor_id));
+  }
+
+  for (const u of userRows) {
+    const email = String(u.email || '').trim().toLowerCase();
+    const instId = Number(u.institution_id || 1) || 1;
+    if (!email || existingKeys.has(`${instId}:${email}`)) continue;
+
+    let tutorCode = `TUT-U${u.id}`;
+    if (existingTutorIds.has(tutorCode)) {
+      tutorCode = `TUT-U${u.id}-${instId}`;
+    }
+    existingTutorIds.add(tutorCode);
+    existingKeys.add(`${instId}:${email}`);
+
+    const status = Number(u.is_active) === 0 ? 'Inactive' : 'Active';
+    await pool.query(
+      `INSERT IGNORE INTO tutors (tutor_id, name, email, avatar, phone, specialization, assigned_classes, active_learners, rating, hours_taught, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, 'General English', 0, 0, 5.0, 0, ?, ?)`,
+      [
+        tutorCode,
+        String(u.name || email.split('@')[0]).slice(0, 255),
+        email,
+        u.avatar_url || '/image/avatar-tutor-1.png',
+        u.phone || null,
+        status,
+        instId,
+      ]
+    );
+  }
+}
+
 export const adminController = {
   // --- 1. OVERVIEW & PROGRAMS ---
   getOverview: asyncHandler(async (req: Request, res: Response) => {
-    const institutionId = resolveInstitutionId(req);
-    const data = await overviewService.getDashboardData(institutionId);
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const wantAll = req.query.scope === 'all' || req.query.allCampuses === 'true';
+    const scopedInst = isSuperadmin && wantAll ? undefined : resolveInstitutionId(req);
+    const data = await overviewService.getDashboardData(scopedInst);
     res.json(ApiResponse.ok(data, 'Dashboard overview retrieved successfully'));
   }),
 
@@ -137,6 +216,12 @@ export const adminController = {
     res.json(ApiResponse.ok(courses, 'Courses retrieved successfully'));
   }),
 
+  getCourseResources: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const resources = await courseService.getCourseResources(institutionId);
+    res.json(ApiResponse.ok(resources, 'Course resources retrieved successfully'));
+  }),
+
   createCourse: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
@@ -150,7 +235,21 @@ export const adminController = {
       author,
       institutionId
     );
-    res.status(201).json(ApiResponse.created(course, 'Course created and submitted for Superadmin approval'));
+    res.status(201).json(
+      ApiResponse.created(
+        course,
+        safeStatus === 'Published'
+          ? 'Course created and published'
+          : 'Course created and submitted for Superadmin approval'
+      )
+    );
+  }),
+
+  updateCourse: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    const updated = await courseService.updateCourse(req.params.id, req.body, author, institutionId);
+    res.json(ApiResponse.ok(updated, 'Course updated successfully'));
   }),
 
   updateCourseStatus: asyncHandler(async (req: Request, res: Response) => {
@@ -174,9 +273,20 @@ export const adminController = {
   }),
 
   // --- 3. LEARNERS ---
+  getLearnerCampusesSummary: asyncHandler(async (_req: Request, res: Response) => {
+    const data = await learnerService.getCampusesSummary();
+    res.json(ApiResponse.ok(data, 'Learner campus directory summary retrieved successfully'));
+  }),
+
   getLearners: asyncHandler(async (req: Request, res: Response) => {
-    const institutionId = resolveInstitutionId(req);
-    const result = await learnerService.getLearners(req.query, institutionId);
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const qInst = Number(req.query.institutionId);
+    const scopedInst = isSuperadmin
+      ? Number.isFinite(qInst) && qInst > 0
+        ? qInst
+        : undefined
+      : resolveInstitutionId(req);
+    const result = await learnerService.getLearners(req.query, scopedInst);
     res.json(ApiResponse.ok(result.learners, 'Learners retrieved successfully', result.meta));
   }),
 
@@ -188,14 +298,30 @@ export const adminController = {
   }),
 
   updateLearner: asyncHandler(async (req: Request, res: Response) => {
-    const institutionId = resolveInstitutionId(req);
+    const isSuperadmin = req.user?.role === 'superadmin';
+    let institutionId = resolveInstitutionId(req);
+    if (isSuperadmin && !req.query.institutionId && !req.body?.institutionId) {
+      const [rows]: any = await pool.query(
+        'SELECT COALESCE(institution_id, 1) AS institution_id FROM learners WHERE id = ? LIMIT 1',
+        [req.params.id]
+      );
+      if (rows[0]) institutionId = Number(rows[0].institution_id || 1);
+    }
     const author = req.user?.name || 'Admin';
     const updated = await learnerService.updateLearner(req.params.id, req.body, author, institutionId);
     res.json(ApiResponse.ok(updated, 'Learner updated successfully'));
   }),
 
   deleteLearner: asyncHandler(async (req: Request, res: Response) => {
-    const institutionId = resolveInstitutionId(req);
+    const isSuperadmin = req.user?.role === 'superadmin';
+    let institutionId = resolveInstitutionId(req);
+    if (isSuperadmin && !req.query.institutionId) {
+      const [rows]: any = await pool.query(
+        'SELECT COALESCE(institution_id, 1) AS institution_id FROM learners WHERE id = ? LIMIT 1',
+        [req.params.id]
+      );
+      if (rows[0]) institutionId = Number(rows[0].institution_id || 1);
+    }
     const author = req.user?.name || 'Admin';
     const result = await learnerService.deleteLearner(req.params.id, author, institutionId);
     res.json(ApiResponse.ok(result, 'Learner deleted successfully'));
@@ -206,12 +332,36 @@ export const adminController = {
     const { learnerIds, targetClass } = req.body;
     const author = req.user?.name || 'Admin';
     const result = await learnerService.bulkAssign(learnerIds, targetClass, author, institutionId);
-    res.json(ApiResponse.ok(result, `Learners assigned to ${targetClass}`));
+    res.json(ApiResponse.ok(result, `Learners assigned to ${result.targetClass}`));
+  }),
+
+  bulkUpdateLearnerStatus: asyncHandler(async (req: Request, res: Response) => {
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const rawInst =
+      req.query?.institutionId ?? req.body?.institutionId ?? req.headers['x-institution-id'];
+    const parsedInst = Number(rawInst);
+    const scopedInst = isSuperadmin
+      ? Number.isFinite(parsedInst) && parsedInst > 0
+        ? parsedInst
+        : undefined
+      : resolveInstitutionId(req);
+    const { learnerIds, status } = req.body;
+    const author = req.user?.name || 'Admin';
+    const result = await learnerService.bulkUpdateStatus(learnerIds, status, author, scopedInst);
+    res.json(
+      ApiResponse.ok(result, `Updated status to ${result.status} for ${result.updatedCount} learner(s)`)
+    );
   }),
 
   exportLearnersCsv: asyncHandler(async (req: Request, res: Response) => {
-    const institutionId = resolveInstitutionId(req);
-    const csvData = await learnerService.exportCsv(institutionId);
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const qInst = Number(req.query.institutionId);
+    const scopedInst = isSuperadmin
+      ? Number.isFinite(qInst) && qInst > 0
+        ? qInst
+        : undefined
+      : resolveInstitutionId(req);
+    const csvData = await learnerService.exportCsv(scopedInst);
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', 'attachment; filename="learners-export.csv"');
     res.send(csvData);
@@ -219,83 +369,590 @@ export const adminController = {
 
   // --- 4. TUTORS ---
   getTutors: asyncHandler(async (req: Request, res: Response) => {
-    const institutionId = resolveInstitutionId(req);
-    const [rows]: any = await pool.query(
-      'SELECT * FROM tutors WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
-      [institutionId]
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const qInst = Number(req.query.institutionId);
+    const scopedInst = isSuperadmin
+      ? Number.isFinite(qInst) && qInst > 0
+        ? qInst
+        : undefined
+      : resolveInstitutionId(req);
+
+    await syncTutorsFromUsers(scopedInst);
+
+    const tutorSql = scopedInst
+      ? 'SELECT * FROM tutors WHERE COALESCE(institution_id, 1) = ? ORDER BY id ASC LIMIT 300'
+      : 'SELECT * FROM tutors ORDER BY institution_id ASC, id ASC LIMIT 300';
+    const [rows]: any = await pool.query(tutorSql, scopedInst ? [scopedInst] : []);
+
+    // Live class & learner metrics + institution labels
+    const classSql = scopedInst
+      ? 'SELECT tutor, enrolled, COALESCE(institution_id, 1) AS institution_id FROM classes WHERE COALESCE(institution_id, 1) = ?'
+      : 'SELECT tutor, enrolled, COALESCE(institution_id, 1) AS institution_id FROM classes';
+    const [classRows]: any = await pool.query(classSql, scopedInst ? [scopedInst] : []);
+
+    const tcSql = scopedInst
+      ? 'SELECT LOWER(tutor_email) AS tutor_email, enrolled_count, COALESCE(institution_id, 1) AS institution_id FROM teacher_classes WHERE COALESCE(institution_id, 1) = ?'
+      : 'SELECT LOWER(tutor_email) AS tutor_email, enrolled_count, COALESCE(institution_id, 1) AS institution_id FROM teacher_classes';
+    const [tcRows]: any = await pool.query(tcSql, scopedInst ? [scopedInst] : []);
+
+    const instNames = new Map<number, string>();
+    const [collRows]: any = await pool.query(
+      "SELECT payload FROM superadmin_collections WHERE collection_key = 'institutions' LIMIT 1"
     );
-    const tutors = rows.map((t: any) => ({
-      id: String(t.id),
-      tutorId: t.tutor_id,
-      name: t.name,
-      email: t.email,
-      avatar: t.avatar,
-      phone: t.phone,
-      specialization: t.specialization,
-      assignedClasses: t.assigned_classes,
-      activeLearners: t.active_learners,
-      rating: Number(t.rating),
-      hoursTaught: t.hours_taught,
-      status: t.status,
-    }));
+    if (collRows.length > 0 && collRows[0].payload) {
+      try {
+        const parsed = JSON.parse(collRows[0].payload);
+        if (Array.isArray(parsed)) {
+          for (const inst of parsed) {
+            const n = Number(String(inst?.id ?? '').replace(/\D/g, '')) || Number(inst?.id);
+            if (Number.isFinite(n) && n > 0 && inst?.name) {
+              instNames.set(n, String(inst.shortName || inst.name));
+            }
+          }
+        }
+      } catch {}
+    }
+    const [profileRows]: any = await pool.query(
+      'SELECT institution_id, institution_name FROM institution_profile'
+    );
+    for (const p of profileRows) {
+      const n = Number(p.institution_id || 0);
+      if (n > 0 && !instNames.has(n) && p.institution_name) {
+        instNames.set(n, String(p.institution_name));
+      }
+    }
+
+    const classesByName = new Map<string, { classes: number; learners: number }>();
+    for (const c of classRows) {
+      const key = `${Number(c.institution_id || 1)}:${String(c.tutor || '').trim().toLowerCase()}`;
+      const cur = classesByName.get(key) || { classes: 0, learners: 0 };
+      cur.classes += 1;
+      cur.learners += Number(c.enrolled || 0);
+      classesByName.set(key, cur);
+    }
+
+    const tcByEmail = new Map<string, { classes: number; learners: number }>();
+    for (const tc of tcRows) {
+      const key = `${Number(tc.institution_id || 1)}:${String(tc.tutor_email || '').trim().toLowerCase()}`;
+      const cur = tcByEmail.get(key) || { classes: 0, learners: 0 };
+      cur.classes += 1;
+      cur.learners += Number(tc.enrolled_count || 0);
+      tcByEmail.set(key, cur);
+    }
+
+    const tutors = rows.map((t: any) => {
+      const instId = Number(t.institution_id || 1) || 1;
+      const byName = classesByName.get(`${instId}:${String(t.name || '').trim().toLowerCase()}`);
+      const byEmail = tcByEmail.get(`${instId}:${String(t.email || '').trim().toLowerCase()}`);
+      const liveClasses = Math.max(byName?.classes || 0, byEmail?.classes || 0);
+      const liveLearners = Math.max(byName?.learners || 0, byEmail?.learners || 0);
+      return {
+        id: String(t.id),
+        tutorId: t.tutor_id,
+        name: t.name,
+        email: t.email,
+        avatar: t.avatar,
+        phone: t.phone,
+        specialization: t.specialization,
+        assignedClasses: Math.max(Number(t.assigned_classes || 0), liveClasses),
+        activeLearners: Math.max(Number(t.active_learners || 0), liveLearners),
+        rating: Number(t.rating),
+        hoursTaught: t.hours_taught,
+        status: t.status,
+        availability: String(t.availability || 'Mon–Fri, 09:00–17:00'),
+        institutionId: instId,
+        institutionName: instNames.get(instId) || `Institution #${instId}`,
+      };
+    });
     res.json(ApiResponse.ok(tutors, 'Tutors retrieved successfully'));
   }),
 
   createTutor: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
-    const { tutorId, name, email, avatar, phone, specialization, status } = req.body;
+    const {
+      tutorId,
+      name,
+      email,
+      avatar,
+      phone,
+      specialization,
+      availability,
+      status,
+      password,
+    } = req.body;
     const author = req.user?.name || 'Admin';
-    const [result]: any = await pool.query(
-      `INSERT INTO tutors (tutor_id, name, email, avatar, phone, specialization, assigned_classes, active_learners, rating, hours_taught, status, institution_id)
-       VALUES (?, ?, ?, ?, ?, ?, 0, 0, 5.0, 0, ?, ?)`,
-      [tutorId || `TUT-${Math.floor(100 + Math.random() * 900)}`, name, email, avatar || '/image/avatar-tutor-1.png', phone, specialization, status || 'Active', institutionId]
+    const cleanName = String(name || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanPhone = String(phone || '').trim();
+    const cleanSpec = String(specialization || 'General English').trim();
+    const cleanAvail = String(availability || 'Mon–Fri, 09:00–17:00').trim();
+    const cleanStatus: 'Active' | 'On Leave' | 'Inactive' =
+      status === 'On Leave' || status === 'Inactive' ? status : 'Active';
+    const cleanAvatar = String(avatar || '').trim() || '/image/avatar-tutor-1.png';
+
+    const [dupUsers]: any = await pool.query(
+      'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+      [cleanEmail]
     );
+    if (dupUsers.length > 0) {
+      throw ApiError.conflict('An account with this email already exists.');
+    }
+    const [dupTutors]: any = await pool.query(
+      'SELECT id FROM tutors WHERE LOWER(email) = LOWER(?) AND COALESCE(institution_id, 1) = ? LIMIT 1',
+      [cleanEmail, institutionId]
+    );
+    if (dupTutors.length > 0) {
+      throw ApiError.conflict('A tutor with this email already exists in this campus.');
+    }
+
+    const defaultSystemPassword =
+      String(process.env.DEFAULT_LEARNER_PASSWORD || 'elingway123').trim() || 'elingway123';
+    const tempPassword =
+      typeof password === 'string' && password.trim().length >= 6
+        ? password.trim()
+        : defaultSystemPassword;
+    const passwordHash = await bcrypt.hash(tempPassword, 12);
+    const isActive = cleanStatus === 'Inactive' ? 0 : 1;
+
+    const created = await withTransaction(async (conn) => {
+      const [userRes]: any = await conn.query(
+        `INSERT INTO users (name, email, password_hash, role, avatar_url, phone, institution_id, is_active)
+         VALUES (?, ?, ?, 'tutor', ?, ?, ?, ?)`,
+        [cleanName, cleanEmail, passwordHash, cleanAvatar, cleanPhone || null, institutionId, isActive]
+      );
+      const userId = Number(userRes.insertId);
+      const resolvedTutorId = String(tutorId || '').trim() || `TUT-${userId}`;
+
+      const [tutorRes]: any = await conn.query(
+        `INSERT INTO tutors
+          (tutor_id, name, email, avatar, phone, specialization, availability, assigned_classes, active_learners, rating, hours_taught, status, institution_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, 5.0, 0, ?, ?)`,
+        [
+          resolvedTutorId,
+          cleanName,
+          cleanEmail,
+          cleanAvatar,
+          cleanPhone || null,
+          cleanSpec,
+          cleanAvail,
+          cleanStatus,
+          institutionId,
+        ]
+      );
+      return { id: Number(tutorRes.insertId), userId, tutorId: resolvedTutorId };
+    });
 
     await auditService.record({
       action: 'CREATE',
       resource: 'TUTORS',
-      details: `Created tutor ${name}`,
+      details: `Created tutor ${cleanName} (${cleanEmail}) with login account`,
       userName: author,
       institutionId,
     });
 
-    res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Tutor created successfully'));
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: created.id,
+          userId: created.userId,
+          tutorId: created.tutorId,
+          name: cleanName,
+          email: cleanEmail,
+          avatar: cleanAvatar,
+          phone: cleanPhone,
+          specialization: cleanSpec,
+          availability: cleanAvail,
+          status: cleanStatus,
+          institutionId,
+          tempPassword,
+        },
+        'Tutor created successfully'
+      )
+    );
+  }),
+
+  updateTutor: asyncHandler(async (req: Request, res: Response) => {
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    const tutorId = Number(req.params.id);
+    if (!Number.isFinite(tutorId) || tutorId < 1) {
+      throw ApiError.badRequest('Invalid tutor ID');
+    }
+
+    const [existingRows]: any = await pool.query(
+      isSuperadmin
+        ? 'SELECT * FROM tutors WHERE id = ? LIMIT 1'
+        : 'SELECT * FROM tutors WHERE id = ? AND COALESCE(institution_id, 1) = ? LIMIT 1',
+      isSuperadmin ? [tutorId] : [tutorId, institutionId]
+    );
+    if (!existingRows.length) {
+      throw ApiError.notFound('Tutor not found');
+    }
+    const existing = existingRows[0];
+    const targetInstId = Number(existing.institution_id || 1);
+    const prevEmail = String(existing.email || '').trim().toLowerCase();
+    const prevName = String(existing.name || '').trim();
+
+    const body = req.body as {
+      name?: string;
+      email?: string;
+      phone?: string;
+      specialization?: string;
+      availability?: string;
+      status?: 'Active' | 'On Leave' | 'Inactive';
+      avatar?: string;
+    };
+
+    const nextName = body.name !== undefined ? String(body.name).trim() : prevName;
+    const nextEmail =
+      body.email !== undefined ? String(body.email).trim().toLowerCase() : prevEmail;
+    const nextPhone =
+      body.phone !== undefined ? String(body.phone).trim() || null : existing.phone;
+    const nextSpec =
+      body.specialization !== undefined
+        ? String(body.specialization).trim()
+        : String(existing.specialization || 'General English');
+    const nextAvail =
+      body.availability !== undefined
+        ? String(body.availability).trim() || 'Mon–Fri, 09:00–17:00'
+        : String(existing.availability || 'Mon–Fri, 09:00–17:00');
+    const nextStatus: 'Active' | 'On Leave' | 'Inactive' = body.status ?? existing.status;
+    const nextAvatar =
+      body.avatar !== undefined ? String(body.avatar).trim() || existing.avatar : existing.avatar;
+
+    const emailChanged = nextEmail !== prevEmail;
+    const nameChanged = nextName !== prevName;
+    const nextActive = nextStatus === 'Inactive' ? 0 : 1;
+    const shouldRevoke = emailChanged || nextActive === 0;
+
+    if (emailChanged) {
+      const [dupUsers]: any = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [nextEmail]
+      );
+      if (dupUsers.length > 0) {
+        throw ApiError.conflict('Another account already uses that email.');
+      }
+      const [dupTutors]: any = await pool.query(
+        'SELECT id FROM tutors WHERE LOWER(email) = LOWER(?) AND COALESCE(institution_id, 1) = ? AND id <> ? LIMIT 1',
+        [nextEmail, targetInstId, tutorId]
+      );
+      if (dupTutors.length > 0) {
+        throw ApiError.conflict('Another tutor in this campus already uses that email.');
+      }
+    }
+
+    const revokedUserIds: number[] = [];
+
+    await withTransaction(async (conn) => {
+      await conn.query(
+        `UPDATE tutors
+         SET name = ?, email = ?, phone = ?, specialization = ?, availability = ?, status = ?, avatar = ?
+         WHERE id = ? AND COALESCE(institution_id, 1) = ?`,
+        [
+          nextName,
+          nextEmail,
+          nextPhone,
+          nextSpec,
+          nextAvail,
+          nextStatus,
+          nextAvatar,
+          tutorId,
+          targetInstId,
+        ]
+      );
+
+      if (prevEmail) {
+        const [matchedUsers]: any = await conn.query(
+          "SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND COALESCE(institution_id, 1) = ? AND role IN ('tutor', 'teacher')",
+          [prevEmail, targetInstId]
+        );
+        if (matchedUsers.length > 0) {
+          const userIds = matchedUsers.map((u: any) => Number(u.id));
+          await conn.query(
+            `UPDATE users
+             SET name = ?, email = ?, phone = ?, avatar_url = ?, is_active = ?
+             WHERE id IN (?)`,
+            [nextName, nextEmail, nextPhone, nextAvatar, nextActive, userIds]
+          );
+          if (shouldRevoke) {
+            await conn.query(
+              'UPDATE users SET token_version = COALESCE(token_version, 0) + 1 WHERE id IN (?)',
+              [userIds]
+            );
+            await conn.query('DELETE FROM refresh_tokens WHERE user_id IN (?)', [userIds]);
+            revokedUserIds.push(...userIds);
+          }
+        }
+      }
+
+      if (nameChanged && prevName) {
+        await conn.query(
+          'UPDATE classes SET tutor = ? WHERE LOWER(TRIM(tutor)) = LOWER(?) AND COALESCE(institution_id, 1) = ?',
+          [nextName, prevName, targetInstId]
+        );
+      }
+    });
+
+    for (const uid of revokedUserIds) {
+      invalidateTokenVersionCache(uid);
+    }
+
+    await auditService.record({
+      action: 'UPDATE',
+      resource: 'TUTORS',
+      details: `Updated tutor #${tutorId} (${nextEmail})`,
+      userName: author,
+      institutionId: targetInstId,
+    });
+
+    res.json(
+      ApiResponse.ok(
+        {
+          id: String(tutorId),
+          tutorId: existing.tutor_id,
+          name: nextName,
+          email: nextEmail,
+          phone: nextPhone || '',
+          specialization: nextSpec,
+          availability: nextAvail,
+          status: nextStatus,
+          avatar: nextAvatar,
+          institutionId: targetInstId,
+          sessionRevoked: revokedUserIds.length > 0,
+        },
+        'Tutor updated successfully'
+      )
+    );
+  }),
+
+  resetTutorPassword: asyncHandler(async (req: Request, res: Response) => {
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const hasExplicitInst = Boolean(
+      req.query?.institutionId ?? req.body?.institutionId ?? req.headers['x-institution-id']
+    );
+    let institutionId = resolveInstitutionId(req);
+    const { email, mode, newPassword } = req.body || {};
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      throw ApiError.badRequest('Valid tutor email is required');
+    }
+
+    const defaultSystemResetPassword =
+      String(process.env.DEFAULT_LEARNER_PASSWORD || 'elingway123').trim() || 'elingway123';
+    const customPassword = typeof newPassword === 'string' ? newPassword.trim() : '';
+    if (mode === 'custom' && customPassword.length < 6) {
+      throw ApiError.badRequest('Custom password must be at least 6 characters.');
+    }
+    const tempPassword =
+      mode === 'custom' || customPassword.length > 0 ? customPassword : defaultSystemResetPassword;
+    const hash = await bcrypt.hash(tempPassword, 12);
+    const actor = req.user?.name || 'Admin';
+
+    const [existingUsers]: any = await pool.query(
+      'SELECT id, role, COALESCE(institution_id, 1) AS institution_id FROM users WHERE LOWER(email) = ? LIMIT 1',
+      [cleanEmail]
+    );
+
+    if (isSuperadmin && !hasExplicitInst) {
+      if (
+        existingUsers.length > 0 &&
+        ['tutor', 'teacher'].includes(String(existingUsers[0].role))
+      ) {
+        institutionId = Number(existingUsers[0].institution_id || 1) || 1;
+      } else {
+        const [tutorInst]: any = await pool.query(
+          'SELECT COALESCE(institution_id, 1) AS institution_id FROM tutors WHERE LOWER(email) = ? LIMIT 1',
+          [cleanEmail]
+        );
+        if (tutorInst.length > 0) {
+          institutionId = Number(tutorInst[0].institution_id || 1) || 1;
+        }
+      }
+    }
+
+    if (existingUsers.length > 0) {
+      const targetUser = existingUsers[0];
+      if (
+        !['tutor', 'teacher'].includes(String(targetUser.role)) ||
+        Number(targetUser.institution_id) !== institutionId
+      ) {
+        throw ApiError.forbidden(
+          'You can only reset passwords for tutor accounts within the target institution.'
+        );
+      }
+      await withTransaction(async (conn) => {
+        await conn.query(
+          `UPDATE users
+           SET password_hash = ?, token_version = COALESCE(token_version, 0) + 1
+           WHERE id = ? AND COALESCE(institution_id, 1) = ?`,
+          [hash, targetUser.id, institutionId]
+        );
+        await conn.query('DELETE FROM refresh_tokens WHERE user_id = ?', [targetUser.id]);
+        await conn.query(
+          'UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL',
+          [targetUser.id]
+        );
+      });
+      invalidateTokenVersionCache(Number(targetUser.id));
+    } else {
+      const [tutorRows]: any = await pool.query(
+        'SELECT name, phone, avatar, status FROM tutors WHERE LOWER(email) = ? AND COALESCE(institution_id, 1) = ? LIMIT 1',
+        [cleanEmail, institutionId]
+      );
+      if (tutorRows.length === 0) {
+        throw ApiError.notFound('Tutor account not found in this institution.');
+      }
+      await pool.query(
+        `INSERT INTO users (name, email, password_hash, role, avatar_url, phone, institution_id, is_active)
+         VALUES (?, ?, ?, 'tutor', ?, ?, ?, ?)`,
+        [
+          String(tutorRows[0].name || cleanEmail.split('@')[0]),
+          cleanEmail,
+          hash,
+          tutorRows[0].avatar || null,
+          tutorRows[0].phone || null,
+          institutionId,
+          tutorRows[0].status === 'Inactive' ? 0 : 1,
+        ]
+      );
+    }
+
+    await auditService.record({
+      action: 'UPDATE',
+      resource: 'TUTORS',
+      details: `Reset password for tutor ${cleanEmail}`,
+      userName: actor,
+      institutionId,
+    });
+
+    res.json(
+      ApiResponse.ok(
+        {
+          email: cleanEmail,
+          tempPassword,
+          institutionId,
+          mode: mode === 'custom' || customPassword.length > 0 ? 'custom' : 'default',
+        },
+        `Password reset for ${cleanEmail}`
+      )
+    );
   }),
 
   updateTutorStatus: asyncHandler(async (req: Request, res: Response) => {
+    const isSuperadmin = req.user?.role === 'superadmin';
     const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
     const { status } = req.body;
-    await pool.query(
-      'UPDATE tutors SET status = ? WHERE id = ? AND institution_id = ?',
-      [status, req.params.id, institutionId]
+    const [existingRows]: any = await pool.query(
+      isSuperadmin
+        ? 'SELECT id, email, COALESCE(institution_id, 1) AS institution_id FROM tutors WHERE id = ? LIMIT 1'
+        : 'SELECT id, email, COALESCE(institution_id, 1) AS institution_id FROM tutors WHERE id = ? AND COALESCE(institution_id, 1) = ? LIMIT 1',
+      isSuperadmin ? [req.params.id] : [req.params.id, institutionId]
     );
+    if (!existingRows.length) {
+      throw new ApiError(404, 'Tutor not found');
+    }
+    const targetInstId = Number(existingRows[0].institution_id || 1);
+    const nextActive = status === 'Inactive' ? 0 : 1;
+    const revokedUserIds: number[] = [];
+
+    await withTransaction(async (conn) => {
+      await conn.query(
+        'UPDATE tutors SET status = ? WHERE id = ? AND COALESCE(institution_id, 1) = ?',
+        [status, req.params.id, targetInstId]
+      );
+      if (existingRows[0].email) {
+        const [matchedUsers]: any = await conn.query(
+          "SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND COALESCE(institution_id, 1) = ? AND role IN ('tutor', 'teacher')",
+          [existingRows[0].email, targetInstId]
+        );
+        if (matchedUsers.length > 0) {
+          const userIds = matchedUsers.map((u: any) => Number(u.id));
+          await conn.query('UPDATE users SET is_active = ? WHERE id IN (?)', [nextActive, userIds]);
+          if (nextActive === 0) {
+            await conn.query(
+              'UPDATE users SET token_version = COALESCE(token_version, 0) + 1 WHERE id IN (?)',
+              [userIds]
+            );
+            await conn.query('DELETE FROM refresh_tokens WHERE user_id IN (?)', [userIds]);
+          }
+          revokedUserIds.push(...userIds);
+        }
+      }
+    });
+
+    for (const uid of revokedUserIds) {
+      invalidateTokenVersionCache(uid);
+    }
+
     await auditService.record({
       action: 'UPDATE',
       resource: 'TUTORS',
       details: `Updated tutor ID ${req.params.id} status to ${status}`,
       userName: author,
-      institutionId,
+      institutionId: targetInstId,
     });
     res.json(ApiResponse.ok({ id: req.params.id, status }, 'Tutor status updated successfully'));
   }),
 
   deleteTutor: asyncHandler(async (req: Request, res: Response) => {
+    const isSuperadmin = req.user?.role === 'superadmin';
     const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
-    await pool.query('DELETE FROM tutors WHERE id = ? AND institution_id = ?', [req.params.id, institutionId]);
+    const [existingRows]: any = await pool.query(
+      isSuperadmin
+        ? 'SELECT id, name, email, COALESCE(institution_id, 1) AS institution_id FROM tutors WHERE id = ? LIMIT 1'
+        : 'SELECT id, name, email, COALESCE(institution_id, 1) AS institution_id FROM tutors WHERE id = ? AND COALESCE(institution_id, 1) = ? LIMIT 1',
+      isSuperadmin ? [req.params.id] : [req.params.id, institutionId]
+    );
+    if (!existingRows.length) {
+      throw ApiError.notFound('Tutor not found');
+    }
+    const target = existingRows[0];
+    const targetInstId = Number(target.institution_id || institutionId);
+    const removedUserIds: number[] = [];
+
+    await withTransaction(async (conn) => {
+      await conn.query('DELETE FROM tutors WHERE id = ? AND COALESCE(institution_id, 1) = ?', [
+        target.id,
+        targetInstId,
+      ]);
+
+      if (target.email) {
+        const [matchedUsers]: any = await conn.query(
+          "SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND COALESCE(institution_id, 1) = ? AND role IN ('tutor', 'teacher')",
+          [target.email, targetInstId]
+        );
+        if (matchedUsers.length > 0) {
+          const userIds = matchedUsers.map((u: any) => Number(u.id));
+          await conn.query('DELETE FROM refresh_tokens WHERE user_id IN (?)', [userIds]);
+          await conn.query('DELETE FROM password_reset_tokens WHERE user_id IN (?)', [userIds]);
+          await conn.query('DELETE FROM announcement_reads WHERE user_id IN (?)', [userIds]);
+          await conn.query('DELETE FROM users WHERE id IN (?)', [userIds]);
+          removedUserIds.push(...userIds);
+        }
+      }
+    });
+
+    for (const uid of removedUserIds) {
+      invalidateTokenVersionCache(uid);
+    }
+
     await auditService.record({
       action: 'DELETE',
       resource: 'TUTORS',
-      details: `Deleted tutor ID ${req.params.id}`,
+      details: `Deleted tutor #${target.id} (${target.email || target.name})`,
       userName: author,
-      institutionId,
+      institutionId: targetInstId,
     });
-    res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Tutor removed successfully'));
+    res.json(ApiResponse.ok({ id: String(target.id), deleted: true }, 'Tutor removed successfully'));
   }),
 
   assignTutorToClass: asyncHandler(async (req: Request, res: Response) => {
-    const institutionId = resolveInstitutionId(req);
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const fallbackInst = resolveInstitutionId(req);
     const tutorId = Number(req.params.id);
     const { classId, className, note } = req.body || {};
     const author = req.user?.name || 'Superadmin';
@@ -305,13 +962,16 @@ export const adminController = {
     }
 
     const [tutorRows]: any = await pool.query(
-      'SELECT id, name, avatar FROM tutors WHERE id = ? AND institution_id = ? LIMIT 1',
-      [tutorId, institutionId]
+      isSuperadmin
+        ? 'SELECT id, name, avatar, COALESCE(institution_id, 1) AS institution_id FROM tutors WHERE id = ? LIMIT 1'
+        : 'SELECT id, name, avatar, COALESCE(institution_id, 1) AS institution_id FROM tutors WHERE id = ? AND institution_id = ? LIMIT 1',
+      isSuperadmin ? [tutorId] : [tutorId, fallbackInst]
     );
     if (!tutorRows.length) {
       throw new ApiError(404, 'Tutor not found');
     }
     const tutor = tutorRows[0];
+    const institutionId = Number(tutor.institution_id || fallbackInst);
 
     let targetClass: any = null;
     if (classId) {
@@ -371,13 +1031,16 @@ export const adminController = {
 
   // --- 5. CLASSES & SCHEDULING ---
   getClasses: asyncHandler(async (req: Request, res: Response) => {
-    const institutionId = resolveInstitutionId(req);
-    const classes = await classService.getAllClasses(institutionId);
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const wantAll = req.query.scope === 'all' || req.query.allCampuses === 'true';
+    const scopedInst = isSuperadmin && wantAll ? undefined : resolveInstitutionId(req);
+    const classes = await classService.getAllClasses(scopedInst);
     res.json(ApiResponse.ok(classes, 'Classes retrieved successfully'));
   }),
 
   getClassSchedulingOptions: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
+    await syncTutorsFromUsers(institutionId);
 
     const [programRows]: any = await pool.query(
       'SELECT name FROM programs WHERE institution_id = ? ORDER BY id ASC LIMIT 200',
@@ -396,10 +1059,18 @@ export const adminController = {
       [institutionId]
     );
 
-    const startHoursSet = new Set<number>();
-    const durationsSet = new Set<number>();
+    // Always include full baseline scheduling options, then merge any custom DB values
+    const startHoursSet = new Set<number>([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+    const durationsSet = new Set<number>([45, 60, 90, 120]);
     const roomsSet = new Set<string>();
-    const skillsSet = new Set<string>();
+    const skillsSet = new Set<string>([
+      'Listening',
+      'Reading',
+      'Speaking',
+      'Writing',
+      'Vocabulary',
+      'Grammar',
+    ]);
 
     for (const row of classRows) {
       const startHour = parseScheduleStartHour(String(row.schedule_time || ''));
@@ -417,11 +1088,7 @@ export const adminController = {
       if (skill) skillsSet.add(skill);
     }
 
-    // Keep system defaults as fallback so empty DB still has usable inputs.
-    if (startHoursSet.size === 0) [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].forEach((h) => startHoursSet.add(h));
-    if (durationsSet.size === 0) [45, 60, 90, 120].forEach((d) => durationsSet.add(d));
     if (roomsSet.size === 0) ['Elingway Live Room A'].forEach((r) => roomsSet.add(r));
-    if (skillsSet.size === 0) ['Listening', 'Reading', 'Speaking', 'Writing', 'Vocabulary', 'Grammar'].forEach((s) => skillsSet.add(s));
 
     const programs = Array.from(
       new Set(programRows.map((r: any) => String(r.name || '').trim()).filter(Boolean))
@@ -508,7 +1175,17 @@ export const adminController = {
 
   createRecurringRule: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
-    const { className, program, tutor, pattern, timeRange } = req.body;
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const className = String(req.body.className || '').trim();
+    const program = String(req.body.program || '').trim();
+    const pattern = String(req.body.pattern || '').trim();
+    const timeRange = String(req.body.timeRange || '').trim();
+    if (!className) {
+      throw ApiError.badRequest('Class name is required for recurring rule');
+    }
+    const tutor = isSuperadmin
+      ? String(req.body.tutor || '').trim() || 'Pending Superadmin Assignment'
+      : 'Pending Superadmin Assignment';
     const author = req.user?.name || 'Admin';
     const [result]: any = await pool.query(
       `INSERT INTO recurring_class_rules (institution_id, class_name, program, tutor, pattern, time_range, active)
@@ -541,10 +1218,13 @@ export const adminController = {
   toggleRecurringRule: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const { id } = req.params;
-    await pool.query(
+    const [upd]: any = await pool.query(
       'UPDATE recurring_class_rules SET active = NOT active WHERE id = ? AND institution_id = ?',
       [id, institutionId]
     );
+    if (!upd.affectedRows) {
+      throw ApiError.notFound('Recurring class rule not found');
+    }
     const [rows]: any = await pool.query(
       'SELECT id, active FROM recurring_class_rules WHERE id = ? AND institution_id = ? LIMIT 1',
       [id, institutionId]
@@ -558,6 +1238,138 @@ export const adminController = {
   }),
 
   // --- 6. ASSESSMENTS ---
+  getAssessmentWorkspace: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+
+    const [qRows]: any = await pool.query(
+      `SELECT q.id, q.prompt, q.question_type, q.skill_category, q.difficulty, s.program_code, s.title AS section_title
+       FROM assessment_questions q
+       LEFT JOIN assessment_sections s ON s.id = q.section_id
+       WHERE q.institution_id = ?
+       ORDER BY q.id DESC LIMIT 50`,
+      [institutionId]
+    );
+
+    const [subRows]: any = await pool.query(
+      `SELECT id, student_name, student_avatar, student_id_code, class_code, task_title, task_type, group_name, direct_answer, file_attachment, file_id, ai_feedback_draft, current_score, max_score, status, notes, graded_by, submitted_at_label, created_at
+       FROM student_submissions
+       WHERE COALESCE(institution_id, 1) = ?
+       ORDER BY FIELD(status, 'Pending', 'Needs Revision', 'Graded'), id DESC LIMIT 30`,
+      [institutionId]
+    );
+
+    const [rubricRows]: any = await pool.query(
+      `SELECT id, title, skill_category, cefr_level, criteria_json, max_score, is_active, created_at
+       FROM assessment_rubrics
+       WHERE institution_id = ?
+       ORDER BY is_default DESC, id ASC LIMIT 50`,
+      [institutionId]
+    );
+
+    const [trendSubRows]: any = await pool.query(
+      `SELECT current_score AS score, created_at AS dt
+       FROM student_submissions
+       WHERE institution_id = ? AND current_score IS NOT NULL AND created_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH)`,
+      [institutionId]
+    );
+    const [trendExamRows]: any = await pool.query(
+      `SELECT total_score AS score, updated_at AS dt
+       FROM student_exam_drafts
+       WHERE institution_id = ? AND status IN ('submitted', 'graded') AND total_score IS NOT NULL AND updated_at >= DATE_SUB(NOW(), INTERVAL 6 MONTH)`,
+      [institutionId]
+    );
+
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const now = new Date();
+    const trendBuckets: { key: string; month: string; sum: number; count: number }[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      trendBuckets.push({
+        key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`,
+        month: monthNames[d.getMonth()],
+        sum: 0,
+        count: 0,
+      });
+    }
+    const bucketMap = new Map(trendBuckets.map((b) => [b.key, b]));
+    for (const r of [...trendSubRows, ...trendExamRows]) {
+      const dt = new Date(r.dt);
+      if (Number.isNaN(dt.getTime())) continue;
+      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      const bucket = bucketMap.get(key);
+      if (bucket) {
+        bucket.sum += Number(r.score || 0);
+        bucket.count += 1;
+      }
+    }
+
+    const initialsOf = (name: string) =>
+      String(name || 'L')
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((p) => p[0]?.toUpperCase() || '')
+        .join('') || 'L';
+
+    const bgPalette = ['bg-blue-100 text-blue-700', 'bg-emerald-100 text-emerald-700', 'bg-purple-100 text-purple-700', 'bg-amber-100 text-amber-700'];
+
+    res.json(
+      ApiResponse.ok(
+        {
+          questionBank: qRows.map((q: any) => ({
+            id: String(q.id),
+            prompt: q.prompt,
+            type: q.skill_category || q.question_type || 'Grammar',
+            program: q.section_title ? `${q.program_code || 'SHINE'} • ${q.section_title}` : q.program_code || 'SHINE',
+            difficulty: q.difficulty || 'Intermediate',
+          })),
+          recentSubmissions: subRows.map((s: any, idx: number) => ({
+            id: String(s.id),
+            learnerName: s.student_name,
+            avatar: s.student_avatar || undefined,
+            initials: initialsOf(s.student_name),
+            initialsBg: bgPalette[idx % bgPalette.length],
+            studentIdCode: s.student_id_code || '',
+            assessmentTitle: s.task_title,
+            taskType: s.task_type || 'Individual Assignment',
+            classCode: s.class_code || '',
+            groupName: s.group_name || '',
+            directAnswer: s.direct_answer || '',
+            fileAttachment: s.file_attachment || '',
+            fileId: s.file_id || '',
+            aiFeedbackDraft: s.ai_feedback_draft || '',
+            timeAgo: s.submitted_at_label || (s.created_at ? new Date(s.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'Recent'),
+            score: s.current_score !== null && s.current_score !== undefined ? Number(s.current_score) : null,
+            maxScore: Number(s.max_score || 100),
+            status: (s.status as 'Pending' | 'Graded' | 'Needs Revision') || 'Pending',
+            notes: s.notes || '',
+            gradedBy: s.graded_by || '',
+          })),
+          rubrics: rubricRows.map((r: any) => {
+            let criteriaCount = 0;
+            try {
+              const parsed = JSON.parse(r.criteria_json || '[]');
+              if (Array.isArray(parsed)) criteriaCount = parsed.length;
+            } catch { }
+            return {
+              id: String(r.id),
+              title: r.title,
+              skill: `${r.skill_category || 'Writing'} (${r.cefr_level || 'B1-B2'})`,
+              criteriaCount,
+              maxPoints: Number(r.max_score || 100),
+              lastUpdated: r.created_at ? new Date(r.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Active',
+            };
+          }),
+          scoreTrend: trendBuckets.map((b) => ({
+            month: b.month,
+            score: b.count > 0 ? Math.round(b.sum / b.count) : 0,
+          })),
+        },
+        'Assessment workspace data retrieved'
+      )
+    );
+  }),
+
   getAssessments: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const [rows]: any = await pool.query(
@@ -581,12 +1393,29 @@ export const adminController = {
 
   createAssessment: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
-    const { title, type, program, className, dueDate, totalSubmissions, status } = req.body;
+    const title = String(req.body.title || '').trim();
+    const type = String(req.body.type || 'Quiz').trim() || 'Quiz';
+    const program = String(req.body.program || '').trim() || 'General English';
+    const className = String(req.body.className || '').trim() || '-';
+    const dueDate = String(req.body.dueDate || '').trim() || new Date().toISOString().slice(0, 10);
+    const totalSubmissions = Math.max(1, Number(req.body.totalSubmissions || 20) || 20);
+    const status = String(req.body.status || 'Scheduled').trim() || 'Scheduled';
+    const allowedStatuses = new Set(['Active', 'Scheduled', 'Draft', 'Closed']);
+
+    if (!title) {
+      throw ApiError.badRequest('Assessment title is required');
+    }
+    if (!allowedStatuses.has(status)) {
+      throw ApiError.badRequest(
+        `Invalid assessment status "${status}". Allowed: Active, Scheduled, Draft, Closed.`
+      );
+    }
+
     const author = req.user?.name || 'Admin';
     const [result]: any = await pool.query(
       `INSERT INTO assessments (title, type, program, class_name, due_date, submissions, total_submissions, avg_score, status, institution_id)
        VALUES (?, ?, ?, ?, ?, 0, ?, NULL, ?, ?)`,
-      [title, type || 'Quiz', program, className, dueDate, totalSubmissions || 20, status || 'Scheduled', institutionId]
+      [title, type, program, className, dueDate, totalSubmissions, status, institutionId]
     );
 
     await auditService.record({
@@ -597,38 +1426,75 @@ export const adminController = {
       institutionId,
     });
 
-    res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Assessment created successfully'));
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: String(result.insertId),
+          title,
+          type,
+          program,
+          className,
+          dueDate,
+          totalSubmissions,
+          status,
+        },
+        'Assessment created successfully'
+      )
+    );
   }),
 
   updateAssessmentStatus: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
-    const { status, dueDate } = req.body;
-    if (dueDate) {
-      await pool.query(
-        'UPDATE assessments SET status = ?, due_date = ? WHERE id = ? AND institution_id = ?',
-        [status, dueDate, req.params.id, institutionId]
-      );
-    } else {
-      await pool.query(
-        'UPDATE assessments SET status = ? WHERE id = ? AND institution_id = ?',
-        [status, req.params.id, institutionId]
+    const status = String(req.body.status || '').trim();
+    const dueDate = req.body.dueDate !== undefined ? String(req.body.dueDate || '').trim() : undefined;
+    const allowedStatuses = new Set(['Active', 'Scheduled', 'Draft', 'Closed']);
+
+    if (!allowedStatuses.has(status)) {
+      throw ApiError.badRequest(
+        `Invalid assessment status "${status}". Allowed: Active, Scheduled, Draft, Closed.`
       );
     }
+
+    const [result]: any = dueDate
+      ? await pool.query(
+          'UPDATE assessments SET status = ?, due_date = ? WHERE id = ? AND COALESCE(institution_id, 1) = ?',
+          [status, dueDate, req.params.id, institutionId]
+        )
+      : await pool.query(
+          'UPDATE assessments SET status = ? WHERE id = ? AND COALESCE(institution_id, 1) = ?',
+          [status, req.params.id, institutionId]
+        );
+
+    if (!result.affectedRows) {
+      throw ApiError.notFound('Assessment not found');
+    }
+
     await auditService.record({
       action: 'UPDATE',
       resource: 'ASSESSMENTS',
-      details: `Updated assessment ID ${req.params.id} status to ${status}`,
+      details: `Updated assessment ID ${req.params.id} status to ${status}${dueDate ? ` (due ${dueDate})` : ''}`,
       userName: author,
       institutionId,
     });
-    res.json(ApiResponse.ok({ id: req.params.id, status, dueDate }, 'Assessment status updated successfully'));
+    res.json(
+      ApiResponse.ok(
+        { id: String(req.params.id), status, dueDate },
+        'Assessment status updated successfully'
+      )
+    );
   }),
 
   deleteAssessment: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const author = req.user?.name || 'Admin';
-    await pool.query('DELETE FROM assessments WHERE id = ? AND institution_id = ?', [req.params.id, institutionId]);
+    const [result]: any = await pool.query(
+      'DELETE FROM assessments WHERE id = ? AND COALESCE(institution_id, 1) = ?',
+      [req.params.id, institutionId]
+    );
+    if (!result.affectedRows) {
+      throw ApiError.notFound('Assessment not found');
+    }
     await auditService.record({
       action: 'DELETE',
       resource: 'ASSESSMENTS',
@@ -636,7 +1502,79 @@ export const adminController = {
       userName: author,
       institutionId,
     });
-    res.json(ApiResponse.ok({ id: req.params.id, deleted: true }, 'Assessment deleted successfully'));
+    res.json(ApiResponse.ok({ id: String(req.params.id), deleted: true }, 'Assessment deleted successfully'));
+  }),
+
+  verifySubmission: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const author = req.user?.name || 'Admin';
+    const submissionId = req.params.id;
+    const status = String(req.body.status || 'Graded').trim();
+    const allowedStatuses = new Set(['Graded', 'Needs Revision']);
+    if (!allowedStatuses.has(status)) {
+      throw ApiError.badRequest(
+        `Invalid submission status "${status}". Allowed: Graded, Needs Revision.`
+      );
+    }
+
+    const [rows]: any = await pool.query(
+      'SELECT id, student_name, task_title, current_score, max_score, notes FROM student_submissions WHERE id = ? AND COALESCE(institution_id, 1) = ? LIMIT 1',
+      [submissionId, institutionId]
+    );
+    if (!rows.length) {
+      throw ApiError.notFound('Submission not found');
+    }
+    const existing = rows[0];
+    const maxScore = Number(existing.max_score || 100);
+
+    let nextScore: number | null =
+      existing.current_score !== null && existing.current_score !== undefined
+        ? Number(existing.current_score)
+        : null;
+
+    if (req.body.score !== undefined && req.body.score !== null && req.body.score !== '') {
+      const parsed = Number(req.body.score);
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > maxScore) {
+        throw ApiError.badRequest(`Score must be a number between 0 and ${maxScore}.`);
+      }
+      nextScore = Math.round(parsed);
+    } else if (status === 'Graded' && nextScore === null) {
+      throw ApiError.badRequest(`Score (0-${maxScore}) is required when marking a submission as Graded.`);
+    }
+
+    const nextNotes =
+      req.body.notes !== undefined
+        ? String(req.body.notes || '').trim().slice(0, 1000)
+        : String(existing.notes || '');
+
+    await pool.query(
+      `UPDATE student_submissions
+       SET status = ?, current_score = ?, notes = ?, graded_by = ?, graded_at = NOW()
+       WHERE id = ? AND COALESCE(institution_id, 1) = ?`,
+      [status, nextScore, nextNotes || null, author, submissionId, institutionId]
+    );
+
+    await auditService.record({
+      action: 'UPDATE',
+      resource: 'SUBMISSIONS',
+      details: `Verified submission #${submissionId} (${existing.student_name} - ${existing.task_title}) -> ${status}${nextScore !== null ? ` (${nextScore}/${maxScore})` : ''}`,
+      userName: author,
+      institutionId,
+    });
+
+    res.json(
+      ApiResponse.ok(
+        {
+          id: String(submissionId),
+          status,
+          score: nextScore,
+          maxScore,
+          notes: nextNotes,
+          gradedBy: author,
+        },
+        'Submission verified successfully'
+      )
+    );
   }),
 
   // --- 7. MASTERFEEDBACK ---
@@ -777,38 +1715,130 @@ export const adminController = {
   // --- 8. SMF MONITORING ---
   getSmfLive: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
+    const rawProgram = typeof req.query.program === 'string' ? req.query.program.trim() : '';
+    const rawClass = typeof req.query.classCode === 'string' ? req.query.classCode.trim() : '';
+    const rawPeriod = typeof req.query.period === 'string' ? req.query.period.trim().toLowerCase() : '';
+
+    const programFilter =
+      rawProgram && !rawProgram.toLowerCase().includes('all') ? rawProgram : '';
+    const classFilter =
+      rawClass && !rawClass.toLowerCase().includes('all') ? rawClass : '';
+    const periodDays =
+      rawPeriod.includes('30') || rawPeriod.includes('month') && !rawPeriod.includes('3') && !rawPeriod.includes('6')
+        ? 30
+        : rawPeriod.includes('90') || rawPeriod.includes('3 month') || rawPeriod.includes('semester')
+          ? 90
+          : rawPeriod.includes('7') || rawPeriod.includes('week')
+            ? 7
+            : 0;
+
+    // Resolve matching student emails if program or class filter is provided
+    let filteredEmails: Set<string> | null = null;
+    if (programFilter || classFilter) {
+      const lConds = ['institution_id = ?'];
+      const lParams: any[] = [institutionId];
+      if (programFilter) {
+        lConds.push('(LOWER(program) LIKE ? OR ? LIKE CONCAT("%", LOWER(program), "%"))');
+        lParams.push(`%${programFilter.toLowerCase()}%`, programFilter.toLowerCase());
+      }
+      if (classFilter) {
+        lConds.push('LOWER(class_name) = ?');
+        lParams.push(classFilter.toLowerCase());
+      }
+      const [matchedLearners]: any = await pool.query(
+        `SELECT LOWER(email) AS email FROM learners WHERE ${lConds.join(' AND ')}`,
+        lParams
+      );
+      filteredEmails = new Set(matchedLearners.map((r: any) => String(r.email || '')).filter(Boolean));
+    }
 
     const [quizRows]: any = await pool.query(
-      'SELECT score FROM student_quiz_attempts WHERE institution_id = ?',
-      [institutionId]
+      periodDays > 0
+        ? 'SELECT student_email, score FROM student_quiz_attempts WHERE institution_id = ? AND updated_at >= DATE_SUB(NOW(), INTERVAL ? DAY)'
+        : 'SELECT student_email, score FROM student_quiz_attempts WHERE institution_id = ?',
+      periodDays > 0 ? [institutionId, periodDays] : [institutionId]
     );
     const [examRows]: any = await pool.query(
-      "SELECT total_score FROM student_exam_drafts WHERE institution_id = ? AND status = 'submitted'",
-      [institutionId]
+      periodDays > 0
+        ? "SELECT d.student_email, d.total_score, s.program_code FROM student_exam_drafts d LEFT JOIN assessment_sections s ON s.id = d.section_id WHERE d.institution_id = ? AND d.status IN ('submitted', 'graded') AND d.total_score IS NOT NULL AND d.updated_at >= DATE_SUB(NOW(), INTERVAL ? DAY)"
+        : "SELECT d.student_email, d.total_score, s.program_code FROM student_exam_drafts d LEFT JOIN assessment_sections s ON s.id = d.section_id WHERE d.institution_id = ? AND d.status IN ('submitted', 'graded') AND d.total_score IS NOT NULL",
+      periodDays > 0 ? [institutionId, periodDays] : [institutionId]
     );
     const [subRows]: any = await pool.query(
-      'SELECT current_score FROM student_submissions WHERE institution_id = ? AND current_score IS NOT NULL',
-      [institutionId]
+      periodDays > 0
+        ? 'SELECT student_email, class_code, current_score FROM student_submissions WHERE institution_id = ? AND current_score IS NOT NULL AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)'
+        : 'SELECT student_email, class_code, current_score FROM student_submissions WHERE institution_id = ? AND current_score IS NOT NULL',
+      periodDays > 0 ? [institutionId, periodDays] : [institutionId]
     );
     const [surveyRows]: any = await pool.query(
-      'SELECT id, student_name, student_email, program_code, instrument, scores_json, reflection_note, created_at FROM smf_survey_responses WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
-      [institutionId]
+      periodDays > 0
+        ? 'SELECT id, student_name, student_email, program_code, instrument, scores_json, reflection_note, created_at FROM smf_survey_responses WHERE institution_id = ? AND created_at >= DATE_SUB(NOW(), INTERVAL ? DAY) ORDER BY id DESC LIMIT 200'
+        : 'SELECT id, student_name, student_email, program_code, instrument, scores_json, reflection_note, created_at FROM smf_survey_responses WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
+      periodDays > 0 ? [institutionId, periodDays] : [institutionId]
     );
     const [learnerRows]: any = await pool.query(
       'SELECT id, learner_id, name, email, program, class_name, progress, status FROM learners WHERE institution_id = ? ORDER BY progress ASC LIMIT 100',
       [institutionId]
     );
 
+    const matchesEmail = (em: any) =>
+      filteredEmails === null || filteredEmails.has(String(em || '').toLowerCase());
+
+    const scopedQuizRows = quizRows.filter((r: any) => matchesEmail(r.student_email));
+    const scopedExamRows = examRows.filter((r: any) => {
+      if (programFilter && r.program_code && !programFilter.toUpperCase().includes(String(r.program_code).toUpperCase())) {
+        return matchesEmail(r.student_email);
+      }
+      return matchesEmail(r.student_email);
+    });
+    const scopedSubRows = subRows.filter((r: any) => {
+      if (classFilter && String(r.class_code || '').toLowerCase() === classFilter.toLowerCase()) return true;
+      return matchesEmail(r.student_email);
+    });
+    const scopedSurveyRows = surveyRows.filter((r: any) => {
+      if (programFilter && !classFilter && String(r.program_code || '').toLowerCase() && programFilter.toUpperCase().includes(String(r.program_code).toUpperCase())) {
+        return true;
+      }
+      return matchesEmail(r.student_email);
+    });
+    const scopedLearnerRows = learnerRows.filter((l: any) => {
+      if (programFilter && !String(l.program || '').toLowerCase().includes(programFilter.toLowerCase()) && !programFilter.toLowerCase().includes(String(l.program || '').toLowerCase())) {
+        return false;
+      }
+      if (classFilter && String(l.class_name || '').toLowerCase() !== classFilter.toLowerCase()) {
+        return false;
+      }
+      return true;
+    });
+
     const avg = (nums: number[]) =>
       nums.length > 0 ? Number((nums.reduce((a, b) => a + b, 0) / nums.length).toFixed(1)) : 0;
 
-    const quizPct = avg(quizRows.map((r: any) => Number(r.score || 0)).filter((n: number) => n > 0));
-    const testPct = avg(examRows.map((r: any) => Number(r.total_score || 0)).filter((n: number) => n > 0));
-    const assignPct = avg(subRows.map((r: any) => Number(r.current_score || 0)).filter((n: number) => n > 0));
-    const moelasScore = Number((((quizPct + testPct + assignPct) / 300) * 5).toFixed(1));
+    const quizNums = scopedQuizRows
+      .map((r: any) => (r.score !== null && r.score !== undefined ? Number(r.score) : NaN))
+      .filter((n: number) => Number.isFinite(n));
+    const testNums = scopedExamRows
+      .map((r: any) => (r.total_score !== null && r.total_score !== undefined ? Number(r.total_score) : NaN))
+      .filter((n: number) => Number.isFinite(n));
+    const assignNums = scopedSubRows
+      .map((r: any) => (r.current_score !== null && r.current_score !== undefined ? Number(r.current_score) : NaN))
+      .filter((n: number) => Number.isFinite(n));
 
-    const fuspoelRows = surveyRows.filter((r: any) => r.instrument === 'FUSPOEL');
-    const oselRows = surveyRows.filter((r: any) => r.instrument === 'OSEL_OSE');
+    const quizPct = avg(quizNums);
+    const testPct = avg(testNums);
+    const assignPct = avg(assignNums);
+
+    const activeCategoryAvgs: number[] = [];
+    if (quizNums.length > 0) activeCategoryAvgs.push(quizPct);
+    if (testNums.length > 0) activeCategoryAvgs.push(testPct);
+    if (assignNums.length > 0) activeCategoryAvgs.push(assignPct);
+    const moelasScore =
+      activeCategoryAvgs.length > 0
+        ? Number(((activeCategoryAvgs.reduce((a, b) => a + b, 0) / (activeCategoryAvgs.length * 100)) * 5).toFixed(1))
+        : 0;
+
+    const fuspoelRows = scopedSurveyRows.filter((r: any) => r.instrument === 'FUSPOEL');
+    const oselRows = scopedSurveyRows.filter((r: any) => r.instrument === 'OSEL_OSE');
 
     const parseScores = (rows: any[]) =>
       rows.map((r) => {
@@ -837,7 +1867,7 @@ export const adminController = {
       ((oselGoal + oselStrategy + oselBehavioral + oselCognitive + oselEmotional + oselSocial) / 6).toFixed(1)
     );
 
-    const atRiskLearners = learnerRows
+    const atRiskLearners = scopedLearnerRows
       .filter((l: any) => l.status === 'At Risk' || Number(l.progress || 0) < 55)
       .slice(0, 10)
       .map((l: any) => ({
@@ -856,11 +1886,16 @@ export const adminController = {
       }));
 
     const [pendingRows]: any = await pool.query(
-      `SELECT id, student_name, class_code, task_title
-       FROM student_submissions
-       WHERE institution_id = ? AND status = 'Pending'
-       ORDER BY id DESC LIMIT 12`,
-      [institutionId]
+      classFilter
+        ? `SELECT id, student_name, class_code, task_title
+           FROM student_submissions
+           WHERE institution_id = ? AND status = 'Pending' AND LOWER(class_code) = ?
+           ORDER BY id DESC LIMIT 12`
+        : `SELECT id, student_name, class_code, task_title
+           FROM student_submissions
+           WHERE institution_id = ? AND status = 'Pending'
+           ORDER BY id DESC LIMIT 12`,
+      classFilter ? [institutionId, classFilter.toLowerCase()] : [institutionId]
     );
     const followUps = [
       ...atRiskLearners.map((learner: any) => ({
@@ -885,7 +1920,7 @@ export const adminController = {
             quizAnalytics: quizPct,
             testAnalytics: testPct,
             assignmentAnalytics: assignPct,
-            recordsCount: quizRows.length + examRows.length + subRows.length,
+            recordsCount: scopedQuizRows.length + scopedExamRows.length + scopedSubRows.length,
           },
           fuspoel: {
             score: fusOverall,
@@ -907,7 +1942,7 @@ export const adminController = {
           },
           atRiskLearners,
           followUps,
-          recentReflections: surveyRows
+          recentReflections: scopedSurveyRows
             .filter((r: any) => r.reflection_note)
             .slice(0, 6)
             .map((r: any) => ({
@@ -1187,75 +2222,141 @@ export const adminController = {
 
   // --- 10. ANNOUNCEMENTS ---
   getAnnouncements: asyncHandler(async (req: Request, res: Response) => {
-    const institutionId = resolveInstitutionId(req);
-    const [rows]: any = await pool.query(
-      'SELECT * FROM announcements WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
-      [institutionId]
-    );
-    const announcements = rows.map((a: any) => ({
-      id: String(a.id),
-      title: a.title,
-      content: a.content,
-      audience: a.audience,
-      type: a.type,
-      status: a.status,
-      publishDate: a.publish_date,
-      viewsCount: a.views_count,
-    }));
-    res.json(ApiResponse.ok(announcements, 'Announcements retrieved'));
+    const role = req.user?.role || 'admin';
+    const isSuperadmin = role === 'superadmin';
+    const qInst = Number(req.query.institutionId);
+    const scopedInst = isSuperadmin
+      ? Number.isFinite(qInst) && qInst > 0
+        ? qInst
+        : undefined
+      : resolveInstitutionId(req);
+
+    const { announcements, meta } = await announcementService.listForStaff({
+      role,
+      userId: req.user?.id,
+      scopedInstitutionId: scopedInst,
+    });
+
+    res.json(ApiResponse.ok(announcements, 'Announcements retrieved', meta));
   }),
 
   createAnnouncement: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
-    const { title, content, audience, type, status, publishDate } = req.body;
     const author = req.user?.name || 'Admin';
-    const [result]: any = await pool.query(
-      `INSERT INTO announcements (title, content, audience, type, status, publish_date, views_count, institution_id)
-       VALUES (?, ?, ?, ?, ?, ?, 0, ?)`,
-      [title, content, audience || 'All Users', type || 'General', status || 'Published', publishDate || new Date().toLocaleString(), institutionId]
-    );
-
-    await auditService.record({
-      action: 'CREATE',
-      resource: 'ANNOUNCEMENTS',
-      details: `Published announcement '${title}' to ${audience || 'All Users'}`,
-      userName: author,
+    const reqRole = req.user?.role || 'admin';
+    const created = await announcementService.create(
+      req.body,
+      author,
+      reqRole,
       institutionId,
-    });
+      req.user?.id
+    );
+    const msg =
+      'broadcastAllCampuses' in created && created.broadcastAllCampuses
+        ? `Announcement broadcast to ${created.createdCount} campus(es)`
+        : 'Announcement published successfully';
+    res.status(201).json(ApiResponse.created(created, msg));
+  }),
 
-    res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Announcement published successfully'));
+  updateAnnouncement: asyncHandler(async (req: Request, res: Response) => {
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const hasExplicitInst = Boolean(
+      req.query?.institutionId ?? req.body?.institutionId ?? req.headers['x-institution-id']
+    );
+    const updated = await announcementService.update(
+      String(req.params.id),
+      req.body,
+      req.user?.name || 'Admin',
+      isSuperadmin,
+      resolveInstitutionId(req),
+      hasExplicitInst
+    );
+    res.json(ApiResponse.ok(updated, 'Announcement updated successfully'));
   }),
 
   updateAnnouncementStatus: asyncHandler(async (req: Request, res: Response) => {
-    const institutionId = resolveInstitutionId(req);
-    const author = req.user?.name || 'Admin';
-    const { status } = req.body;
-    await pool.query(
-      'UPDATE announcements SET status = ? WHERE id = ? AND institution_id = ?',
-      [status, req.params.id, institutionId]
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const hasExplicitInst = Boolean(
+      req.query?.institutionId ?? req.body?.institutionId ?? req.headers['x-institution-id']
     );
-    await auditService.record({
-      action: 'UPDATE',
-      resource: 'ANNOUNCEMENTS',
-      details: `Updated announcement ID ${req.params.id} status to ${status}`,
-      userName: author,
-      institutionId,
-    });
-    res.json(ApiResponse.ok({ id: req.params.id, status }, 'Announcement status updated successfully'));
+    const updated = await announcementService.updateStatus(
+      String(req.params.id),
+      req.body.status,
+      req.user?.name || 'Admin',
+      isSuperadmin,
+      resolveInstitutionId(req),
+      hasExplicitInst
+    );
+    res.json(ApiResponse.ok(updated, 'Announcement status updated successfully'));
   }),
 
   deleteAnnouncement: asyncHandler(async (req: Request, res: Response) => {
-    const institutionId = resolveInstitutionId(req);
-    const author = req.user?.name || 'Admin';
-    await pool.query('DELETE FROM announcements WHERE id = ? AND institution_id = ?', [req.params.id, institutionId]);
-    await auditService.record({
-      action: 'DELETE',
-      resource: 'ANNOUNCEMENTS',
-      details: `Deleted announcement ID ${req.params.id}`,
-      userName: author,
-      institutionId,
-    });
-    res.json(ApiResponse.ok({ id: req.params.id }, 'Announcement removed'));
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const hasExplicitInst = Boolean(
+      req.query?.institutionId ?? req.headers['x-institution-id']
+    );
+    const removed = await announcementService.remove(
+      String(req.params.id),
+      req.user?.name || 'Admin',
+      isSuperadmin,
+      resolveInstitutionId(req),
+      hasExplicitInst
+    );
+    res.json(ApiResponse.ok(removed, 'Announcement removed'));
+  }),
+
+  bulkAnnouncementAction: asyncHandler(async (req: Request, res: Response) => {
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const rawInst = req.body?.institutionId ?? req.query?.institutionId ?? req.headers['x-institution-id'];
+    const parsedInst = Number(rawInst);
+    const scopedInst = isSuperadmin
+      ? Number.isFinite(parsedInst) && parsedInst > 0
+        ? parsedInst
+        : undefined
+      : resolveInstitutionId(req);
+
+    const result = await announcementService.bulkAction(
+      req.body.ids,
+      req.body.action,
+      req.user?.name || 'Admin',
+      scopedInst
+    );
+    res.json(
+      ApiResponse.ok(
+        result,
+        `Bulk ${req.body.action} applied to ${result.affectedCount} announcement(s)`
+      )
+    );
+  }),
+
+  markStaffAnnouncementRead: asyncHandler(async (req: Request, res: Response) => {
+    const annId = Number(req.params.id);
+    if (!Number.isFinite(annId) || annId <= 0) {
+      throw ApiError.badRequest('Invalid announcement ID.');
+    }
+    let userId = req.user?.id;
+    if (!userId && req.user?.email) {
+      const [uRows]: any = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [req.user.email]
+      );
+      if (uRows[0]) userId = Number(uRows[0].id);
+    }
+    if (!userId) {
+      throw ApiError.unauthorized('Authentication required to record read receipt.');
+    }
+    const role = req.user?.role || 'admin';
+    const isSuperadmin = role === 'superadmin';
+    const isTeacherOnly = role === 'tutor';
+    const scopedInst = isSuperadmin ? undefined : resolveInstitutionId(req);
+
+    const result = await announcementService.markRead(
+      annId,
+      userId,
+      scopedInst,
+      isTeacherOnly
+    );
+    res.json(ApiResponse.ok(result, 'Announcement marked as read'));
   }),
 
   // --- 11. SETTINGS ---
@@ -1411,21 +2512,58 @@ export const adminController = {
   inviteAdminUser: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const { name, email, role, password } = req.body;
+    const cleanEmail = String(email || '').trim().toLowerCase();
     const author = req.user?.name || 'Admin';
     const dbRole = String(role || '').toLowerCase().includes('manager') ? 'program_manager' : 'admin';
-    const tempHash = await bcrypt.hash(String(password), 10);
+
+    const [existingUsers]: any = await pool.query(
+      'SELECT id, role, institution_id FROM users WHERE LOWER(email) = ? LIMIT 1',
+      [cleanEmail]
+    );
+    if (existingUsers.length > 0) {
+      const existing = existingUsers[0];
+      if (existing.role === 'superadmin' || Number(existing.institution_id) !== institutionId) {
+        throw ApiError.conflict('This email address is already registered to another organization or privileged account.');
+      }
+      await pool.query(
+        'UPDATE users SET name = ?, role = ?, is_active = 1 WHERE id = ? AND institution_id = ?',
+        [name, dbRole, existing.id, institutionId]
+      );
+      await auditService.record({
+        action: 'UPDATE',
+        resource: 'USERS',
+        details: `Updated admin user ${name} (${cleanEmail}) as ${role}`,
+        userName: author,
+        institutionId,
+      });
+      res.status(200).json(
+        ApiResponse.ok(
+          {
+            id: String(existing.id),
+            name,
+            email: cleanEmail,
+            role: role || 'Program Manager',
+            status: 'Active',
+            lastLogin: 'Updated',
+          },
+          'Admin user updated successfully'
+        )
+      );
+      return;
+    }
+
+    const tempHash = await bcrypt.hash(String(password), 12);
 
     const [result]: any = await pool.query(
       `INSERT INTO users (name, email, password_hash, role, institution_id, is_active)
-       VALUES (?, ?, ?, ?, ?, 1)
-       ON DUPLICATE KEY UPDATE name = VALUES(name), role = VALUES(role)`,
-      [name, email, tempHash, dbRole, institutionId]
+       VALUES (?, ?, ?, ?, ?, 1)`,
+      [name, cleanEmail, tempHash, dbRole, institutionId]
     );
 
     await auditService.record({
       action: 'CREATE',
       resource: 'USERS',
-      details: `Invited admin user ${name} (${email}) as ${role}`,
+      details: `Invited admin user ${name} (${cleanEmail}) as ${role}`,
       userName: author,
       institutionId,
     });
@@ -1435,7 +2573,7 @@ export const adminController = {
         {
           id: String(result.insertId || Date.now()),
           name,
-          email,
+          email: cleanEmail,
           role: role || 'Program Manager',
           status: 'Invited',
           lastLogin: 'Pending invite',
@@ -1759,7 +2897,7 @@ export const adminController = {
   // 15. Bulk Import Learners (Excel/CSV) with Aggregate Class Payment + Reset Password
   bulkImportLearners: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
-    const { batchClassName, rows } = req.body || {};
+    const { batchClassName, rows, defaultPassword } = req.body || {};
     const actor = req.user?.name || 'Admin';
 
     if (!Array.isArray(rows) || rows.length === 0) {
@@ -1767,15 +2905,22 @@ export const adminController = {
       return;
     }
 
-    const defaultPasswordHash = await bcrypt.hash('student123', 10);
+    const customDefault = typeof defaultPassword === 'string' ? defaultPassword.trim() : '';
+    const batchTempPassword =
+      customDefault.length >= 6 && customDefault.length <= 128
+        ? customDefault
+        : generateTempPassword();
+    const defaultPasswordHash = await bcrypt.hash(batchTempPassword, 10);
     const createdLearners: any[] = [];
     let skipped = 0;
+    let newAccountsCreated = 0;
 
     // Group counts by (programCode, className) for 1 aggregate payment per class
     const batchGroups = new Map<
       string,
       { programCode: string; programName: string; className: string; count: number; unitPrice: number; currency: string }
     >();
+    const touchedClasses = new Map<number, string>();
 
     for (let i = 0; i < rows.length && i < 500; i++) {
       const r = rows[i] || {};
@@ -1786,35 +2931,62 @@ export const adminController = {
         continue;
       }
 
+      // Skip rows whose email already belongs to a non-student account or another campus
+      const [existingUserRows]: any = await pool.query(
+        'SELECT id, role, COALESCE(institution_id, 1) AS institution_id FROM users WHERE LOWER(email) = ? LIMIT 1',
+        [email]
+      );
+      if (
+        existingUserRows.length > 0 &&
+        (existingUserRows[0].role !== 'student' ||
+          Number(existingUserRows[0].institution_id || 1) !== institutionId)
+      ) {
+        skipped++;
+        continue;
+      }
+
       const programRaw = String(r.program || 'GLORY Program').trim();
-      const resolvedClass =
+      const rawClass =
         String(r.batchClassName || batchClassName || r.classCode || 'Unassigned').trim() || 'Unassigned';
+      const masterClass = await ensureMasterClass(rawClass, programRaw, institutionId);
+      const resolvedClass = masterClass ? masterClass.name : rawClass;
+      const resolvedClassId = masterClass ? masterClass.id : null;
+      if (resolvedClassId) {
+        touchedClasses.set(resolvedClassId, resolvedClass);
+      }
+
       const statusVal = ['Active', 'At Risk', 'Inactive'].includes(String(r.status || ''))
         ? String(r.status)
         : 'Active';
-      const learnerId =
-        String(r.learnerId || '').trim() ||
-        `USH24-${Math.floor(100 + Math.random() * 900)}${i}`;
 
       const [existingLearner]: any = await pool.query(
-        'SELECT id, learner_id FROM learners WHERE institution_id = ? AND LOWER(email) = LOWER(?) LIMIT 1',
+        'SELECT id, learner_id, class_id, class_name FROM learners WHERE COALESCE(institution_id, 1) = ? AND LOWER(email) = LOWER(?) LIMIT 1',
         [institutionId, email]
       );
 
       let dbId: number;
-      let finalLearnerId = learnerId;
+      let finalLearnerId: string;
       if (existingLearner.length > 0) {
         dbId = existingLearner[0].id;
-        finalLearnerId = existingLearner[0].learner_id || learnerId;
+        finalLearnerId =
+          existingLearner[0].learner_id ||
+          (await generateUniqueLearnerId(institutionId, r.learnerId));
+        if (existingLearner[0].class_id) {
+          touchedClasses.set(
+            Number(existingLearner[0].class_id),
+            String(existingLearner[0].class_name || '')
+          );
+        }
         await pool.query(
-          'UPDATE learners SET name = ?, program = ?, class_name = ?, status = ? WHERE id = ?',
-          [name, programRaw, resolvedClass, statusVal, dbId]
+          'UPDATE learners SET name = ?, program = ?, class_id = ?, class_name = ?, status = ? WHERE id = ?',
+          [name, programRaw, resolvedClassId, resolvedClass, statusVal, dbId]
         );
       } else {
+        finalLearnerId = await generateUniqueLearnerId(institutionId, r.learnerId);
         const [ins]: any = await pool.query(
-          `INSERT INTO learners (learner_id, name, email, avatar, program, class_name, progress, attendance, avg_score, status, join_date, institution_id)
-           VALUES (?, ?, ?, '/image/avatar-rina.png', ?, ?, 0, 100, 0, ?, CURDATE(), ?)`,
-          [finalLearnerId, name, email, programRaw, resolvedClass, statusVal, institutionId]
+          `INSERT INTO learners (learner_id, name, email, avatar, program, class_id, class_name, progress, attendance, avg_score, status, join_date, institution_id)
+           VALUES (?, ?, ?, NULL, ?, ?, ?, 0, 0, 0, ?, CURDATE(), ?)`,
+          [finalLearnerId, name, email, programRaw, resolvedClassId, resolvedClass, statusVal, institutionId]
         );
         dbId = ins.insertId;
       }
@@ -1822,7 +2994,7 @@ export const adminController = {
       await pool.query(
         `INSERT INTO teacher_students
          (student_id_code, name, email, avatar, class_code, program, attendance_rate, average_score, completed_tasks, total_tasks, last_active, status, institution_id)
-         VALUES (?, ?, ?, '/image/avatar-rina.png', ?, ?, 100, 0, 0, 12, 'Baru saja', ?, ?)
+         VALUES (?, ?, ?, NULL, ?, ?, 0, 0, 0, 0, 'Never logged in', ?, ?)
          ON DUPLICATE KEY UPDATE
            name = VALUES(name),
            class_code = VALUES(class_code),
@@ -1839,12 +3011,22 @@ export const adminController = {
         ]
       );
 
-      // Ensure student user account exists for login & password reset
-      await pool.query(
-        `INSERT IGNORE INTO users (name, email, password_hash, role, avatar_url, institution_id, is_active)
-         VALUES (?, ?, ?, 'student', '/image/avatar-rina.png', ?, 1)`,
-        [name, email, defaultPasswordHash, institutionId]
-      );
+      // Ensure student user account exists for login & 2-way status sync
+      const isActiveFlag = statusVal === 'Inactive' ? 0 : 1;
+      if (existingUserRows.length > 0) {
+        await pool.query('UPDATE users SET is_active = ?, name = ? WHERE id = ?', [
+          isActiveFlag,
+          name,
+          existingUserRows[0].id,
+        ]);
+      } else {
+        await pool.query(
+          `INSERT INTO users (name, email, password_hash, role, avatar_url, institution_id, is_active)
+           VALUES (?, ?, ?, 'student', NULL, ?, ?)`,
+          [name, email, defaultPasswordHash, institutionId, isActiveFlag]
+        );
+        newAccountsCreated++;
+      }
 
       createdLearners.push({
         id: String(dbId),
@@ -1895,6 +3077,10 @@ export const adminController = {
           currency,
         });
       }
+    }
+
+    for (const [cid, cname] of touchedClasses.entries()) {
+      await syncClassEnrolledCount(cid, cname, institutionId);
     }
 
     // Create or update 1 aggregate Pending payment per (programCode, className).
@@ -1971,6 +3157,7 @@ export const adminController = {
           skipped,
           batches: batchGroups.size,
           learners: createdLearners,
+          ...(newAccountsCreated > 0 ? { tempPassword: batchTempPassword } : {}),
         },
         `Imported ${createdLearners.length} learners`
       )
@@ -1978,7 +3165,11 @@ export const adminController = {
   }),
 
   resetLearnerPassword: asyncHandler(async (req: Request, res: Response) => {
-    const institutionId = resolveInstitutionId(req);
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const hasExplicitInst = Boolean(
+      req.query?.institutionId ?? req.body?.institutionId ?? req.headers['x-institution-id']
+    );
+    let institutionId = resolveInstitutionId(req);
     const { email, name, newPassword } = req.body || {};
     if (!email || !String(email).includes('@')) {
       res.status(400).json({ success: false, message: 'Valid learner email is required' });
@@ -1986,24 +3177,62 @@ export const adminController = {
     }
 
     const cleanEmail = String(email).trim().toLowerCase();
-    const tempPassword = String(newPassword || 'student123').trim() || 'student123';
-    const hash = await bcrypt.hash(tempPassword, 10);
+    const defaultSystemResetPassword =
+      String(process.env.DEFAULT_LEARNER_PASSWORD || 'elingway123').trim() || 'elingway123';
+    const customPassword = typeof newPassword === 'string' ? newPassword.trim() : '';
+    const tempPassword = customPassword || defaultSystemResetPassword;
+    if (tempPassword.length < 6 || tempPassword.length > 128) {
+      res.status(400).json({ success: false, message: 'Password must be between 6 and 128 characters' });
+      return;
+    }
+    const hash = await bcrypt.hash(tempPassword, 12);
     const actor = req.user?.name || 'Admin';
 
     const [existing]: any = await pool.query(
-      'SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1',
+      'SELECT id, role, COALESCE(institution_id, 1) AS institution_id FROM users WHERE LOWER(email) = ? LIMIT 1',
       [cleanEmail]
     );
+
+    if (isSuperadmin && !hasExplicitInst) {
+      if (existing.length > 0 && existing[0].role === 'student') {
+        institutionId = Number(existing[0].institution_id || 1) || 1;
+      } else {
+        const [learnerInst]: any = await pool.query(
+          'SELECT COALESCE(institution_id, 1) AS institution_id FROM learners WHERE LOWER(email) = ? LIMIT 1',
+          [cleanEmail]
+        );
+        if (learnerInst.length > 0) {
+          institutionId = Number(learnerInst[0].institution_id || 1) || 1;
+        }
+      }
+    }
+
     if (existing.length > 0) {
+      const targetUser = existing[0];
+      if (targetUser.role !== 'student' || Number(targetUser.institution_id) !== institutionId) {
+        throw ApiError.forbidden('You can only reset passwords for student accounts within the target institution.');
+      }
       await pool.query(
-        'UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?',
-        [hash, existing[0].id]
+        'UPDATE users SET password_hash = ?, token_version = COALESCE(token_version, 0) + 1 WHERE id = ? AND COALESCE(institution_id, 1) = ? AND role = ?',
+        [hash, targetUser.id, institutionId, 'student']
       );
+      await pool.query(
+        'UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL',
+        [targetUser.id]
+      );
+      invalidateTokenVersionCache(Number(targetUser.id));
     } else {
+      const [learnerRows]: any = await pool.query(
+        'SELECT name FROM learners WHERE LOWER(email) = ? AND COALESCE(institution_id, 1) = ? LIMIT 1',
+        [cleanEmail, institutionId]
+      );
+      if (learnerRows.length === 0) {
+        throw ApiError.notFound('Learner account not found in this institution.');
+      }
       await pool.query(
         `INSERT INTO users (name, email, password_hash, role, avatar_url, institution_id, is_active)
-         VALUES (?, ?, ?, 'student', '/image/avatar-rina.png', ?, 1)`,
-        [String(name || cleanEmail.split('@')[0]), cleanEmail, hash, institutionId]
+         VALUES (?, ?, ?, 'student', NULL, ?, 1)`,
+        [String(name || learnerRows[0].name || cleanEmail.split('@')[0]), cleanEmail, hash, institutionId]
       );
     }
 
@@ -2017,27 +3246,27 @@ export const adminController = {
 
     res.json(
       ApiResponse.ok(
-        { email: cleanEmail, tempPassword },
+        { email: cleanEmail, tempPassword, institutionId },
         `Password reset for ${cleanEmail}`
       )
     );
   }),
 
-  // 16. Institution Class Names CRUD (for grouping learners & Excel dropdowns)
+  // 16. Institution Class Names CRUD — unified onto master `classes` table (single source of truth)
   getInstitutionClasses: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
-    const [rows]: any = await pool.query(
-      'SELECT * FROM institution_classes WHERE institution_id = ? ORDER BY id DESC LIMIT 200',
-      [institutionId]
-    );
+    const allClasses = await classService.getAllClasses(institutionId);
     res.json(
       ApiResponse.ok(
-        rows.map((r: any) => ({
-          id: String(r.id),
-          name: r.name,
-          program: r.program || '',
-          description: r.description || '',
-          createdAt: r.created_at,
+        allClasses.map((c: any) => ({
+          id: String(c.id),
+          name: c.name,
+          classCode: c.classCode,
+          program: c.program || '',
+          description: c.notes || '',
+          status: c.status,
+          enrolled: c.enrolled,
+          capacity: c.capacity,
         }))
       )
     );
@@ -2051,21 +3280,56 @@ export const adminController = {
       return;
     }
     const cleanName = String(name).trim();
-    const [result]: any = await pool.query(
-      `INSERT INTO institution_classes (name, program, description, institution_id)
-       VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE program = VALUES(program), description = VALUES(description)`,
-      [cleanName, String(program || '').trim(), String(description || '').trim(), institutionId]
+    const cleanProgram = String(program || '').trim() || 'General Program';
+    const cleanDesc = String(description || '').trim();
+
+    const [existingRows]: any = await pool.query(
+      `SELECT id, class_code FROM classes
+       WHERE COALESCE(institution_id, 1) = ? AND LOWER(TRIM(name)) = LOWER(?)
+       LIMIT 1`,
+      [institutionId, cleanName]
     );
+
+    if (existingRows.length > 0) {
+      const existingId = Number(existingRows[0].id);
+      await pool.query(
+        'UPDATE classes SET program = ?, notes = ? WHERE id = ? AND COALESCE(institution_id, 1) = ?',
+        [cleanProgram, cleanDesc || null, existingId, institutionId]
+      );
+      res.status(201).json(
+        ApiResponse.created(
+          {
+            id: String(existingId),
+            classCode: existingRows[0].class_code || `CLS-${existingId}`,
+            name: cleanName,
+            program: cleanProgram,
+            description: cleanDesc,
+          },
+          'Class saved'
+        )
+      );
+      return;
+    }
+
+    const [result]: any = await pool.query(
+      `INSERT INTO classes
+         (name, program, tutor, schedule_day, schedule_time, mode, enrolled, capacity, status, notes, institution_id)
+       VALUES (?, ?, 'Pending Assignment', 'TBA', 'TBA', 'Online', 0, 25, 'Scheduled', ?, ?)`,
+      [cleanName, cleanProgram, cleanDesc || null, institutionId]
+    );
+    const classCode = `CLS-${result.insertId}`;
+    await pool.query('UPDATE classes SET class_code = ? WHERE id = ?', [classCode, result.insertId]);
+
     res.status(201).json(
       ApiResponse.created(
         {
-          id: String(result.insertId || Date.now()),
+          id: String(result.insertId),
+          classCode,
           name: cleanName,
-          program: String(program || '').trim(),
-          description: String(description || '').trim(),
+          program: cleanProgram,
+          description: cleanDesc,
         },
-        'Institution class saved'
+        'Class created in master classes table'
       )
     );
   }),
@@ -2078,11 +3342,18 @@ export const adminController = {
       res.status(400).json({ success: false, message: 'Valid id and class name are required' });
       return;
     }
-    await pool.query(
-      'UPDATE institution_classes SET name = ?, program = ?, description = ? WHERE id = ? AND institution_id = ?',
-      [String(name).trim(), String(program || '').trim(), String(description || '').trim(), id, institutionId]
+    const author = req.user?.name || 'Admin';
+    const updated = await classService.updateClass(
+      String(id),
+      {
+        name: String(name).trim(),
+        program: String(program || '').trim() || undefined,
+        notes: String(description || '').trim(),
+      },
+      author,
+      institutionId
     );
-    res.json(ApiResponse.ok({ id: String(id), name: String(name).trim() }, 'Institution class updated'));
+    res.json(ApiResponse.ok({ id: updated.id, name: updated.name }, 'Class updated'));
   }),
 
   deleteInstitutionClass: asyncHandler(async (req: Request, res: Response) => {
@@ -2092,10 +3363,8 @@ export const adminController = {
       res.status(400).json({ success: false, message: 'Invalid class id' });
       return;
     }
-    await pool.query('DELETE FROM institution_classes WHERE id = ? AND institution_id = ?', [
-      id,
-      institutionId,
-    ]);
-    res.json(ApiResponse.ok({ id: String(id) }, 'Institution class deleted'));
+    const author = req.user?.name || 'Admin';
+    await classService.deleteClass(String(id), author, institutionId);
+    res.json(ApiResponse.ok({ id: String(id) }, 'Class deleted'));
   }),
 };

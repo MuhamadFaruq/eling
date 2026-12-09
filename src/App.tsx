@@ -3,6 +3,7 @@ import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { FloatingBottomNav } from './components/FloatingBottomNav';
 import { LoginModal, AuthUserProfile } from './components/LoginModal';
+import { LogoutConfirmModal } from './components/LogoutConfirmModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import {
   AdminWelcomeModal,
@@ -16,6 +17,9 @@ import {
 } from './superadmin/controllers/SuperadminContext';
 import { DEFAULT_NAV_BY_ROLE, NavItemKey, UserRole } from './types';
 import { adminApi } from './admin/services/adminApi';
+import { studentApi } from './student/services/studentApi';
+import { teacherApi } from './teacher/services/teacherApi';
+import { ANNOUNCEMENT_UNREAD_EVENT } from './lib/announcementShare';
 import { IS_DEMO_MODE } from './lib/appConfig';
 import type { LearnSpaceTab } from './student/models/learnSpaceModel';
 import type { AssessmentTab } from './student/models/assessmentTaskModel';
@@ -305,33 +309,39 @@ const LogsSecurityView = lazy(() =>
   })),
 );
 
-// Read initial role and navigation from URL or LocalStorage
-function readInitialRoute(): { role: UserRole; nav: NavItemKey } {
+function readSavedUser(): AuthUserProfile | null {
+  if (typeof window === 'undefined') return null;
+  if (!adminApi.getToken()) return null;
+
+  const saved = localStorage.getItem('elingway_auth_user');
+  if (!saved) return null;
+
+  try {
+    const u = JSON.parse(saved);
+    if (
+      u &&
+      (u.role === 'student' ||
+        u.role === 'teacher' ||
+        u.role === 'admin' ||
+        u.role === 'superadmin')
+    ) {
+      return u as AuthUserProfile;
+    }
+  } catch {
+    // Invalid stored JSON
+  }
+
+  return null;
+}
+
+// Read initial role and navigation from saved authenticated user and URL nav
+function readInitialRoute(savedUser: AuthUserProfile | null): { role: UserRole; nav: NavItemKey } {
   if (typeof window === 'undefined') {
     return { role: 'student', nav: 'home' };
   }
 
   const params = new URLSearchParams(window.location.search);
-  const roleParam = params.get('role') as UserRole | null;
-
-  let validRole: UserRole = 'student';
-
-  if (roleParam === 'student' || roleParam === 'teacher' || roleParam === 'admin' || roleParam === 'superadmin') {
-    validRole = roleParam;
-  } else {
-    // Check saved user in localStorage
-    const saved = localStorage.getItem('elingway_auth_user');
-    if (saved) {
-      try {
-        const u = JSON.parse(saved);
-        if (u.role === 'student' || u.role === 'teacher' || u.role === 'admin' || u.role === 'superadmin') {
-          validRole = u.role;
-        }
-      } catch {
-        // Fallback to student
-      }
-    }
-  }
+  const validRole: UserRole = savedUser?.role ?? 'student';
 
   let navParam =
     (params.get('nav') as NavItemKey | null) ||
@@ -348,7 +358,8 @@ function readInitialRoute(): { role: UserRole; nav: NavItemKey } {
 }
 
 function AppShell() {
-  const initialRoute = readInitialRoute();
+  const initialUser = readSavedUser();
+  const initialRoute = readInitialRoute(initialUser);
 
   const [currentRole, setCurrentRole] = useState<UserRole>(
     initialRoute.role,
@@ -359,21 +370,10 @@ function AppShell() {
   );
 
   // Authentication State
-  const [currentUser, setCurrentUser] = useState<AuthUserProfile | null>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('elingway_auth_user');
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {
-          return null;
-        }
-      }
-    }
-    return null;
-  });
+  const [currentUser, setCurrentUser] = useState<AuthUserProfile | null>(initialUser);
 
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
   const [showAdminWelcome, setShowAdminWelcome] = useState(false);
   const [appScreen, setAppScreen] = useState<'public' | 'login' | 'portal'>(() => {
     if (typeof window !== 'undefined') {
@@ -381,7 +381,7 @@ function AppShell() {
       if (view === 'public') return 'public';
       if (view === 'login') return 'login';
     }
-    return !IS_DEMO_MODE && !currentUser ? 'public' : 'portal';
+    return initialUser ? 'portal' : 'login';
   });
 
   // Student Sub-Tab states
@@ -395,6 +395,7 @@ function AppShell() {
 
   const [attendanceFocus, setAttendanceFocus] = useState<{ classCode: string; sessionDate: string } | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [unreadAnnouncementsCount, setUnreadAnnouncementsCount] = useState(0);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 768 : false,
   );
@@ -409,10 +410,55 @@ function AppShell() {
     }
   }, [currentRole, hydrateSuperadminState]);
 
+  // Fetch live unread announcement count for Student & Teacher sidebar badges
+  useEffect(() => {
+    if (!sessionReady || appScreen !== 'portal' || !currentUser) {
+      setUnreadAnnouncementsCount(0);
+      return;
+    }
+    if (currentRole !== 'student' && currentRole !== 'teacher') {
+      setUnreadAnnouncementsCount(0);
+      return;
+    }
+
+    let active = true;
+    const fetchCount = async () => {
+      try {
+        const res =
+          currentRole === 'student'
+            ? await studentApi.getAnnouncementUnreadCount()
+            : await teacherApi.getAnnouncementUnreadCount();
+        if (active && res?.success && typeof res.data?.unreadCount === 'number') {
+          setUnreadAnnouncementsCount(res.data.unreadCount);
+        }
+      } catch {
+        // Non-blocking badge fetch
+      }
+    };
+
+    void fetchCount();
+    const onUnreadChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ unreadCount?: number }>).detail;
+      if (typeof detail?.unreadCount === 'number') {
+        setUnreadAnnouncementsCount(Math.max(0, detail.unreadCount));
+      }
+    };
+    window.addEventListener(ANNOUNCEMENT_UNREAD_EVENT, onUnreadChanged);
+    return () => {
+      active = false;
+      window.removeEventListener(ANNOUNCEMENT_UNREAD_EVENT, onUnreadChanged);
+    };
+  }, [sessionReady, appScreen, currentRole, currentUser]);
+
   // Verify persisted session against /api/auth/me on mount/reload
   useEffect(() => {
     const token = adminApi.getToken();
-    if (!token) return;
+    if (!token) {
+      localStorage.removeItem('elingway_auth_user');
+      setCurrentUser(null);
+      setSessionReady(true);
+      return;
+    }
     let active = true;
     adminApi
       .getMe()
@@ -423,8 +469,8 @@ function AppShell() {
             res.data.role === 'tutor'
               ? 'teacher'
               : res.data.role === 'program_manager'
-              ? 'admin'
-              : res.data.role;
+                ? 'admin'
+                : res.data.role;
           const verifiedUser: AuthUserProfile = {
             id: res.data.id,
             name: res.data.name,
@@ -435,20 +481,34 @@ function AppShell() {
           };
           localStorage.setItem('elingway_auth_user', JSON.stringify(verifiedUser));
           setCurrentUser(verifiedUser);
-        } else if (!IS_DEMO_MODE) {
+          setCurrentRole(dbRole);
+        } else {
           adminApi.clearToken();
           localStorage.removeItem('elingway_auth_user');
           setCurrentUser(null);
-          setIsLoginModalOpen(true);
+          setAppScreen('login');
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!active) return;
+        adminApi.clearToken();
+        localStorage.removeItem('elingway_auth_user');
+        setCurrentUser(null);
+        setAppScreen('login');
+      })
+      .finally(() => {
+        if (active) setSessionReady(true);
+      });
     return () => {
       active = false;
     };
   }, []);
 
-  // Synchronize URL with current role and navigation
+  const portalHistoryInitializedRef = useRef(false);
+  const isPopStateNavRef = useRef(false);
+
+  // Synchronize URL & browser history stack so Back navigates menus inside portal,
+  // and only triggers Logout confirmation when leaving the portal root.
   useEffect(() => {
     mainRef.current?.scrollTo({
       top: 0,
@@ -458,18 +518,87 @@ function AppShell() {
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
 
-      url.searchParams.set('role', currentRole);
-      url.searchParams.set('nav', activeNav);
+      if (appScreen === 'portal' && currentUser) {
+        url.searchParams.delete('view');
+        url.searchParams.set('role', currentRole);
+        url.searchParams.set('nav', activeNav);
 
-      window.history.replaceState({}, '', url.toString());
+        if (isPopStateNavRef.current) {
+          isPopStateNavRef.current = false;
+        } else if (!portalHistoryInitializedRef.current) {
+          portalHistoryInitializedRef.current = true;
+          // Base exit sentinel at portal entry so pressing Back from the first menu triggers confirmation
+          window.history.replaceState({ elingwayExitSentinel: true }, '', url.toString());
+          window.history.pushState(
+            { elingwayPortalPage: true, role: currentRole, nav: activeNav },
+            '',
+            url.toString()
+          );
+        } else {
+          const cur = window.history.state as {
+            elingwayPortalPage?: boolean;
+            role?: UserRole;
+            nav?: NavItemKey;
+          } | null;
+          if (!(cur?.elingwayPortalPage && cur.role === currentRole && cur.nav === activeNav)) {
+            window.history.pushState(
+              { elingwayPortalPage: true, role: currentRole, nav: activeNav },
+              '',
+              url.toString()
+            );
+          }
+        }
+      } else {
+        portalHistoryInitializedRef.current = false;
+        isPopStateNavRef.current = false;
+        url.searchParams.delete('role');
+        url.searchParams.delete('nav');
+        if (appScreen === 'public') {
+          url.searchParams.set('view', 'public');
+        } else {
+          url.searchParams.delete('view');
+        }
+        window.history.replaceState({}, '', url.toString());
+      }
     }
-  }, [currentRole, activeNav]);
+  }, [appScreen, currentUser, currentRole, activeNav]);
 
-  // Handle browser back and forward navigation
+  // Allow Back/Forward between in-portal menus; prompt logout confirmation only when exiting portal
   useEffect(() => {
-    const handlePopState = () => {
-      const next = readInitialRoute();
+    const handlePopState = (event: PopStateEvent) => {
+      if (appScreen === 'portal' && currentUser) {
+        const st = event.state as {
+          elingwayPortalPage?: boolean;
+          elingwayExitSentinel?: boolean;
+          role?: UserRole;
+          nav?: NavItemKey;
+        } | null;
 
+        if (st?.elingwayPortalPage && st.nav) {
+          isPopStateNavRef.current = true;
+          if (st.role && st.role !== currentRole && (IS_DEMO_MODE || st.role === currentUser.role)) {
+            setCurrentRole(st.role);
+          }
+          setActiveNav(st.nav);
+          return;
+        }
+
+        // User stepped back past the first portal page (exit sentinel) -> keep portal page and ask confirmation
+        const url = new URL(window.location.href);
+        url.searchParams.delete('view');
+        url.searchParams.set('role', currentRole);
+        url.searchParams.set('nav', activeNav);
+        window.history.pushState(
+          { elingwayPortalPage: true, role: currentRole, nav: activeNav },
+          '',
+          url.toString()
+        );
+        setIsLogoutConfirmOpen(true);
+        return;
+      }
+
+      const savedUser = readSavedUser();
+      const next = readInitialRoute(savedUser);
       setCurrentRole(next.role);
       setActiveNav(next.nav);
     };
@@ -486,7 +615,7 @@ function AppShell() {
       window.removeEventListener('popstate', handlePopState);
       window.removeEventListener('elingway:navigate', handleInAppNavigate);
     };
-  }, []);
+  }, [appScreen, currentUser, currentRole, activeNav]);
 
   const DEMO_ROLE_CREDENTIALS: Record<UserRole, { email: string; password: string; name: string; avatar: string }> = {
     student: { email: 'rina@student.ush.ac.id', password: 'student123', name: 'Rina Wijaya', avatar: '/image/avatar-rina.png' },
@@ -519,32 +648,16 @@ function AppShell() {
           setCurrentRole(role);
           setActiveNav(DEFAULT_NAV_BY_ROLE[role]);
         })
-        .catch(() => {});
+        .catch(() => { });
       return;
     }
     setCurrentRole(role);
     setActiveNav(DEFAULT_NAV_BY_ROLE[role]);
   };
 
-  useEffect(() => {
-    if (!IS_DEMO_MODE) {
-      setSessionReady(true);
-      return;
-    }
-    const cred = DEMO_ROLE_CREDENTIALS[currentRole];
-    if (currentUser?.role === currentRole && currentUser.email === cred.email) {
-      setSessionReady(true);
-      return;
-    }
-    loginForRole(currentRole)
-      .catch(() => false)
-      .finally(() => setSessionReady(true));
-    // Align the saved account with the role already open in the address bar.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const handleLoginSuccess = (user: AuthUserProfile) => {
     setCurrentUser(user);
+    setSessionReady(true);
     handleRoleChange(user.role, true);
     if (user.role === 'admin' && !hasSeenAdminWelcome(user.id)) {
       setShowAdminWelcome(true);
@@ -563,11 +676,12 @@ function AppShell() {
   };
 
   const handleLogout = () => {
+    setIsLogoutConfirmOpen(false);
     adminApi.logout();
     localStorage.removeItem('elingway_auth_user');
     setCurrentUser(null);
     setShowAdminWelcome(false);
-    setAppScreen('public');
+    setAppScreen('login');
   };
 
   // Render dashboard based on selected role
@@ -614,7 +728,7 @@ function AppShell() {
         case 'teacher-materials':
           return <TeacherMaterialsView />;
         case 'announcements':
-          return <AnnouncementsView />;
+          return <AnnouncementsView portalRole="teacher" />;
         case 'help':
           return <AdminHelpSupportView />;
         case 'teacher-dashboard':
@@ -630,7 +744,7 @@ function AppShell() {
     if (currentRole === 'admin') {
       switch (activeNav) {
         case 'learners':
-          return <LearnersView />;
+          return <LearnersView portalRole="admin" />;
         case 'payment-status':
           return <AdminPaymentStatusView />;
         case 'masterfeedback':
@@ -640,7 +754,7 @@ function AppShell() {
         case 'reports-analytics':
           return <ReportsAnalyticsView />;
         case 'announcements':
-          return <AnnouncementsView />;
+          return <AnnouncementsView portalRole="admin" />;
         case 'settings':
           return <SettingsView />;
         case 'help':
@@ -661,7 +775,7 @@ function AppShell() {
           return <UserManagementView />;
 
         case 'program-management':
-          return <AdminDashboardView />;
+          return <AdminDashboardView portalRole="superadmin" />;
 
         case 'program-catalogue':
           return <ProgramCatalogueView />;
@@ -679,7 +793,7 @@ function AppShell() {
           return <ContentManagementView />;
 
         case 'learners':
-          return <LearnersView />;
+          return <LearnersView portalRole="superadmin" />;
         case 'payment-status':
           return <AdminPaymentStatusView />;
 
@@ -697,6 +811,9 @@ function AppShell() {
 
         case 'smf-monitoring':
           return <SmfMonitoringView />;
+
+        case 'announcements':
+          return <AnnouncementsView portalRole="superadmin" />;
 
         case 'system-settings':
           return <SystemSettingsView />;
@@ -811,13 +928,12 @@ function AppShell() {
       <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC]" />}>
         <PublicLandingPage
           onOpenLogin={() => setAppScreen('login')}
-          onEnterDemoDashboard={IS_DEMO_MODE ? () => setAppScreen('portal') : undefined}
         />
       </Suspense>
     );
   }
 
-  if (appScreen === 'login') {
+  if (appScreen === 'login' || !currentUser) {
     return (
       <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC]" />}>
         <LoginPage
@@ -845,7 +961,7 @@ function AppShell() {
         onNavigate={(nav) => setActiveNav(nav)}
         currentUser={currentUser}
         onOpenLogin={() => setAppScreen('login')}
-        onLogout={handleLogout}
+        onLogout={() => setIsLogoutConfirmOpen(true)}
       />
 
       {/* Main Body */}
@@ -876,6 +992,7 @@ function AppShell() {
             }
           }}
           isCollapsed={isSidebarCollapsed}
+          unreadAnnouncementsCount={unreadAnnouncementsCount}
           onToggleCollapse={() =>
             setIsSidebarCollapsed((prev) => !prev)
           }
@@ -914,13 +1031,12 @@ function AppShell() {
         {/* Dashboard Main View */}
         <main
           ref={mainRef}
-          className={`flex-1 min-w-0 h-full overflow-y-auto bg-slate-50/60 p-2 sm:p-4 ${
-            currentRole !== 'superadmin' ? 'pb-20' : 'pb-6'
-          }`}
+          className={`flex-1 min-w-0 h-full overflow-y-auto bg-slate-50/60 p-2 sm:p-4 ${currentRole !== 'superadmin' ? 'pb-20' : 'pb-6'
+            }`}
         >
           <div
             key={`${currentRole}-${activeNav}`}
-            className="animate-page-enter max-w-[1540px] mx-auto bg-white rounded-2xl border border-slate-100 shadow-xs overflow-hidden"
+            className="animate-page-enter max-w-[1540px] mx-auto bg-white rounded-2xl border border-slate-100 shadow-xs overflow-x-clip"
           >
             <Suspense
               fallback={
@@ -995,6 +1111,13 @@ function AppShell() {
         adminName={currentUser?.name || 'Admin'}
         onClose={dismissAdminWelcome}
         onNavigate={(nav) => setActiveNav(nav)}
+      />
+
+      <LogoutConfirmModal
+        isOpen={isLogoutConfirmOpen}
+        userName={currentUser?.name}
+        onCancel={() => setIsLogoutConfirmOpen(false)}
+        onConfirm={handleLogout}
       />
     </div>
   );

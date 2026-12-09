@@ -7,13 +7,20 @@ import {
   updateLearnerSchema,
   learnerQuerySchema,
   createCourseSchema,
+  updateCourseSchema,
   createClassSchema,
   updateClassSchema,
   createAssessmentSchema,
   createAnnouncementSchema,
+  updateAnnouncementSchema,
+  updateAnnouncementStatusSchema,
+  bulkAnnouncementActionSchema,
   createProgramSchema,
   bulkAssignLearnersSchema,
+  bulkStatusLearnersSchema,
   createTutorSchema,
+  updateTutorSchema,
+  resetTutorPasswordSchema,
   createFeedbackSchema,
   updateFeedbackSchema,
   updateSettingsSchema,
@@ -45,24 +52,30 @@ router.delete('/programs/:id', superadminOnlyGuard, adminController.deleteProgra
 
 // 2. Courses (Admin can view; only Superadmin creates/modifies/deletes main course structure per PRD)
 router.get('/courses', adminGuard, adminController.getCourses);
+router.get('/course-resources', adminGuard, adminController.getCourseResources);
 router.post('/courses', superadminOnlyGuard, validate({ body: createCourseSchema }), adminController.createCourse);
+router.put('/courses/:id', superadminOnlyGuard, validate({ body: updateCourseSchema }), adminController.updateCourse);
 router.patch('/courses/:id/status', superadminOnlyGuard, validate({ body: updateStatusSchema }), adminController.updateCourseStatus);
 router.delete('/courses/:id', superadminOnlyGuard, adminController.deleteCourse);
 
 // 3. Learners (CRUD + Pagination + Filters + CSV Export)
+router.get('/learners/campuses-summary', superadminOnlyGuard, adminController.getLearnerCampusesSummary);
 router.get('/learners', adminGuard, validate({ query: learnerQuerySchema }), adminController.getLearners);
 router.get('/learners/export/csv', adminGuard, adminController.exportLearnersCsv);
 router.post('/learners', adminGuard, validate({ body: createLearnerSchema }), adminController.createLearner);
 router.put('/learners/:id', adminGuard, validate({ body: updateLearnerSchema }), adminController.updateLearner);
 router.delete('/learners/:id', adminGuard, adminController.deleteLearner);
 router.post('/learners/bulk-assign', adminGuard, validate({ body: bulkAssignLearnersSchema }), adminController.bulkAssignLearners);
+router.post('/learners/bulk-status', adminGuard, validate({ body: bulkStatusLearnersSchema }), adminController.bulkUpdateLearnerStatus);
 
-// 4. Tutors (Admin can view tutors for scheduling; only Superadmin creates, modifies, assigns, or removes tutors)
+// 4. Tutors (Tenant-isolated per campus for Institution Admins; multi-campus via ?institutionId for Superadmin)
 router.get('/tutors', adminGuard, adminController.getTutors);
-router.post('/tutors', superadminOnlyGuard, validate({ body: createTutorSchema }), adminController.createTutor);
-router.patch('/tutors/:id/status', superadminOnlyGuard, validate({ body: updateStatusSchema }), adminController.updateTutorStatus);
-router.post('/tutors/:id/assign-class', superadminOnlyGuard, adminController.assignTutorToClass);
-router.delete('/tutors/:id', superadminOnlyGuard, adminController.deleteTutor);
+router.post('/tutors', adminGuard, validate({ body: createTutorSchema }), adminController.createTutor);
+router.post('/tutors/reset-password', adminGuard, validate({ body: resetTutorPasswordSchema }), adminController.resetTutorPassword);
+router.put('/tutors/:id', adminGuard, validate({ body: updateTutorSchema }), adminController.updateTutor);
+router.patch('/tutors/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateTutorStatus);
+router.post('/tutors/:id/assign-class', adminGuard, adminController.assignTutorToClass);
+router.delete('/tutors/:id', adminGuard, adminController.deleteTutor);
 
 // 5. Classes & Scheduling
 router.get('/classes', adminGuard, adminController.getClasses);
@@ -75,11 +88,13 @@ router.get('/classes/recurring', adminGuard, adminController.getRecurringRules);
 router.post('/classes/recurring', adminGuard, validate({ body: createRecurringRuleSchema }), adminController.createRecurringRule);
 router.patch('/classes/recurring/:id/toggle', adminGuard, adminController.toggleRecurringRule);
 
-// 6. Assessments (Admin can view results/reports; only Superadmin mutates assessment structure per PRD)
+// 6. Assessments (Institution Admins & Superadmins can manage their own institution's assessments)
+router.get('/assessments/workspace', adminGuard, adminController.getAssessmentWorkspace);
 router.get('/assessments', adminGuard, adminController.getAssessments);
-router.post('/assessments', superadminOnlyGuard, validate({ body: createAssessmentSchema }), adminController.createAssessment);
-router.patch('/assessments/:id/status', superadminOnlyGuard, validate({ body: updateStatusSchema }), adminController.updateAssessmentStatus);
-router.delete('/assessments/:id', superadminOnlyGuard, adminController.deleteAssessment);
+router.post('/assessments', adminGuard, validate({ body: createAssessmentSchema }), adminController.createAssessment);
+router.patch('/assessments/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateAssessmentStatus);
+router.delete('/assessments/:id', adminGuard, adminController.deleteAssessment);
+router.patch('/submissions/:id/verify', adminGuard, adminController.verifySubmission);
 
 // 7. MasterFeedback
 router.get('/feedbacks', adminGuard, adminController.getFeedbacks);
@@ -114,8 +129,11 @@ router.delete('/zoom-schedules/:id', adminGuard, adminController.deleteZoomSched
 // 10. Announcements (Shared read access for tutors/educators; write restricted to admin roles)
 router.get('/announcements', staffGuard, adminController.getAnnouncements);
 router.post('/announcements', adminGuard, validate({ body: createAnnouncementSchema }), adminController.createAnnouncement);
-router.patch('/announcements/:id/status', adminGuard, validate({ body: updateStatusSchema }), adminController.updateAnnouncementStatus);
+router.post('/announcements/bulk-action', adminGuard, validate({ body: bulkAnnouncementActionSchema }), adminController.bulkAnnouncementAction);
+router.put('/announcements/:id', adminGuard, validate({ body: updateAnnouncementSchema }), adminController.updateAnnouncement);
+router.patch('/announcements/:id/status', adminGuard, validate({ body: updateAnnouncementStatusSchema }), adminController.updateAnnouncementStatus);
 router.delete('/announcements/:id', adminGuard, adminController.deleteAnnouncement);
+router.post('/announcements/:id/read', staffGuard, adminController.markStaffAnnouncementRead);
 
 // 11. Settings & Admin Team Users
 router.get('/settings', adminGuard, adminController.getSettings);

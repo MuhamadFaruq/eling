@@ -394,10 +394,30 @@ export async function initializeDatabase() {
         content TEXT,
         audience VARCHAR(255),
         type VARCHAR(100) DEFAULT 'General',
-        status ENUM('Published', 'Scheduled', 'Draft') DEFAULT 'Published',
+        status ENUM('Published', 'Scheduled', 'Draft', 'Archived') DEFAULT 'Published',
         publish_date VARCHAR(100),
+        publish_time VARCHAR(20) NULL,
+        scheduled_at DATETIME NULL,
+        target_program VARCHAR(255) NULL,
+        target_class VARCHAR(150) NULL,
+        is_pinned TINYINT(1) NOT NULL DEFAULT 0,
+        author_name VARCHAR(255) NULL,
+        author_user_id INT NULL,
         views_count INT DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+    `);
+
+    // announcement_reads (persistent per-user read receipts & unique view tracking)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS announcement_reads (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        announcement_id INT NOT NULL,
+        user_id INT NOT NULL,
+        read_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_ann_user_read (announcement_id, user_id),
+        INDEX idx_ann_reads_user (user_id),
+        INDEX idx_ann_reads_ann (announcement_id)
       ) ENGINE=InnoDB;
     `);
 
@@ -1147,13 +1167,79 @@ export async function initializeDatabase() {
       'status',
       "ENUM('Published', 'Draft', 'Archived') NOT NULL DEFAULT 'Published'"
     );
+    await ensureColumn(conn, 'assessment_sections', 'deadline_at', 'DATETIME DEFAULT NULL');
     await ensureColumn(conn, 'student_exam_drafts', 'attempts_used', 'INT NOT NULL DEFAULT 0');
+    await ensureColumn(conn, 'student_exam_drafts', 'started_at', 'DATETIME DEFAULT NULL');
+    await ensureColumn(conn, 'student_exam_drafts', 'expires_at', 'DATETIME DEFAULT NULL');
+    await ensureColumn(conn, 'student_exam_drafts', 'random_seed', 'INT DEFAULT NULL');
+    await conn.query(
+      "ALTER TABLE student_exam_drafts MODIFY COLUMN status ENUM('draft', 'submitted', 'needs_grading', 'graded') DEFAULT 'draft'"
+    );
+    await ensureColumn(conn, 'feedbacks', 'submission_id', 'INT DEFAULT NULL');
+    await ensureColumn(conn, 'student_submissions', 'rubric_id', 'INT DEFAULT NULL');
+    await ensureColumn(conn, 'student_submissions', 'rubric_scores_json', 'TEXT DEFAULT NULL');
+    await ensureColumn(conn, 'student_submissions', 'exam_section_id', 'INT DEFAULT NULL');
+    await ensureColumn(conn, 'teacher_proposals', 'published_section_id', 'INT DEFAULT NULL');
+    await ensureIndex(conn, 'assessment_questions', 'idx_aq_section', 'section_id');
+    await ensureIndex(conn, 'assessment_sections', 'idx_as_inst_status', 'institution_id, status');
+    await ensureIndex(conn, 'feedbacks', 'idx_fb_sub', 'submission_id');
+    await ensureIndex(conn, 'student_submissions', 'idx_sub_exam_sec', 'exam_section_id');
+
+    // Superadmin-configurable optional CEFR Rubrics
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS assessment_rubrics (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        title VARCHAR(255) NOT NULL,
+        skill_category VARCHAR(60) NOT NULL DEFAULT 'Writing',
+        cefr_level VARCHAR(20) DEFAULT 'B1-B2',
+        criteria_json TEXT NOT NULL,
+        max_score INT NOT NULL DEFAULT 100,
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        is_default TINYINT(1) NOT NULL DEFAULT 0,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_rubric_inst (institution_id)
+      ) ENGINE=InnoDB;
+    `);
+    const [rubricCountRows]: any = await conn.query('SELECT COUNT(*) AS cnt FROM assessment_rubrics');
+    if (Number(rubricCountRows[0]?.cnt || 0) === 0) {
+      const writingCriteria = JSON.stringify([
+        { key: 'taskAchievement', label: 'Task Achievement & Content', maxPoints: 25, description: 'Relevance, completeness, and depth of argument or task response' },
+        { key: 'coherence', label: 'Coherence & Cohesion', maxPoints: 25, description: 'Logical paragraph flow, linking devices, and clear structure' },
+        { key: 'lexicalResource', label: 'Lexical Resource (Vocabulary)', maxPoints: 25, description: 'Range, precision, and academic appropriateness of vocabulary' },
+        { key: 'grammar', label: 'Grammatical Range & Accuracy', maxPoints: 25, description: 'Sentence variety, tense control, and error-free syntax' },
+      ]);
+      const speakingCriteria = JSON.stringify([
+        { key: 'fluency', label: 'Fluency & Delivery', maxPoints: 25, description: 'Smoothness, natural pacing, and minimal hesitation' },
+        { key: 'pronunciation', label: 'Pronunciation & Intonation', maxPoints: 25, description: 'Clarity of articulation, stress, and natural rhythm' },
+        { key: 'lexicalResource', label: 'Lexical Resource', maxPoints: 25, description: 'Collocations, idioms, and topic-appropriate vocabulary' },
+        { key: 'grammar', label: 'Grammatical Accuracy', maxPoints: 25, description: 'Accurate use of spoken tenses and complex clauses' },
+      ]);
+      await conn.query(
+        `INSERT INTO assessment_rubrics (title, skill_category, cefr_level, criteria_json, max_score, is_active, is_default, institution_id)
+         VALUES
+         ('CEFR Academic Writing Rubric', 'Writing', 'B1-B2', ?, 100, 1, 1, 1),
+         ('CEFR Speaking Fluency Rubric', 'Speaking', 'B1-B2', ?, 100, 1, 0, 1)`,
+        [writingCriteria, speakingCriteria]
+      );
+    }
     await ensureColumn(conn, 'learners', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'tutors', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'tutors', 'availability', "VARCHAR(255) NULL DEFAULT 'Mon–Fri, 09:00–17:00'");
     await ensureColumn(conn, 'classes', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'assessments', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'feedbacks', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'announcements', 'institution_id', 'INT NOT NULL DEFAULT 1');
+    await ensureColumn(conn, 'announcements', 'publish_time', 'VARCHAR(20) NULL');
+    await ensureColumn(conn, 'announcements', 'scheduled_at', 'DATETIME NULL');
+    await ensureColumn(conn, 'announcements', 'target_program', 'VARCHAR(255) NULL');
+    await ensureColumn(conn, 'announcements', 'target_class', 'VARCHAR(150) NULL');
+    await ensureColumn(conn, 'announcements', 'is_pinned', 'TINYINT(1) NOT NULL DEFAULT 0');
+    await ensureColumn(conn, 'announcements', 'author_name', 'VARCHAR(255) NULL');
+    await ensureColumn(conn, 'announcements', 'author_user_id', 'INT NULL');
+    await conn.query(
+      "ALTER TABLE announcements MODIFY COLUMN status ENUM('Published', 'Scheduled', 'Draft', 'Archived') DEFAULT 'Published'"
+    );
     await ensureColumn(conn, 'support_tickets', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'milestones', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'recent_activities', 'institution_id', 'INT NOT NULL DEFAULT 1');
@@ -1176,16 +1262,41 @@ export async function initializeDatabase() {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       ) ENGINE=InnoDB;
     `);
-    const [smfSurveyCount]: any = await conn.query('SELECT COUNT(*) AS cnt FROM smf_survey_responses');
-    if (Number(smfSurveyCount[0]?.cnt || 0) === 0) {
-      await conn.query(
-        `INSERT INTO smf_survey_responses (student_email, student_name, program_code, instrument, scores_json, reflection_note, institution_id)
-         VALUES
-         ('rina@student.ush.ac.id', 'Rina Wijaya', 'SHINE', 'FUSPOEL', '{"feedbackQuality":4.5,"usefulness":4.4,"satisfaction":4.3,"perception":4.4}', 'MasterFeedback dari Tutor dan Eling AI sangat membantu memperbaiki grammar.', 1),
-         ('bima@student.ush.ac.id', 'Bima Pratama', 'TRIUMPH', 'FUSPOEL', '{"feedbackQuality":4.3,"usefulness":4.2,"satisfaction":4.1,"perception":4.2}', 'Penjelasan kunci jawaban quiz sangat jelas.', 1),
-         ('rina@student.ush.ac.id', 'Rina Wijaya', 'SHINE', 'OSEL_OSE', '{"goalSetting":4.2,"strategyReflection":4.1,"behavioralEngagement":4.3,"cognitiveEngagement":4.1,"emotionalEngagement":4.0,"socialEngagement":4.2}', 'Belajar lebih teratur dengan jadwal mingguan dan Meet Eling.', 1),
-         ('citra@student.ush.ac.id', 'Citra Lestari', 'EXCLUSIVE', 'OSEL_OSE', '{"goalSetting":4.0,"strategyReflection":3.9,"behavioralEngagement":4.0,"cognitiveEngagement":4.2,"emotionalEngagement":3.8,"socialEngagement":4.1}', 'Diskusi kelompok membantu saya lebih percaya diri saat speaking.', 1)`
-      );
+    const allowDemoSeed = !(process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true');
+    if (allowDemoSeed) {
+      const [smfSurveyCount]: any = await conn.query('SELECT COUNT(*) AS cnt FROM smf_survey_responses');
+      if (Number(smfSurveyCount[0]?.cnt || 0) === 0) {
+        await conn.query(
+          `INSERT INTO smf_survey_responses (student_email, student_name, program_code, instrument, scores_json, reflection_note, institution_id)
+           VALUES
+           ('rina@student.ush.ac.id', 'Rina Wijaya', 'SHINE', 'FUSPOEL', '{"feedbackQuality":4.5,"usefulness":4.4,"satisfaction":4.3,"perception":4.4}', 'MasterFeedback dari Tutor dan Eling AI sangat membantu memperbaiki grammar.', 1),
+           ('bima@student.ush.ac.id', 'Bima Pratama', 'TRIUMPH', 'FUSPOEL', '{"feedbackQuality":4.3,"usefulness":4.2,"satisfaction":4.1,"perception":4.2}', 'Penjelasan kunci jawaban quiz sangat jelas.', 1),
+           ('rina@student.ush.ac.id', 'Rina Wijaya', 'SHINE', 'OSEL_OSE', '{"goalSetting":4.2,"strategyReflection":4.1,"behavioralEngagement":4.3,"cognitiveEngagement":4.1,"emotionalEngagement":4.0,"socialEngagement":4.2}', 'Belajar lebih teratur dengan jadwal mingguan dan Meet Eling.', 1),
+           ('citra@student.ush.ac.id', 'Citra Lestari', 'EXCLUSIVE', 'OSEL_OSE', '{"goalSetting":4.0,"strategyReflection":3.9,"behavioralEngagement":4.0,"cognitiveEngagement":4.2,"emotionalEngagement":3.8,"socialEngagement":4.1}', 'Diskusi kelompok membantu saya lebih percaya diri saat speaking.', 1)`
+        );
+      }
+
+      // Seed 1 default Published Quiz section (local dev only) when assessment_sections is empty
+      const [secCountRows]: any = await conn.query('SELECT COUNT(*) AS cnt FROM assessment_sections');
+      if (Number(secCountRows[0]?.cnt || 0) === 0) {
+        const [secIns]: any = await conn.query(
+          `INSERT INTO assessment_sections
+           (assessment_id, title, section_order, navigation_mode, program_code, time_limit_minutes, max_attempts, passing_score, shuffle_questions, shuffle_options, review_policy, status, institution_id)
+           VALUES (0, 'Unit 3: Vocabulary & Grammar Quiz', 1, 'flexible', 'SHINE', 15, 3, 70, 1, 1, 'full_review', 'Published', 1)`
+        );
+        const defaultSecId = Number(secIns.insertId);
+        await conn.query(
+          `INSERT INTO assessment_questions
+           (section_id, question_order, question_type, skill_category, difficulty, weight, prompt, options_json, correct_answer, institution_id)
+           VALUES
+           (?, 1, 'Multiple Choice', 'Vocabulary', 'Intermediate', 20, 'Which word best completes the academic sentence: "The research findings were _____ by three independent studies."', '["corroborated","postponed","neglected","divided"]', 'corroborated', 1),
+           (?, 2, 'Multiple Choice', 'Grammar', 'Intermediate', 20, 'By the time the seminar begins tomorrow, the coordinator _____ all assessment materials.', '["will have prepared","prepares","has been preparing","had prepared"]', 'will have prepared', 1),
+           (?, 3, 'Multiple Choice', 'Reading', 'Intermediate', 20, 'In academic writing, a "topic sentence" primarily serves to:', '["Introduce the main idea of a paragraph","List all bibliographic references","Summarize the entire essay conclusion","Provide statistical raw data only"]', 'Introduce the main idea of a paragraph', 1),
+           (?, 4, 'Multiple Choice', 'Vocabulary', 'Beginner', 20, 'Choose the closest synonym for "ubiquitous" in digital learning contexts:', '["widespread","rare","temporary","uncertain"]', 'widespread', 1),
+           (?, 5, 'Multiple Choice', 'Grammar', 'Intermediate', 20, 'Neither the students nor the tutor _____ notified about the schedule adjustment.', '["was","were","have been","are being"]', 'was', 1)`,
+          [defaultSecId, defaultSecId, defaultSecId, defaultSecId, defaultSecId]
+        );
+      }
     }
     await ensureColumn(conn, 'smf_phases', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'top_classes', 'institution_id', 'INT NOT NULL DEFAULT 1');
@@ -1239,6 +1350,102 @@ export async function initializeDatabase() {
     }
     await ensureIndex(conn, 'teacher_classes', 'idx_tc_inst_tutor', 'institution_id, tutor_email');
     await ensureIndex(conn, 'teaching_schedules', 'idx_ts_inst_tutor', 'institution_id, tutor_email');
+
+    // Single Source of Truth consolidation: link learners.class_id -> classes.id and migrate legacy classes
+    await ensureColumn(conn, 'learners', 'class_id', 'INT NULL');
+    await ensureIndex(conn, 'learners', 'idx_learners_inst_class', 'institution_id, class_id');
+
+    // 1) Migrate any legacy institution_classes rows into master `classes` table
+    const [legacyInstClasses]: any = await conn.query(
+      `SELECT name, program, description, COALESCE(institution_id, 1) AS inst_id
+       FROM institution_classes
+       WHERE name IS NOT NULL AND TRIM(name) <> ''`
+    );
+    for (const ic of legacyInstClasses) {
+      const cleanName = String(ic.name || '').trim();
+      if (!cleanName) continue;
+      const instId = Number(ic.inst_id || 1);
+      const [existsRows]: any = await conn.query(
+        `SELECT id FROM classes
+         WHERE COALESCE(institution_id, 1) = ?
+           AND (LOWER(TRIM(name)) = LOWER(?) OR (class_code IS NOT NULL AND LOWER(TRIM(class_code)) = LOWER(?)))
+         LIMIT 1`,
+        [instId, cleanName, cleanName]
+      );
+      if (existsRows.length === 0) {
+        const [ins]: any = await conn.query(
+          `INSERT INTO classes
+             (name, program, tutor, schedule_day, schedule_time, mode, enrolled, capacity, status, notes, institution_id)
+           VALUES (?, ?, 'Pending Assignment', 'TBA', 'TBA', 'Online', 0, 25, 'Scheduled', ?, ?)`,
+          [cleanName, String(ic.program || '').trim() || 'General Program', String(ic.description || '').trim() || null, instId]
+        );
+        await conn.query('UPDATE classes SET class_code = ? WHERE id = ?', [`CLS-${ins.insertId}`, ins.insertId]);
+      }
+    }
+
+    // 2) Migrate any distinct learners.class_name values not yet present in master `classes`
+    const [learnerClassGroups]: any = await conn.query(
+      `SELECT COALESCE(institution_id, 1) AS inst_id,
+              TRIM(class_name) AS class_name,
+              MAX(program) AS program,
+              COUNT(*) AS student_cnt
+       FROM learners
+       WHERE class_name IS NOT NULL
+         AND TRIM(class_name) <> ''
+         AND LOWER(TRIM(class_name)) NOT IN ('unassigned', 'n/a', '-')
+       GROUP BY COALESCE(institution_id, 1), TRIM(class_name)`
+    );
+    for (const grp of learnerClassGroups) {
+      const cleanName = String(grp.class_name || '').trim();
+      if (!cleanName) continue;
+      const instId = Number(grp.inst_id || 1);
+      const [existsRows]: any = await conn.query(
+        `SELECT id FROM classes
+         WHERE COALESCE(institution_id, 1) = ?
+           AND (LOWER(TRIM(name)) = LOWER(?) OR (class_code IS NOT NULL AND LOWER(TRIM(class_code)) = LOWER(?)))
+         LIMIT 1`,
+        [instId, cleanName, cleanName]
+      );
+      if (existsRows.length === 0) {
+        const cnt = Number(grp.student_cnt || 0);
+        const cap = Math.max(cnt, 25);
+        const [ins]: any = await conn.query(
+          `INSERT INTO classes
+             (name, program, tutor, schedule_day, schedule_time, mode, enrolled, capacity, status, institution_id)
+           VALUES (?, ?, 'Pending Assignment', 'TBA', 'TBA', 'Online', ?, ?, 'Scheduled', ?)`,
+          [cleanName, String(grp.program || '').trim() || 'General Program', cnt, cap, instId]
+        );
+        await conn.query('UPDATE classes SET class_code = ? WHERE id = ?', [`CLS-${ins.insertId}`, ins.insertId]);
+      }
+    }
+
+    // 3) Backfill missing class_code on classes, link learners.class_id -> classes.id, and sync classes.enrolled
+    await conn.query(`UPDATE classes SET class_code = CONCAT('CLS-', id) WHERE class_code IS NULL OR TRIM(class_code) = ''`);
+    await conn.query(
+      `UPDATE learners l
+       JOIN classes c
+         ON COALESCE(l.institution_id, 1) = COALESCE(c.institution_id, 1)
+        AND (
+          LOWER(TRIM(l.class_name)) = LOWER(TRIM(c.name))
+          OR (c.class_code IS NOT NULL AND LOWER(TRIM(l.class_name)) = LOWER(TRIM(c.class_code)))
+        )
+       SET l.class_id = c.id,
+           l.class_name = c.name
+       WHERE l.class_id IS NULL OR l.class_id <> c.id`
+    );
+    await conn.query(
+      `UPDATE classes c
+       SET c.enrolled = (
+         SELECT COUNT(*)
+         FROM learners l
+         WHERE COALESCE(l.institution_id, 1) = COALESCE(c.institution_id, 1)
+           AND (
+             l.class_id = c.id
+             OR LOWER(TRIM(l.class_name)) = LOWER(TRIM(c.name))
+             OR (c.class_code IS NOT NULL AND LOWER(TRIM(l.class_name)) = LOWER(TRIM(c.class_code)))
+           )
+       )`
+    );
 
     logger.success('All enterprise database tables & indexes verified.');
 

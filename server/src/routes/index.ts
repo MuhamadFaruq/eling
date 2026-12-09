@@ -7,14 +7,15 @@ import superadminRoutes from './superadminRoutes.ts';
 import fileRoutes from './fileRoutes.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
 import { superadminController } from '../controllers/superadminController.ts';
+import { enforceMaintenanceMode } from '../middlewares/maintenanceMode.ts';
 
 const router = Router();
 
 // Mount modules
 router.use('/auth', authRoutes);
-router.use('/admin', adminRoutes);
-router.use('/teacher', teacherRoutes);
-router.use('/student', studentRoutes);
+router.use('/admin', enforceMaintenanceMode, adminRoutes);
+router.use('/teacher', enforceMaintenanceMode, teacherRoutes);
+router.use('/student', enforceMaintenanceMode, studentRoutes);
 router.use('/superadmin', superadminRoutes);
 router.use('/files', fileRoutes);
 router.get('/catalog/categories', superadminController.getCatalogCategories);

@@ -1,7 +1,29 @@
 import React from 'react';
 import { Megaphone } from 'lucide-react';
 
-export const AnnouncementsHero: React.FC = () => {
+interface AnnouncementsHeroProps {
+  readOnly?: boolean;
+  portalRole?: 'admin' | 'superadmin' | 'teacher';
+}
+
+export const AnnouncementsHero: React.FC<AnnouncementsHeroProps> = ({
+  readOnly = false,
+  portalRole = 'admin',
+}) => {
+  const title =
+    portalRole === 'teacher'
+      ? 'Class & Campus Announcements'
+      : portalRole === 'superadmin'
+        ? 'Announcements & Broadcasts'
+        : 'Announcements';
+
+  const subtitle =
+    portalRole === 'teacher'
+      ? 'Read official campus notices for educators and broadcast announcements directly to your assigned classes.'
+      : portalRole === 'superadmin'
+        ? 'Manage campus-specific notices or broadcast platform-wide announcements across all institutions.'
+        : 'Share important notices, schedule broadcasts, and target specific programs or classes with read tracking.';
+
   return (
     <div className="rounded-2xl bg-gradient-to-r from-[#EBF5FF] via-[#F0F7FF] to-[#E9F3FF] border border-blue-100/70 p-5 sm:p-6 shadow-2xs relative overflow-hidden flex items-center justify-between min-h-[135px] sm:min-h-[150px]">
       {/* Left Side: Circular Purple Icon & Texts */}
@@ -11,11 +33,18 @@ export const AnnouncementsHero: React.FC = () => {
         </div>
 
         <div>
-          <h1 className="text-xl sm:text-2xl md:text-[26px] font-black text-slate-900 tracking-tight leading-tight">
-            Announcements
-          </h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-xl sm:text-2xl md:text-[26px] font-black text-slate-900 tracking-tight leading-tight">
+              {title}
+            </h1>
+            {readOnly && (
+              <span className="px-2 py-0.5 rounded-full bg-white/90 border border-blue-200 text-blue-700 text-[10px] font-extrabold uppercase tracking-wide">
+                Educator Board
+              </span>
+            )}
+          </div>
           <p className="text-xs sm:text-[13px] text-slate-500 font-medium leading-relaxed mt-1">
-            Share important information, updates, and reminders with learners, tutors, and other stakeholders.
+            {subtitle}
           </p>
         </div>
       </div>
@@ -30,7 +59,7 @@ export const AnnouncementsHero: React.FC = () => {
         </div>
       </div>
 
-      {/* Right Edge: hero_laptop.jpg seamlessly blended edge-to-edge */}
+      {/* Right Edge: hero_laptop.webp seamlessly blended edge-to-edge */}
       <div className="absolute right-0 top-0 bottom-0 w-[42%] sm:w-[38%] md:w-[35%] lg:w-[34%] overflow-hidden pointer-events-none select-none">
         <img
           src="/image/hero_laptop.webp"
@@ -42,4 +71,3 @@ export const AnnouncementsHero: React.FC = () => {
     </div>
   );
 };
-

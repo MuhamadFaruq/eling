@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Search,
-  SlidersHorizontal,
+  RotateCcw,
   Plus,
   MoreVertical,
   Star,
@@ -9,6 +9,9 @@ import {
   Clock,
   Trash2,
   UserX,
+  Pencil,
+  KeyRound,
+  Users,
 } from 'lucide-react';
 import {
   ExpertiseTagColor,
@@ -21,6 +24,7 @@ import { TablePagination } from '../TablePagination';
 
 interface TutorsTableProps {
   tutors: TutorItem[];
+  loading?: boolean;
   statusTab: TutorStatusTab;
   onStatusTabChange: (tab: TutorStatusTab) => void;
   statusCounts: {
@@ -34,12 +38,18 @@ interface TutorsTableProps {
   programOptions: string[];
   appliedProgram: string;
   onProgramChange: (program: string) => void;
+  institutionOptions?: string[];
+  selectedInstitution?: string;
+  onInstitutionChange?: (inst: string) => void;
   sortBy: 'name' | 'rating' | 'classes';
   onSortChange: (sort: 'name' | 'rating' | 'classes') => void;
   onResetFilters: () => void;
   onOpenAddTutor: () => void;
+  onEdit: (tutor: TutorItem) => void;
+  onResetPassword: (tutor: TutorItem) => void;
+  onAssignClass: (tutor: TutorItem) => void;
   onStatusChange: (id: string, status: TutorStatus) => void;
-  onDelete: (id: string) => void;
+  onRequestDelete: (tutor: TutorItem) => void;
   currentPage: number;
   onPageChange: (page: number) => void;
   perPage: number;
@@ -60,6 +70,7 @@ const expertiseColorMap: Record<ExpertiseTagColor, string> = {
 
 export const TutorsTable: React.FC<TutorsTableProps> = ({
   tutors,
+  loading = false,
   statusTab,
   onStatusTabChange,
   statusCounts,
@@ -68,12 +79,18 @@ export const TutorsTable: React.FC<TutorsTableProps> = ({
   programOptions,
   appliedProgram,
   onProgramChange,
+  institutionOptions = ['All Campuses'],
+  selectedInstitution = 'All Campuses',
+  onInstitutionChange,
   sortBy,
   onSortChange,
   onResetFilters,
   onOpenAddTutor,
+  onEdit,
+  onResetPassword,
+  onAssignClass,
   onStatusChange,
-  onDelete,
+  onRequestDelete,
   currentPage,
   onPageChange,
   perPage,
@@ -127,15 +144,15 @@ export const TutorsTable: React.FC<TutorsTableProps> = ({
             />
           </div>
 
-          {/* Filter Button */}
+          {/* Reset Filters Button */}
           <button
             type="button"
             onClick={onResetFilters}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer transition-colors"
             title="Reset all filters"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5 text-slate-500" />
-            <span>Filter</span>
+            <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+            <span>Reset</span>
           </button>
 
           {/* Add Tutor CTA */}
@@ -172,7 +189,21 @@ export const TutorsTable: React.FC<TutorsTableProps> = ({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {institutionOptions.length > 2 && onInstitutionChange && (
+            <select
+              value={selectedInstitution}
+              onChange={(e) => onInstitutionChange(e.target.value)}
+              aria-label="Filter by campus"
+              className="px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white text-xs font-semibold text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+            >
+              {institutionOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          )}
           <select
             value={appliedProgram}
             onChange={(e) => onProgramChange(e.target.value)}
@@ -247,6 +278,11 @@ export const TutorsTable: React.FC<TutorsTableProps> = ({
                           <p className="text-[10.5px] text-slate-400 font-medium truncate mt-0.5">
                             {tutor.email}
                           </p>
+                          {tutor.institutionName && (
+                            <span className="inline-block mt-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[9.5px] font-bold">
+                              {tutor.institutionName}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -330,8 +366,42 @@ export const TutorsTable: React.FC<TutorsTableProps> = ({
                       {isMenuOpen && (
                         <div
                           onMouseLeave={() => setOpenMenuId(null)}
-                          className="absolute right-2 top-9 w-36 bg-white rounded-xl shadow-lg border border-slate-100 py-1.5 z-30 text-left"
+                          className="absolute right-2 top-9 w-44 bg-white rounded-xl shadow-lg border border-slate-100 py-1.5 z-30 text-left"
                         >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onEdit(tutor);
+                              setOpenMenuId(null);
+                            }}
+                            className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700 cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Edit Profile</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onAssignClass(tutor);
+                              setOpenMenuId(null);
+                            }}
+                            className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-purple-50 hover:text-purple-700 cursor-pointer"
+                          >
+                            <Users className="w-3.5 h-3.5" />
+                            <span>Assign to Class</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onResetPassword(tutor);
+                              setOpenMenuId(null);
+                            }}
+                            className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-700 cursor-pointer"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                            <span>Reset Password</span>
+                          </button>
+                          <div className="my-1 border-t border-slate-100" />
                           <button
                             type="button"
                             onClick={() => {
@@ -369,13 +439,13 @@ export const TutorsTable: React.FC<TutorsTableProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              onDelete(tutor.id);
+                              onRequestDelete(tutor);
                               setOpenMenuId(null);
                             }}
                             className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
-                            <span>Remove</span>
+                            <span>Remove Tutor</span>
                           </button>
                         </div>
                       )}
@@ -383,6 +453,19 @@ export const TutorsTable: React.FC<TutorsTableProps> = ({
                   </tr>
                 );
               })
+            ) : loading ? (
+              <tr>
+                <td colSpan={7} className="py-8">
+                  <div className="space-y-2">
+                    {[1, 2, 3].map((n) => (
+                      <div
+                        key={n}
+                        className="h-11 rounded-xl bg-slate-100/70 animate-pulse border border-slate-100"
+                      />
+                    ))}
+                  </div>
+                </td>
+              </tr>
             ) : (
               <tr>
                 <td colSpan={7} className="py-10 text-center text-xs text-slate-500">

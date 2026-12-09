@@ -5,19 +5,35 @@ import {
   SkillScore,
   DetailedFeedbackData,
   TutorItem,
-  defaultRecentFeedback,
-  defaultSkillScores,
   defaultDetailedFeedback,
   defaultTutors,
 } from '../models/masterFeedbackModel';
 import { studentApi } from '../services/studentApi';
 
+const SKILL_COLOR_MAP: Record<string, string> = {
+  Grammar: 'bg-teal-500',
+  Vocabulary: 'bg-blue-500',
+  Reading: 'bg-purple-500',
+  Listening: 'bg-amber-500',
+  Speaking: 'bg-rose-500',
+  Writing: 'bg-pink-500',
+};
+
+const EMPTY_SKILL_SCORES: SkillScore[] = [
+  { name: 'Grammar', score: 0, color: 'bg-teal-500' },
+  { name: 'Vocabulary', score: 0, color: 'bg-blue-500' },
+  { name: 'Reading', score: 0, color: 'bg-purple-500' },
+  { name: 'Listening', score: 0, color: 'bg-amber-500' },
+  { name: 'Speaking', score: 0, color: 'bg-rose-500' },
+  { name: 'Writing', score: 0, color: 'bg-pink-500' },
+];
+
 export function useMasterFeedback(initialTab: MasterFeedbackTab = 'overview') {
   const [activeTab, setActiveTab] = useState<MasterFeedbackTab>(initialTab);
   const [selectedDetailTab, setSelectedDetailTab] = useState<'ai' | 'tutor' | 'response' | 'resources'>('ai');
   const [selectedSkill, setSelectedSkill] = useState<string>('Grammar');
-  const [recentFeedbacks, setRecentFeedbacks] = useState<RecentFeedbackCard[]>(defaultRecentFeedback);
-  const [skillScores] = useState<SkillScore[]>(defaultSkillScores);
+  const [recentFeedbacks, setRecentFeedbacks] = useState<RecentFeedbackCard[]>([]);
+  const [skillScores, setSkillScores] = useState<SkillScore[]>(EMPTY_SKILL_SCORES);
   const [detailedFeedback] = useState<DetailedFeedbackData>(defaultDetailedFeedback);
   const [tutors] = useState<TutorItem[]>(defaultTutors);
   const [selectedTutorId, setSelectedTutorId] = useState<string>('tutor-1');
@@ -30,60 +46,65 @@ export function useMasterFeedback(initialTab: MasterFeedbackTab = 'overview') {
 
   // Tutor chat
   const [tutorChatInput, setTutorChatInput] = useState<string>('');
-  const [tutorMessages, setTutorMessages] = useState<{ sender: 'tutor' | 'user'; text: string; time: string }[]>([
-    {
-      sender: 'tutor',
-      text: 'You have made good progress in your speaking. Keep practicing with real-life campus topics and try to use more complex vocabulary. Looking forward to our next practice!',
-      time: '12 Mar 2025, 16:35',
-    },
-  ]);
+  const [tutorMessages, setTutorMessages] = useState<{ sender: 'tutor' | 'user'; text: string; time: string }[]>([]);
 
   useEffect(() => {
     let active = true;
-    studentApi
-      .getFeedbacks()
-      .then((res) => {
-        if (!active || !res.success || !res.data) return;
-        const dbTutorCards: RecentFeedbackCard[] = (res.data.tutorFeedbacks || []).map(
-          (f: any, idx: number) => ({
-            id: 1000 + Number(f.id || idx),
-            category: 'Form-focused Task' as const,
-            categoryColor: 'bg-teal-50 text-teal-700 border-teal-200',
-            date: f.date || 'Baru saja',
-            title: f.title || 'Tutor MasterFeedback',
-            summary: f.summary,
-            authorName: f.authorName || 'Dr. Maya Lin, M.Hum.',
-            authorRole: f.authorRole || 'English Tutor',
-            authorAvatar: f.authorAvatar || '/image/avatar-tutor-1.png',
-            isAI: false,
-          })
-        );
+    Promise.allSettled([studentApi.getFeedbacks(), studentApi.getSkillProgress()]).then(
+      ([fbResult, skillResult]) => {
+        if (!active) return;
 
-        const dbGradedCards: RecentFeedbackCard[] = (res.data.gradedSubmissions || []).map(
-          (s: any, idx: number) => ({
-            id: 2000 + Number(s.id || idx),
-            category: 'Individual Assignment' as const,
-            categoryColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-            date: s.date || 'Baru saja',
-            title: `${s.taskTitle} (Score: ${s.currentScore}/${s.maxScore})`,
-            summary: s.notes || 'Penilaian selesai diberikan oleh pengajar.',
-            authorName: s.gradedBy || 'Dr. Maya Lin, M.Hum.',
-            authorRole: 'English Tutor',
-            authorAvatar: '/image/avatar-tutor-1.png',
-            isAI: false,
-          })
-        );
-
-        const liveCards = [...dbGradedCards, ...dbTutorCards];
-        if (liveCards.length > 0) {
-          const seenTitles = new Set(liveCards.map((c) => c.title.toLowerCase()));
-          const remainingDefaults = defaultRecentFeedback.filter(
-            (d) => !seenTitles.has(d.title.toLowerCase())
+        if (fbResult.status === 'fulfilled' && fbResult.value?.success && fbResult.value.data) {
+          const data = fbResult.value.data;
+          const dbTutorCards: RecentFeedbackCard[] = (data.tutorFeedbacks || []).map(
+            (f: any, idx: number) => ({
+              id: 1000 + Number(f.id || idx),
+              category: (f.category || 'Form-focused Task') as RecentFeedbackCard['category'],
+              categoryColor: 'bg-teal-50 text-teal-700 border-teal-200',
+              date: f.date || 'Baru saja',
+              title: f.title || 'Tutor MasterFeedback',
+              summary: f.summary,
+              authorName: f.authorName || 'Dr. Maya Lin, M.Hum.',
+              authorRole: f.authorRole || 'English Tutor',
+              authorAvatar: f.authorAvatar || '/image/avatar-tutor-1.png',
+              isAI: false,
+            })
           );
-          setRecentFeedbacks([...liveCards, ...remainingDefaults]);
+
+          const dbGradedCards: RecentFeedbackCard[] = (data.gradedSubmissions || []).map(
+            (s: any, idx: number) => ({
+              id: 2000 + Number(s.id || idx),
+              category: 'Individual Assignment' as const,
+              categoryColor: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+              date: s.date || 'Baru saja',
+              title: `${s.taskTitle} (Score: ${s.currentScore}/${s.maxScore})`,
+              summary: s.notes || 'Penilaian selesai diberikan oleh pengajar.',
+              authorName: s.gradedBy || 'Dr. Maya Lin, M.Hum.',
+              authorRole: 'English Tutor',
+              authorAvatar: '/image/avatar-tutor-1.png',
+              isAI: Boolean(s.aiFeedbackStatus && s.aiFeedbackStatus !== 'none'),
+            })
+          );
+
+          setRecentFeedbacks([...dbGradedCards, ...dbTutorCards]);
         }
-      })
-      .catch(() => {});
+
+        if (skillResult.status === 'fulfilled' && skillResult.value?.success && skillResult.value.data) {
+          const skills = Array.isArray(skillResult.value.data.skills)
+            ? skillResult.value.data.skills
+            : [];
+          if (skills.length > 0) {
+            setSkillScores(
+              skills.map((s: any) => ({
+                name: String(s.skill),
+                score: Number(s.percentage ?? 0),
+                color: SKILL_COLOR_MAP[String(s.skill)] || 'bg-blue-500',
+              }))
+            );
+          }
+        }
+      }
+    );
     return () => {
       active = false;
     };

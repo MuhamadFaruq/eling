@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   PlusCircle,
-  Monitor,
   Users,
   RefreshCw,
   ChevronLeft,
@@ -26,7 +25,6 @@ interface ClassesRightSidebarProps {
   onApplyFilters: () => void;
   onClearAllFilters: () => void;
   onOpenScheduleClass: () => void;
-  onOpenBookRoom: () => void;
   onOpenAssignTutor: () => void;
   onOpenRecurringClass: () => void;
   canManageTeachers?: boolean;
@@ -69,7 +67,6 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
   onApplyFilters,
   onClearAllFilters,
   onOpenScheduleClass,
-  onOpenBookRoom,
   onOpenAssignTutor,
   onOpenRecurringClass,
   canManageTeachers = false,
@@ -89,15 +86,6 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
           >
             <PlusCircle className="w-4 h-4 shrink-0" />
             <span>Schedule New Class</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenBookRoom}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#E8F1FD] hover:bg-[#D8E7FC] text-[#1D5EC4] text-xs font-bold transition-colors cursor-pointer"
-          >
-            <Monitor className="w-4 h-4 shrink-0" />
-            <span>Book Room/Platform</span>
           </button>
 
           {canManageTeachers ? (

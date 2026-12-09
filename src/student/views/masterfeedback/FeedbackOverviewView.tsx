@@ -16,11 +16,13 @@ import {
 import {
   RecentFeedbackCard,
   DetailedFeedbackData,
+  SkillScore,
 } from '../../models/masterFeedbackModel';
 import { navigateTo } from '../../../lib/navigate';
 
 interface FeedbackOverviewViewProps {
   recentFeedbacks: RecentFeedbackCard[];
+  skillScores?: SkillScore[];
   detailedFeedback: DetailedFeedbackData;
   selectedDetailTab: 'ai' | 'tutor' | 'response' | 'resources';
   setSelectedDetailTab: (tab: 'ai' | 'tutor' | 'response' | 'resources') => void;
@@ -31,6 +33,7 @@ interface FeedbackOverviewViewProps {
 
 export const FeedbackOverviewView: React.FC<FeedbackOverviewViewProps> = ({
   recentFeedbacks,
+  skillScores = [],
   detailedFeedback,
   selectedDetailTab,
   setSelectedDetailTab,
@@ -39,6 +42,15 @@ export const FeedbackOverviewView: React.FC<FeedbackOverviewViewProps> = ({
   onViewAll,
 }) => {
   const [feedbackNote, setFeedbackNote] = useState<string | null>(null);
+  const activeSources = new Set(
+    recentFeedbacks.map((f) => (f.isAI ? 'Eling AI' : f.authorRole || 'Tutor'))
+  );
+  const measuredSkills = skillScores.filter((s) => s.score > 0);
+  const overallPerformance =
+    measuredSkills.length > 0
+      ? Math.round(measuredSkills.reduce((sum, s) => sum + s.score, 0) / measuredSkills.length)
+      : 0;
+  const actionItemsCount = skillScores.filter((s) => s.score > 0 && s.score < 70).length;
   return (
     <div className="space-y-4">
       {/* 1. Teal AI & Tutor Banner */}
@@ -66,50 +78,60 @@ export const FeedbackOverviewView: React.FC<FeedbackOverviewViewProps> = ({
         </div>
       )}
 
-      {/* 2. Top 4 Metric Cards from Slide 8 */}
+      {/* 2. Top 4 Live Metric Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3.5 rounded-2xl bg-white border border-slate-100 shadow-2xs space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-lg font-black text-slate-800">8</span>
+            <span className="text-lg font-black text-slate-800">{recentFeedbacks.length}</span>
             <div className="w-6 h-6 rounded-md bg-purple-50 text-purple-600 flex items-center justify-center">
               <FileText className="w-3.5 h-3.5" />
             </div>
           </div>
           <p className="text-xs font-bold text-slate-700">Feedback Items</p>
-          <p className="text-[10px] text-emerald-600 font-semibold">+2 this month</p>
+          <p className="text-[10px] text-emerald-600 font-semibold">Live from MySQL</p>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-white border border-slate-100 shadow-2xs space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-lg font-black text-slate-800">4</span>
+            <span className="text-lg font-black text-slate-800">{activeSources.size}</span>
             <div className="w-6 h-6 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center">
               <Layers className="w-3.5 h-3.5" />
             </div>
           </div>
-          <p className="text-xs font-bold text-slate-700">Sources</p>
-          <p className="text-[10px] text-slate-400 font-medium">AI, Tutor, Self, Peer</p>
+          <p className="text-xs font-bold text-slate-700">Active Sources</p>
+          <p className="text-[10px] text-slate-400 font-medium">
+            {activeSources.size > 0 ? Array.from(activeSources).join(', ') : 'No feedback yet'}
+          </p>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-white border border-slate-100 shadow-2xs space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-lg font-black text-slate-800">78%</span>
+            <span className="text-lg font-black text-slate-800">
+              {measuredSkills.length > 0 ? `${overallPerformance}%` : '—'}
+            </span>
             <div className="w-6 h-6 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <Sparkles className="w-3.5 h-3.5" />
             </div>
           </div>
           <p className="text-xs font-bold text-slate-700">Overall Performance</p>
-          <p className="text-[10px] text-emerald-600 font-semibold">Good progress</p>
+          <p className="text-[10px] text-emerald-600 font-semibold">
+            {measuredSkills.length > 0
+              ? overallPerformance >= 75
+                ? 'Good progress'
+                : 'Keep improving'
+              : 'No measured skills'}
+          </p>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-white border border-slate-100 shadow-2xs space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-lg font-black text-slate-800">3</span>
+            <span className="text-lg font-black text-slate-800">{actionItemsCount}</span>
             <div className="w-6 h-6 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center">
               <Target className="w-3.5 h-3.5" />
             </div>
           </div>
-          <p className="text-xs font-bold text-slate-700">Action Items</p>
-          <p className="text-[10px] text-amber-600 font-semibold">Focus this week</p>
+          <p className="text-xs font-bold text-slate-700">Focus Skills (&lt;70%)</p>
+          <p className="text-[10px] text-amber-600 font-semibold">Priority review</p>
         </div>
       </div>
 

@@ -8,6 +8,10 @@ export function useLearnSpace(initialTab: LearnSpaceTab = 'watch-explore') {
   const [chatInput, setChatInput] = useState('');
   const [chatReplies, setChatReplies] = useState<string[]>([]);
   const [unitContents, setUnitContents] = useState<StudentUnitContentItem[]>([]);
+  const [approvedPrograms, setApprovedPrograms] = useState<string[] | null>(null);
+  const [pendingPayments, setPendingPayments] = useState<
+    Array<{ programCode: string; programName: string; amount: number; currency: string; status: string }>
+  >([]);
 
   useEffect(() => {
     let active = true;
@@ -17,6 +21,12 @@ export function useLearnSpace(initialTab: LearnSpaceTab = 'watch-explore') {
         if (!active || !res?.success || !res.data) return;
         if (Array.isArray(res.data.unitContents)) {
           setUnitContents(res.data.unitContents);
+        }
+        if (Array.isArray(res.data.approvedPrograms)) {
+          setApprovedPrograms(res.data.approvedPrograms);
+        }
+        if (Array.isArray(res.data.pendingPayments)) {
+          setPendingPayments(res.data.pendingPayments);
         }
       })
       .catch(() => {});
@@ -80,6 +90,8 @@ export function useLearnSpace(initialTab: LearnSpaceTab = 'watch-explore') {
     activeTab,
     setActiveTab,
     unitContents,
+    approvedPrograms,
+    pendingPayments,
     markContentProgress,
     chatInput,
     setChatInput,

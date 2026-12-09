@@ -33,9 +33,14 @@ export interface TutorStatItem {
 
 export interface TutorItem {
   id: string;
+  tutorId?: string;
   name: string;
   email: string;
+  phone?: string;
+  specialization?: string;
   avatar?: string;
+  institutionId?: number;
+  institutionName?: string;
   initials: string;
   initialsBg: string;
   expertise: TutorExpertiseTag[];

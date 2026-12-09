@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react';
 import { cn } from '../../../lib/cn';
 import { Tone, toneClasses } from './tones';
 
@@ -16,10 +16,13 @@ export interface KpiTrend {
 export interface KpiCardProps {
   label: React.ReactNode;
   value: string;
+  subtitle?: string;
   icon: React.ReactNode;
   tone: Tone;
   trend?: KpiTrend;
   index?: number;
+  onClick?: () => void;
+  isLoading?: boolean;
 }
 
 /** Smoothly counts up numeric strings like "1,428" or "124,682" on mount. */
@@ -58,18 +61,31 @@ function useAnimatedNumber(raw: string, duration = 750) {
 export const KpiCard: React.FC<KpiCardProps> = ({
   label,
   value,
+  subtitle,
   icon,
   tone,
   trend,
   index = 0,
+  onClick,
+  isLoading = false,
 }) => {
   const animatedValue = useAnimatedNumber(value);
 
-  return (
-    <div
-      style={{ animationDelay: `${index * 65}ms` }}
-      className="group animate-card-enter bg-white border border-slate-200/70 rounded-2xl px-4 py-3.5 flex items-center gap-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:shadow-md hover:border-blue-200/80 transition-all duration-200 min-w-0"
-    >
+  if (isLoading) {
+    return (
+      <div className="bg-white border border-slate-200/70 rounded-2xl px-4 py-3.5 flex items-center gap-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] animate-pulse min-w-0">
+        <div className="w-12 h-12 rounded-xl bg-slate-100 shrink-0" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="h-3 w-24 bg-slate-100 rounded" />
+          <div className="h-5 w-14 bg-slate-200 rounded" />
+          <div className="h-2.5 w-28 bg-slate-100 rounded" />
+        </div>
+      </div>
+    );
+  }
+
+  const cardBody = (
+    <>
       <div
         className={cn(
           'w-12 h-12 rounded-xl flex items-center justify-center shrink-0 [&>svg]:w-6 [&>svg]:h-6 transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-3',
@@ -79,11 +95,14 @@ export const KpiCard: React.FC<KpiCardProps> = ({
       >
         {icon}
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 text-left">
         <p className="text-[11px] font-semibold text-slate-600 leading-tight truncate">{label}</p>
         <p className="text-xl font-extrabold text-[#111C4E] leading-tight mt-0.5 tabular-nums truncate">
           {animatedValue}
         </p>
+        {subtitle && !trend && (
+          <p className="text-[10.5px] font-medium text-slate-400 mt-0.5 truncate">{subtitle}</p>
+        )}
         {trend && (
           <p className="text-[10.5px] text-slate-500 mt-0.5 flex items-center gap-1 whitespace-nowrap min-w-0">
             {trend.direction !== 'flat' && (
@@ -105,6 +124,37 @@ export const KpiCard: React.FC<KpiCardProps> = ({
           </p>
         )}
       </div>
+      {onClick && (
+        <ChevronRight
+          className="w-4 h-4 text-slate-300 group-hover:text-blue-600 group-hover:translate-x-0.5 transition-all shrink-0"
+          aria-hidden
+        />
+      )}
+    </>
+  );
+
+  const sharedClasses =
+    'group animate-card-enter bg-white border border-slate-200/70 rounded-2xl px-4 py-3.5 flex items-center gap-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:-translate-y-0.5 hover:shadow-md hover:border-blue-200/80 transition-all duration-200 min-w-0';
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        style={{ animationDelay: `${index * 65}ms` }}
+        className={cn(
+          sharedClasses,
+          'w-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500',
+        )}
+      >
+        {cardBody}
+      </button>
+    );
+  }
+
+  return (
+    <div style={{ animationDelay: `${index * 65}ms` }} className={sharedClasses}>
+      {cardBody}
     </div>
   );
 };

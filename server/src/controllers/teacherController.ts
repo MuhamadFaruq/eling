@@ -5,6 +5,7 @@ import { ApiResponse } from '../utils/ApiResponse.ts';
 import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from '../services/auditService.ts';
 import { buildGradeReport } from '../services/gradeReportService.ts';
+import { announcementService } from '../services/announcementService.ts';
 
 function resolveInstitutionId(req: Request): number {
   return req.user?.institutionId || 1;
@@ -102,6 +103,12 @@ function mapScheduleRow(
 }
 
 function mapSubmissionRow(sub: any) {
+  let rubricScores: Record<string, number> | undefined;
+  if (sub.rubric_scores_json) {
+    try {
+      rubricScores = JSON.parse(sub.rubric_scores_json);
+    } catch {}
+  }
   return {
     id: String(sub.id),
     studentName: sub.student_name,
@@ -121,6 +128,9 @@ function mapSubmissionRow(sub: any) {
     groupName: sub.group_name || undefined,
     aiFeedbackDraft: sub.ai_feedback_draft || undefined,
     aiFeedbackStatus: sub.ai_feedback_status || 'none',
+    rubricId: sub.rubric_id ? Number(sub.rubric_id) : undefined,
+    rubricScores,
+    examSectionId: sub.exam_section_id ? String(sub.exam_section_id) : undefined,
     fileAttachment: sub.file_attachment || undefined,
     fileId: sub.file_id || undefined,
     gradedBy: sub.graded_by || undefined,
@@ -394,12 +404,58 @@ export const teacherController = {
     );
   }),
 
+  getRubrics: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const [rows]: any = await pool.query(
+      'SELECT * FROM assessment_rubrics WHERE institution_id = ? AND is_active = 1 ORDER BY is_default DESC, id ASC LIMIT 50',
+      [institutionId]
+    );
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => {
+          let criteria: any[] = [];
+          try {
+            if (r.criteria_json) criteria = JSON.parse(r.criteria_json);
+          } catch {}
+          return {
+            id: String(r.id),
+            title: r.title,
+            skillCategory: r.skill_category,
+            cefrLevel: r.cefr_level || 'B1-B2',
+            criteria,
+            maxScore: Number(r.max_score || 100),
+            isDefault: Boolean(r.is_default),
+          };
+        }),
+        'Active assessment rubrics retrieved'
+      )
+    );
+  }),
+
   gradeSubmission: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const tutorEmail = getTutorEmailScope(req);
     const { id } = req.params;
-    const { score, notes, status } = req.body;
+    const { score, notes, status, rubricId, rubricScores } = req.body;
     const grader = req.user?.name || 'Dr. Maya Lin, M.Hum.';
+
+    const normalizedRubricId = rubricId ? Number(rubricId) : null;
+    const normalizedRubricScoresJson =
+      rubricScores && typeof rubricScores === 'object' && Object.keys(rubricScores).length > 0
+        ? JSON.stringify(rubricScores)
+        : null;
+    const effectiveScore =
+      rubricScores && typeof rubricScores === 'object' && Object.keys(rubricScores).length > 0
+        ? Math.min(
+            100,
+            Math.max(
+              0,
+              Math.round(
+                Object.values(rubricScores as Record<string, number>).reduce((a, b) => a + Number(b || 0), 0)
+              )
+            )
+          )
+        : Math.round(score);
 
     const resultRow = await withTransaction(async (conn) => {
       const [existing]: any = await conn.query(
@@ -420,10 +476,91 @@ export const teacherController = {
 
       await conn.query(
         `UPDATE student_submissions
-         SET current_score = ?, notes = ?, status = ?, graded_by = ?, graded_at = NOW(), ai_feedback_status = 'approved'
+         SET current_score = ?, notes = ?, status = ?, graded_by = ?, graded_at = NOW(), ai_feedback_status = 'approved',
+             rubric_id = ?, rubric_scores_json = ?
          WHERE id = ? AND institution_id = ?`,
-        [Math.round(score), notes || '', nextStatus, grader, id, institutionId]
+        [
+          effectiveScore,
+          notes || '',
+          nextStatus,
+          grader,
+          normalizedRubricId,
+          normalizedRubricScoresJson,
+          id,
+          institutionId,
+        ]
       );
+
+      // Sync subjective grade back to student_exam_drafts if this submission came from Interactive Exam
+      if (sub.exam_section_id) {
+        const [draftRows]: any = await conn.query(
+          'SELECT id, skill_breakdown_json FROM student_exam_drafts WHERE institution_id = ? AND student_email = ? AND section_id = ? LIMIT 1 FOR UPDATE',
+          [institutionId, sub.student_email, Number(sub.exam_section_id)]
+        );
+        if (draftRows.length > 0) {
+          const [qRows]: any = await conn.query(
+            'SELECT question_type, skill_category, weight FROM assessment_questions WHERE section_id = ? AND institution_id = ?',
+            [Number(sub.exam_section_id), institutionId]
+          );
+          let breakdown: Record<string, { earned: number; possible: number }> = {};
+          try {
+            if (draftRows[0].skill_breakdown_json) {
+              breakdown = JSON.parse(draftRows[0].skill_breakdown_json);
+            }
+          } catch {}
+
+          let objectiveEarned = 0;
+          let objectivePossible = 0;
+          let subjectivePossible = 0;
+          for (const q of qRows) {
+            const w = Number(q.weight || 10);
+            const isObj = q.question_type === 'Multiple Choice' || q.question_type === 'Fill in the Blank';
+            if (isObj) {
+              objectivePossible += w;
+            } else {
+              subjectivePossible += w;
+              const sk = String(q.skill_category || 'Writing');
+              if (!breakdown[sk]) breakdown[sk] = { earned: 0, possible: w };
+              breakdown[sk].earned = Math.round((w * effectiveScore) / 100);
+            }
+          }
+
+          if (objectivePossible > 0) {
+            for (const q of qRows) {
+              const isObj = q.question_type === 'Multiple Choice' || q.question_type === 'Fill in the Blank';
+              if (isObj) {
+                const sk = String(q.skill_category || 'Grammar');
+                if (breakdown[sk]) {
+                  objectiveEarned += Number(breakdown[sk].earned || 0);
+                }
+              }
+            }
+            // Prevent double counting if multiple objective questions share the same skill key:
+            // compute from unique skill buckets in breakdown minus subjective skills
+            objectiveEarned = 0;
+            const objSkillSet = new Set<string>();
+            for (const q of qRows) {
+              const isObj = q.question_type === 'Multiple Choice' || q.question_type === 'Fill in the Blank';
+              if (isObj) objSkillSet.add(String(q.skill_category || 'Grammar'));
+            }
+            for (const sk of objSkillSet) {
+              objectiveEarned += Number(breakdown[sk]?.earned || 0);
+            }
+          }
+
+          const subjectiveEarned = Math.round((subjectivePossible * effectiveScore) / 100);
+          const totalPossible = objectivePossible + subjectivePossible;
+          const combinedScore =
+            totalPossible > 0
+              ? Math.round(((objectiveEarned + subjectiveEarned) / totalPossible) * 100)
+              : effectiveScore;
+
+          await conn.query(
+            "UPDATE student_exam_drafts SET status = 'graded', total_score = ?, skill_breakdown_json = ? WHERE id = ?",
+            [combinedScore, JSON.stringify(breakdown), draftRows[0].id]
+          );
+        }
+      }
 
       const [avgRows]: any = await conn.query(
         `SELECT ROUND(AVG(current_score)) as avgScore, COUNT(*) as gradedCount
@@ -448,30 +585,44 @@ export const teacherController = {
         );
       }
 
-      await conn.query(
-        `INSERT INTO feedbacks
-         (learner_name, learner_id, avatar, activity_title, activity_type, program_class, submitted_at, status, score, max_score, feedback_text, institution_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'Feedback Given', ?, ?, ?, ?)`,
-        [
-          sub.student_name,
-          sub.student_id_code || 'USH24-001',
-          sub.student_avatar || '/image/avatar-rina.png',
-          sub.task_title,
-          sub.task_type || 'Assignment',
-          sub.class_code,
-          sub.submitted_at_label || 'Baru saja',
-          Math.round(score),
-          sub.max_score || 100,
-          notes || `Graded by ${grader}`,
-          institutionId,
-        ]
+      const [existingFb]: any = await conn.query(
+        'SELECT id FROM feedbacks WHERE institution_id = ? AND submission_id = ? LIMIT 1',
+        [institutionId, Number(id)]
       );
+      if (existingFb.length > 0) {
+        await conn.query(
+          `UPDATE feedbacks
+           SET status = 'Feedback Given', score = ?, max_score = ?, feedback_text = ?
+           WHERE id = ? AND institution_id = ?`,
+          [effectiveScore, sub.max_score || 100, notes || `Graded by ${grader}`, existingFb[0].id, institutionId]
+        );
+      } else {
+        await conn.query(
+          `INSERT INTO feedbacks
+           (submission_id, learner_name, learner_id, avatar, activity_title, activity_type, program_class, submitted_at, status, score, max_score, feedback_text, institution_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Feedback Given', ?, ?, ?, ?)`,
+          [
+            Number(id),
+            sub.student_name,
+            sub.student_id_code || 'USH24-001',
+            sub.student_avatar || '/image/avatar-rina.png',
+            sub.task_title,
+            sub.task_type || 'Assignment',
+            sub.class_code,
+            sub.submitted_at_label || 'Baru saja',
+            effectiveScore,
+            sub.max_score || 100,
+            notes || `Graded by ${grader}`,
+            institutionId,
+          ]
+        );
+      }
 
       const [updated]: any = await conn.query(
         'SELECT * FROM student_submissions WHERE id = ? AND institution_id = ? LIMIT 1',
         [id, institutionId]
       );
-      return { sub, updated: updated[0] };
+      return { sub, updated: updated[0], effectiveScore };
     });
 
     await auditService.record({
@@ -480,7 +631,7 @@ export const teacherController = {
       userRole: req.user?.role || 'tutor',
       action: 'UPDATE',
       resource: 'STUDENT_SUBMISSIONS',
-      details: `Graded '${resultRow.sub.task_title}' for ${resultRow.sub.student_name} (${score}/${resultRow.sub.max_score})`,
+      details: `Graded '${resultRow.sub.task_title}' for ${resultRow.sub.student_name} (${resultRow.effectiveScore}/${resultRow.sub.max_score})`,
       institutionId,
     });
 
@@ -800,13 +951,19 @@ export const teacherController = {
   // --- Fase 4 PRD: Human-in-the-Loop AI Feedback Draft ---
   generateAiFeedbackDraft: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
+    const tutorEmail = getTutorEmailScope(req);
     const { id } = req.params;
     const [rows]: any = await pool.query(
-      'SELECT * FROM student_submissions WHERE id = ? AND institution_id = ? LIMIT 1',
-      [id, institutionId]
+      tutorEmail
+        ? `SELECT * FROM student_submissions
+           WHERE id = ? AND institution_id = ?
+           AND class_code IN (SELECT class_code FROM teacher_classes WHERE institution_id = ? AND tutor_email = ?)
+           LIMIT 1`
+        : 'SELECT * FROM student_submissions WHERE id = ? AND institution_id = ? LIMIT 1',
+      tutorEmail ? [id, institutionId, institutionId, tutorEmail] : [id, institutionId]
     );
     if (!Array.isArray(rows) || rows.length === 0) {
-      throw ApiError.notFound('Submission not found');
+      throw ApiError.notFound('Submission not found or not assigned to your class');
     }
     const sub = rows[0];
     const answerSample = String(sub.direct_answer || sub.notes || sub.file_attachment || '').trim();
@@ -852,12 +1009,43 @@ export const teacherController = {
       [draft, id, institutionId]
     );
 
+    // Optional CEFR rubric score suggestions when an active rubric is enabled by Superadmin
+    const [rubricRows]: any = await pool.query(
+      'SELECT * FROM assessment_rubrics WHERE institution_id = ? AND is_active = 1 ORDER BY is_default DESC, id ASC LIMIT 1',
+      [institutionId]
+    );
+    let rubricId: string | undefined;
+    let suggestedRubricScores: Record<string, number> | undefined;
+    let suggestedScore: number | undefined;
+    if (rubricRows.length > 0) {
+      const rub = rubricRows[0];
+      let criteria: any[] = [];
+      try {
+        if (rub.criteria_json) criteria = JSON.parse(rub.criteria_json);
+      } catch {}
+      if (criteria.length > 0) {
+        rubricId = String(rub.id);
+        suggestedRubricScores = {};
+        const ratio = wordCount >= 40 ? 0.88 : wordCount >= 15 ? 0.8 : 0.72;
+        let total = 0;
+        for (const c of criteria) {
+          const pts = Math.max(1, Math.min(Number(c.maxPoints || 25), Math.round(Number(c.maxPoints || 25) * ratio)));
+          suggestedRubricScores[String(c.key)] = pts;
+          total += pts;
+        }
+        suggestedScore = Math.min(100, total);
+      }
+    }
+
     res.json(
       ApiResponse.ok(
         {
           id: String(id),
           aiFeedbackDraft: draft,
           aiFeedbackStatus: 'ai_draft',
+          rubricId,
+          suggestedRubricScores,
+          suggestedScore,
         },
         'AI feedback draft generated (pending teacher approval)'
       )
@@ -1067,5 +1255,158 @@ export const teacherController = {
         'Discussion post created'
       )
     );
+  }),
+
+  // --- TEACHER CLASS-SCOPED ANNOUNCEMENTS & CAMPUS NOTICES ---
+  getAnnouncements: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const tutorEmail = req.user?.email || 'maya@tutor.ush.ac.id';
+    const tutorName = req.user?.name || 'Dr. Maya Lin, M.Hum.';
+    let userId = req.user?.id;
+    if (!userId && tutorEmail) {
+      const [uRows]: any = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [tutorEmail]
+      );
+      if (uRows[0]) userId = Number(uRows[0].id);
+    }
+
+    const result = await announcementService.listForTeacherPortal({
+      userId,
+      tutorEmail,
+      tutorName,
+      institutionId,
+    });
+
+    res.json(
+      ApiResponse.ok(
+        {
+          campusNotices: result.campusNotices,
+          myBroadcasts: result.myBroadcasts,
+        },
+        'Teacher announcements retrieved',
+        {
+          assignedClasses: result.assignedClasses,
+          unreadCount: result.unreadCount,
+        }
+      )
+    );
+  }),
+
+  getAnnouncementUnreadCount: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const tutorEmail = req.user?.email || '';
+    let userId = req.user?.id;
+    if (!userId && tutorEmail) {
+      const [uRows]: any = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [tutorEmail]
+      );
+      if (uRows[0]) userId = Number(uRows[0].id);
+    }
+    const unreadCount = await announcementService.getUnreadCountForTeacher({
+      userId,
+      institutionId,
+    });
+    res.json(ApiResponse.ok({ unreadCount }, 'Teacher unread announcement count retrieved'));
+  }),
+
+  createAnnouncement: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const tutorEmail = req.user?.email || '';
+    const tutorName = req.user?.name || 'Educator';
+    let userId = req.user?.id;
+    if (!userId && tutorEmail) {
+      const [uRows]: any = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [tutorEmail]
+      );
+      if (uRows[0]) userId = Number(uRows[0].id);
+    }
+    if (!userId) {
+      throw ApiError.unauthorized('Authentication required to broadcast class announcements.');
+    }
+
+    const created = await announcementService.createForTeacher({
+      data: req.body,
+      userId,
+      tutorName,
+      tutorEmail,
+      institutionId,
+    });
+    res.status(201).json(ApiResponse.created(created, 'Class announcement published successfully'));
+  }),
+
+  updateAnnouncement: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const tutorEmail = req.user?.email || '';
+    const tutorName = req.user?.name || 'Educator';
+    let userId = req.user?.id;
+    if (!userId && tutorEmail) {
+      const [uRows]: any = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [tutorEmail]
+      );
+      if (uRows[0]) userId = Number(uRows[0].id);
+    }
+    if (!userId) {
+      throw ApiError.unauthorized('Authentication required to update class announcements.');
+    }
+
+    const updated = await announcementService.updateForTeacher({
+      id: String(req.params.id),
+      data: req.body,
+      userId,
+      tutorName,
+      tutorEmail,
+      institutionId,
+    });
+    res.json(ApiResponse.ok(updated, 'Class announcement updated successfully'));
+  }),
+
+  deleteAnnouncement: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const tutorEmail = req.user?.email || '';
+    const tutorName = req.user?.name || 'Educator';
+    let userId = req.user?.id;
+    if (!userId && tutorEmail) {
+      const [uRows]: any = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [tutorEmail]
+      );
+      if (uRows[0]) userId = Number(uRows[0].id);
+    }
+    if (!userId) {
+      throw ApiError.unauthorized('Authentication required to delete class announcements.');
+    }
+
+    const removed = await announcementService.removeForTeacher({
+      id: String(req.params.id),
+      userId,
+      tutorName,
+      institutionId,
+    });
+    res.json(ApiResponse.ok(removed, 'Class announcement deleted'));
+  }),
+
+  markAnnouncementRead: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const annId = Number(req.params.id);
+    if (!Number.isFinite(annId) || annId <= 0) {
+      throw ApiError.badRequest('Invalid announcement ID.');
+    }
+    let userId = req.user?.id;
+    if (!userId && req.user?.email) {
+      const [uRows]: any = await pool.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1',
+        [req.user.email]
+      );
+      if (uRows[0]) userId = Number(uRows[0].id);
+    }
+    if (!userId) {
+      throw ApiError.unauthorized('Authentication required to record read receipt.');
+    }
+    const result = await announcementService.markRead(annId, userId, institutionId, true);
+    res.json(ApiResponse.ok(result, 'Announcement marked as read'));
   }),
 };

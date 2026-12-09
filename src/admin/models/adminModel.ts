@@ -17,9 +17,11 @@ export interface ProgramActionCard {
 
 export interface ProgramStatusItem {
   id: string;
+  code?: string;
   name: string;
   period: string;
   learners: number;
+  classesCount?: number;
   status: 'Active' | 'Planning' | 'Completed';
   progress: number;
   tag: string;
