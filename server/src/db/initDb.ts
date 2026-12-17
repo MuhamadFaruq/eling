@@ -1587,7 +1587,7 @@ async function seedTables(conn: any) {
       progress: 78,
       tag: 'Test Preparation',
       badge_bg: 'purple',
-      description: 'Advanced English mastery and standardized test preparation (TRIUMPH track).',
+      description: 'Standardized test preparation (TOEFL ITP, TOEFL iBT, IELTS) & advanced English mastery.',
     },
     {
       code: 'EXCLUSIVE',

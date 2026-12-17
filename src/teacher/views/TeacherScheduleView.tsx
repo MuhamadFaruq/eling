@@ -5,12 +5,14 @@ import {
   ChevronRight,
   ClipboardCheck,
   Clock,
+  Layers,
   MapPin,
+  Search,
   Users,
   Video,
+  X,
 } from 'lucide-react';
 import { TeachingScheduleItem } from '../models/teacherModel';
-import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 import { teacherApi } from '../services/teacherApi';
 import {
   PlacedSession,
@@ -19,6 +21,40 @@ import {
   sessionsOnDate,
   startOfWeek,
 } from '../controllers/teacherCalendar';
+
+function isUnscheduledSession(session: TeachingScheduleItem): boolean {
+  const d = String(session.day || '').trim();
+  const t = String(session.time || '').trim();
+  const sd = String(session.scheduleDate || '').trim();
+  const hasDateOrDay =
+    Boolean(sd) ||
+    Boolean(d && !/^(tba|unscheduled|pending|-)$/i.test(d));
+  const hasTime = Boolean(t && /\d{1,2}:\d{2}/.test(t));
+  return !hasDateOrDay || !hasTime;
+}
+
+function groupSessionClusters(items: PlacedSession[]): PlacedSession[][] {
+  const sorted = [...items].sort((a, b) => a.startHour - b.startHour);
+  const clusters: PlacedSession[][] = [];
+  let current: PlacedSession[] = [];
+  let clusterEnd = -1;
+  for (const item of sorted) {
+    const end = item.startHour + Math.max(0.75, item.durationHours);
+    if (current.length === 0) {
+      current = [item];
+      clusterEnd = end;
+    } else if (item.startHour < clusterEnd - 0.01) {
+      current.push(item);
+      clusterEnd = Math.max(clusterEnd, end);
+    } else {
+      clusters.push(current);
+      current = [item];
+      clusterEnd = end;
+    }
+  }
+  if (current.length > 0) clusters.push(current);
+  return clusters;
+}
 
 type CalendarView = 'week' | 'day' | 'month' | 'list';
 
@@ -72,32 +108,28 @@ function sessionsInRange(sessions: TeachingScheduleItem[], anchor: Date, view: C
   return Array.from({ length: 7 }, (_, index) => sessionsOnDate(sessions, addDays(start, index))).flat();
 }
 
-function laneLayout(items: PlacedSession[]) {
-  const sorted = [...items].sort((a, b) => a.startHour - b.startHour || b.durationHours - a.durationHours);
-  const laneEnds: number[] = [];
-  const assigned = sorted.map((item) => {
-    const end = item.startHour + item.durationHours;
-    let lane = laneEnds.findIndex((laneEnd) => laneEnd <= item.startHour + 0.01);
-    if (lane < 0) {
-      lane = laneEnds.length;
-      laneEnds.push(end);
-    } else {
-      laneEnds[lane] = end;
-    }
-    return { item, lane };
-  });
-  const laneCount = Math.max(laneEnds.length, 1);
-  return assigned.map((entry) => ({ ...entry, laneCount }));
-}
-
 export const TeacherScheduleView: React.FC<TeacherScheduleViewProps> = ({ onOpenAttendance }) => {
   const [anchor, setAnchor] = useState(() => new Date());
   const [view, setView] = useState<CalendarView>('week');
   const [sessions, setSessions] = useState<TeachingScheduleItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [overflowSlot, setOverflowSlot] = useState<{
+    dayLabel: string;
+    items: PlacedSession[];
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!overflowSlot) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOverflowSlot(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [overflowSlot]);
 
   useEffect(() => {
     let active = true;
@@ -118,15 +150,39 @@ export const TeacherScheduleView: React.FC<TeacherScheduleViewProps> = ({ onOpen
     };
   }, []);
 
-  const placed = useMemo(() => sessionsInRange(sessions, anchor, view), [sessions, anchor, view]);
+  const filteredSessions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return sessions;
+    return sessions.filter(
+      (s) =>
+        String(s.className || '').toLowerCase().includes(q) ||
+        String(s.classCode || '').toLowerCase().includes(q) ||
+        String(s.program || '').toLowerCase().includes(q) ||
+        String(s.topic || '').toLowerCase().includes(q),
+    );
+  }, [sessions, searchQuery]);
+
+  const unscheduledSessions = useMemo(
+    () => filteredSessions.filter(isUnscheduledSession),
+    [filteredSessions],
+  );
+  const scheduledSessions = useMemo(
+    () => filteredSessions.filter((s) => !isUnscheduledSession(s)),
+    [filteredSessions],
+  );
+
+  const placed = useMemo(
+    () => sessionsInRange(scheduledSessions, anchor, view),
+    [scheduledSessions, anchor, view],
+  );
   const selected = placed.find((session) => session.id === selectedId) || null;
   const weekDays = useMemo(
     () => Array.from({ length: 7 }, (_, index) => addDays(startOfWeek(anchor), index)),
     [anchor]
   );
   const weekSessions = useMemo(
-    () => weekDays.flatMap((day) => sessionsOnDate(sessions, day)),
-    [sessions, weekDays]
+    () => weekDays.flatMap((day) => sessionsOnDate(scheduledSessions, day)),
+    [scheduledSessions, weekDays]
   );
   const gridStart = weekSessions.length ? Math.min(7, Math.floor(Math.min(...weekSessions.map((s) => s.startHour)))) : 7;
   const gridEnd = weekSessions.length
@@ -149,57 +205,122 @@ export const TeacherScheduleView: React.FC<TeacherScheduleViewProps> = ({ onOpen
   }, [anchor]);
 
   return (
-    <div className="p-4 lg:p-6 space-y-5">
+    <div className="p-4 lg:p-6 space-y-4">
       {toast && (
-        <div className="p-3 bg-teal-50 border border-teal-200 text-teal-800 text-xs rounded-xl">{toast}</div>
+        <div className="p-3 bg-teal-50 border border-teal-200 text-teal-800 text-xs font-semibold rounded-xl">
+          {toast}
+        </div>
       )}
 
-      <TeacherHeroBanner
-        icon={<CalendarIcon className="w-6 h-6 stroke-[2.2]" />}
-        badge="Educator Portal • USH"
-        title="Teaching timetable"
-        description="Sessions assigned to you. Open a class to start the meeting or take attendance."
-        image="/image/toefl-campus.webp"
-        imageAlt="Teaching timetable"
-        imageStyle="contain"
-      />
+      {/* Compact Modern Header */}
+      <div className="bg-white rounded-xl border border-slate-200/80 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+            <CalendarIcon className="w-5 h-5 stroke-[2]" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">
+                Teaching Timetable
+              </h1>
+              <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 text-[10.5px] font-semibold">
+                Educator Portal
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+              Sessions assigned to you. Select any class to launch the meeting or record attendance.
+            </p>
+          </div>
+        </div>
+        <div className="relative w-full sm:w-64 shrink-0">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search class, code, or topic..."
+            className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 bg-slate-50/50 focus:bg-white text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+          />
+          {searchQuery ? (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          ) : null}
+        </div>
+      </div>
 
-      <div className="bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-2xs space-y-4">
+      {/* Pending Schedule (TBA) Banner */}
+      {!loading && unscheduledSessions.length > 0 && (
+        <div className="bg-white rounded-xl border border-amber-200/90 px-4 py-3 space-y-2">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+            <p className="text-xs font-bold text-slate-900">
+              Pending Schedule ({unscheduledSessions.length})
+            </p>
+            <span className="text-[11px] text-slate-500">
+              — Assigned to you, awaiting day/time from Superadmin
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {unscheduledSessions.map((item) => (
+              <span
+                key={item.id}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] font-semibold text-slate-700"
+              >
+                <span className="text-teal-700 font-bold">{item.classCode}</span>
+                <span>{item.className}</span>
+                <span className="text-slate-400">· {item.enrolledStudents} learners</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="bg-white rounded-xl border border-slate-200/80 p-4 sm:p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setAnchor((current) => shiftAnchor(current, view, -1))}
-              className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50"
+              className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 hover:text-slate-800 cursor-pointer"
               aria-label="Previous"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setAnchor((current) => shiftAnchor(current, view, 1))}
-              className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50"
+              className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 hover:text-slate-800 cursor-pointer"
               aria-label="Next"
             >
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
-            <h2 className="text-sm font-bold text-slate-800 ml-1">{rangeLabel(anchor, view)}</h2>
+            <h2 className="text-sm font-bold text-slate-900 ml-1 tabular-nums">
+              {rangeLabel(anchor, view)}
+            </h2>
             <button
               type="button"
               onClick={() => setAnchor(new Date())}
-              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 hover:bg-slate-100"
+              className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
             >
               Today
             </button>
           </div>
-          <div className="flex items-center gap-1 bg-slate-50 border border-slate-100 rounded-xl p-1 w-fit">
+          <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 w-fit">
             {(['week', 'day', 'month', 'list'] as CalendarView[]).map((mode) => (
               <button
                 key={mode}
                 type="button"
                 onClick={() => setView(mode)}
-                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold capitalize ${
-                  view === mode ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-white'
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize transition-all cursor-pointer ${
+                  view === mode
+                    ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80'
+                    : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
                 {mode}
@@ -218,7 +339,7 @@ export const TeacherScheduleView: React.FC<TeacherScheduleViewProps> = ({ onOpen
                 <div />
                 {weekDays.map((day) => {
                   const iso = formatIso(day);
-                  const count = sessionsOnDate(sessions, day).length;
+                  const count = sessionsOnDate(scheduledSessions, day).length;
                   return (
                     <button
                       key={iso}
@@ -227,12 +348,12 @@ export const TeacherScheduleView: React.FC<TeacherScheduleViewProps> = ({ onOpen
                         setAnchor(day);
                         setView('day');
                       }}
-                      className={`px-2 py-2 text-left border-l border-slate-100 ${iso === todayIso ? 'bg-teal-50/70' : ''}`}
+                      className={`px-2 py-2 text-left border-l border-slate-100 cursor-pointer ${iso === todayIso ? 'bg-teal-50/70' : 'hover:bg-slate-50'}`}
                     >
                       <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
                         {WEEKDAY_LABELS[(day.getDay() + 6) % 7]}
                       </div>
-                      <div className={`text-sm font-bold ${iso === todayIso ? 'text-teal-700' : 'text-slate-800'}`}>
+                      <div className={`text-sm font-bold tabular-nums ${iso === todayIso ? 'text-teal-700' : 'text-slate-900'}`}>
                         {day.getDate()}
                       </div>
                       <div className="text-[10px] text-slate-400">{count === 0 ? 'No class' : `${count} class${count === 1 ? '' : 'es'}`}</div>
@@ -245,7 +366,7 @@ export const TeacherScheduleView: React.FC<TeacherScheduleViewProps> = ({ onOpen
                   {hours.map((hour, index) => (
                     <div
                       key={hour}
-                      className="absolute left-0 right-0 text-[10px] text-slate-400 pr-1 text-right"
+                      className="absolute left-0 right-0 text-[10px] text-slate-400 pr-1.5 text-right tabular-nums"
                       style={{ top: index * HOUR_HEIGHT - 6 }}
                     >
                       {formatHour(hour)}
@@ -253,7 +374,12 @@ export const TeacherScheduleView: React.FC<TeacherScheduleViewProps> = ({ onOpen
                   ))}
                 </div>
                 {weekDays.map((day) => {
-                  const daySessions = laneLayout(sessionsOnDate(sessions, day));
+                  const dayClusters = groupSessionClusters(sessionsOnDate(scheduledSessions, day));
+                  const dayLabel = day.toLocaleDateString('en-US', {
+                    weekday: 'short',
+                    month: 'short',
+                    day: 'numeric',
+                  });
                   return (
                     <div
                       key={formatIso(day)}
@@ -267,25 +393,71 @@ export const TeacherScheduleView: React.FC<TeacherScheduleViewProps> = ({ onOpen
                           style={{ top: (hour - gridStart) * HOUR_HEIGHT }}
                         />
                       ))}
-                      {daySessions.map(({ item, lane, laneCount }) => {
-                        const top = (item.startHour - gridStart) * HOUR_HEIGHT;
-                        const height = Math.max(item.durationHours * HOUR_HEIGHT - 4, 32);
-                        const width = 100 / laneCount;
+                      {dayClusters.map((cluster) => {
+                        if (cluster.length <= 2) {
+                          const width = 100 / cluster.length;
+                          return cluster.map((item, lane) => {
+                            const top = (item.startHour - gridStart) * HOUR_HEIGHT;
+                            const height = Math.max(item.durationHours * HOUR_HEIGHT - 4, 34);
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => setSelectedId(item.id)}
+                                className={`absolute rounded-lg border px-1.5 py-1 text-left overflow-hidden cursor-pointer transition-colors ${
+                                  selectedId === item.id
+                                    ? 'bg-slate-900 text-white border-slate-900'
+                                    : 'bg-teal-50 text-slate-800 border-teal-200 hover:bg-teal-100'
+                                }`}
+                                style={{
+                                  top: top + 2,
+                                  height,
+                                  left: `calc(${lane * width}% + 2px)`,
+                                  width: `calc(${width}% - 4px)`,
+                                }}
+                              >
+                                <div className="text-[10px] font-bold truncate">{item.classCode}</div>
+                                <div className="text-[10px] truncate opacity-80">{item.time}</div>
+                              </button>
+                            );
+                          });
+                        }
+
+                        const primary = cluster[0]!;
+                        const top = (primary.startHour - gridStart) * HOUR_HEIGHT;
+                        const height = Math.max(primary.durationHours * HOUR_HEIGHT - 4, 34);
                         return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => setSelectedId(item.id)}
-                            className={`absolute rounded-lg border px-1.5 py-1 text-left overflow-hidden ${
-                              selectedId === item.id
-                                ? 'bg-teal-700 text-white border-teal-800'
-                                : 'bg-teal-50 text-slate-800 border-teal-200 hover:bg-teal-100'
-                            }`}
-                            style={{ top: top + 2, height, left: `calc(${lane * width}% + 2px)`, width: `calc(${width}% - 4px)` }}
-                          >
-                            <div className="text-[10px] font-bold truncate">{item.classCode}</div>
-                            <div className="text-[10px] truncate">{item.time}</div>
-                          </button>
+                          <React.Fragment key={`cluster-${primary.id}`}>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedId(primary.id)}
+                              className={`absolute rounded-lg border px-1.5 py-1 text-left overflow-hidden cursor-pointer ${
+                                selectedId === primary.id
+                                  ? 'bg-slate-900 text-white border-slate-900'
+                                  : 'bg-teal-50 text-slate-800 border-teal-200 hover:bg-teal-100'
+                              }`}
+                              style={{ top: top + 2, height, left: '2px', width: 'calc(54% - 3px)' }}
+                            >
+                              <div className="text-[10px] font-bold truncate">{primary.classCode}</div>
+                              <div className="text-[10px] truncate opacity-80">{primary.time}</div>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setOverflowSlot({ dayLabel, items: cluster })}
+                              className="absolute rounded-lg bg-slate-900 hover:bg-teal-700 text-white px-1 py-1 flex flex-col items-center justify-center text-center cursor-pointer transition-colors"
+                              style={{
+                                top: top + 2,
+                                height: Math.min(height, 40),
+                                left: 'calc(54% + 1px)',
+                                width: 'calc(46% - 3px)',
+                              }}
+                            >
+                              <span className="text-[10px] font-bold leading-none">
+                                +{cluster.length - 1}
+                              </span>
+                              <span className="text-[8px] text-slate-300 mt-0.5">more</span>
+                            </button>
+                          </React.Fragment>
                         );
                       })}
                     </div>
@@ -328,7 +500,7 @@ export const TeacherScheduleView: React.FC<TeacherScheduleViewProps> = ({ onOpen
             {monthCells.map((day) => {
               const iso = formatIso(day);
               const inMonth = day.getMonth() === anchor.getMonth();
-              const count = sessionsOnDate(sessions, day).length;
+              const count = sessionsOnDate(scheduledSessions, day).length;
               return (
                 <button
                   key={iso}
@@ -363,6 +535,62 @@ export const TeacherScheduleView: React.FC<TeacherScheduleViewProps> = ({ onOpen
             : undefined
         }
       />
+
+      {overflowSlot ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setOverflowSlot(null)}
+          className="fixed inset-0 z-[70] bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md max-h-[80vh] flex flex-col"
+          >
+            <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <Layers className="w-4 h-4 text-teal-600" />
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Parallel Sessions · {overflowSlot.dayLabel}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {overflowSlot.items.length} classes in this time slot
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setOverflowSlot(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto space-y-2">
+              {overflowSlot.items.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(item.id);
+                    setOverflowSlot(null);
+                  }}
+                  className="w-full text-left p-3 rounded-xl border border-slate-200/80 hover:border-teal-400 bg-slate-50/50 hover:bg-teal-50/40 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-teal-700">{item.classCode}</span>
+                    <span className="text-[11px] font-semibold text-slate-600">{item.time}</span>
+                  </div>
+                  <p className="text-xs font-bold text-slate-900 mt-0.5 truncate">{item.className}</p>
+                  <p className="text-[11px] text-slate-500 truncate">{item.topic}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };

@@ -6,8 +6,15 @@ export const classService = {
   async getAllClasses(institutionId: number | undefined = 1) {
     const classSql =
       institutionId !== undefined
-        ? 'SELECT * FROM classes WHERE COALESCE(institution_id, 1) = ? ORDER BY id ASC LIMIT 200'
-        : 'SELECT * FROM classes ORDER BY COALESCE(institution_id, 1) ASC, id ASC LIMIT 500';
+        ? `SELECT c.*, ip.institution_name AS institution_name
+           FROM classes c
+           LEFT JOIN institution_profile ip ON ip.id = COALESCE(c.institution_id, 1)
+           WHERE COALESCE(c.institution_id, 1) = ?
+           ORDER BY c.id ASC LIMIT 200`
+        : `SELECT c.*, ip.institution_name AS institution_name
+           FROM classes c
+           LEFT JOIN institution_profile ip ON ip.id = COALESCE(c.institution_id, 1)
+           ORDER BY COALESCE(c.institution_id, 1) ASC, c.id ASC LIMIT 500`;
     const [rows]: any = await pool.query(
       classSql,
       institutionId !== undefined ? [institutionId] : []
@@ -46,6 +53,7 @@ export const classService = {
       return {
         id: String(c.id),
         institutionId: classInstId,
+        institutionName: String(c.institution_name || 'Universitas Sugeng Hartono (USH)'),
         classCode,
         name: c.name,
         program: c.program,

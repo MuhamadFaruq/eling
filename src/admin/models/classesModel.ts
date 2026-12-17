@@ -31,6 +31,8 @@ export interface ClassStatItem {
 export interface ScheduleEventItem {
   id: string;
   classId?: string;
+  institutionId?: number;
+  institutionName?: string;
   dayKey: 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat';
   scheduleDate?: string;
   startHour: number; // e.g., 8 = 08:00, 10 = 10:00
@@ -49,6 +51,8 @@ export interface ScheduleEventItem {
 
 export interface ClassListItem {
   id: string;
+  institutionId?: number;
+  institutionName?: string;
   dateLabel: string;
   scheduleDate?: string;
   timeRange: string;

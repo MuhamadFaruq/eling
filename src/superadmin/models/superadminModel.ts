@@ -467,7 +467,7 @@ export const initialManagedUsers: ManagedUserRecord[] = [
     institutionLogo: '/image/superadmin/inst-ush.png',
     role: 'Program Manager',
     roleTone: 'green',
-    programEnrollment: 'TOEFL ITP Preparation & EAP',
+    programEnrollment: 'TRIUMPH Program (TOEFL ITP & EAP)',
     batchInfo: 'All Active Cohorts',
     status: 'Active',
     lastActiveDate: 'Mar 15, 2025',
@@ -667,7 +667,7 @@ export const initialCataloguePrograms: CatalogueProgram[] = [
   {
     id: 'prog-triumph',
     title: 'TRIUMPH Program',
-    description: 'Advanced English mastery and standardized test preparation (TRIUMPH track).',
+    description: 'Standardized test preparation (TOEFL ITP, TOEFL iBT, IELTS) & advanced English mastery.',
     thumbnail: '/image/superadmin/prog-toefl-ibt.png',
     type: 'Test Preparation',
     typeTone: 'purple',
@@ -812,7 +812,7 @@ export const initialContentRecords: ContentRecord[] = [
     type: 'Quiz',
     typeTone: 'amber',
     tabGroup: 'Assessments',
-    program: 'TOEFL ITP Preparation',
+    program: 'TRIUMPH Program',
     lastUpdatedDate: 'Mar 8, 2025',
     lastUpdatedAuthor: 'by B. Santoso',
     status: 'Published',
@@ -920,7 +920,7 @@ export const initialAssessmentRecords: AssessmentRecord[] = [
       { label: 'Reading', tone: 'blue' },
       { label: 'Listening', tone: 'green' },
     ],
-    program: 'TOEFL ITP Preparation',
+    program: 'TRIUMPH Program',
     itemsCount: 100,
     difficulty: 'Intermediate',
     difficultyTone: 'amber',
@@ -938,7 +938,7 @@ export const initialAssessmentRecords: AssessmentRecord[] = [
     type: 'Question Bank',
     typeTone: 'blue',
     skills: [{ label: 'Listening', tone: 'blue' }],
-    program: 'TOEFL iBT Preparation',
+    program: 'TRIUMPH Program',
     itemsCount: 250,
     difficulty: 'Intermediate',
     difficultyTone: 'amber',
@@ -1249,11 +1249,11 @@ export const analyticsTopContentItems = [
 ];
 
 export const analyticsAssessmentPerformance = [
-  { label: 'TOEFL ITP\nPreparation', barValue: 74, lineValue: 76 },
-  { label: 'TOEFL iBT\nPreparation', barValue: 72, lineValue: 61 },
-  { label: 'SNBT English\nLiteracy', barValue: 95, lineValue: 78 },
-  { label: 'General English\nProgram', barValue: 78, lineValue: 53 },
-  { label: 'Academic English\nfor Lecturers', barValue: 78, lineValue: 60 },
+  { label: 'TRIUMPH\n(TOEFL ITP)', barValue: 74, lineValue: 76 },
+  { label: 'TRIUMPH\n(TOEFL iBT)', barValue: 72, lineValue: 61 },
+  { label: 'SHINE\nProgram', barValue: 95, lineValue: 78 },
+  { label: 'GLORY\nProgram', barValue: 78, lineValue: 53 },
+  { label: 'EXCLUSIVE\nProgram', barValue: 78, lineValue: 60 },
 ];
 
 export const analyticsPlatformAccess = [

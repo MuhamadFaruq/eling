@@ -21,12 +21,12 @@ export const CourseContentTabs: React.FC<CourseContentTabsProps> = ({
     { key: 'courses', label: 'Courses', icon: <BookOpen className="w-3.5 h-3.5" /> },
     {
       key: 'learning-units',
-      label: 'Learning Units',
+      label: 'Syllabus (Units)',
       icon: <Layers className="w-3.5 h-3.5" />,
     },
     {
       key: 'materials-library',
-      label: 'Materials Library',
+      label: 'Content & Materials',
       icon: <FolderOpen className="w-3.5 h-3.5" />,
     },
     {
@@ -36,29 +36,34 @@ export const CourseContentTabs: React.FC<CourseContentTabsProps> = ({
     },
     {
       key: 'content-templates',
-      label: 'Content Templates',
+      label: 'Templates',
       icon: <LayoutTemplate className="w-3.5 h-3.5" />,
     },
   ];
 
   return (
-    <div className="border-b border-slate-200/80 flex items-center gap-5 sm:gap-7 overflow-x-auto no-scrollbar">
+    <div className="border-b border-slate-200/80 flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar">
       {tabs.map((tab) => {
         const isActive = activeTab === tab.key;
         return (
           <button
             key={tab.key}
+            type="button"
             onClick={() => onChange(tab.key)}
-            className={`flex items-center gap-2 pb-2.5 text-xs font-bold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
-              isActive
-                ? 'border-[#1E7E44] text-[#1E7E44]'
-                : 'border-transparent text-slate-500 hover:text-slate-800'
+            className={`relative flex items-center gap-1.5 px-2.5 pb-2.5 pt-1 text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              isActive ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'
             }`}
           >
-            <span className={isActive ? 'text-[#1E7E44]' : 'text-slate-400'}>
+            <span className={isActive ? 'text-indigo-600' : 'text-slate-400'}>
               {tab.icon}
             </span>
             <span>{tab.label}</span>
+            {isActive && (
+              <span
+                aria-hidden
+                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-indigo-600"
+              />
+            )}
           </button>
         );
       })}

@@ -1,5 +1,5 @@
-import React from 'react';
-import { ChevronLeft, ChevronRight, Plus, Video } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, Layers, Plus, Video, X } from 'lucide-react';
 import {
   ScheduleCardColor,
   ScheduleEventItem,
@@ -27,6 +27,41 @@ function formatDateIso(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
+}
+
+function matchesDay(
+  ev: ScheduleEventItem,
+  dayIso: string,
+  dayKey: ScheduleEventItem['dayKey'] | 'Sun',
+): boolean {
+  if (ev.scheduleDate) return ev.scheduleDate === dayIso;
+  if (dayKey === 'Sun') return false;
+  return ev.dayKey === dayKey;
+}
+
+function groupOverlapClusters(dayEvents: ScheduleEventItem[]): ScheduleEventItem[][] {
+  const sorted = [...dayEvents].sort((a, b) => a.startHour - b.startHour);
+  const clusters: ScheduleEventItem[][] = [];
+  let current: ScheduleEventItem[] = [];
+  let clusterEnd = -1;
+
+  for (const ev of sorted) {
+    const start = Math.max(7, Math.min(20, ev.startHour));
+    const end = start + Math.max(0.75, ev.durationHours);
+    if (current.length === 0) {
+      current = [ev];
+      clusterEnd = end;
+    } else if (start < clusterEnd) {
+      current.push(ev);
+      clusterEnd = Math.max(clusterEnd, end);
+    } else {
+      clusters.push(current);
+      current = [ev];
+      clusterEnd = end;
+    }
+  }
+  if (current.length > 0) clusters.push(current);
+  return clusters;
 }
 
 function buildWeekColumns(selectedDate: Date) {
@@ -78,13 +113,39 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
   onSelectEvent,
   onClickEmptySlot,
 }) => {
+  const [overflowSlot, setOverflowSlot] = useState<{
+    dayLabel: string;
+    events: ScheduleEventItem[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!overflowSlot) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOverflowSlot(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [overflowSlot]);
+
   const daysColumns = buildWeekColumns(selectedDate);
+  const selectedIso = formatDateIso(selectedDate);
   const selectedDay = selectedDate.getDate();
   const activeDayCol =
-    daysColumns.find((d) => d.dayNum === selectedDay) ?? daysColumns[0];
+    daysColumns.find((d) => d.iso === selectedIso) ??
+    daysColumns.find((d) => d.dayNum === selectedDay) ??
+    daysColumns[0];
+
+  const dayViewEvents = events
+    .filter((ev) => matchesDay(ev, activeDayCol.iso, activeDayCol.key))
+    .sort((a, b) => a.startHour - b.startHour);
+
+  const monthYear = selectedDate.getFullYear();
+  const monthIndex = selectedDate.getMonth();
+  const firstWeekdayOfMonth = new Date(monthYear, monthIndex, 1).getDay();
+  const daysInMonth = new Date(monthYear, monthIndex + 1, 0).getDate();
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-xs space-y-4">
+    <div className="bg-white rounded-xl border border-slate-200/80 p-4 sm:p-5 space-y-4">
       {/* Top Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -92,7 +153,7 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
             <button
               type="button"
               onClick={() => onShiftDays(viewMode === 'day' ? -1 : -7)}
-              className="w-7 h-7 rounded-lg border border-slate-200/80 flex items-center justify-center text-slate-500 hover:bg-slate-50 cursor-pointer"
+              className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 hover:text-slate-800 cursor-pointer transition-colors"
               aria-label="Previous"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -100,14 +161,14 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
             <button
               type="button"
               onClick={() => onShiftDays(viewMode === 'day' ? 1 : 7)}
-              className="w-7 h-7 rounded-lg border border-slate-200/80 flex items-center justify-center text-slate-500 hover:bg-slate-50 cursor-pointer"
+              className="w-7 h-7 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 hover:text-slate-800 cursor-pointer transition-colors"
               aria-label="Next"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          <span className="text-xs sm:text-sm font-extrabold text-slate-800 ml-1">
+          <span className="text-xs sm:text-sm font-bold text-slate-900 ml-1 tabular-nums">
             {weekLabel}
           </span>
 
@@ -117,15 +178,15 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
               onGoToToday();
               onViewModeChange('week');
             }}
-            className="px-2.5 py-1 rounded-lg border border-slate-200/80 bg-slate-50/70 hover:bg-slate-100 text-[11px] font-bold text-slate-600 cursor-pointer transition-colors"
+            className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-600 cursor-pointer transition-colors"
           >
-            This Week
+            Today
           </button>
         </div>
 
         <div className="flex items-center gap-2">
-          {/* View Mode Segmented Switch */}
-          <div className="inline-flex items-center rounded-xl border border-slate-200/80 bg-slate-50 p-0.5">
+          {/* View Mode Segmented Switch (Notion/Linear style) */}
+          <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5">
             {(['day', 'week', 'month'] as ScheduleViewMode[]).map((mode) => {
               const isActive = viewMode === mode;
               return (
@@ -133,9 +194,9 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
                   key={mode}
                   type="button"
                   onClick={() => onViewModeChange(mode)}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-bold capitalize transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold capitalize transition-all cursor-pointer ${
                     isActive
-                      ? 'bg-[#10B981] text-white shadow-2xs'
+                      ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/80'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
@@ -145,14 +206,14 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
             })}
           </div>
 
-          {/* Create Class CTA */}
+          {/* Create Class CTA (visible on smaller viewports where right sidebar stacks below) */}
           <button
             type="button"
             onClick={onOpenCreateClass}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
+            className="xl:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer transition-colors"
           >
-            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            <span>Create Class</span>
+            <Plus className="w-3.5 h-3.5 stroke-[2.2]" />
+            <span>New Class</span>
           </button>
         </div>
       </div>
@@ -166,10 +227,15 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
               <div />
               {daysColumns.map((day) => {
                 const isHighlighted = day.isToday;
+                const count = events.filter((ev) => matchesDay(ev, day.iso, day.key)).length;
                 return (
                   <div
                     key={day.key}
-                    onClick={() => onSelectDate(day.fullDate)}
+                    onClick={() => {
+                      onSelectDate(day.fullDate);
+                      onViewModeChange('day');
+                    }}
+                    title="Click to inspect full day schedule"
                     className={`text-center py-1.5 rounded-t-xl cursor-pointer transition-colors ${
                       isHighlighted ? 'bg-blue-50/70' : 'hover:bg-slate-50'
                     }`}
@@ -187,6 +253,7 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
                       }`}
                     >
                       {day.dateText}
+                      {count > 0 ? ` · ${count}` : ''}
                     </p>
                   </div>
                 );
@@ -214,7 +281,8 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
 
                 {/* 6 Day Columns */}
                 {daysColumns.map((day) => {
-                  const dayEvents = events.filter((ev) => ev.dayKey === day.key);
+                  const dayEvents = events.filter((ev) => matchesDay(ev, day.iso, day.key));
+                  const clusters = groupOverlapClusters(dayEvents);
                   const isHighlighted = day.isToday;
 
                   return (
@@ -235,46 +303,146 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
                         />
                       ))}
 
-                      {/* Positioned Event Blocks */}
-                      {dayEvents.map((ev) => {
-                        const clampedStart = Math.max(7, Math.min(20, ev.startHour));
+                      {/* Positioned Event Clusters (Side-by-side up to 2, +N more overflow for 3+) */}
+                      {clusters.map((cluster) => {
+                        if (cluster.length === 1) {
+                          const ev = cluster[0]!;
+                          const clampedStart = Math.max(7, Math.min(20, ev.startHour));
+                          const topPx = (clampedStart - 7) * HOUR_HEIGHT + 2;
+                          const heightPx = Math.max(40, ev.durationHours * HOUR_HEIGHT - 4);
+                          return (
+                            <button
+                              key={ev.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectEvent?.(ev);
+                              }}
+                              title={
+                                ev.meetingUrl
+                                  ? `${ev.title} (${ev.timeLabel}) • Meeting: ${ev.meetingUrl}`
+                                  : `${ev.title} (${ev.timeLabel})`
+                              }
+                              style={{ top: `${topPx}px`, height: `${heightPx}px` }}
+                              className={`absolute left-1 right-1 rounded-xl border-l-[3px] px-2 py-1.5 shadow-2xs hover:shadow-md hover:brightness-95 transition-all overflow-hidden flex flex-col justify-center text-left cursor-pointer ${cardColorMap[ev.color]}`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-[9px] font-semibold text-slate-500 leading-tight truncate">
+                                  {ev.timeLabel}
+                                </span>
+                                {ev.meetingUrl && (
+                                  <Video className="w-2.5 h-2.5 text-blue-600 shrink-0" />
+                                )}
+                              </div>
+                              <p className="text-[10.5px] font-extrabold leading-tight truncate mt-0.5">
+                                {ev.title}
+                              </p>
+                              <p className="text-[9.5px] font-semibold text-slate-600 leading-tight truncate">
+                                {ev.code}
+                              </p>
+                              <p className="text-[9.5px] font-medium text-slate-500 leading-tight truncate">
+                                {ev.tutor}
+                              </p>
+                            </button>
+                          );
+                        }
+
+                        if (cluster.length === 2) {
+                          return cluster.map((ev, idx) => {
+                            const clampedStart = Math.max(7, Math.min(20, ev.startHour));
+                            const topPx = (clampedStart - 7) * HOUR_HEIGHT + 2;
+                            const heightPx = Math.max(40, ev.durationHours * HOUR_HEIGHT - 4);
+                            return (
+                              <button
+                                key={ev.id}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectEvent?.(ev);
+                                }}
+                                title={`${ev.title} (${ev.timeLabel}) • ${ev.tutor}`}
+                                style={{
+                                  top: `${topPx}px`,
+                                  height: `${heightPx}px`,
+                                  left: idx === 0 ? '3px' : 'calc(50% + 1px)',
+                                  width: 'calc(50% - 4px)',
+                                }}
+                                className={`absolute rounded-lg border-l-[3px] px-1.5 py-1 shadow-2xs hover:shadow-md hover:brightness-95 transition-all overflow-hidden flex flex-col justify-center text-left cursor-pointer ${cardColorMap[ev.color]}`}
+                              >
+                                <span className="text-[8.5px] font-semibold text-slate-500 leading-tight truncate">
+                                  {ev.timeLabel}
+                                </span>
+                                <p className="text-[9.5px] font-extrabold leading-tight truncate">
+                                  {ev.title}
+                                </p>
+                                <p className="text-[8.5px] font-medium text-slate-500 leading-tight truncate">
+                                  {ev.code}
+                                </p>
+                              </button>
+                            );
+                          });
+                        }
+
+                        // 3+ overlapping classes -> show first class + "+N more" trigger
+                        const primary = cluster[0]!;
+                        const extraCount = cluster.length - 1;
+                        const clampedStart = Math.max(7, Math.min(20, primary.startHour));
                         const topPx = (clampedStart - 7) * HOUR_HEIGHT + 2;
-                        const heightPx = Math.max(40, ev.durationHours * HOUR_HEIGHT - 4);
+                        const heightPx = Math.max(40, primary.durationHours * HOUR_HEIGHT - 4);
 
                         return (
-                          <button
-                            key={ev.id}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSelectEvent?.(ev);
-                            }}
-                            title={
-                              ev.meetingUrl
-                                ? `${ev.title} (${ev.timeLabel}) • Meeting: ${ev.meetingUrl}`
-                                : `${ev.title} (${ev.timeLabel})`
-                            }
-                            style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                            className={`absolute left-1 right-1 rounded-xl border-l-[3px] px-2 py-1.5 shadow-2xs hover:shadow-md hover:brightness-95 transition-all overflow-hidden flex flex-col justify-center text-left cursor-pointer ${cardColorMap[ev.color]}`}
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="text-[9px] font-semibold text-slate-500 leading-tight truncate">
-                                {ev.timeLabel}
+                          <React.Fragment key={`cluster-${primary.id}`}>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectEvent?.(primary);
+                              }}
+                              title={`${primary.title} (${primary.timeLabel}) • ${primary.tutor}`}
+                              style={{
+                                top: `${topPx}px`,
+                                height: `${heightPx}px`,
+                                left: '3px',
+                                width: 'calc(54% - 4px)',
+                              }}
+                              className={`absolute rounded-lg border-l-[3px] px-1.5 py-1 shadow-2xs hover:shadow-md hover:brightness-95 transition-all overflow-hidden flex flex-col justify-center text-left cursor-pointer ${cardColorMap[primary.color]}`}
+                            >
+                              <span className="text-[8.5px] font-semibold text-slate-500 leading-tight truncate">
+                                {primary.timeLabel}
                               </span>
-                              {ev.meetingUrl && (
-                                <Video className="w-2.5 h-2.5 text-blue-600 shrink-0" />
-                              )}
-                            </div>
-                            <p className="text-[10.5px] font-extrabold leading-tight truncate mt-0.5">
-                              {ev.title}
-                            </p>
-                            <p className="text-[9.5px] font-semibold text-slate-600 leading-tight truncate">
-                              {ev.code}
-                            </p>
-                            <p className="text-[9.5px] font-medium text-slate-500 leading-tight truncate">
-                              {ev.tutor}
-                            </p>
-                          </button>
+                              <p className="text-[9.5px] font-extrabold leading-tight truncate">
+                                {primary.title}
+                              </p>
+                              <p className="text-[8.5px] font-medium text-slate-500 leading-tight truncate">
+                                {primary.code}
+                              </p>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOverflowSlot({
+                                  dayLabel: `${day.label}, ${day.dateText}`,
+                                  events: cluster,
+                                });
+                              }}
+                              title={`View all ${cluster.length} parallel classes in this slot`}
+                              style={{
+                                top: `${topPx}px`,
+                                height: `${Math.min(heightPx, 42)}px`,
+                                left: 'calc(54% + 1px)',
+                                width: 'calc(46% - 4px)',
+                              }}
+                              className="absolute rounded-lg bg-[#111C4E] hover:bg-blue-700 text-white px-1.5 py-1 shadow-xs flex flex-col items-center justify-center text-center cursor-pointer transition-colors"
+                            >
+                              <span className="text-[10px] font-extrabold leading-none">
+                                +{extraCount}
+                              </span>
+                              <span className="text-[8px] font-semibold text-blue-100 leading-tight mt-0.5">
+                                more
+                              </span>
+                            </button>
+                          </React.Fragment>
                         );
                       })}
                     </div>
@@ -294,28 +462,34 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
               {activeDayCol.label}, {activeDayCol.dateText}, {selectedDate.getFullYear()}
             </span>
             <span className="text-[11px] font-semibold text-blue-600">
-              {events.filter((e) => e.dayKey === activeDayCol.key).length}{' '}
-              sessions scheduled
+              {dayViewEvents.length} {dayViewEvents.length === 1 ? 'session' : 'sessions'} scheduled
             </span>
           </div>
 
-          <div className="space-y-2.5">
-            {events
-              .filter((e) => e.dayKey === activeDayCol.key)
-              .map((ev) => (
+          {dayViewEvents.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 py-8 text-center">
+              <p className="text-xs font-bold text-slate-600">No classes scheduled on this day</p>
+              <p className="text-[11px] text-slate-400 mt-1">
+                Click &ldquo;Create Class&rdquo; above to add a session for {activeDayCol.dateText}.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {dayViewEvents.map((ev) => (
                 <button
                   key={ev.id}
                   type="button"
                   onClick={() => onSelectEvent?.(ev)}
-                  className={`w-full text-left p-3.5 rounded-xl border-l-4 flex items-center justify-between cursor-pointer hover:brightness-95 transition-all ${cardColorMap[ev.color]}`}
+                  className={`w-full text-left p-3.5 rounded-xl border-l-4 flex items-center justify-between gap-3 cursor-pointer hover:brightness-95 transition-all ${cardColorMap[ev.color]}`}
                 >
-                  <div>
-                    <p className="text-xs font-extrabold">{ev.title}</p>
-                    <p className="text-[11px] text-slate-600 mt-0.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold truncate">{ev.title}</p>
+                    <p className="text-[11px] text-slate-600 mt-0.5 truncate">
                       {ev.code} &bull; Teacher: {ev.tutor} &bull; {ev.mode}
+                      {ev.institutionName ? ` • ${ev.institutionName}` : ''}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     {ev.meetingUrl && (
                       <a
                         href={ev.meetingUrl}
@@ -328,13 +502,14 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
                         <span>Join</span>
                       </a>
                     )}
-                    <span className="text-xs font-bold text-slate-700">
+                    <span className="text-xs font-bold text-slate-700 whitespace-nowrap">
                       {ev.timeLabel}
                     </span>
                   </div>
                 </button>
               ))}
-          </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -349,11 +524,11 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
               {d}
             </div>
           ))}
-          {Array.from(
-            { length: new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 0).getDate() },
-            (_, i) => i + 1
-          ).map((day) => {
-            const cellDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), day);
+          {Array.from({ length: firstWeekdayOfMonth }, (_, i) => (
+            <div key={`blank-${i}`} className="min-h-[56px] rounded-xl bg-slate-50/40" />
+          ))}
+          {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+            const cellDate = new Date(monthYear, monthIndex, day);
             const dayNames: Array<'Sun' | ScheduleEventItem['dayKey']> = [
               'Sun',
               'Mon',
@@ -363,16 +538,9 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
               'Fri',
               'Sat',
             ];
-            const cellDayKey = dayNames[cellDate.getDay()];
+            const cellDayKey = dayNames[cellDate.getDay()]!;
             const cellIso = formatDateIso(cellDate);
-            const dayCount =
-              cellDayKey === 'Sun'
-                ? 0
-                : events.filter(
-                    (ev) =>
-                      (ev.scheduleDate && ev.scheduleDate === cellIso) ||
-                      (!ev.scheduleDate && ev.dayKey === cellDayKey)
-                  ).length;
+            const dayCount = events.filter((ev) => matchesDay(ev, cellIso, cellDayKey)).length;
             const isSelected = day === selectedDay;
             return (
               <div
@@ -400,6 +568,83 @@ export const ScheduleCalendarGrid: React.FC<ScheduleCalendarGridProps> = ({
           })}
         </div>
       )}
+
+      {/* Parallel Classes Slot Overflow Modal */}
+      {overflowSlot ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="slot-overflow-title"
+          onClick={() => setOverflowSlot(null)}
+          className="fixed inset-0 z-[70] bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-slate-100 shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col"
+          >
+            <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <Layers className="w-4 h-4 text-blue-600" />
+                <div>
+                  <h3 id="slot-overflow-title" className="text-sm font-extrabold text-[#111C4E]">
+                    Parallel Classes · {overflowSlot.dayLabel}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {overflowSlot.events.length} classes scheduled in overlapping time slots
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close parallel classes list"
+                onClick={() => setOverflowSlot(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-2.5">
+              {overflowSlot.events.map((ev) => (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => {
+                    setOverflowSlot(null);
+                    onSelectEvent?.(ev);
+                  }}
+                  className={`w-full text-left p-3 rounded-xl border-l-4 flex items-center justify-between gap-3 hover:brightness-95 transition-all cursor-pointer ${cardColorMap[ev.color]}`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold truncate">{ev.title}</p>
+                    <p className="text-[11px] text-slate-600 mt-0.5 truncate">
+                      {ev.code} &bull; {ev.tutor} &bull; {ev.mode}
+                    </p>
+                    {ev.institutionName && (
+                      <p className="text-[10px] text-slate-500 mt-0.5 truncate">
+                        {ev.institutionName}
+                      </p>
+                    )}
+                  </div>
+                  <span className="text-xs font-bold text-slate-700 whitespace-nowrap shrink-0">
+                    {ev.timeLabel}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <div className="flex justify-end px-5 py-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setOverflowSlot(null)}
+                className="px-4 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 };

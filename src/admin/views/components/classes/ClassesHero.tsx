@@ -3,41 +3,24 @@ import { Calendar } from 'lucide-react';
 
 export const ClassesHero: React.FC = () => {
   return (
-    <div className="rounded-2xl bg-gradient-to-r from-[#EBF5FF] via-[#F0F7FF] to-[#E9F3FF] border border-blue-100/70 p-5 sm:p-6 shadow-2xs relative overflow-hidden flex items-center justify-between min-h-[135px] sm:min-h-[150px]">
-      {/* Left Side: Circular Purple Icon & Texts */}
-      <div className="flex items-center gap-4 sm:gap-5 max-w-sm sm:max-w-md z-10">
-        <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-br from-violet-600 via-purple-600 to-indigo-700 flex items-center justify-center text-white shadow-md shadow-purple-500/25 shrink-0">
-          <Calendar className="w-6 h-6 sm:w-7 sm:h-7 stroke-[2.2]" />
+    <div className="bg-white rounded-xl border border-slate-200/80 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex items-center gap-3.5 min-w-0">
+        <div className="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+          <Calendar className="w-5 h-5 stroke-[2]" />
         </div>
-
-        <div>
-          <h1 className="text-xl sm:text-2xl md:text-[26px] font-black text-slate-900 tracking-tight leading-tight">
-            Classes &amp; Scheduling
-          </h1>
-          <p className="text-xs sm:text-[13px] text-slate-500 font-medium leading-relaxed mt-1">
-            Organize classes, manage schedules, assign tutors, and ensure smooth delivery of learning sessions.
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-tight">
+              Classes &amp; Scheduling
+            </h1>
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10.5px] font-semibold">
+              Multi-Campus
+            </span>
+          </div>
+          <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+            Organize cohorts, coordinate live sessions, and manage tutor assignments across institutions.
           </p>
         </div>
-      </div>
-
-      {/* Center / Right Content: Handwritten Slogan */}
-      <div className="flex items-center z-10 mr-10 sm:mr-28 md:mr-36 lg:mr-44 select-none">
-        <div className="hidden sm:block font-['Caveat',cursive] font-bold text-lg sm:text-xl md:text-[22px] text-[#1D64D8] leading-[1.08] tracking-wide -rotate-2">
-          <p>Well</p>
-          <p className="pl-1">Scheduled</p>
-          <p className="pl-2">Better</p>
-          <p className="pl-3 whitespace-nowrap">Learning</p>
-        </div>
-      </div>
-
-      {/* Right Edge: hero_laptop.jpg seamlessly blended edge-to-edge */}
-      <div className="absolute right-0 top-0 bottom-0 w-[42%] sm:w-[38%] md:w-[35%] lg:w-[34%] overflow-hidden pointer-events-none select-none">
-        <img
-          src="/image/hero_laptop.webp"
-          alt="Classes and Scheduling"
-          className="w-full h-full object-cover object-[center_15%]"
-        />
-        <div className="absolute inset-y-0 left-0 w-20 sm:w-32 bg-gradient-to-r from-[#EFF6FF] via-[#EFF6FF]/75 to-transparent pointer-events-none" />
       </div>
     </div>
   );

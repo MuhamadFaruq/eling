@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AlertCircle, CheckCircle2, Plus, RotateCcw, Search, X } from 'lucide-react';
 import { useCourseContent } from '../controllers/useCourseContent';
 import { CourseStatusFilter } from '../models/courseContentModel';
@@ -62,6 +62,8 @@ export const CourseContentView: React.FC = () => {
     deleteCourse,
     addUpload,
   } = useCourseContent();
+
+  const [selectedSyllabusCourse, setSelectedSyllabusCourse] = useState<string | null>(null);
 
   const statusTabs: { key: CourseStatusFilter; label: string }[] = [
     { key: 'All', label: `All (${statusCounts.All})` },
@@ -251,6 +253,10 @@ export const CourseContentView: React.FC = () => {
                       course={course}
                       canManage={isSuperadmin}
                       onEdit={(c) => setEditTarget(c)}
+                      onOpenSyllabus={(c) => {
+                        setSelectedSyllabusCourse(c.title);
+                        setActiveTab('learning-units');
+                      }}
                       onStatusChange={(id, status) => void updateCourseStatus(id, status)}
                       onRequestDelete={(c) => setDeleteTarget(c)}
                     />
@@ -279,7 +285,11 @@ export const CourseContentView: React.FC = () => {
           )}
 
           {activeTab === 'learning-units' && (
-            <LearningUnitsTabView units={learningUnits} />
+            <LearningUnitsTabView
+              units={learningUnits}
+              selectedCourseTitle={selectedSyllabusCourse}
+              onClearCourseFilter={() => setSelectedSyllabusCourse(null)}
+            />
           )}
 
           {activeTab === 'materials-library' && (

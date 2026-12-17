@@ -64,7 +64,6 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
   onDraftTutorChange,
   draftType,
   onDraftTypeChange,
-  onApplyFilters,
   onClearAllFilters,
   onOpenScheduleClass,
   onOpenAssignTutor,
@@ -74,17 +73,17 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
   return (
     <div className="space-y-4">
       {/* 1. Quick Actions Card */}
-      <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs">
-        <h3 className="text-sm font-extrabold text-slate-800 tracking-tight mb-3">
+      <div className="bg-white rounded-xl border border-slate-200/80 p-4">
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
           Quick Actions
         </h3>
         <div className="space-y-2">
           <button
             type="button"
             onClick={onOpenScheduleClass}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#E3F5EC] hover:bg-[#D1EFE0] text-[#117A4B] text-xs font-bold transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
           >
-            <PlusCircle className="w-4 h-4 shrink-0" />
+            <PlusCircle className="w-3.5 h-3.5 shrink-0" />
             <span>Schedule New Class</span>
           </button>
 
@@ -92,14 +91,14 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
             <button
               type="button"
               onClick={onOpenAssignTutor}
-              className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold transition-colors cursor-pointer"
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
             >
-              <Users className="w-4 h-4 shrink-0" />
+              <Users className="w-3.5 h-3.5 shrink-0 text-indigo-600" />
               <span>Assign Teacher to Class</span>
             </button>
           ) : (
-            <div className="px-3 py-2 rounded-xl bg-purple-50/70 border border-purple-100 text-[11px] text-purple-800 font-semibold flex items-center gap-2">
-              <Users className="w-3.5 h-3.5 shrink-0 text-purple-600" />
+            <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 font-medium flex items-center gap-2">
+              <Users className="w-3.5 h-3.5 shrink-0 text-slate-400" />
               <span>Teacher assignment is managed by Superadmin</span>
             </div>
           )}
@@ -107,25 +106,25 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
           <button
             type="button"
             onClick={onOpenRecurringClass}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#FEF5DE] hover:bg-[#FDEBC1] text-[#B45309] text-xs font-bold transition-colors cursor-pointer"
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200/90 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
           >
-            <RefreshCw className="w-4 h-4 shrink-0" />
+            <RefreshCw className="w-3.5 h-3.5 shrink-0 text-slate-500" />
             <span>Create Recurring Class</span>
           </button>
         </div>
       </div>
 
       {/* 2. Mini Calendar Widget (Dynamic) */}
-      <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs">
+      <div className="bg-white rounded-xl border border-slate-200/80 p-4">
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-xs font-extrabold text-slate-800">
+          <h3 className="text-xs font-bold text-slate-900">
             {selectedDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
           </h3>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
             <button
               type="button"
               onClick={onPrevMonth}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               aria-label="Previous month"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
@@ -133,7 +132,7 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
             <button
               type="button"
               onClick={onNextMonth}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               aria-label="Next month"
             >
               <ChevronRight className="w-3.5 h-3.5" />
@@ -146,7 +145,7 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
           {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((d) => (
             <span
               key={d}
-              className="text-[10px] font-bold text-slate-400 py-0.5"
+              className="text-[10px] font-semibold text-slate-400 py-0.5"
             >
               {d}
             </span>
@@ -154,7 +153,7 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
         </div>
 
         {/* Dates Grid */}
-        <div className="grid grid-cols-7 gap-1 text-center">
+        <div className="grid grid-cols-7 gap-1 text-center tabular-nums">
           {buildMonthGrid(selectedDate.getFullYear(), selectedDate.getMonth()).map((cell, idx) => {
             const isSelected = cell.isCurrentMonth && cell.day === selectedDate.getDate();
             return (
@@ -166,12 +165,12 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
                   cell.isCurrentMonth &&
                   onSelectDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), cell.day))
                 }
-                className={`w-7 h-7 mx-auto rounded-full text-[11px] flex items-center justify-center transition-colors ${
+                className={`w-7 h-7 mx-auto rounded-lg text-[11px] flex items-center justify-center transition-colors ${
                   !cell.isCurrentMonth
-                    ? 'text-slate-300 font-medium cursor-default'
+                    ? 'text-slate-300 font-normal cursor-default'
                     : isSelected
-                      ? 'bg-[#10B981] text-white font-extrabold shadow-xs cursor-pointer'
-                      : 'text-slate-700 font-semibold hover:bg-slate-100 cursor-pointer'
+                      ? 'bg-indigo-600 text-white font-bold cursor-pointer'
+                      : 'text-slate-700 font-medium hover:bg-slate-100 cursor-pointer'
                 }`}
               >
                 {cell.day}
@@ -182,17 +181,31 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
       </div>
 
       {/* 3. Filters Card */}
-      <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-xs space-y-3">
+      <div className="bg-white rounded-xl border border-slate-200/80 p-4 space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-extrabold text-slate-800 tracking-tight">
-            Filters
-          </h3>
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Filters
+            </h3>
+            {(() => {
+              const activeCount =
+                (draftProgram !== 'All Programs' ? 1 : 0) +
+                (draftStatus !== 'All Status' ? 1 : 0) +
+                (draftTutor !== 'All Tutors' ? 1 : 0) +
+                (draftType !== 'All Class Types' ? 1 : 0);
+              return activeCount > 0 ? (
+                <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold tabular-nums">
+                  {activeCount}
+                </span>
+              ) : null;
+            })()}
+          </div>
           <button
             type="button"
             onClick={onClearAllFilters}
-            className="text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
+            className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer"
           >
-            Clear All
+            Reset
           </button>
         </div>
 
@@ -204,7 +217,7 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
           <select
             value={draftProgram}
             onChange={(e) => onDraftProgramChange(e.target.value)}
-            className="w-full px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
           >
             {programOptions.map((opt) => (
               <option key={opt} value={opt}>
@@ -222,7 +235,7 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
           <select
             value={draftStatus}
             onChange={(e) => onDraftStatusChange(e.target.value)}
-            className="w-full px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
           >
             <option value="All Status">All Status</option>
             <option value="Ongoing">Ongoing</option>
@@ -239,7 +252,7 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
           <select
             value={draftTutor}
             onChange={(e) => onDraftTutorChange(e.target.value)}
-            className="w-full px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
           >
             {tutorOptions.map((opt) => (
               <option key={opt} value={opt}>
@@ -257,7 +270,7 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
           <select
             value={draftType}
             onChange={(e) => onDraftTypeChange(e.target.value)}
-            className="w-full px-3 py-1.5 rounded-xl border border-slate-200/80 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-1 focus:ring-emerald-500 cursor-pointer"
+            className="w-full px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
           >
             <option value="All Class Types">All Class Types</option>
             <option value="Online">Online</option>
@@ -266,14 +279,9 @@ export const ClassesRightSidebar: React.FC<ClassesRightSidebarProps> = ({
           </select>
         </div>
 
-        {/* Apply CTA */}
-        <button
-          type="button"
-          onClick={onApplyFilters}
-          className="w-full py-2 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors"
-        >
-          Apply Filters
-        </button>
+        <p className="text-[10.5px] text-slate-400 pt-0.5">
+          Filters update the schedule automatically.
+        </p>
       </div>
     </div>
   );

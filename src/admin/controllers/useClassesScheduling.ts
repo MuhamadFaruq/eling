@@ -40,6 +40,14 @@ export interface NewClassInput {
 
 const CARD_COLORS: ScheduleCardColor[] = ['blue', 'emerald', 'purple', 'amber', 'pink', 'sky'];
 
+function isUnscheduledSlot(scheduleDay: string, scheduleTime: string): boolean {
+  const d = String(scheduleDay || '').trim();
+  const t = String(scheduleTime || '').trim();
+  if (!d || /^(tba|unscheduled|pending|-)$/i.test(d)) return true;
+  if (!t || /^(tba|unscheduled|pending|-)$/i.test(t)) return true;
+  return !/\d{1,2}:\d{2}/.test(t);
+}
+
 function parseTimeRangeMeta(scheduleTime: string): { startHour: number; durationMinutes: number } {
   const matches = [...String(scheduleTime || '').matchAll(/(\d{1,2}):(\d{2})/g)];
   if (matches.length === 0) return { startHour: 8, durationMinutes: 90 };
@@ -112,13 +120,7 @@ export function useClassesScheduling() {
     setSelectedDate(new Date());
   };
 
-  // Applied filters
-  const [appliedProgram, setAppliedProgram] = useState('All Programs');
-  const [appliedStatus, setAppliedStatus] = useState('All Status');
-  const [appliedTutor, setAppliedTutor] = useState('All Tutors');
-  const [appliedType, setAppliedType] = useState('All Class Types');
-
-  // Draft filters
+  // Instant filters (updating any dropdown immediately filters calendar & list)
   const [draftProgram, setDraftProgram] = useState('All Programs');
   const [draftStatus, setDraftStatus] = useState('All Status');
   const [draftTutor, setDraftTutor] = useState('All Tutors');
@@ -159,6 +161,8 @@ export function useClassesScheduling() {
 
       list.push({
         id: classId,
+        institutionId: Number(c.institutionId || 1),
+        institutionName: String(c.institutionName || 'Universitas Sugeng Hartono (USH)'),
         dateLabel: scheduleDay,
         scheduleDate: c.scheduleDate || '',
         timeRange: scheduleTime,
@@ -184,24 +188,28 @@ export function useClassesScheduling() {
         cohort: c.cohort || '',
       });
 
-      evs.push({
-        id: `ev-${classId}`,
-        classId,
-        dayKey,
-        scheduleDate: c.scheduleDate || '',
-        startHour,
-        durationHours: Math.max(0.75, durationMinutes / 60),
-        timeLabel: scheduleTime.replace(' - ', '–'),
-        title: c.name,
-        code: classCode,
-        tutor: tutorName,
-        program: c.program,
-        mode: (c.mode as ClassMode) || 'Online',
-        status: (c.status as ClassStatus) || 'Scheduled',
-        roomOrPlatform: c.room || 'Zoom Room',
-        meetingUrl: c.meetingUrl || '',
-        color: CARD_COLORS[idx % CARD_COLORS.length]!,
-      });
+      if (!isUnscheduledSlot(scheduleDay, scheduleTime)) {
+        evs.push({
+          id: `ev-${classId}`,
+          classId,
+          institutionId: Number(c.institutionId || 1),
+          institutionName: String(c.institutionName || 'Universitas Sugeng Hartono (USH)'),
+          dayKey,
+          scheduleDate: c.scheduleDate || '',
+          startHour,
+          durationHours: Math.max(0.75, durationMinutes / 60),
+          timeLabel: scheduleTime.replace(' - ', '–'),
+          title: c.name,
+          code: classCode,
+          tutor: tutorName,
+          program: c.program,
+          mode: (c.mode as ClassMode) || 'Online',
+          status: (c.status as ClassStatus) || 'Scheduled',
+          roomOrPlatform: c.room || 'Zoom Room',
+          meetingUrl: c.meetingUrl || '',
+          color: CARD_COLORS[idx % CARD_COLORS.length]!,
+        });
+      }
     });
 
     setClassList(list);
@@ -315,12 +323,17 @@ export function useClassesScheduling() {
     const totalEnrolled = classList.reduce((acc, c) => acc + (c.enrolledCount ?? 0), 0);
     const occupancy = totalCap > 0 ? Math.round((totalEnrolled / totalCap) * 100) : 0;
 
+    const campusCount = new Set(classList.map((c) => c.institutionId || 1)).size;
+
     return [
       {
         id: 'cs-1',
         label: 'Total Classes',
         value: String(total),
-        change: 'Synced with MySQL',
+        change:
+          campusCount > 1
+            ? `Across ${campusCount} campuses`
+            : 'Live for tutors & learners',
         type: 'total',
       },
       {
@@ -403,45 +416,42 @@ export function useClassesScheduling() {
 
   const filteredEvents = useMemo(() => {
     return events.filter((ev) => {
-      if (appliedProgram !== 'All Programs' && ev.program !== appliedProgram) {
+      if (draftProgram !== 'All Programs' && ev.program !== draftProgram) {
         return false;
       }
-      if (appliedStatus !== 'All Status' && ev.status !== appliedStatus) {
+      if (draftStatus !== 'All Status' && ev.status !== draftStatus) {
         return false;
       }
-      if (appliedTutor !== 'All Tutors' && ev.tutor !== appliedTutor) {
+      if (draftTutor !== 'All Tutors' && ev.tutor !== draftTutor) {
         return false;
       }
-      if (appliedType !== 'All Class Types' && ev.mode !== appliedType) {
+      if (draftType !== 'All Class Types' && ev.mode !== draftType) {
         return false;
       }
       return true;
     });
-  }, [events, appliedProgram, appliedStatus, appliedTutor, appliedType]);
+  }, [events, draftProgram, draftStatus, draftTutor, draftType]);
 
   const filteredClassList = useMemo(() => {
     return classList.filter((item) => {
-      if (appliedProgram !== 'All Programs' && item.program !== appliedProgram) {
+      if (draftProgram !== 'All Programs' && item.program !== draftProgram) {
         return false;
       }
-      if (appliedStatus !== 'All Status' && item.status !== appliedStatus) {
+      if (draftStatus !== 'All Status' && item.status !== draftStatus) {
         return false;
       }
-      if (appliedTutor !== 'All Tutors' && item.tutorName !== appliedTutor) {
+      if (draftTutor !== 'All Tutors' && item.tutorName !== draftTutor) {
         return false;
       }
-      if (appliedType !== 'All Class Types' && item.mode !== appliedType) {
+      if (draftType !== 'All Class Types' && item.mode !== draftType) {
         return false;
       }
       return true;
     });
-  }, [classList, appliedProgram, appliedStatus, appliedTutor, appliedType]);
+  }, [classList, draftProgram, draftStatus, draftTutor, draftType]);
 
   const applyFilters = () => {
-    setAppliedProgram(draftProgram);
-    setAppliedStatus(draftStatus);
-    setAppliedTutor(draftTutor);
-    setAppliedType(draftType);
+    // Filters now apply instantaneously on dropdown change
   };
 
   const clearAllFilters = () => {
@@ -449,10 +459,6 @@ export function useClassesScheduling() {
     setDraftStatus('All Status');
     setDraftTutor('All Tutors');
     setDraftType('All Class Types');
-    setAppliedProgram('All Programs');
-    setAppliedStatus('All Status');
-    setAppliedTutor('All Tutors');
-    setAppliedType('All Class Types');
   };
 
   const buildSchedulePayload = (input: NewClassInput) => {

@@ -15,59 +15,101 @@ import {
   QuestionBankItem,
 } from '../../../models/courseContentModel';
 
-export const LearningUnitsTabView: React.FC<{ units: LearningUnitItem[] }> = ({
-  units,
-}) => (
-  <div className="bg-white rounded-2xl border border-slate-100 p-5 shadow-xs space-y-4">
-    <div className="flex items-center justify-between">
-      <div>
-        <h3 className="text-sm font-extrabold text-slate-800">Learning Units</h3>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Structured lesson units across active courses.
-        </p>
-      </div>
-    </div>
+export const LearningUnitsTabView: React.FC<{
+  units: LearningUnitItem[];
+  selectedCourseTitle?: string | null;
+  onClearCourseFilter?: () => void;
+}> = ({ units, selectedCourseTitle, onClearCourseFilter }) => {
+  const visibleUnits = selectedCourseTitle
+    ? units.filter((u) =>
+        u.course.toLowerCase().includes(selectedCourseTitle.toLowerCase()) ||
+        selectedCourseTitle.toLowerCase().includes(u.course.toLowerCase()),
+      )
+    : units;
 
-    <div className="divide-y divide-slate-100">
-      {units.map((unit) => (
-        <div
-          key={unit.id}
-          className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50/70 px-2 rounded-xl transition-colors"
-        >
-          <div className="flex items-start gap-3">
-            <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
-              <Layers className="w-4 h-4" />
-            </div>
-            <div>
-              <h4 className="text-xs font-bold text-slate-800">{unit.title}</h4>
-              <p className="text-[11px] text-slate-500 mt-0.5">{unit.course}</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
-            <span className="flex items-center gap-1">
-              <Clock className="w-3.5 h-3.5 text-slate-400" />
-              {unit.duration}
-            </span>
-            <span className="flex items-center gap-1">
-              <FileText className="w-3.5 h-3.5 text-slate-400" />
-              {unit.materialsCount} materials
-            </span>
-            <span
-              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                unit.status === 'Published'
-                  ? 'bg-emerald-50 text-emerald-700'
-                  : 'bg-amber-50 text-amber-700'
-              }`}
-            >
-              {unit.status}
-            </span>
-          </div>
+  return (
+    <div className="bg-white rounded-xl border border-slate-200/80 p-5 space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900">
+            Syllabus (Units)
+            {selectedCourseTitle ? ` · ${selectedCourseTitle}` : ''}
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Structured syllabus units and attached learning materials across active courses.
+          </p>
         </div>
-      ))}
+        {selectedCourseTitle && onClearCourseFilter && (
+          <button
+            type="button"
+            onClick={onClearCourseFilter}
+            className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer shrink-0 self-start sm:self-center"
+          >
+            Show all courses ({units.length})
+          </button>
+        )}
+      </div>
+
+      {visibleUnits.length === 0 ? (
+        <div className="py-10 text-center border border-dashed border-slate-200 rounded-xl">
+          <p className="text-xs font-bold text-slate-600">
+            {selectedCourseTitle
+              ? `No syllabus units found for "${selectedCourseTitle}" yet.`
+              : 'No syllabus units configured yet.'}
+          </p>
+          {selectedCourseTitle && onClearCourseFilter && (
+            <button
+              type="button"
+              onClick={onClearCourseFilter}
+              className="mt-2 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+            >
+              View all syllabus units
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="divide-y divide-slate-100">
+          {visibleUnits.map((unit) => (
+            <div
+              key={unit.id}
+              className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50/70 px-2 rounded-xl transition-colors"
+            >
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                  <Layers className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="text-xs font-bold text-slate-900">{unit.title}</h4>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{unit.course}</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
+                <span className="flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5 text-slate-400" />
+                  {unit.duration}
+                </span>
+                <span className="flex items-center gap-1">
+                  <FileText className="w-3.5 h-3.5 text-slate-400" />
+                  {unit.materialsCount} materials
+                </span>
+                <span
+                  className={`px-2.5 py-0.5 rounded-md text-[10px] font-bold ${
+                    unit.status === 'Published'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  {unit.status}
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
-  </div>
-);
+  );
+};
 
 export const MaterialsLibraryTabView: React.FC<{
   materials: MaterialLibraryItem[];

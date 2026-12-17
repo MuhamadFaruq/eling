@@ -9,6 +9,7 @@ import {
   Edit3,
   Globe,
   Clock,
+  ArrowRight,
 } from 'lucide-react';
 import { AdminCourseItem, CourseBadgeColor } from '../../../models/courseContentModel';
 
@@ -16,6 +17,7 @@ interface CourseCardProps {
   course: AdminCourseItem;
   canManage?: boolean;
   onEdit?: (course: AdminCourseItem) => void;
+  onOpenSyllabus?: (course: AdminCourseItem) => void;
   onStatusChange: (id: string, status: AdminCourseItem['status']) => void;
   onRequestDelete: (course: AdminCourseItem) => void;
 }
@@ -35,6 +37,7 @@ export const CourseCard: React.FC<CourseCardProps> = ({
   course,
   canManage = false,
   onEdit,
+  onOpenSyllabus,
   onStatusChange,
   onRequestDelete,
 }) => {
@@ -223,6 +226,17 @@ export const CourseCard: React.FC<CourseCardProps> = ({
           {course.status}
         </span>
       </div>
+
+      {onOpenSyllabus && (
+        <button
+          type="button"
+          onClick={() => onOpenSyllabus(course)}
+          className="mt-2.5 w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200/70 hover:border-indigo-200 text-[11px] font-semibold text-slate-700 hover:text-indigo-700 transition-colors cursor-pointer"
+        >
+          <span>Manage Syllabus</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      )}
     </div>
   );
 };
