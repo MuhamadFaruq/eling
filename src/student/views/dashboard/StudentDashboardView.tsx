@@ -6,6 +6,7 @@ import { MeetElingCard } from './MeetElingCard';
 import { ProgramCard } from './ProgramCard';
 import { ProgressCard } from './ProgressCard';
 import { UpcomingActivitiesCard } from './UpcomingActivitiesCard';
+import { StudentSmfActionCard } from './StudentSmfActionCard';
 import { NavItemKey } from '../../../types';
 
 interface StudentDashboardViewProps {
@@ -34,6 +35,9 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({ onNa
           <ProgressCard metrics={metrics} />
         </div>
       </div>
+
+      {/* SMF Mandatory Checklist (Feedback Wajib, Logbook, Bukti Kelas Live) */}
+      <StudentSmfActionCard />
 
       {/* Bottom Grid: My Learning Program (Spans 9 cols) & Upcoming Activities (3 cols) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">

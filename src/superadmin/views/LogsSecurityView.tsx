@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ClipboardList,
@@ -69,6 +69,8 @@ function matchesDateRange(dateStr: string, range: DateRangeKey): boolean {
 
 export const LogsSecurityView: React.FC = () => {
   const notify = useToast();
+  const notifyRef = useRef(notify);
+  notifyRef.current = notify;
   const [logs, setLogs] = useState<SecurityLogRecord[]>(initialSecurityLogs);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -96,16 +98,16 @@ export const LogsSecurityView: React.FC = () => {
         return [...liveRows, ...fallbackRows];
       });
       if (showToast) {
-        notify(`Refreshed security logs (${liveRows.length} live record(s)).`, 'success');
+        notifyRef.current(`Refreshed security logs (${liveRows.length} live record(s)).`, 'success');
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to load security logs.';
       setLoadError(msg);
-      if (showToast) notify(msg, 'error');
+      if (showToast) notifyRef.current(msg, 'error');
     } finally {
       setLoading(false);
     }
-  }, [notify]);
+  }, []);
 
   useEffect(() => {
     void fetchLogs(false);

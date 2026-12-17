@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { useMyProgress } from '../../controllers/useMyProgress';
 import { MyProgressTab } from '../../models/myProgressModel';
 import { MyProgressHero } from './MyProgressHero';
+import { StudentCredentialsCard } from './StudentCredentialsCard';
 import { MyProgressTabs } from './MyProgressTabs';
 import { ProgressOverviewView } from './ProgressOverviewView';
 import { SkillsProgressView } from './SkillsProgressView';
@@ -73,6 +74,9 @@ export const MyProgressView: React.FC<MyProgressViewProps> = ({
 
       {/* 2. Sub Tabs */}
       <MyProgressTabs activeTab={activeTab} onTabChange={handleTabChange} />
+
+      {/* Official Dual-Logo Raport & Certificate Card */}
+      <StudentCredentialsCard />
 
       {/* 3. Tab Content */}
       {activeTab === 'overview' && (

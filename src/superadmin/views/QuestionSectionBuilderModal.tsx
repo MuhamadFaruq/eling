@@ -40,6 +40,8 @@ interface ExamSection {
   passingScore: number;
   shuffleQuestions: boolean;
   shuffleOptions: boolean;
+  adaptiveMode?: boolean;
+  adaptiveQuestionLimit?: number;
   reviewPolicy: 'full_review' | 'score_only' | 'after_deadline';
   status: 'Published' | 'Draft' | 'Archived';
   questions: ExamQuestion[];
@@ -90,6 +92,8 @@ export const QuestionSectionBuilderModal: React.FC<{
   const [secPassingScore, setSecPassingScore] = useState(70);
   const [secShuffleQ, setSecShuffleQ] = useState(false);
   const [secShuffleO, setSecShuffleO] = useState(false);
+  const [secAdaptive, setSecAdaptive] = useState(false);
+  const [secAdaptiveLimit, setSecAdaptiveLimit] = useState(10);
   const [secReviewPolicy, setSecReviewPolicy] = useState<'full_review' | 'score_only' | 'after_deadline'>('full_review');
   const [secStatus, setSecStatus] = useState<'Published' | 'Draft' | 'Archived'>('Published');
 
@@ -100,6 +104,8 @@ export const QuestionSectionBuilderModal: React.FC<{
   const [editPassingScore, setEditPassingScore] = useState(70);
   const [editShuffleQ, setEditShuffleQ] = useState(false);
   const [editShuffleO, setEditShuffleO] = useState(false);
+  const [editAdaptive, setEditAdaptive] = useState(false);
+  const [editAdaptiveLimit, setEditAdaptiveLimit] = useState(10);
   const [editReviewPolicy, setEditReviewPolicy] = useState<'full_review' | 'score_only' | 'after_deadline'>('full_review');
   const [editStatus, setEditStatus] = useState<'Published' | 'Draft' | 'Archived'>('Published');
   const [savingSettings, setSavingSettings] = useState(false);
@@ -111,12 +117,20 @@ export const QuestionSectionBuilderModal: React.FC<{
   const [classFocusHint, setClassFocusHint] = useState('');
   const [classFocuses, setClassFocuses] = useState<{ program: string; skillFocus: string }[]>([]);
   const [qDifficulty, setQDifficulty] = useState('Intermediate');
-  const [qWeight, setQWeight] = useState(10);
+  const [qWeight, setQWeight] = useState(20);
   const [qOrder, setQOrder] = useState(1);
   const [qPrompt, setQPrompt] = useState('');
-  const [qOptionsRaw, setQOptionsRaw] = useState('Option A, Option B, Option C, Option D');
+  const [qOptions, setQOptions] = useState<string[]>(['', '', '', '']);
+  const [qCorrectIdx, setQCorrectIdx] = useState<number>(0);
   const [qAnswer, setQAnswer] = useState('');
   const [savingQuestion, setSavingQuestion] = useState(false);
+
+  const handleDifficultyChange = (nextDiff: string) => {
+    setQDifficulty(nextDiff);
+    if (nextDiff === 'Beginner') setQWeight(10);
+    else if (nextDiff === 'Advanced') setQWeight(30);
+    else setQWeight(20);
+  };
 
   const load = (preferredId?: string) => {
     setLoading(true);
@@ -184,6 +198,8 @@ export const QuestionSectionBuilderModal: React.FC<{
     setEditPassingScore(activeSection.passingScore ?? 70);
     setEditShuffleQ(Boolean(activeSection.shuffleQuestions));
     setEditShuffleO(Boolean(activeSection.shuffleOptions));
+    setEditAdaptive(Boolean(activeSection.adaptiveMode));
+    setEditAdaptiveLimit(Number(activeSection.adaptiveQuestionLimit ?? 10));
     setEditReviewPolicy(activeSection.reviewPolicy || 'full_review');
     setEditStatus(activeSection.status || 'Published');
     setConfirmDeleteSection(false);
@@ -248,6 +264,8 @@ export const QuestionSectionBuilderModal: React.FC<{
         passingScore: secPassingScore,
         shuffleQuestions: secShuffleQ,
         shuffleOptions: secShuffleO,
+        adaptiveMode: secAdaptive,
+        adaptiveQuestionLimit: secAdaptiveLimit,
         reviewPolicy: secReviewPolicy,
         status: secStatus,
       });
@@ -275,6 +293,8 @@ export const QuestionSectionBuilderModal: React.FC<{
         passingScore: editPassingScore,
         shuffleQuestions: editShuffleQ,
         shuffleOptions: editShuffleO,
+        adaptiveMode: editAdaptive,
+        adaptiveQuestionLimit: editAdaptiveLimit,
         reviewPolicy: editReviewPolicy,
         status: editStatus,
       });
@@ -305,15 +325,19 @@ export const QuestionSectionBuilderModal: React.FC<{
 
   const handleCreateQuestion = async (stayOnForm: boolean) => {
     if (!activeSection || !qPrompt.trim()) return;
+    const isMc = qType === 'Multiple Choice';
+    const cleanedOptions = isMc ? qOptions.map((s) => s.trim()).filter(Boolean) : [];
+    if (isMc && cleanedOptions.length < 2) {
+      onNotify('Isi minimal 2 pilihan jawaban untuk soal Multiple Choice.', 'info');
+      return;
+    }
+    const chosenMcAnswer = isMc ? (qOptions[qCorrectIdx] || '').trim() : '';
+    if (isMc && !chosenMcAnswer) {
+      onNotify('Pilih salah satu opsi yang terisi sebagai Jawaban Benar.', 'info');
+      return;
+    }
     setSavingQuestion(true);
     try {
-      const options =
-        qType === 'Multiple Choice'
-          ? qOptionsRaw
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : [];
       const res = await superadminApi.createExamQuestion({
         sectionId: Number(activeSection.id),
         questionOrder: qOrder,
@@ -322,12 +346,14 @@ export const QuestionSectionBuilderModal: React.FC<{
         difficulty: qDifficulty,
         weight: qWeight,
         prompt: qPrompt.trim(),
-        options,
-        correctAnswer: qAnswer.trim(),
+        options: cleanedOptions,
+        correctAnswer: isMc ? chosenMcAnswer : qAnswer.trim(),
       });
       if (res?.success) {
         onNotify(`Question #${qOrder} (${qType} · ${qSkill}) added.`, 'success');
         setQPrompt('');
+        setQOptions(['', '', '', '']);
+        setQCorrectIdx(0);
         setQAnswer('');
         setQOrder((o) => o + 1);
         load(activeSection.id);
@@ -472,6 +498,11 @@ export const QuestionSectionBuilderModal: React.FC<{
                           {s.timeLimitMinutes}m
                         </span>
                         <span className="capitalize">{s.navigationMode}</span>
+                        {s.adaptiveMode && (
+                          <span className="px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200 font-bold">
+                            Adaptive CAT
+                          </span>
+                        )}
                       </div>
                     </button>
                   );
@@ -636,7 +667,34 @@ export const QuestionSectionBuilderModal: React.FC<{
                       />
                       <span>Shuffle Options</span>
                     </label>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-violet-800 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={secAdaptive}
+                        onChange={(e) => setSecAdaptive(e.target.checked)}
+                        className="w-4 h-4 accent-violet-600"
+                      />
+                      <span>Adaptive CAT (Low / Medium / High)</span>
+                    </label>
                   </div>
+                  {secAdaptive && (
+                    <div className="rounded-xl bg-violet-50/70 border border-violet-200 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <p className="text-violet-900">
+                        Mulai dari <strong>Medium</strong>: benar naik <strong>High (30 pts)</strong>, salah turun <strong>Low (10 pts)</strong>. Tanpa backtracking.
+                      </p>
+                      <label className="inline-flex items-center gap-1.5 font-semibold text-violet-900">
+                        <span>Target Soal:</span>
+                        <input
+                          type="number"
+                          min={3}
+                          max={50}
+                          value={secAdaptiveLimit}
+                          onChange={(e) => setSecAdaptiveLimit(Number(e.target.value) || 10)}
+                          className="w-16 px-2 py-1 rounded-lg border border-violet-300 bg-white text-xs font-bold"
+                        />
+                      </label>
+                    </div>
+                  )}
 
                   <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
                     {activeSection && (
@@ -953,22 +1011,76 @@ export const QuestionSectionBuilderModal: React.FC<{
                 )}
 
                 {/* TAB 2: ADD QUESTION FORM */}
-                {workspaceTab === 'add-question' && (
+                {workspaceTab === 'add-question' && (() => {
+                  const lowCount = activeSection.questions.filter((q) => q.difficulty === 'Beginner').length;
+                  const medCount = activeSection.questions.filter((q) => q.difficulty === 'Intermediate').length;
+                  const highCount = activeSection.questions.filter((q) => q.difficulty === 'Advanced').length;
+                  const isMc = qType === 'Multiple Choice';
+                  const isFillBlank = qType === 'Fill in the Blank';
+                  const mcReady =
+                    !isMc ||
+                    (qOptions.filter((o) => o.trim().length > 0).length >= 2 &&
+                      Boolean((qOptions[qCorrectIdx] || '').trim()));
+
+                  return (
                   <div className="flex-1 overflow-y-auto p-5">
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
-                        handleCreateQuestion(false);
+                        void handleCreateQuestion(false);
                       }}
                       className="max-w-2xl mx-auto space-y-4"
                     >
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                        <div className="col-span-2">
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Question Type (5 Types)</label>
+                      {/* Adaptive CAT Pool Balance Bar */}
+                      {activeSection.adaptiveMode && (
+                        <div className="rounded-xl bg-violet-50/70 border border-violet-200 p-3 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-bold text-violet-900">
+                              Stok Bank Soal Adaptive CAT (Target: {activeSection.adaptiveQuestionLimit ?? 10} soal)
+                            </span>
+                            <span className="text-[11px] text-violet-700">
+                              Klik bobot di bawah untuk memilih level soal
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
+                            {[
+                              { diff: 'Beginner', label: 'Low · 10 pts', count: lowCount },
+                              { diff: 'Intermediate', label: 'Medium · 20 pts', count: medCount },
+                              { diff: 'Advanced', label: 'High · 30 pts', count: highCount },
+                            ].map((tier) => {
+                              const selected = qDifficulty === tier.diff;
+                              return (
+                                <button
+                                  key={tier.diff}
+                                  type="button"
+                                  onClick={() => handleDifficultyChange(tier.diff)}
+                                  className={`px-3 py-2 rounded-lg border text-left transition-all cursor-pointer ${
+                                    selected
+                                      ? 'bg-violet-600 text-white border-violet-600 shadow-xs'
+                                      : 'bg-white text-slate-700 border-violet-200/80 hover:border-violet-400'
+                                  }`}
+                                >
+                                  <p className="text-[10.5px] font-bold">{tier.label}</p>
+                                  <p className={`text-xs font-extrabold mt-0.5 ${selected ? 'text-violet-100' : 'text-slate-900'}`}>
+                                    {tier.count} soal
+                                  </p>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Clean 2-Row Metadata Grid */}
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Question Type
+                          </label>
                           <select
                             value={qType}
                             onChange={(e) => setQType(e.target.value)}
-                            className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800"
                           >
                             {FIVE_TYPES.map((t) => (
                               <option key={t} value={t}>{t}</option>
@@ -976,11 +1088,13 @@ export const QuestionSectionBuilderModal: React.FC<{
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Skill (6 Core)</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Skill Focus
+                          </label>
                           <select
                             value={qSkill}
                             onChange={(e) => setQSkill(e.target.value)}
-                            className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800"
                           >
                             {SIX_SKILLS.map((sk) => (
                               <option key={sk} value={sk}>{sk}</option>
@@ -988,106 +1102,201 @@ export const QuestionSectionBuilderModal: React.FC<{
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Level</label>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Difficulty Level
+                          </label>
                           <select
                             value={qDifficulty}
-                            onChange={(e) => setQDifficulty(e.target.value)}
-                            className="w-full px-2.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                            onChange={(e) => handleDifficultyChange(e.target.value)}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-medium text-slate-800"
                           >
-                            <option value="Beginner">Beginner</option>
-                            <option value="Intermediate">Intermediate</option>
-                            <option value="Advanced">Advanced</option>
+                            <option value="Beginner">Low (Beginner · 10 pts)</option>
+                            <option value="Intermediate">Medium (Intermediate · 20 pts)</option>
+                            <option value="Advanced">High (Advanced · 30 pts)</option>
                           </select>
                         </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 mb-1">Weight / #</label>
-                          <div className="flex gap-1">
-                            <input
-                              type="number"
-                              min={1}
-                              max={100}
-                              value={qWeight}
-                              onChange={(e) => setQWeight(Number(e.target.value) || 10)}
-                              title="Weight"
-                              className="w-1/2 px-2 py-2 text-xs rounded-xl border border-slate-200"
-                            />
-                            <input
-                              type="number"
-                              min={1}
-                              value={qOrder}
-                              onChange={(e) => setQOrder(Number(e.target.value) || 1)}
-                              title="Order Number"
-                              className="w-1/2 px-2 py-2 text-xs rounded-xl border border-slate-200"
-                            />
-                          </div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Points (Auto-sync dengan Level)
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            value={qWeight}
+                            onChange={(e) => setQWeight(Number(e.target.value) || 10)}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white tabular-nums"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                            Question Order (#)
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={qOrder}
+                            onChange={(e) => setQOrder(Number(e.target.value) || 1)}
+                            className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white tabular-nums"
+                          />
                         </div>
                       </div>
-                      {classFocusHint && (
+
+                      {activeSection.adaptiveMode && !isMc && !isFillBlank && (
+                        <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-800 font-medium">
+                          Mode Adaptive CAT memerlukan auto-grading real-time. Gunakan <strong>Multiple Choice</strong> atau <strong>Fill in the Blank</strong> agar bobot soal otomatis naik/turun.
+                        </div>
+                      )}
+
+                      {classFocusHint && !classFocusHint.startsWith('No class focus') && (
                         <p className="text-[11px] text-slate-500">{classFocusHint}</p>
                       )}
 
                       <div>
                         <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Question Prompt / Instructions
+                          Question Prompt / Instructions *
                         </label>
                         <textarea
                           rows={3}
                           required
                           value={qPrompt}
                           onChange={(e) => setQPrompt(e.target.value)}
-                          placeholder="Write the question, short passage, or task instructions..."
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500"
+                          placeholder="Tulis pertanyaan, kalimat rumpang, atau instruksi soal..."
+                          className="w-full px-3 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500"
                         />
                       </div>
 
-                      {qType === 'Multiple Choice' && (
+                      {isMc ? (
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between">
+                            <label className="block text-[11px] font-bold text-slate-700">
+                              Answer Choices — klik lingkaran di kiri untuk memilih Jawaban Benar *
+                            </label>
+                            {qOptions.length < 6 && (
+                              <button
+                                type="button"
+                                onClick={() => setQOptions((prev) => [...prev, ''])}
+                                className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                              >
+                                + Tambah Opsi
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="space-y-2">
+                            {qOptions.map((opt, idx) => {
+                              const letter = String.fromCharCode(65 + idx);
+                              const isCorrect = qCorrectIdx === idx;
+                              return (
+                                <div
+                                  key={idx}
+                                  className={`flex items-center gap-2 p-2 rounded-xl border transition-colors ${
+                                    isCorrect
+                                      ? 'bg-emerald-50/70 border-emerald-300'
+                                      : 'bg-white border-slate-200'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => setQCorrectIdx(idx)}
+                                    title="Tandai sebagai jawaban benar"
+                                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[10px] font-extrabold shrink-0 cursor-pointer transition-colors ${
+                                      isCorrect
+                                        ? 'bg-emerald-600 border-emerald-600 text-white'
+                                        : 'border-slate-300 text-slate-500 hover:border-emerald-400'
+                                    }`}
+                                  >
+                                    {letter}
+                                  </button>
+                                  <input
+                                    type="text"
+                                    value={opt}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setQOptions((prev) =>
+                                        prev.map((item, i) => (i === idx ? val : item))
+                                      );
+                                    }}
+                                    placeholder={`Tulis teks pilihan ${letter}...`}
+                                    className="flex-1 bg-transparent text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                                  />
+                                  {isCorrect && (
+                                    <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold shrink-0">
+                                      Benar
+                                    </span>
+                                  )}
+                                  {qOptions.length > 2 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setQOptions((prev) => prev.filter((_, i) => i !== idx));
+                                        if (qCorrectIdx === idx) setQCorrectIdx(0);
+                                        else if (qCorrectIdx > idx) setQCorrectIdx((c) => c - 1);
+                                      }}
+                                      aria-label={`Remove option ${letter}`}
+                                      className="p-1 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : (
                         <div>
                           <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                            Multiple Choice Options (comma-separated)
+                            {isFillBlank
+                              ? 'Exact Answer Key (Auto-Graded) *'
+                              : 'Reference Answer / Grading Rubric (Optional)'}
                           </label>
                           <input
                             type="text"
-                            value={qOptionsRaw}
-                            onChange={(e) => setQOptionsRaw(e.target.value)}
-                            placeholder="Option A, Option B, Option C, Option D"
+                            required={isFillBlank}
+                            value={qAnswer}
+                            onChange={(e) => setQAnswer(e.target.value)}
+                            placeholder={
+                              isFillBlank
+                                ? 'Masukkan kata/frasa jawaban yang benar...'
+                                : 'Panduan penilaian untuk tutor (opsional)...'
+                            }
                             className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500"
                           />
                         </div>
                       )}
 
-                      <div>
-                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                          Answer Key (for Auto-Graded Multiple Choice / Fill in the Blank)
-                        </label>
-                        <input
-                          type="text"
-                          value={qAnswer}
-                          onChange={(e) => setQAnswer(e.target.value)}
-                          placeholder="Enter the exact answer key text..."
-                          className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-emerald-500"
-                        />
-                      </div>
-
-                      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          disabled={savingQuestion || !qPrompt.trim()}
-                          onClick={() => handleCreateQuestion(true)}
-                          className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold cursor-pointer disabled:opacity-50"
-                        >
-                          Save &amp; Add Another
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={savingQuestion || !qPrompt.trim()}
-                          className="px-4 py-2 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
-                        >
-                          {savingQuestion ? 'Saving...' : 'Save & View List'}
-                        </button>
+                      <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] text-slate-500">
+                          {isMc && !mcReady
+                            ? 'Isi minimal 2 opsi dan pastikan opsi bertanda "Benar" sudah terisi.'
+                            : 'Siap disimpan ke bank soal.'}
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={savingQuestion || !qPrompt.trim() || !mcReady}
+                            onClick={() => void handleCreateQuestion(true)}
+                            className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            Save &amp; Add Another
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={savingQuestion || !qPrompt.trim() || !mcReady}
+                            className="px-4 py-2 rounded-xl bg-[#10B981] hover:bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            {savingQuestion ? 'Saving...' : 'Save & View List'}
+                          </button>
+                        </div>
                       </div>
                     </form>
                   </div>
-                )}
+                  );
+                })()}
 
                 {/* TAB 3: SECTION & QUIZ SETTINGS */}
                 {workspaceTab === 'settings' && (
@@ -1205,7 +1414,34 @@ export const QuestionSectionBuilderModal: React.FC<{
                           />
                           <span>Shuffle Options</span>
                         </label>
+                        <label className="inline-flex items-center gap-2 text-xs font-semibold text-violet-800 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={editAdaptive}
+                            onChange={(e) => setEditAdaptive(e.target.checked)}
+                            className="w-4 h-4 accent-violet-600"
+                          />
+                          <span>Adaptive CAT (Low / Medium / High)</span>
+                        </label>
                       </div>
+                      {editAdaptive && (
+                        <div className="rounded-xl bg-violet-50/70 border border-violet-200 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <p className="text-violet-900">
+                            Mode Adaptif aktif: No. 1 mulai <strong>Medium</strong>, benar -&gt; <strong>High</strong>, salah -&gt; <strong>Low</strong>. Pastikan bank soal punya variasi Low/Medium/High.
+                          </p>
+                          <label className="inline-flex items-center gap-1.5 font-semibold text-violet-900">
+                            <span>Target Soal:</span>
+                            <input
+                              type="number"
+                              min={3}
+                              max={50}
+                              value={editAdaptiveLimit}
+                              onChange={(e) => setEditAdaptiveLimit(Number(e.target.value) || 10)}
+                              className="w-16 px-2 py-1 rounded-lg border border-violet-300 bg-white text-xs font-bold"
+                            />
+                          </label>
+                        </div>
+                      )}
 
                       <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                         {!confirmDeleteSection ? (

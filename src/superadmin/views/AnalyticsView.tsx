@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { downloadCsv } from '../../lib/downloadCsv';
 import { LiveGradeReport } from '../../admin/views/components/reports/LiveGradeReport';
+import { OfficialReportsCertPanel } from '../../admin/views/components/reports/OfficialReportsCertPanel';
 import { adminApi } from '../../admin/services/adminApi';
 import {
   Avatar,
@@ -493,6 +494,9 @@ export const AnalyticsView: React.FC = () => {
           </div>
         </Panel>
       </div>
+
+      {/* Official Dual-Logo Raport & Certificate Center */}
+      <OfficialReportsCertPanel isSuperadmin onNotify={(msg, tone) => notify(msg, tone || 'info')} />
     </div>
   );
 };

@@ -8,6 +8,7 @@ import fileRoutes from './fileRoutes.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
 import { superadminController } from '../controllers/superadminController.ts';
 import { enforceMaintenanceMode } from '../middlewares/maintenanceMode.ts';
+import { reportCertificateService } from '../services/reportCertificateService.ts';
 
 const router = Router();
 
@@ -19,6 +20,23 @@ router.use('/student', enforceMaintenanceMode, studentRoutes);
 router.use('/superadmin', superadminRoutes);
 router.use('/files', fileRoutes);
 router.get('/catalog/categories', superadminController.getCatalogCategories);
+
+// Public Certificate & Raport Verification (QR Code / Credential ID lookup)
+router.get('/public/verify/:code', async (req, res, next) => {
+  try {
+    const record = await reportCertificateService.verifyByCode(String(req.params.code || ''));
+    if (!record) {
+      res.status(404).json({
+        success: false,
+        message: 'Credential not found. Please check the verification code or certificate number.',
+      });
+      return;
+    }
+    res.json(ApiResponse.ok(record, 'Credential verification result'));
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Interactive API Documentation endpoint
 router.get('/docs', (req, res) => {

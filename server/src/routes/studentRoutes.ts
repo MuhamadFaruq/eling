@@ -7,10 +7,14 @@ import {
   submitAssignmentSchema,
   saveQuizAttemptSchema,
   createStudentTicketSchema,
+  createStudentLogbookSchema,
+  createLiveClassProofSchema,
+  recordEtalksActivitySchema,
   createStudentGoalSchema,
   sendAiChatSchema,
   updateUnitContentProgressSchema,
   saveExamAnswersSchema,
+  answerAdaptiveQuestionSchema,
 } from '../validators/lmsValidators.ts';
 
 const router = Router();
@@ -40,6 +44,7 @@ router.put('/quiz/:quizKey', validate({ body: saveQuizAttemptSchema }), studentC
 router.get('/exams', studentController.getExams);
 router.post('/exams/:sectionId/start', studentController.startExam);
 router.put('/exams/:sectionId/draft', validate({ body: saveExamAnswersSchema }), studentController.saveExamDraft);
+router.post('/exams/:sectionId/adaptive-answer', validate({ body: answerAdaptiveQuestionSchema }), studentController.answerAdaptiveQuestion);
 router.post('/exams/:sectionId/submit', validate({ body: saveExamAnswersSchema }), studentController.submitExam);
 router.get('/skill-progress', studentController.getSkillProgress);
 
@@ -50,6 +55,15 @@ router.post('/announcements/read-all', studentController.markAllAnnouncementsRea
 router.post('/announcements/:id/read', studentController.markAnnouncementRead);
 router.get('/smf-surveys', studentController.getSmfSurveys);
 router.post('/smf-surveys', studentController.submitSmfSurvey);
+router.get('/smf-requirements', studentController.getSmfRequirements);
+router.get('/logbooks', studentController.getLogbooks);
+router.post('/logbooks', validate({ body: createStudentLogbookSchema }), studentController.createLogbook);
+router.get('/live-proofs', studentController.getLiveClassProofs);
+router.post('/live-proofs', validate({ body: createLiveClassProofSchema }), studentController.createLiveClassProof);
+router.get('/etalks/activity', studentController.getEtalksActivities);
+router.post('/etalks/activity', validate({ body: recordEtalksActivitySchema }), studentController.recordEtalksActivity);
+router.get('/credentials', studentController.getCredentials);
+router.post('/credentials/self-issue', studentController.selfIssueCredential);
 router.get('/attendance', studentController.getAttendance);
 router.get('/discussions', studentController.getDiscussions);
 router.post('/discussions', studentController.createDiscussion);

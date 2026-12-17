@@ -11,6 +11,7 @@ import {
   VerticalBarChartCard,
 } from './components/reports/ReportsOverviewCharts';
 import { LiveGradeReport } from './components/reports/LiveGradeReport';
+import { OfficialReportsCertPanel } from './components/reports/OfficialReportsCertPanel';
 import { TopPerformingClassesTable } from './components/reports/TopPerformingClassesTable';
 import { ReportsRightSidebar } from './components/reports/ReportsRightSidebar';
 import {
@@ -189,6 +190,7 @@ export const ReportsAnalyticsView: React.FC = () => {
 
           {activeTab === 'export-reports' && (
             <div className="space-y-4">
+            <OfficialReportsCertPanel onNotify={(msg) => showToast(msg)} />
             <LiveGradeReport onNotify={showToast} />
             <ExportReportsTabView
               reports={recentReports}
@@ -199,6 +201,10 @@ export const ReportsAnalyticsView: React.FC = () => {
               onGenerateNew={() => setIsGenerateModalOpen(true)}
             />
             </div>
+          )}
+
+          {activeTab === 'overview' && (
+            <OfficialReportsCertPanel onNotify={(msg) => showToast(msg)} />
           )}
         </div>
 

@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { studentApi } from '../services/studentApi';
 import {
   Radio,
   Calendar,
@@ -42,15 +43,77 @@ export const StudentETalksView: React.FC = () => {
   ]);
   const [inputChat, setInputChat] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [etalksCount, setEtalksCount] = useState<number>(0);
+  const [oselScore, setOselScore] = useState<number | null>(null);
 
-  const showToast = (msg: string) => {
+  useEffect(() => {
+    studentApi
+      .getEtalksActivity()
+      .then((res) => {
+        if (res?.success && res.data) {
+          setEtalksCount(Number(res.data.etalksCount || 0));
+          if (res.data.profile && typeof res.data.profile.oselScore === 'number') {
+            setOselScore(res.data.profile.oselScore);
+          }
+        }
+      })
+      .catch(() => {
+        // Non-blocking
+      });
+  }, []);
+
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
     }, 3500);
+  }, []);
+
+  const trackEtalksActivity = useCallback(
+    async (
+      sessionId: string,
+      sessionTitle: string,
+      actionType: 'join' | 'register' | 'chat' | 'vote' | 'attend',
+      note?: string,
+      successPrefix?: string
+    ) => {
+      try {
+        const res = await studentApi.recordEtalksActivity({
+          sessionId,
+          sessionTitle,
+          actionType,
+          note,
+        });
+        if (res?.success && res.data) {
+          const nextCount = Number(res.data.etalksCount || 0);
+          const nextOsel =
+            res.data.profile && typeof res.data.profile.oselScore === 'number'
+              ? res.data.profile.oselScore
+              : null;
+          setEtalksCount(nextCount);
+          if (nextOsel !== null) setOselScore(nextOsel);
+          if (successPrefix) {
+            showToast(
+              nextOsel !== null
+                ? `${successPrefix} • Skor OSEL-OSE: ${nextOsel.toFixed(1)}/5.0`
+                : successPrefix
+            );
+          }
+        }
+      } catch {
+        // Non-blocking fallback
+      }
+    },
+    [showToast]
+  );
+
+  const handleOpenSession = (session: ETalksSessionItem) => {
+    setActiveModalSession(session);
+    void trackEtalksActivity(session.id, session.title, 'join', `Joined ${session.status} session`);
   };
 
   const handleToggleRegister = (id: string) => {
+    const target = sessions.find((s) => s.id === id);
     setSessions((prev) =>
       prev.map((s) => {
         if (s.id !== id) return s;
@@ -67,9 +130,19 @@ export const StudentETalksView: React.FC = () => {
         };
       })
     );
+    if (target && !target.isRegistered) {
+      void trackEtalksActivity(
+        target.id,
+        target.title,
+        'register',
+        'Registered for E-Talks session',
+        `✓ Terdaftar di "${target.title}"`
+      );
+    }
   };
 
   const handleVote = (voteId: string) => {
+    const targetVote = topicVotes.find((v) => v.id === voteId);
     setTopicVotes((prev) => {
       const alreadyVoted = prev.find((v) => v.id === voteId)?.hasVoted;
       if (alreadyVoted) return prev;
@@ -86,19 +159,37 @@ export const StudentETalksView: React.FC = () => {
         percentage: Math.round((v.votes / total) * 100),
       }));
     });
+    if (targetVote && !targetVote.hasVoted) {
+      void trackEtalksActivity(
+        `vote-${voteId}`,
+        targetVote.title,
+        'vote',
+        'Voted for next E-Talks topic'
+      );
+    }
   };
 
   const handleSendChat = (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputChat.trim()) return;
+    const textSent = inputChat.trim();
     const newMsg = {
       sender: 'Alya Santosa (You)',
-      text: inputChat.trim(),
+      text: textSent,
       time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
       isMe: true,
     };
     setChatMessages((prev) => [...prev, newMsg]);
     setInputChat('');
+
+    if (activeModalSession) {
+      void trackEtalksActivity(
+        activeModalSession.id,
+        activeModalSession.title,
+        'chat',
+        textSent.slice(0, 200)
+      );
+    }
 
     setTimeout(() => {
       setChatMessages((prev) => [
@@ -113,7 +204,14 @@ export const StudentETalksView: React.FC = () => {
   };
 
   const handleClaimXp = () => {
-    showToast('Kehadiran E-Talks belum menyimpan XP. Tidak ada poin yang ditambahkan.');
+    const s = activeModalSession || featuredSession;
+    void trackEtalksActivity(
+      s.id,
+      s.title,
+      'attend',
+      'Confirmed E-Talks session attendance',
+      '✓ Kehadiran E-Talks tercatat di SMF'
+    );
   };
 
   const filteredSessions = useMemo(() => {
@@ -160,9 +258,18 @@ export const StudentETalksView: React.FC = () => {
 
         <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-3 max-w-xl text-center md:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-400/20 border border-purple-300/30 text-purple-200 text-xs font-extrabold backdrop-blur-md">
-              <Radio className="w-3.5 h-3.5 animate-pulse text-rose-400" />
-              <span>Digital English Village • Interactive Talkshows</span>
+            <div className="inline-flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-400/20 border border-purple-300/30 text-purple-200 text-xs font-extrabold backdrop-blur-md">
+                <Radio className="w-3.5 h-3.5 animate-pulse text-rose-400" />
+                <span>Digital English Village • Interactive Talkshows</span>
+              </div>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/30 text-emerald-100 text-xs font-bold tabular-nums">
+                <Award className="w-3.5 h-3.5 text-emerald-300" />
+                <span>
+                  E-Talks: {etalksCount}x
+                  {oselScore !== null ? ` • OSEL-OSE ${oselScore.toFixed(1)}/5.0` : ''}
+                </span>
+              </div>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
@@ -262,7 +369,7 @@ export const StudentETalksView: React.FC = () => {
             <div className="lg:col-span-4 flex flex-col gap-2.5">
               <button
                 type="button"
-                onClick={() => setActiveModalSession(featuredSession)}
+                onClick={() => handleOpenSession(featuredSession)}
                 className="w-full py-3 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black transition-all shadow-md shadow-purple-200 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Video className="w-4 h-4" />
@@ -466,7 +573,7 @@ export const StudentETalksView: React.FC = () => {
                   <div className="p-3 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-2">
                     <button
                       type="button"
-                      onClick={() => setActiveModalSession(session)}
+                      onClick={() => handleOpenSession(session)}
                       className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
                     >
                       {isRecorded ? <Play className="w-3.5 h-3.5 fill-current text-blue-600" /> : <Video className="w-3.5 h-3.5 text-purple-600" />}

@@ -7,6 +7,17 @@ import { ApiResponse } from '../utils/ApiResponse.ts';
 import { ApiError } from '../utils/ApiError.ts';
 import { auditService } from '../services/auditService.ts';
 import { announcementService } from '../services/announcementService.ts';
+import { smfEarlyWarningService } from '../services/smfEarlyWarningService.ts';
+import { reportCertificateService } from '../services/reportCertificateService.ts';
+import {
+  AdaptiveSessionState,
+  computeNextTier,
+  difficultyToTier,
+  pickNextAdaptiveQuestion,
+  sanitizeAdaptiveQuestion,
+  summarizeAdaptiveHistory,
+  tierToWeight,
+} from '../services/adaptiveCatService.ts';
 
 function resolveStudentIdentity(req: Request) {
   return {
@@ -1370,11 +1381,15 @@ export const studentController = {
     for (const d of drafts) {
       let answers: Record<string, string> = {};
       let skillBreakdown: Record<string, { earned: number; possible: number }> = {};
+      let adaptiveState: AdaptiveSessionState | null = null;
       try {
         if (d.answers_json) answers = JSON.parse(d.answers_json);
       } catch {}
       try {
         if (d.skill_breakdown_json) skillBreakdown = JSON.parse(d.skill_breakdown_json);
+      } catch {}
+      try {
+        if (d.adaptive_state_json) adaptiveState = JSON.parse(d.adaptive_state_json);
       } catch {}
       draftBySection.set(Number(d.section_id), {
         status: d.status || 'draft',
@@ -1385,6 +1400,7 @@ export const studentController = {
         expiresAt: d.expires_at ? new Date(d.expires_at).toISOString() : null,
         randomSeed: d.random_seed !== null && d.random_seed !== undefined ? Number(d.random_seed) : null,
         skillBreakdown,
+        adaptiveState,
         updatedAt: d.updated_at,
       });
     }
@@ -1428,6 +1444,30 @@ export const studentController = {
             }));
           }
 
+          const isAdaptive = Boolean(s.adaptive_mode);
+          const adaptiveLimit = Math.min(
+            Math.max(1, secQuestions.length),
+            Number(s.adaptive_question_limit ?? 10)
+          );
+          let adaptiveCurrentQuestion: any = null;
+          let adaptiveSummary: any = null;
+          if (isAdaptive && d?.adaptiveState) {
+            const st: AdaptiveSessionState = d.adaptiveState;
+            if (!st.finished && st.currentQuestionId) {
+              const found = secQuestions.find((q) => String(q.id) === String(st.currentQuestionId));
+              if (found) {
+                adaptiveCurrentQuestion = sanitizeAdaptiveQuestion(
+                  found,
+                  Boolean(s.shuffle_options),
+                  seed
+                );
+              }
+            }
+            if (Array.isArray(st.history) && st.history.length > 0) {
+              adaptiveSummary = summarizeAdaptiveHistory(st.history);
+            }
+          }
+
           return {
             id: String(s.id),
             title: s.title,
@@ -1439,9 +1479,24 @@ export const studentController = {
             passingScore: Number(s.passing_score ?? 70),
             shuffleQuestions: Boolean(s.shuffle_questions),
             shuffleOptions: Boolean(s.shuffle_options),
+            adaptiveMode: isAdaptive,
+            adaptiveQuestionLimit: adaptiveLimit,
+            adaptiveCurrentQuestion,
+            adaptiveProgress:
+              isAdaptive && d?.adaptiveState
+                ? {
+                    currentTier: d.adaptiveState.currentTier,
+                    answeredCount: d.adaptiveState.history?.length || 0,
+                    limit: d.adaptiveState.limit || adaptiveLimit,
+                    finished: Boolean(d.adaptiveState.finished),
+                  }
+                : null,
+            adaptiveSummary,
             reviewPolicy: s.review_policy || 'full_review',
             deadlineAt: s.deadline_at ? new Date(s.deadline_at).toISOString() : null,
-            questions: secQuestions,
+            // Anti-cheat: in Adaptive CAT mode, never leak the full question bank to the browser
+            questions: isAdaptive ? [] : secQuestions,
+            poolCount: secQuestions.length,
             draftStatus: d?.status || 'draft',
             startedAt: d?.startedAt || null,
             expiresAt: d?.expiresAt || null,
@@ -1517,16 +1572,55 @@ export const studentController = {
     const startedAt = new Date();
     const expiresAt = timeLimitMinutes > 0 ? new Date(startedAt.getTime() + timeLimitMinutes * 60_000) : null;
 
+    let adaptiveStateJson: string | null = null;
+    let firstAdaptiveQuestion: any = null;
+    let adaptiveProgress: any = null;
+
+    if (Boolean(sec.adaptive_mode)) {
+      const [secQs]: any = await pool.query(
+        'SELECT * FROM assessment_questions WHERE section_id = ? AND institution_id = ? ORDER BY question_order ASC, id ASC',
+        [sectionId, institutionId]
+      );
+      if (!Array.isArray(secQs) || secQs.length === 0) {
+        throw ApiError.badRequest('This adaptive exam section has no questions yet.');
+      }
+      const limit = Math.min(secQs.length, Math.max(1, Number(sec.adaptive_question_limit ?? 10)));
+      // Adaptive CAT always starts at Question 1 = Medium
+      const picked = pickNextAdaptiveQuestion(secQs, 'Medium', new Set<string>(), randomSeed);
+      const initState: AdaptiveSessionState = {
+        currentTier: picked ? difficultyToTier(picked.difficulty) : 'Medium',
+        currentQuestionId: picked ? String(picked.id) : null,
+        limit,
+        history: [],
+        finished: !picked,
+      };
+      adaptiveStateJson = JSON.stringify(initState);
+      if (picked) {
+        firstAdaptiveQuestion = sanitizeAdaptiveQuestion(
+          picked,
+          Boolean(sec.shuffle_options),
+          randomSeed
+        );
+      }
+      adaptiveProgress = {
+        currentTier: initState.currentTier,
+        answeredCount: 0,
+        limit: initState.limit,
+        finished: initState.finished,
+      };
+    }
+
     await pool.query(
-      `INSERT INTO student_exam_drafts (student_email, section_id, answers_json, status, started_at, expires_at, random_seed, institution_id)
-       VALUES (?, ?, '{}', 'draft', ?, ?, ?, ?)
+      `INSERT INTO student_exam_drafts (student_email, section_id, answers_json, adaptive_state_json, status, started_at, expires_at, random_seed, institution_id)
+       VALUES (?, ?, '{}', ?, 'draft', ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          answers_json = '{}',
+         adaptive_state_json = VALUES(adaptive_state_json),
          status = 'draft',
          started_at = VALUES(started_at),
          expires_at = VALUES(expires_at),
          random_seed = VALUES(random_seed)`,
-      [email, sectionId, startedAt, expiresAt, randomSeed, institutionId]
+      [email, sectionId, adaptiveStateJson, startedAt, expiresAt, randomSeed, institutionId]
     );
 
     res.json(
@@ -1538,8 +1632,158 @@ export const studentController = {
           expiresAt: expiresAt ? expiresAt.toISOString() : null,
           randomSeed,
           attemptsUsed: prevAttempts,
+          adaptiveMode: Boolean(sec.adaptive_mode),
+          currentQuestion: firstAdaptiveQuestion,
+          adaptiveProgress,
         },
         'Exam attempt started'
+      )
+    );
+  }),
+
+  answerAdaptiveQuestion: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const sectionId = Number(req.params.sectionId);
+    if (!Number.isFinite(sectionId) || sectionId <= 0) {
+      throw ApiError.badRequest('Invalid sectionId');
+    }
+    const questionId = String(req.body.questionId || '').trim();
+    const submittedAnswer = String(req.body.answer || '').trim();
+
+    const [secRows]: any = await pool.query(
+      "SELECT * FROM assessment_sections WHERE id = ? AND institution_id = ? AND status = 'Published' LIMIT 1",
+      [sectionId, institutionId]
+    );
+    if (secRows.length === 0) {
+      throw ApiError.notFound('Exam section not found or not published');
+    }
+    const sec = secRows[0];
+    if (!Boolean(sec.adaptive_mode)) {
+      throw ApiError.badRequest('This exam section is not configured for Adaptive CAT mode.');
+    }
+
+    const [draftRows]: any = await pool.query(
+      'SELECT * FROM student_exam_drafts WHERE institution_id = ? AND student_email = ? AND section_id = ? LIMIT 1',
+      [institutionId, email, sectionId]
+    );
+    if (draftRows.length === 0 || !draftRows[0].adaptive_state_json) {
+      throw ApiError.badRequest('No active adaptive attempt found. Please start the exam first.');
+    }
+    const draft = draftRows[0];
+    const state: AdaptiveSessionState = JSON.parse(draft.adaptive_state_json);
+    if (state.finished) {
+      throw ApiError.conflict('This adaptive exam attempt is already completed.');
+    }
+    if (String(state.currentQuestionId) !== questionId) {
+      throw ApiError.conflict('Question mismatch — adaptive exams do not allow backtracking or skipping.');
+    }
+
+    const [secQs]: any = await pool.query(
+      'SELECT * FROM assessment_questions WHERE section_id = ? AND institution_id = ? ORDER BY question_order ASC, id ASC',
+      [sectionId, institutionId]
+    );
+    const currentQ = secQs.find((q: any) => String(q.id) === questionId);
+    if (!currentQ) {
+      throw ApiError.notFound('Current adaptive question not found');
+    }
+
+    const expected = String(currentQ.correct_answer || '').trim().toLowerCase();
+    const isCorrect = Boolean(expected) && submittedAnswer.toLowerCase() === expected;
+    const prevTier = difficultyToTier(currentQ.difficulty);
+    const weight = tierToWeight(prevTier);
+    const nextTier = computeNextTier(prevTier, isCorrect);
+
+    state.history.push({
+      step: state.history.length + 1,
+      questionId,
+      tier: prevTier,
+      weight,
+      skillCategory: String(currentQ.skill_category || 'Grammar'),
+      correct: isCorrect,
+      answer: submittedAnswer,
+    });
+
+    const askedSet = new Set(state.history.map((h) => String(h.questionId)));
+    const seed = Number(draft.random_seed || sectionId * 9973);
+    const shouldFinish = state.history.length >= state.limit;
+    const nextQ = shouldFinish ? null : pickNextAdaptiveQuestion(secQs, nextTier, askedSet, seed);
+
+    let answersObj: Record<string, string> = {};
+    try {
+      if (draft.answers_json) answersObj = JSON.parse(draft.answers_json);
+    } catch {}
+    answersObj[questionId] = submittedAnswer;
+
+    if (!nextQ) {
+      state.finished = true;
+      state.currentQuestionId = null;
+      state.currentTier = nextTier;
+      const summary = summarizeAdaptiveHistory(state.history);
+      const nextAttempts = Number(draft.attempts_used || 0) + 1;
+      const passingScore = Number(sec.passing_score ?? 70);
+
+      await pool.query(
+        `UPDATE student_exam_drafts
+         SET answers_json = ?, adaptive_state_json = ?, status = 'submitted',
+             total_score = ?, skill_breakdown_json = ?, attempts_used = ?
+         WHERE id = ?`,
+        [
+          JSON.stringify(answersObj),
+          JSON.stringify(state),
+          summary.score100,
+          JSON.stringify(summary.skillBreakdown),
+          nextAttempts,
+          draft.id,
+        ]
+      );
+
+      // Sync to student_quiz_attempts so SMF MOELAS & Reports immediately reflect the adaptive score
+      await pool.query(
+        `INSERT INTO student_quiz_attempts (student_email, quiz_id, quiz_title, score, max_score, institution_id)
+         VALUES (?, ?, ?, ?, 100, ?)`,
+        [email, `ADAPT-${sectionId}`, `${sec.title} (Adaptive CAT)`, summary.score100, institutionId]
+      ).catch(() => {});
+
+      res.json(
+        ApiResponse.ok(
+          {
+            finished: true,
+            lastResult: { correct: isCorrect, previousTier: prevTier, nextTier },
+            totalScore: summary.score100,
+            passed: summary.score100 >= passingScore,
+            passingScore,
+            adaptiveSummary: summary,
+          },
+          'Adaptive exam completed'
+        )
+      );
+      return;
+    }
+
+    state.currentTier = difficultyToTier(nextQ.difficulty);
+    state.currentQuestionId = String(nextQ.id);
+
+    await pool.query(
+      `UPDATE student_exam_drafts
+       SET answers_json = ?, adaptive_state_json = ?
+       WHERE id = ?`,
+      [JSON.stringify(answersObj), JSON.stringify(state), draft.id]
+    );
+
+    res.json(
+      ApiResponse.ok(
+        {
+          finished: false,
+          lastResult: { correct: isCorrect, previousTier: prevTier, nextTier: state.currentTier },
+          nextQuestion: sanitizeAdaptiveQuestion(nextQ, Boolean(sec.shuffle_options), seed),
+          adaptiveProgress: {
+            currentTier: state.currentTier,
+            answeredCount: state.history.length,
+            limit: state.limit,
+            finished: false,
+          },
+        },
+        'Adaptive answer graded; next question delivered'
       )
     );
   }),
@@ -2092,5 +2336,152 @@ export const studentController = {
         'Discussion post created'
       )
     );
+  }),
+
+  getSmfRequirements: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const result = await smfEarlyWarningService.computeEarlyWarnings({
+      institutionId,
+      studentEmail: email,
+    });
+    const mine = result.items[0] || null;
+    res.json(
+      ApiResponse.ok(
+        {
+          profile: mine,
+          mandatoryFeedbackRequired: mine ? !mine.breakdown.mandatoryFeedbackDone : true,
+          liveProofRequired: mine
+            ? mine.breakdown.liveProofsVerified === 0 && mine.breakdown.liveProofsPending === 0
+            : true,
+          logbookRequired: mine ? mine.breakdown.logbooksSubmitted === 0 : true,
+        },
+        'Student SMF requirements retrieved'
+      )
+    );
+  }),
+
+  getLogbooks: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const rows = await smfEarlyWarningService.listLogbooks(email, institutionId);
+    res.json(ApiResponse.ok(rows, 'Student logbooks retrieved'));
+  }),
+
+  createLogbook: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const created = await smfEarlyWarningService.createLogbook({
+      studentEmail: email,
+      studentName: name,
+      classCode: req.body.classCode,
+      program: req.body.program,
+      sessionDate: req.body.sessionDate,
+      topic: req.body.topic,
+      reflection: req.body.reflection,
+      durationMinutes: req.body.durationMinutes,
+      institutionId,
+    });
+    res.status(201).json(ApiResponse.created(created, 'Logbook entry saved'));
+  }),
+
+  getLiveClassProofs: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const rows = await smfEarlyWarningService.listLiveClassProofs({
+      institutionId,
+      studentEmail: email,
+    });
+    res.json(ApiResponse.ok(rows, 'Student live class proofs retrieved'));
+  }),
+
+  createLiveClassProof: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const created = await smfEarlyWarningService.createLiveClassProof({
+      studentEmail: email,
+      studentName: name,
+      classCode: req.body.classCode,
+      className: req.body.className,
+      sessionDate: req.body.sessionDate,
+      proofType: req.body.proofType,
+      fileId: req.body.fileId,
+      proofUrl: req.body.proofUrl,
+      note: req.body.note,
+      institutionId,
+    });
+    res.status(201).json(ApiResponse.created(created, 'Live class attendance proof submitted'));
+  }),
+
+  getEtalksActivities: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const [activities, smf] = await Promise.all([
+      smfEarlyWarningService.listEtalksActivities(email, institutionId),
+      smfEarlyWarningService.computeEarlyWarnings({ institutionId, studentEmail: email }),
+    ]);
+    res.json(
+      ApiResponse.ok(
+        {
+          activities,
+          etalksCount: activities.length,
+          profile: smf.items[0] || null,
+        },
+        'E-Talks activities retrieved'
+      )
+    );
+  }),
+
+  recordEtalksActivity: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const activity = await smfEarlyWarningService.recordEtalksActivity({
+      studentEmail: email,
+      studentName: name,
+      sessionId: req.body.sessionId,
+      sessionTitle: req.body.sessionTitle,
+      actionType: req.body.actionType,
+      note: req.body.note,
+      institutionId,
+    });
+    const [activities, smf] = await Promise.all([
+      smfEarlyWarningService.listEtalksActivities(email, institutionId),
+      smfEarlyWarningService.computeEarlyWarnings({ institutionId, studentEmail: email }),
+    ]);
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          activity,
+          etalksCount: activities.length,
+          profile: smf.items[0] || null,
+        },
+        'E-Talks activity recorded'
+      )
+    );
+  }),
+
+  getCredentials: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const [reportData, issued] = await Promise.all([
+      reportCertificateService.buildLearnerReports({ institutionId, studentEmail: email }),
+      reportCertificateService.listIssuedDocuments({ institutionId, studentEmail: email }),
+    ]);
+    res.json(
+      ApiResponse.ok(
+        {
+          report: reportData.items[0] || null,
+          branding: reportData.branding,
+          issued,
+        },
+        'Student credentials and academic report retrieved'
+      )
+    );
+  }),
+
+  selfIssueCredential: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const documentType = req.body?.documentType === 'raport' ? 'raport' : 'certificate';
+    const issued = await reportCertificateService.issueDocument({
+      studentEmail: email,
+      documentType,
+      periodLabel: req.body?.periodLabel,
+      overrideEligibility: false,
+      issuedBy: `${name} (Self-Issued)`,
+      institutionId,
+    });
+    res.status(201).json(ApiResponse.created(issued, 'Official credential generated'));
   }),
 };

@@ -53,10 +53,18 @@ export interface CourseToast {
 
 function readPortalRole(): string {
   try {
+    if (typeof window !== 'undefined') {
+      const urlRole = new URLSearchParams(window.location.search).get('role');
+      if (urlRole && urlRole.trim()) return urlRole.trim().toLowerCase();
+    }
     const raw = localStorage.getItem('elingway_user');
-    if (!raw) return 'admin';
-    const parsed = JSON.parse(raw);
-    return String(parsed?.role || 'admin').toLowerCase();
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.role) return String(parsed.role).toLowerCase();
+    }
+    const demoRole = localStorage.getItem('elingway_demo_role');
+    if (demoRole) return demoRole.toLowerCase();
+    return 'admin';
   } catch {
     return 'admin';
   }

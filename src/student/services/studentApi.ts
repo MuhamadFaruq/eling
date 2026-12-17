@@ -185,6 +185,16 @@ export const studentApi = {
     return json;
   },
 
+  async answerAdaptiveQuestion(sectionId: string, questionId: string, answer: string) {
+    const res = await apiFetch(`${API_STUDENT}/exams/${sectionId}/adaptive-answer`, {
+      method: 'POST',
+      body: JSON.stringify({ questionId, answer }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to submit adaptive answer');
+    return json;
+  },
+
   async submitExam(sectionId: string, answers: Record<string, string>) {
     const res = await apiFetch(`${API_STUDENT}/exams/${sectionId}/submit`, {
       method: 'POST',
@@ -250,6 +260,59 @@ export const studentApi = {
     return await res.json();
   },
 
+  async getSmfRequirements() {
+    const res = await apiFetch(`${API_STUDENT}/smf-requirements`);
+    if (!res.ok) throw new Error('Failed to load SMF requirements');
+    return await res.json();
+  },
+
+  async getLogbooks() {
+    const res = await apiFetch(`${API_STUDENT}/logbooks`);
+    if (!res.ok) throw new Error('Failed to load logbooks');
+    return await res.json();
+  },
+
+  async createLogbook(payload: {
+    classCode?: string;
+    program?: string;
+    sessionDate: string;
+    topic: string;
+    reflection: string;
+    durationMinutes?: number;
+  }) {
+    const res = await apiFetch(`${API_STUDENT}/logbooks`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to save logbook');
+    return json;
+  },
+
+  async getLiveClassProofs() {
+    const res = await apiFetch(`${API_STUDENT}/live-proofs`);
+    if (!res.ok) throw new Error('Failed to load live class proofs');
+    return await res.json();
+  },
+
+  async createLiveClassProof(payload: {
+    classCode: string;
+    className?: string;
+    sessionDate: string;
+    proofType?: 'auto_join' | 'upload';
+    fileId?: number | null;
+    proofUrl?: string | null;
+    note?: string;
+  }) {
+    const res = await apiFetch(`${API_STUDENT}/live-proofs`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to submit live class proof');
+    return json;
+  },
+
   async getAttendance() {
     const res = await apiFetch(`${API_STUDENT}/attendance`);
     if (!res.ok) throw new Error('Failed to fetch attendance');
@@ -276,5 +339,45 @@ export const studentApi = {
     });
     if (!res.ok) throw new Error('Failed to post discussion');
     return await res.json();
+  },
+
+  async getEtalksActivity() {
+    const res = await apiFetch(`${API_STUDENT}/etalks/activity`);
+    if (!res.ok) throw new Error('Failed to fetch E-Talks activity');
+    return await res.json();
+  },
+
+  async recordEtalksActivity(payload: {
+    sessionId: string;
+    sessionTitle: string;
+    actionType: 'join' | 'register' | 'chat' | 'vote' | 'attend';
+    note?: string;
+  }) {
+    const res = await apiFetch(`${API_STUDENT}/etalks/activity`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to record E-Talks activity');
+    return json;
+  },
+
+  async getCredentials() {
+    const res = await apiFetch(`${API_STUDENT}/credentials`);
+    if (!res.ok) throw new Error('Failed to fetch student credentials');
+    return await res.json();
+  },
+
+  async selfIssueCredential(payload: {
+    documentType: 'certificate' | 'raport';
+    periodLabel?: string;
+  }) {
+    const res = await apiFetch(`${API_STUDENT}/credentials/self-issue`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to generate official document');
+    return json;
   },
 };

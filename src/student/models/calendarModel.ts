@@ -28,6 +28,10 @@ export interface CalendarEvent {
   status: 'upcoming' | 'completed' | 'overdue';
   actionUrl?: string;
   actionText?: string;
+  classCode?: string;
+  className?: string;
+  roomPlatform?: string;
+  meetingLink?: string;
 }
 
 export interface WeeklyTimeSlot {

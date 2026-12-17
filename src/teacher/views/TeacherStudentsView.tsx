@@ -9,6 +9,7 @@ import { NavItemKey } from '../../types';
 import { TeacherHeroBanner } from './components/TeacherHeroBanner';
 import { TeacherGroupsSection } from './components/TeacherGroupsSection';
 import { TeacherSkillProgress } from './components/TeacherSkillProgress';
+import { SmfEarlyWarningPanel } from '../../admin/views/components/smf/SmfEarlyWarningPanel';
 import { teacherApi } from '../services/teacherApi';
 
 interface StudentRosterItem {
@@ -300,6 +301,14 @@ export const TeacherStudentsView: React.FC<TeacherStudentsViewProps> = ({ onNavi
           </table>
         </div>
       </div>
+
+      {/* SMF Early Warning (DO Risk ≤ 2.0) & Live Class Proof Verification for Tutors */}
+      <SmfEarlyWarningPanel
+        onNotify={(msg) => {
+          setToastMessage(msg);
+          window.setTimeout(() => setToastMessage(null), 3200);
+        }}
+      />
 
       <TeacherSkillProgress />
     </div>

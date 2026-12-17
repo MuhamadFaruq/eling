@@ -1446,6 +1446,8 @@ export const superadminController = {
           passingScore: Number(s.passing_score ?? 70),
           shuffleQuestions: Boolean(s.shuffle_questions),
           shuffleOptions: Boolean(s.shuffle_options),
+          adaptiveMode: Boolean(s.adaptive_mode),
+          adaptiveQuestionLimit: Number(s.adaptive_question_limit ?? 10),
           reviewPolicy: s.review_policy || 'full_review',
           status: s.status || 'Published',
           questions: bySection.get(Number(s.id)) || [],
@@ -1467,14 +1469,16 @@ export const superadminController = {
       passingScore,
       shuffleQuestions,
       shuffleOptions,
+      adaptiveMode,
+      adaptiveQuestionLimit,
       reviewPolicy,
       status,
     } = req.body;
     const institutionId = req.user?.institutionId || 1;
     const [result]: any = await pool.query(
       `INSERT INTO assessment_sections
-       (assessment_id, title, section_order, navigation_mode, program_code, time_limit_minutes, max_attempts, passing_score, shuffle_questions, shuffle_options, review_policy, status, institution_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (assessment_id, title, section_order, navigation_mode, program_code, time_limit_minutes, max_attempts, passing_score, shuffle_questions, shuffle_options, adaptive_mode, adaptive_question_limit, review_policy, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         assessmentId || 0,
         title,
@@ -1486,6 +1490,8 @@ export const superadminController = {
         passingScore ?? 70,
         shuffleQuestions ? 1 : 0,
         shuffleOptions ? 1 : 0,
+        adaptiveMode ? 1 : 0,
+        adaptiveQuestionLimit ?? 10,
         reviewPolicy || 'full_review',
         status || 'Published',
         institutionId,
@@ -1505,6 +1511,8 @@ export const superadminController = {
           passingScore: Number(passingScore ?? 70),
           shuffleQuestions: Boolean(shuffleQuestions),
           shuffleOptions: Boolean(shuffleOptions),
+          adaptiveMode: Boolean(adaptiveMode),
+          adaptiveQuestionLimit: Number(adaptiveQuestionLimit ?? 10),
           reviewPolicy: reviewPolicy || 'full_review',
           status: status || 'Published',
           questions: [],
@@ -1528,15 +1536,31 @@ export const superadminController = {
       req.body.shuffleQuestions !== undefined ? (req.body.shuffleQuestions ? 1 : 0) : cur.shuffle_questions;
     const nextShuffleO =
       req.body.shuffleOptions !== undefined ? (req.body.shuffleOptions ? 1 : 0) : cur.shuffle_options;
+    const nextAdaptive =
+      req.body.adaptiveMode !== undefined ? (req.body.adaptiveMode ? 1 : 0) : (cur.adaptive_mode ?? 0);
+    const nextAdaptiveLimit =
+      req.body.adaptiveQuestionLimit ?? cur.adaptive_question_limit ?? 10;
     const nextReview = req.body.reviewPolicy ?? cur.review_policy ?? 'full_review';
     const nextNav = req.body.navigationMode ?? cur.navigation_mode ?? 'flexible';
     const nextStatus = req.body.status ?? cur.status ?? 'Published';
 
     await pool.query(
       `UPDATE assessment_sections
-       SET time_limit_minutes = ?, max_attempts = ?, passing_score = ?, shuffle_questions = ?, shuffle_options = ?, review_policy = ?, navigation_mode = ?, status = ?
+       SET time_limit_minutes = ?, max_attempts = ?, passing_score = ?, shuffle_questions = ?, shuffle_options = ?, adaptive_mode = ?, adaptive_question_limit = ?, review_policy = ?, navigation_mode = ?, status = ?
        WHERE id = ?`,
-      [nextTime, nextAttempts, nextPassing, nextShuffleQ, nextShuffleO, nextReview, nextNav, nextStatus, id]
+      [
+        nextTime,
+        nextAttempts,
+        nextPassing,
+        nextShuffleQ,
+        nextShuffleO,
+        nextAdaptive,
+        nextAdaptiveLimit,
+        nextReview,
+        nextNav,
+        nextStatus,
+        id,
+      ]
     );
 
     res.json(
@@ -1548,6 +1572,8 @@ export const superadminController = {
           passingScore: Number(nextPassing),
           shuffleQuestions: Boolean(nextShuffleQ),
           shuffleOptions: Boolean(nextShuffleO),
+          adaptiveMode: Boolean(nextAdaptive),
+          adaptiveQuestionLimit: Number(nextAdaptiveLimit),
           reviewPolicy: nextReview,
           navigationMode: nextNav,
           status: nextStatus,

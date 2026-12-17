@@ -5,6 +5,7 @@ import { FloatingBottomNav } from './components/FloatingBottomNav';
 import { LoginModal, AuthUserProfile } from './components/LoginModal';
 import { LogoutConfirmModal } from './components/LogoutConfirmModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { PublicVerifyModal } from './components/PublicVerifyModal';
 import {
   AdminWelcomeModal,
   hasSeenAdminWelcome,
@@ -1124,11 +1125,29 @@ function AppShell() {
 }
 
 export default function App() {
+  const [verifyCode, setVerifyCode] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const code = new URLSearchParams(window.location.search).get('verify');
+    return code && code.trim() ? code.trim() : null;
+  });
+
+  const handleCloseVerify = () => {
+    setVerifyCode(null);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('verify');
+      window.history.replaceState({}, '', url.toString());
+    }
+  };
+
   return (
     <ErrorBoundary>
       <ToastProvider>
         <SuperadminProvider>
           <AppShell />
+          {verifyCode && (
+            <PublicVerifyModal code={verifyCode} onClose={handleCloseVerify} />
+          )}
         </SuperadminProvider>
       </ToastProvider>
     </ErrorBoundary>

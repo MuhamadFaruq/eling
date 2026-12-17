@@ -5350,4 +5350,73 @@ describe('Elingways Enterprise API & Security Suite', () => {
       );
     }
   });
+
+  it('73. SMF Early Warning Engine: student logbook, live class proof verification, and DO risk calculation (0-5 scale)', async () => {
+    const superAuth = { Authorization: `Bearer ${superadminToken}`, 'X-Enforce-RBAC': 'true' };
+    const studentAuth = { Authorization: `Bearer ${studentToken}`, 'X-Enforce-RBAC': 'true' };
+    let logbookId: number | null = null;
+    let proofId: number | null = null;
+
+    try {
+      // 1. Student creates a logbook entry
+      const lbRes = await api(
+        'POST',
+        '/api/student/logbooks',
+        {
+          classCode: 'SHINE-01',
+          program: 'SHINE Program',
+          sessionDate: '2026-12-17',
+          topic: 'Listening & Vocabulary Reflection',
+          reflection: 'Practiced academic listening strategies and reviewed 20 new vocabulary items.',
+          durationMinutes: 45,
+        },
+        studentAuth
+      );
+      assert.equal(lbRes.status, 201);
+      logbookId = Number(lbRes.json?.data?.id);
+      assert.ok(logbookId > 0);
+
+      // 2. Student submits live class attendance proof
+      const proofRes = await api(
+        'POST',
+        '/api/student/live-proofs',
+        {
+          classCode: 'SHINE-01',
+          className: 'SHINE Speaking A',
+          sessionDate: '2026-12-17',
+          proofType: 'upload',
+          proofUrl: '/image/sample-live-proof.png',
+          note: 'Attended full Zoom session',
+        },
+        studentAuth
+      );
+      assert.equal(proofRes.status, 201);
+      proofId = Number(proofRes.json?.data?.id);
+      assert.equal(proofRes.json?.data?.status, 'Pending');
+
+      // 3. Superadmin/staff verifies the live class proof
+      const verifyRes = await api(
+        'PATCH',
+        `/api/admin/smf/live-proofs/${proofId}/verify`,
+        { status: 'Verified', note: 'Confirmed present in Zoom roster' },
+        superAuth
+      );
+      assert.equal(verifyRes.status, 200);
+      assert.equal(verifyRes.json?.data?.status, 'Verified');
+
+      // 4. Early warning endpoint computes 0-5 MOELAS/FUSPOEL/OSEL-OSE scores
+      const ewRes = await api('GET', '/api/admin/smf/early-warning', undefined, superAuth);
+      assert.equal(ewRes.status, 200);
+      assert.ok(typeof ewRes.json?.data?.summary?.doWarning === 'number');
+      assert.ok(Array.isArray(ewRes.json?.data?.items));
+
+      // 5. Student requirements endpoint returns live SMF profile
+      const reqRes = await api('GET', '/api/student/smf-requirements', undefined, studentAuth);
+      assert.equal(reqRes.status, 200);
+      assert.ok(typeof reqRes.json?.data?.mandatoryFeedbackRequired === 'boolean');
+    } finally {
+      if (logbookId) await pool.query('DELETE FROM student_logbooks WHERE id = ?', [logbookId]);
+      if (proofId) await pool.query('DELETE FROM live_class_proofs WHERE id = ?', [proofId]);
+    }
+  });
 });

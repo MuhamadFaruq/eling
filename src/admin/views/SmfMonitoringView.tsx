@@ -7,6 +7,7 @@ import { SmfFilterBar } from './components/smf/SmfFilterBar';
 import { SmfStats } from './components/smf/SmfStats';
 import { SmfTabs } from './components/smf/SmfTabs';
 import { SmfFrameworkCard } from './components/smf/SmfFrameworkCard';
+import { SmfEarlyWarningPanel } from './components/smf/SmfEarlyWarningPanel';
 import { SmfDimensionsOverview } from './components/smf/SmfDimensionsOverview';
 import { MonitoringByPhaseCard } from './components/smf/MonitoringByPhaseCard';
 import { SmfRightSidebar } from './components/smf/SmfRightSidebar';
@@ -162,6 +163,14 @@ export const SmfMonitoringView: React.FC = () => {
           {/* 5. Sub-Tab Content */}
           {activeTab === 'monitoring-overview' && (
             <div className="space-y-4">
+              {/* Live Early Warning DO Risk Prediction (MOELAS, FUSPOEL, OSEL-OSE) + Live Proof Verification */}
+              <SmfEarlyWarningPanel
+                onNotify={showToast}
+                onCreateIntervention={(title, targetGroup, phase) => {
+                  addIntervention(title, targetGroup, phase);
+                }}
+              />
+
               {/* The SMF Framework (5 Pillars + 4 Phases) */}
               <SmfFrameworkCard
                 pillars={pillars}

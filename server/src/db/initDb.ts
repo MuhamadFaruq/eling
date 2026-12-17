@@ -1155,6 +1155,9 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'assessment_sections', 'passing_score', 'INT NOT NULL DEFAULT 70');
     await ensureColumn(conn, 'assessment_sections', 'shuffle_questions', 'TINYINT(1) NOT NULL DEFAULT 0');
     await ensureColumn(conn, 'assessment_sections', 'shuffle_options', 'TINYINT(1) NOT NULL DEFAULT 0');
+    await ensureColumn(conn, 'assessment_sections', 'adaptive_mode', 'TINYINT(1) NOT NULL DEFAULT 0');
+    await ensureColumn(conn, 'assessment_sections', 'adaptive_question_limit', 'INT NOT NULL DEFAULT 10');
+    await ensureColumn(conn, 'student_exam_drafts', 'adaptive_state_json', 'LONGTEXT NULL');
     await ensureColumn(
       conn,
       'assessment_sections',
@@ -1245,6 +1248,10 @@ export async function initializeDatabase() {
     await ensureColumn(conn, 'recent_activities', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'institution_profile', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'institution_profile', 'portal_preferences', 'TEXT NULL');
+    await ensureColumn(conn, 'institution_profile', 'director_name', "VARCHAR(255) DEFAULT 'Dr. Academic Director'");
+    await ensureColumn(conn, 'institution_profile', 'director_title', "VARCHAR(255) DEFAULT 'Head of Language Center'");
+    await ensureColumn(conn, 'institution_profile', 'elingway_signatory_name', "VARCHAR(255) DEFAULT 'Elingway Academic Board'");
+    await ensureColumn(conn, 'institution_profile', 'elingway_signatory_title', "VARCHAR(255) DEFAULT 'Director of Digital English Village'");
     await ensureColumn(conn, 'smf_metrics', 'institution_id', 'INT NOT NULL DEFAULT 1');
     await ensureColumn(conn, 'smf_dimensions', 'institution_id', 'INT NOT NULL DEFAULT 1');
 
@@ -1260,6 +1267,94 @@ export async function initializeDatabase() {
         reflection_note TEXT DEFAULT NULL,
         institution_id INT NOT NULL DEFAULT 1,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB;
+    `);
+
+    // Student Logbooks (FUSPOEL discipline & reflection tracking)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_logbooks (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255) NOT NULL,
+        class_code VARCHAR(80) NOT NULL DEFAULT '',
+        program VARCHAR(120) NOT NULL DEFAULT '',
+        session_date VARCHAR(20) NOT NULL,
+        topic VARCHAR(255) NOT NULL,
+        reflection TEXT NOT NULL,
+        duration_minutes INT NOT NULL DEFAULT 30,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_logbook_student (institution_id, student_email)
+      ) ENGINE=InnoDB;
+    `);
+
+    // Live Class Attendance Proofs (OSEL-OSE / live session proof)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS live_class_proofs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255) NOT NULL,
+        class_code VARCHAR(80) NOT NULL,
+        class_name VARCHAR(255) NOT NULL DEFAULT '',
+        session_date VARCHAR(20) NOT NULL,
+        proof_type ENUM('auto_join', 'upload') NOT NULL DEFAULT 'upload',
+        file_id INT NULL,
+        proof_url VARCHAR(500) NULL,
+        note VARCHAR(500) NULL,
+        status ENUM('Pending', 'Verified', 'Rejected') NOT NULL DEFAULT 'Pending',
+        verified_by VARCHAR(255) NULL,
+        verified_at TIMESTAMP NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_liveproof_student (institution_id, student_email),
+        INDEX idx_liveproof_status (institution_id, status)
+      ) ENGINE=InnoDB;
+    `);
+
+    // E-Talks Student Activity Log (feeds OSEL-OSE engagement score)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_etalks_activities (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255) NOT NULL DEFAULT '',
+        session_id VARCHAR(100) NOT NULL,
+        session_title VARCHAR(255) NOT NULL,
+        action_type ENUM('join', 'register', 'chat', 'vote', 'attend') NOT NULL,
+        note VARCHAR(500) NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_etalks_student (institution_id, student_email)
+      ) ENGINE=InnoDB;
+    `);
+
+    // Official Issued Certificates & Academic Raports (Immutable Dual-Brand Snapshot)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS issued_certificates (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        certificate_no VARCHAR(100) NOT NULL UNIQUE,
+        verification_code VARCHAR(64) NOT NULL UNIQUE,
+        document_type ENUM('certificate', 'raport') NOT NULL DEFAULT 'certificate',
+        student_email VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255) NOT NULL,
+        student_code VARCHAR(80) NOT NULL DEFAULT '',
+        program VARCHAR(120) NOT NULL DEFAULT '',
+        class_name VARCHAR(160) NOT NULL DEFAULT '',
+        institution_id INT NOT NULL DEFAULT 1,
+        institution_name VARCHAR(255) NOT NULL DEFAULT '',
+        institution_logo_url VARCHAR(500) NULL,
+        overall_score DECIMAL(5,2) NOT NULL DEFAULT 0,
+        smf_score DECIMAL(4,2) NOT NULL DEFAULT 0,
+        grade_letter VARCHAR(10) NOT NULL DEFAULT 'B',
+        cefr_level VARCHAR(20) NOT NULL DEFAULT 'B1',
+        toefl_estimate INT NULL,
+        period_label VARCHAR(120) NOT NULL DEFAULT '',
+        snapshot_json LONGTEXT NOT NULL,
+        status ENUM('Issued', 'Revoked') NOT NULL DEFAULT 'Issued',
+        issued_by VARCHAR(255) NOT NULL DEFAULT 'System',
+        revoked_reason VARCHAR(500) NULL,
+        issued_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_cert_student (institution_id, student_email),
+        INDEX idx_cert_status (institution_id, status)
       ) ENGINE=InnoDB;
     `);
     const allowDemoSeed = !(process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true');

@@ -21,9 +21,23 @@ interface ExamQuestion {
   questionType: string;
   skillCategory: string;
   difficulty: string;
+  adaptiveTier?: 'Low' | 'Medium' | 'High';
   weight: number;
   prompt: string;
   options: string[];
+}
+
+interface AdaptiveSummary {
+  tiers: {
+    Low: { asked: number; correct: number };
+    Medium: { asked: number; correct: number };
+    High: { asked: number; correct: number };
+  };
+  weightedEarned: number;
+  weightedPossible: number;
+  score100: number;
+  abilityLevel: string;
+  path: { step: number; tier: 'Low' | 'Medium' | 'High'; correct: boolean; weight: number }[];
 }
 
 interface ExamSection {
@@ -37,6 +51,17 @@ interface ExamSection {
   passingScore?: number;
   shuffleQuestions?: boolean;
   shuffleOptions?: boolean;
+  adaptiveMode?: boolean;
+  adaptiveQuestionLimit?: number;
+  adaptiveCurrentQuestion?: ExamQuestion | null;
+  adaptiveProgress?: {
+    currentTier: 'Low' | 'Medium' | 'High';
+    answeredCount: number;
+    limit: number;
+    finished: boolean;
+  } | null;
+  adaptiveSummary?: AdaptiveSummary | null;
+  poolCount?: number;
   reviewPolicy?: 'full_review' | 'score_only' | 'after_deadline';
   questions: ExamQuestion[];
   draftStatus: 'draft' | 'submitted' | 'needs_grading' | 'graded';
@@ -72,6 +97,9 @@ export const InteractiveExamRunner: React.FC<InteractiveExamRunnerProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [starting, setStarting] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [adaptiveAnswer, setAdaptiveAnswer] = useState('');
+  const [adaptiveFeedback, setAdaptiveFeedback] = useState<string | null>(null);
+  const [adaptiveSubmitting, setAdaptiveSubmitting] = useState(false);
   const autoSubmittedRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
 
@@ -113,11 +141,12 @@ export const InteractiveExamRunner: React.FC<InteractiveExamRunnerProps> = ({
         activeSection.draftStatus === 'graded')
   );
 
+  const isAdaptiveMode = Boolean(activeSection?.adaptiveMode);
   const needsStart = Boolean(
     activeSection &&
       !isCompleted &&
       !activeSection.startedAt &&
-      Number(activeSection.timeLimitMinutes ?? 0) > 0
+      (isAdaptiveMode || Number(activeSection.timeLimitMinutes ?? 0) > 0)
   );
 
   const canRetake = Boolean(
@@ -235,16 +264,56 @@ export const InteractiveExamRunner: React.FC<InteractiveExamRunnerProps> = ({
     try {
       await studentApi.startExam(activeSection.id);
       setAnswers({});
+      setAdaptiveAnswer('');
+      setAdaptiveFeedback(null);
       setCurrentIdx(0);
       setReviewMode(false);
       dirtyRef.current = false;
-      setSaveBanner('Exam attempt started. Timer is running.');
+      setSaveBanner(
+        activeSection.adaptiveMode
+          ? 'Adaptive CAT dimulai dari level Medium.'
+          : 'Exam attempt started. Timer is running.'
+      );
       window.setTimeout(() => setSaveBanner(null), 2500);
       load(activeSection.id);
     } catch (err: any) {
       setErrorBanner(err?.message || 'Unable to start exam attempt.');
     } finally {
       setStarting(false);
+    }
+  };
+
+  const handleSubmitAdaptiveAnswer = async () => {
+    if (!activeSection?.adaptiveCurrentQuestion || !adaptiveAnswer.trim() || adaptiveSubmitting) return;
+    setAdaptiveSubmitting(true);
+    setErrorBanner(null);
+    try {
+      const res = await studentApi.answerAdaptiveQuestion(
+        activeSection.id,
+        activeSection.adaptiveCurrentQuestion.id,
+        adaptiveAnswer.trim()
+      );
+      if (res?.success && res.data) {
+        const last = res.data.lastResult;
+        setAdaptiveAnswer('');
+        if (res.data.finished) {
+          setAdaptiveFeedback(
+            `Adaptive CAT selesai! Skor Akhir: ${res.data.totalScore}/100 (${res.data.adaptiveSummary?.abilityLevel || ''})`
+          );
+          setSaveBanner(`Adaptive CAT selesai! Skor: ${res.data.totalScore}/100`);
+        } else if (last) {
+          setAdaptiveFeedback(
+            last.correct
+              ? `Jawaban benar (${last.previousTier}) -> lanjut ke bobot ${last.nextTier}`
+              : `Jawaban kurang tepat (${last.previousTier}) -> disesuaikan ke bobot ${last.nextTier}`
+          );
+        }
+        load(activeSection.id);
+      }
+    } catch (err: any) {
+      setErrorBanner(err?.message || 'Gagal mengirim jawaban adaptif.');
+    } finally {
+      setAdaptiveSubmitting(false);
     }
   };
 
@@ -291,7 +360,11 @@ export const InteractiveExamRunner: React.FC<InteractiveExamRunnerProps> = ({
               <span>{formatSeconds(remainingSeconds)}</span>
             </span>
           )}
-          {activeSection.shuffleQuestions ? (
+          {activeSection.adaptiveMode ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-violet-50 text-violet-700 text-[11px] font-bold border border-violet-200">
+              <span>Adaptive CAT (Low / Med / High)</span>
+            </span>
+          ) : activeSection.shuffleQuestions ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 text-[11px] font-bold border border-purple-200">
               <Shuffle className="w-3 h-3 text-purple-600" />
               <span>Soal Diacak</span>
@@ -352,8 +425,10 @@ export const InteractiveExamRunner: React.FC<InteractiveExamRunnerProps> = ({
         })}
       </div>
 
-      {questions.length === 0 ? (
+      {!isAdaptiveMode && questions.length === 0 ? (
         <p className="text-xs text-slate-400 py-4 text-center">No questions in this section yet.</p>
+      ) : isAdaptiveMode && (activeSection.poolCount ?? 0) === 0 ? (
+        <p className="text-xs text-slate-400 py-4 text-center">No questions in this adaptive bank yet.</p>
       ) : isCompleted ? (
         <div
           className={`p-4 rounded-xl border space-y-2.5 ${
@@ -386,6 +461,42 @@ export const InteractiveExamRunner: React.FC<InteractiveExamRunnerProps> = ({
                 : `NOT PASSED (Min ${activeSection.passingScore ?? 70})`}
             </span>
           </div>
+          {activeSection.adaptiveMode && activeSection.adaptiveSummary && (
+            <div className="rounded-xl bg-white/90 border border-violet-200/80 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-violet-900">
+                  Adaptive CAT Breakdown · {activeSection.adaptiveSummary.abilityLevel}
+                </span>
+                <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                  Weighted Points: {activeSection.adaptiveSummary.weightedEarned} /{' '}
+                  {activeSection.adaptiveSummary.weightedPossible}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center text-[11px] tabular-nums">
+                <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-2">
+                  <p className="font-bold text-slate-700">Low (10 pts)</p>
+                  <p className="text-slate-600 mt-0.5">
+                    {activeSection.adaptiveSummary.tiers.Low.correct}/
+                    {activeSection.adaptiveSummary.tiers.Low.asked} benar
+                  </p>
+                </div>
+                <div className="rounded-lg bg-amber-50/70 border border-amber-200/80 p-2">
+                  <p className="font-bold text-amber-800">Medium (20 pts)</p>
+                  <p className="text-amber-700 mt-0.5">
+                    {activeSection.adaptiveSummary.tiers.Medium.correct}/
+                    {activeSection.adaptiveSummary.tiers.Medium.asked} benar
+                  </p>
+                </div>
+                <div className="rounded-lg bg-violet-50/80 border border-violet-200/80 p-2">
+                  <p className="font-bold text-violet-800">High (30 pts)</p>
+                  <p className="text-violet-700 mt-0.5">
+                    {activeSection.adaptiveSummary.tiers.High.correct}/
+                    {activeSection.adaptiveSummary.tiers.High.asked} benar
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-slate-600">
               Attempts: {activeSection.attemptsUsed ?? 1}/{activeSection.maxAttempts || '∞'} · Policy:{' '}
@@ -427,8 +538,98 @@ export const InteractiveExamRunner: React.FC<InteractiveExamRunnerProps> = ({
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs cursor-pointer disabled:opacity-60"
           >
             <Play className="w-3.5 h-3.5" />
-            <span>{starting ? 'Memulai Ujian...' : 'Mulai Ujian (Start Attempt)'}</span>
+            <span>
+              {starting
+                ? 'Memulai Ujian...'
+                : isAdaptiveMode
+                  ? 'Mulai Adaptive CAT (Start di Medium)'
+                  : 'Mulai Ujian (Start Attempt)'}
+            </span>
           </button>
+        </div>
+      ) : isAdaptiveMode && activeSection.adaptiveCurrentQuestion ? (
+        <div className="p-4 sm:p-5 rounded-2xl border border-violet-200/80 bg-violet-50/20 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold tabular-nums">
+                Soal {(activeSection.adaptiveProgress?.answeredCount ?? 0) + 1} /{' '}
+                {activeSection.adaptiveProgress?.limit ?? activeSection.adaptiveQuestionLimit ?? 10}
+              </span>
+              <span
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
+                  activeSection.adaptiveCurrentQuestion.adaptiveTier === 'High'
+                    ? 'bg-violet-100 text-violet-800 border-violet-300'
+                    : activeSection.adaptiveCurrentQuestion.adaptiveTier === 'Low'
+                      ? 'bg-slate-100 text-slate-700 border-slate-300'
+                      : 'bg-amber-100 text-amber-800 border-amber-300'
+                }`}
+              >
+                Bobot: {activeSection.adaptiveCurrentQuestion.adaptiveTier || 'Medium'} (
+                {activeSection.adaptiveCurrentQuestion.weight} pts)
+              </span>
+              <span className="text-[11px] font-semibold text-slate-500">
+                {activeSection.adaptiveCurrentQuestion.skillCategory}
+              </span>
+            </div>
+            <span className="text-[11px] font-medium text-slate-500">
+              Mode Adaptif · Tanpa Backtracking
+            </span>
+          </div>
+
+          {adaptiveFeedback && (
+            <div className="rounded-xl bg-white border border-violet-200 px-3 py-2 text-xs font-semibold text-violet-800">
+              {adaptiveFeedback}
+            </div>
+          )}
+
+          <p className="text-sm font-bold text-slate-900 leading-relaxed">
+            {activeSection.adaptiveCurrentQuestion.prompt}
+          </p>
+
+          {activeSection.adaptiveCurrentQuestion.options.length > 0 ? (
+            <div className="space-y-2">
+              {activeSection.adaptiveCurrentQuestion.options.map((opt, idx) => {
+                const selected = adaptiveAnswer === opt;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setAdaptiveAnswer(opt)}
+                    className={`w-full text-left p-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                      selected
+                        ? 'bg-violet-600 text-white border-violet-600 shadow-xs'
+                        : 'bg-white text-slate-800 border-slate-200 hover:border-violet-300 hover:bg-violet-50/40'
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <textarea
+              rows={3}
+              value={adaptiveAnswer}
+              onChange={(e) => setAdaptiveAnswer(e.target.value)}
+              placeholder="Ketik jawaban Anda di sini..."
+              className="w-full p-3 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-violet-500/20"
+            />
+          )}
+
+          <div className="flex items-center justify-between pt-2 border-t border-slate-200/70">
+            <p className="text-[11px] text-slate-500">
+              Jawaban akan langsung dikunci untuk menentukan bobot soal berikutnya.
+            </p>
+            <button
+              type="button"
+              disabled={!adaptiveAnswer.trim() || adaptiveSubmitting}
+              onClick={() => void handleSubmitAdaptiveAnswer()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{adaptiveSubmitting ? 'Menilai...' : 'Kunci & Soal Berikutnya'}</span>
+            </button>
+          </div>
         </div>
       ) : reviewMode ? (
         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">

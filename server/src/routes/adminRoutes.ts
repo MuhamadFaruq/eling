@@ -1,4 +1,10 @@
 import { Router } from 'express';
+import {
+  verifyLiveClassProofSchema,
+  issueCertificateSchema,
+  revokeCertificateSchema,
+  updateCertificateBrandingSchema,
+} from '../validators/lmsValidators.ts';
 import { adminController } from '../controllers/adminController.ts';
 import { optionalAuth, guardRoles } from '../middlewares/auth.ts';
 import { validate } from '../middlewares/validate.ts';
@@ -105,10 +111,18 @@ router.delete('/feedbacks/:id', adminGuard, adminController.deleteFeedback);
 // 8. SMF Monitoring (Shared read access for staff/tutors; live MOELAS/FUSPOEL/OSEL-OSE aggregator)
 router.get('/smf', staffGuard, adminController.getSmfMonitoring);
 router.get('/smf/live', staffGuard, adminController.getSmfLive);
+router.get('/smf/early-warning', staffGuard, adminController.getSmfEarlyWarning);
+router.get('/smf/live-proofs', staffGuard, adminController.getLiveClassProofs);
+router.patch('/smf/live-proofs/:id/verify', staffGuard, validate({ body: verifyLiveClassProofSchema }), adminController.verifyLiveClassProof);
 router.post('/smf/interventions', adminGuard, validate({ body: createSmfInterventionSchema }), adminController.createSmfIntervention);
 
 // 9. Reports, academic calendar, and Zoom schedules
 router.get('/reports', adminGuard, adminController.getReports);
+router.get('/reports/learners', adminGuard, adminController.getLearnerReports);
+router.get('/reports/certificates', adminGuard, adminController.listIssuedCertificates);
+router.post('/reports/certificates/issue', adminGuard, validate({ body: issueCertificateSchema }), adminController.issueCertificate);
+router.patch('/reports/certificates/:id/revoke', adminGuard, validate({ body: revokeCertificateSchema }), adminController.revokeCertificate);
+router.put('/reports/branding', adminGuard, validate({ body: updateCertificateBrandingSchema }), adminController.updateCertificateBranding);
 router.get('/grade-reports', adminGuard, adminController.getGradeReports);
 router.get('/grade-reports/export', adminGuard, adminController.exportGradeReports);
 router.get('/analytics-summary', adminGuard, adminController.getAnalyticsSummary);

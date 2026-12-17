@@ -319,9 +319,16 @@ export const CourseContentView: React.FC = () => {
             categories={categories}
             recentUploads={recentUploads}
             selectedCategory={selectedCategory}
+            canManageCourses={isSuperadmin}
             onSelectCategory={toggleCategoryFilter}
             onOpenCreateCourse={() => {
-              if (isSuperadmin) setIsCreateModalOpen(true);
+              if (isSuperadmin) {
+                setIsCreateModalOpen(true);
+              } else {
+                window.alert(
+                  'Pembuatan Course Master hanya tersedia untuk Superadmin. Admin Institusi dapat mengunggah materi atau menggunakan course yang sudah dipublikasikan.'
+                );
+              }
             }}
             onOpenUploadMaterial={() => setIsUploadModalOpen(true)}
             onSwitchTab={setActiveTab}

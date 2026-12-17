@@ -21,6 +21,7 @@ interface CourseContentRightSidebarProps {
   categories: ContentCategoryItem[];
   recentUploads: RecentUploadItem[];
   selectedCategory: string | null;
+  canManageCourses?: boolean;
   onSelectCategory: (categoryName: string) => void;
   onOpenCreateCourse: () => void;
   onOpenUploadMaterial: () => void;
@@ -31,6 +32,7 @@ export const CourseContentRightSidebar: React.FC<CourseContentRightSidebarProps>
   categories,
   recentUploads,
   selectedCategory,
+  canManageCourses = true,
   onSelectCategory,
   onOpenCreateCourse,
   onOpenUploadMaterial,
@@ -70,10 +72,26 @@ export const CourseContentRightSidebar: React.FC<CourseContentRightSidebarProps>
           <button
             type="button"
             onClick={onOpenCreateCourse}
-            className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#E3F5EC] hover:bg-[#D1EFE0] text-[#117A4B] text-xs font-bold transition-colors cursor-pointer"
+            title={
+              canManageCourses
+                ? 'Create a new course'
+                : 'Course master dikelola oleh Superadmin'
+            }
+            className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              canManageCourses
+                ? 'bg-[#E3F5EC] hover:bg-[#D1EFE0] text-[#117A4B]'
+                : 'bg-slate-100 hover:bg-slate-200/70 text-slate-500'
+            }`}
           >
-            <PlusCircle className="w-4 h-4 shrink-0" />
-            <span>Create New Course</span>
+            <span className="flex items-center gap-2.5">
+              <PlusCircle className="w-4 h-4 shrink-0" />
+              <span>Create New Course</span>
+            </span>
+            {!canManageCourses && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-slate-500 border border-slate-200">
+                Superadmin
+              </span>
+            )}
           </button>
 
           <button

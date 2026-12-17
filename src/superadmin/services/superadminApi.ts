@@ -420,6 +420,8 @@ export const superadminApi = {
     passingScore?: number;
     shuffleQuestions?: boolean;
     shuffleOptions?: boolean;
+    adaptiveMode?: boolean;
+    adaptiveQuestionLimit?: number;
     reviewPolicy?: 'full_review' | 'score_only' | 'after_deadline';
     status?: 'Published' | 'Draft' | 'Archived';
   }) {
@@ -439,6 +441,8 @@ export const superadminApi = {
       passingScore?: number;
       shuffleQuestions?: boolean;
       shuffleOptions?: boolean;
+      adaptiveMode?: boolean;
+      adaptiveQuestionLimit?: number;
       reviewPolicy?: 'full_review' | 'score_only' | 'after_deadline';
       navigationMode?: 'sequential' | 'flexible';
       status?: 'Published' | 'Draft' | 'Archived';

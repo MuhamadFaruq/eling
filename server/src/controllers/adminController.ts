@@ -19,6 +19,8 @@ import { classService } from '../services/classService.ts';
 import { courseService } from '../services/courseService.ts';
 import { announcementService } from '../services/announcementService.ts';
 import { buildAnalyticsSummary, buildGradeReport, gradeReportToCsv } from '../services/gradeReportService.ts';
+import { smfEarlyWarningService } from '../services/smfEarlyWarningService.ts';
+import { reportCertificateService } from '../services/reportCertificateService.ts';
 import { invalidateTokenVersionCache } from '../middlewares/auth.ts';
 
 function resolveInstitutionId(req: Request): number {
@@ -1713,6 +1715,66 @@ export const adminController = {
   }),
 
   // --- 8. SMF MONITORING ---
+  getSmfEarlyWarning: asyncHandler(async (req: Request, res: Response) => {
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const explicitInst = Number(req.query.institutionId);
+    const scopedInst = isSuperadmin
+      ? Number.isFinite(explicitInst) && explicitInst > 0
+        ? explicitInst
+        : undefined
+      : resolveInstitutionId(req);
+    const riskFilter = typeof req.query.risk === 'string' ? req.query.risk.trim() : undefined;
+    const data = await smfEarlyWarningService.computeEarlyWarnings({
+      institutionId: scopedInst,
+      riskFilter,
+    });
+    res.json(ApiResponse.ok(data, 'SMF early warning risk scores computed'));
+  }),
+
+  getLiveClassProofs: asyncHandler(async (req: Request, res: Response) => {
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const explicitInst = Number(req.query.institutionId);
+    const scopedInst = isSuperadmin
+      ? Number.isFinite(explicitInst) && explicitInst > 0
+        ? explicitInst
+        : undefined
+      : resolveInstitutionId(req);
+    const status = typeof req.query.status === 'string' ? req.query.status.trim() : undefined;
+    const rows = await smfEarlyWarningService.listLiveClassProofs({
+      institutionId: scopedInst,
+      status,
+    });
+    res.json(ApiResponse.ok(rows, 'Live class attendance proofs retrieved'));
+  }),
+
+  verifyLiveClassProof: asyncHandler(async (req: Request, res: Response) => {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      throw ApiError.badRequest('Invalid proof ID');
+    }
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const scopedInst = isSuperadmin ? undefined : resolveInstitutionId(req);
+    const verifier = req.user?.name || 'Admin';
+    const { status, note } = req.body;
+    const updated = await smfEarlyWarningService.verifyLiveClassProof(
+      id,
+      status,
+      verifier,
+      note,
+      scopedInst
+    );
+    await auditService.record({
+      userId: req.user?.id,
+      userName: verifier,
+      userRole: req.user?.role || 'admin',
+      action: 'UPDATE',
+      resource: 'LIVE_CLASS_PROOF',
+      details: `${status} live class proof #${id} for ${updated.studentEmail}`,
+      institutionId: scopedInst || 1,
+    });
+    res.json(ApiResponse.ok(updated, `Live class proof marked as ${status}`));
+  }),
+
   getSmfLive: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const rawProgram = typeof req.query.program === 'string' ? req.query.program.trim() : '';
@@ -3366,5 +3428,84 @@ export const adminController = {
     const author = req.user?.name || 'Admin';
     await classService.deleteClass(String(id), author, institutionId);
     res.json(ApiResponse.ok({ id: String(id) }, 'Class deleted'));
+  }),
+
+  getLearnerReports: asyncHandler(async (req: Request, res: Response) => {
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const rawInst = req.query.institutionId ? Number(req.query.institutionId) : undefined;
+    const institutionId = isSuperadmin
+      ? rawInst && Number.isFinite(rawInst) && rawInst > 0
+        ? rawInst
+        : undefined
+      : resolveInstitutionId(req);
+    const program = typeof req.query.program === 'string' ? req.query.program : undefined;
+    const className = typeof req.query.className === 'string' ? req.query.className : undefined;
+    const data = await reportCertificateService.buildLearnerReports({
+      institutionId,
+      program,
+      className,
+    });
+    res.json(ApiResponse.ok(data, 'Learner report analytics retrieved'));
+  }),
+
+  listIssuedCertificates: asyncHandler(async (req: Request, res: Response) => {
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const rawInst = req.query.institutionId ? Number(req.query.institutionId) : undefined;
+    const institutionId = isSuperadmin
+      ? rawInst && Number.isFinite(rawInst) && rawInst > 0
+        ? rawInst
+        : undefined
+      : resolveInstitutionId(req);
+    const items = await reportCertificateService.listIssuedDocuments({ institutionId });
+    res.json(ApiResponse.ok(items, 'Issued certificates retrieved'));
+  }),
+
+  issueCertificate: asyncHandler(async (req: Request, res: Response) => {
+    const isSuperadmin = req.user?.role === 'superadmin';
+    const institutionId = isSuperadmin
+      ? req.body.institutionId
+        ? Number(req.body.institutionId)
+        : undefined
+      : resolveInstitutionId(req);
+    const issued = await reportCertificateService.issueDocument({
+      studentEmail: req.body.studentEmail,
+      documentType: req.body.documentType || 'certificate',
+      periodLabel: req.body.periodLabel,
+      tutorNote: req.body.tutorNote,
+      overrideEligibility: Boolean(req.body.overrideEligibility),
+      issuedBy: req.user?.name || 'Administrator',
+      institutionId,
+    });
+    res.status(201).json(ApiResponse.created(issued, 'Official document issued'));
+  }),
+
+  revokeCertificate: asyncHandler(async (req: Request, res: Response) => {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      throw ApiError.badRequest('Invalid certificate id');
+    }
+    const institutionId =
+      req.user?.role === 'superadmin' ? undefined : resolveInstitutionId(req);
+    const updated = await reportCertificateService.revokeDocument(
+      id,
+      req.body.reason,
+      institutionId
+    );
+    res.json(ApiResponse.ok(updated, 'Certificate revoked'));
+  }),
+
+  updateCertificateBranding: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId =
+      req.user?.role === 'superadmin' && req.body.institutionId
+        ? Number(req.body.institutionId)
+        : resolveInstitutionId(req);
+    const branding = await reportCertificateService.updateInstitutionBranding(institutionId, {
+      logoUrl: req.body.logoUrl,
+      directorName: req.body.directorName,
+      directorTitle: req.body.directorTitle,
+      elingwaySignatoryName: req.body.elingwaySignatoryName,
+      elingwaySignatoryTitle: req.body.elingwaySignatoryTitle,
+    });
+    res.json(ApiResponse.ok(branding, 'Institution report & certificate branding updated'));
   }),
 };

@@ -627,6 +627,35 @@ export const adminApi = {
     return await res.json();
   },
 
+  async getSmfEarlyWarning(params?: { risk?: string; institutionId?: number }) {
+    const qs = new URLSearchParams();
+    if (params?.risk) qs.set('risk', params.risk);
+    if (params?.institutionId) qs.set('institutionId', String(params.institutionId));
+    const query = qs.toString();
+    const res = await apiFetch(`${API_ADMIN}/smf/early-warning${query ? `?${query}` : ''}`);
+    if (!res.ok) throw new Error('Failed to fetch SMF early warning data');
+    return await res.json();
+  },
+
+  async getLiveClassProofs(params?: { status?: string }) {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    const query = qs.toString();
+    const res = await apiFetch(`${API_ADMIN}/smf/live-proofs${query ? `?${query}` : ''}`);
+    if (!res.ok) throw new Error('Failed to fetch live class proofs');
+    return await res.json();
+  },
+
+  async verifyLiveClassProof(id: number | string, payload: { status: 'Verified' | 'Rejected'; note?: string }) {
+    const res = await apiFetch(`${API_ADMIN}/smf/live-proofs/${id}/verify`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to verify live class proof');
+    return json;
+  },
+
   // --- 9. REPORTS & ANALYTICS ---
   async getGradeReports() {
     const res = await apiFetch(`${API_ADMIN}/grade-reports`);
@@ -972,5 +1001,67 @@ export const adminApi = {
     });
     if (!res.ok) throw new Error('Failed to delete institution class');
     return await res.json();
+  },
+
+  async getLearnerReports(params?: { institutionId?: number; program?: string; className?: string }) {
+    const clean: Record<string, string> = {};
+    if (params?.institutionId) clean.institutionId = String(params.institutionId);
+    if (params?.program && params.program !== 'All') clean.program = params.program;
+    if (params?.className && params.className !== 'All') clean.className = params.className;
+    const qs = new URLSearchParams(clean).toString();
+    const res = await apiFetch(`${API_ADMIN}/reports/learners${qs ? `?${qs}` : ''}`);
+    if (!res.ok) throw new Error('Failed to load learner report analytics');
+    return await res.json();
+  },
+
+  async listIssuedCertificates(institutionId?: number) {
+    const qs = institutionId ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/reports/certificates${qs}`);
+    if (!res.ok) throw new Error('Failed to load issued certificates');
+    return await res.json();
+  },
+
+  async issueCertificate(payload: {
+    studentEmail: string;
+    documentType: 'certificate' | 'raport';
+    periodLabel?: string;
+    tutorNote?: string;
+    overrideEligibility?: boolean;
+    institutionId?: number;
+  }) {
+    const res = await apiFetch(`${API_ADMIN}/reports/certificates/issue`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to issue official document');
+    return json;
+  },
+
+  async revokeCertificate(id: number, reason: string) {
+    const res = await apiFetch(`${API_ADMIN}/reports/certificates/${id}/revoke`, {
+      method: 'PATCH',
+      body: JSON.stringify({ reason }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to revoke certificate');
+    return json;
+  },
+
+  async updateCertificateBranding(payload: {
+    institutionId?: number;
+    logoUrl?: string;
+    directorName?: string;
+    directorTitle?: string;
+    elingwaySignatoryName?: string;
+    elingwaySignatoryTitle?: string;
+  }) {
+    const res = await apiFetch(`${API_ADMIN}/reports/branding`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to update certificate branding');
+    return json;
   },
 };

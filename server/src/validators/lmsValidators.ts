@@ -275,6 +275,8 @@ export const createExamSectionSchema = z.object({
   passingScore: z.coerce.number().int().min(0).max(100).optional().default(70),
   shuffleQuestions: z.boolean().optional().default(false),
   shuffleOptions: z.boolean().optional().default(false),
+  adaptiveMode: z.boolean().optional().default(false),
+  adaptiveQuestionLimit: z.coerce.number().int().min(3).max(50).optional().default(10),
   reviewPolicy: z.enum(['full_review', 'score_only', 'after_deadline']).optional().default('full_review'),
   status: z.enum(['Published', 'Draft', 'Archived']).optional().default('Published'),
 });
@@ -285,6 +287,8 @@ export const updateExamSectionSettingsSchema = z.object({
   passingScore: z.coerce.number().int().min(0).max(100).optional(),
   shuffleQuestions: z.boolean().optional(),
   shuffleOptions: z.boolean().optional(),
+  adaptiveMode: z.boolean().optional(),
+  adaptiveQuestionLimit: z.coerce.number().int().min(3).max(50).optional(),
   reviewPolicy: z.enum(['full_review', 'score_only', 'after_deadline']).optional(),
   navigationMode: z.enum(['sequential', 'flexible']).optional(),
   status: z.enum(['Published', 'Draft', 'Archived']).optional(),
@@ -458,4 +462,61 @@ export const createCurrencySchema = z.object({
   label: z.string().trim().max(80).optional(),
   symbol: z.string().trim().max(10).optional(),
   stepValue: z.coerce.number().positive('Step value must be positive').optional().default(1),
+});
+
+export const createStudentLogbookSchema = z.object({
+  classCode: z.string().trim().max(80).optional().default(''),
+  program: z.string().trim().max(120).optional().default(''),
+  sessionDate: z.string().trim().min(4, 'Session date is required').max(20),
+  topic: z.string().trim().min(3, 'Topic must be at least 3 characters').max(255),
+  reflection: z.string().trim().min(5, 'Reflection must be at least 5 characters').max(3000),
+  durationMinutes: z.coerce.number().int().min(5).max(480).optional().default(30),
+});
+
+export const createLiveClassProofSchema = z.object({
+  classCode: z.string().trim().min(2, 'Class code is required').max(80),
+  className: z.string().trim().max(255).optional().default(''),
+  sessionDate: z.string().trim().min(4, 'Session date is required').max(20),
+  proofType: z.enum(['auto_join', 'upload']).optional().default('upload'),
+  fileId: z.coerce.number().int().positive().nullable().optional(),
+  proofUrl: z.string().trim().max(500).nullable().optional(),
+  note: z.string().trim().max(500).optional().default(''),
+});
+
+export const verifyLiveClassProofSchema = z.object({
+  status: z.enum(['Verified', 'Rejected']),
+  note: z.string().trim().max(500).optional(),
+});
+
+export const recordEtalksActivitySchema = z.object({
+  sessionId: z.string().trim().min(1, 'Session ID is required').max(100),
+  sessionTitle: z.string().trim().min(1, 'Session title is required').max(255),
+  actionType: z.enum(['join', 'register', 'chat', 'vote', 'attend']),
+  note: z.string().trim().max(500).optional().default(''),
+});
+
+export const issueCertificateSchema = z.object({
+  studentEmail: z.string().trim().email('Valid student email is required'),
+  documentType: z.enum(['certificate', 'raport']).default('certificate'),
+  periodLabel: z.string().trim().max(120).optional().default(''),
+  tutorNote: z.string().trim().max(1500).optional().default(''),
+  overrideEligibility: z.boolean().optional().default(false),
+});
+
+export const revokeCertificateSchema = z.object({
+  reason: z.string().trim().min(3, 'Revocation reason is required').max(500),
+});
+
+export const updateCertificateBrandingSchema = z.object({
+  institutionId: z.coerce.number().int().positive().optional(),
+  logoUrl: z.string().trim().max(500).optional(),
+  directorName: z.string().trim().max(255).optional(),
+  directorTitle: z.string().trim().max(255).optional(),
+  elingwaySignatoryName: z.string().trim().max(255).optional(),
+  elingwaySignatoryTitle: z.string().trim().max(255).optional(),
+});
+
+export const answerAdaptiveQuestionSchema = z.object({
+  questionId: z.coerce.string().min(1, 'Question ID is required'),
+  answer: z.string().trim().min(1, 'Answer is required').max(2000),
 });

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ChevronRight,
   CheckCircle2,
@@ -8,8 +8,10 @@ import {
   ArrowRight,
   CheckSquare,
   Sparkles,
+  Video,
 } from 'lucide-react';
 import { CalendarEvent } from '../../models/calendarModel';
+import { studentApi } from '../../services/studentApi';
 
 interface CalendarRightSidebarProps {
   events: CalendarEvent[];
@@ -30,6 +32,40 @@ export const CalendarRightSidebar: React.FC<CalendarRightSidebarProps> = ({
 }) => {
   const today = new Date().toISOString().slice(0, 10);
   const upcomingList = events.filter((event) => event.date >= today && event.status !== 'completed').slice(0, 5);
+  const [joinNotice, setJoinNotice] = useState<string | null>(null);
+  const [joiningId, setJoiningId] = useState<string | null>(null);
+
+  const isLiveSession =
+    Boolean(selectedEvent?.meetingLink) ||
+    selectedEvent?.categoryLabel === 'Class session';
+
+  const handleJoinLiveSession = async () => {
+    if (!selectedEvent) return;
+    if (selectedEvent.meetingLink && /^https?:\/\//i.test(selectedEvent.meetingLink)) {
+      window.open(selectedEvent.meetingLink, '_blank', 'noopener,noreferrer');
+    }
+    setJoiningId(selectedEvent.id);
+    setJoinNotice(null);
+    try {
+      await studentApi.createLiveClassProof({
+        classCode: selectedEvent.classCode || selectedEvent.id,
+        className: selectedEvent.className || selectedEvent.title,
+        sessionDate: selectedEvent.date || today,
+        proofType: 'auto_join',
+        proofUrl: selectedEvent.meetingLink || null,
+        note: 'Klik Join Live dari Jadwal Siswa (menunggu verifikasi Tutor / screenshot)',
+      });
+      setJoinNotice(
+        'Klik Join tercatat (Status: Menunggu Verifikasi). Agar valid di SMF, unggah screenshot kelas live di Dashboard atau tunggu verifikasi Tutor.'
+      );
+    } catch {
+      setJoinNotice(
+        'Link kelas dibuka. Unggah screenshot bukti kehadiran di Dashboard SMF setelah sesi berlangsung.'
+      );
+    } finally {
+      setJoiningId(null);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -163,13 +199,36 @@ export const CalendarRightSidebar: React.FC<CalendarRightSidebarProps> = ({
         </div>
 
         {/* Primary CTA */}
-        <button
-          onClick={onGoToAction}
-          className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-sm shadow-purple-600/20 flex items-center justify-center gap-2 transition-colors cursor-pointer mt-2"
-        >
-          <span>{selectedEvent.actionText || 'Go to Task'}</span>
-          <ArrowRight className="w-4 h-4" />
-        </button>
+        {isLiveSession ? (
+          <div className="space-y-2 mt-2">
+            <button
+              type="button"
+              disabled={joiningId === selectedEvent.id}
+              onClick={() => void handleJoinLiveSession()}
+              className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm shadow-indigo-600/20 flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <Video className="w-4 h-4" />
+              <span>
+                {joiningId === selectedEvent.id
+                  ? 'Mencatat Join...'
+                  : selectedEvent.actionText || 'Join Live Class'}
+              </span>
+            </button>
+            {joinNotice && (
+              <p className="text-[11px] leading-relaxed text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                {joinNotice}
+              </p>
+            )}
+          </div>
+        ) : (
+          <button
+            onClick={onGoToAction}
+            className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-sm shadow-purple-600/20 flex items-center justify-center gap-2 transition-colors cursor-pointer mt-2"
+          >
+            <span>{selectedEvent.actionText || 'Go to Task'}</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        )}
       </div>
       )}
 
