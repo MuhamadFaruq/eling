@@ -48,6 +48,22 @@ const publicAiChatSchema = z.object({
 });
 
 function extractInteractionsText(interJson: any): string {
+  // 1. Standard Gemini Interactions API v1beta schema: steps[].content[].text
+  const steps = Array.isArray(interJson?.steps) ? interJson.steps : [];
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const step = steps[i];
+    if (step?.type === 'thought') continue;
+    if (Array.isArray(step?.content)) {
+      const joined = step.content
+        .map((c: any) => (typeof c?.text === 'string' ? c.text : ''))
+        .join('\n')
+        .trim();
+      if (joined) return joined;
+    }
+    if (typeof step?.text === 'string' && step.text.trim()) return step.text.trim();
+  }
+
+  // 2. Alternate outputs[] schema
   const outputs = Array.isArray(interJson?.outputs) ? interJson.outputs : [];
   const textOutputs = outputs.filter((o: any) => o?.type !== 'thought');
   for (let i = textOutputs.length - 1; i >= 0; i--) {
@@ -381,69 +397,45 @@ ${liveProgramsBlock}${liveCoursesBlock ? `\n- Published Courses: ${liveCoursesBl
 - Onboarding: Enrolled learners sign in via "Log in"; institutions request a demo/quote via "Partner with Elingway"; anyone can verify certificates via "Verify Certificate".
 
 Rules:
-- Directly answer the visitor's specific situation using the LIVE DATABASE KNOWLEDGE above (quote real prices/programs/partners when asked).
+- Directly answer the visitor's specific question using the LIVE DATABASE KNOWLEDGE above (quote real prices/programs/partners when asked).
+- If the visitor asks something completely unrelated to English learning or ELINGWAY (e.g., car prices like Innova, weather, politics), politely and warmly clarify in 1 friendly sentence that you are Eling, an AI assistant specialized in ELINGWAY & English learning, and invite them to ask about English programs or study tips instead.
 - Match the visitor's language naturally (warm, friendly Indonesian if they write in Indonesian; friendly English if they write in English).
 - Keep it concise (2–4 short sentences or 2–3 brief bullet points using "•"), write in plain text (avoid markdown **asterisks**), and end with 1 helpful follow-up question.${historyBlock}
 Visitor message: ${message}`;
 
-      // 1. Primary: Gemini Interactions API
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 15000);
-        const interRes = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': geminiKey,
-          },
-          signal: controller.signal,
-          body: JSON.stringify({ model: geminiModel, input: prompt }),
-        });
-        clearTimeout(timer);
-        if (interRes.ok) {
-          const interJson: any = await interRes.json();
-          const candidate = extractInteractionsText(interJson);
-          if (candidate.length > 5) {
-            reply = candidate;
-            provider = 'gemini';
-          }
-        } else {
-          console.warn(`[Public AI] Gemini interactions HTTP ${interRes.status}`);
-        }
-      } catch (err: any) {
-        console.warn('[Public AI] Gemini interactions fallback:', err?.name || err?.message);
-      }
+      // Try fast reliable Gemini Interactions models in order (3.5-flash-lite + configured model)
+      const candidateModels = Array.from(
+        new Set(['gemini-3.5-flash-lite', geminiModel].filter(Boolean))
+      );
 
-      // 2. Secondary fast fallback: Gemini 2.0 Flash generateContent
-      if (provider !== 'gemini') {
+      for (const modelName of candidateModels) {
+        if (provider === 'gemini') break;
         try {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 8000);
-          const flashRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
-              geminiKey
-            )}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              signal: controller.signal,
-              body: JSON.stringify({
-                contents: [{ role: 'user', parts: [{ text: prompt }] }],
-                generationConfig: { temperature: 0.5, maxOutputTokens: 280 },
-              }),
-            }
-          );
+          const timer = setTimeout(() => controller.abort(), 12000);
+          const interRes = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': geminiKey,
+            },
+            signal: controller.signal,
+            body: JSON.stringify({ model: modelName, input: prompt }),
+          });
           clearTimeout(timer);
-          if (flashRes.ok) {
-            const flashJson: any = await flashRes.json();
-            const candidate = flashJson?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-            if (candidate && candidate.length > 5) {
+          if (interRes.ok) {
+            const interJson: any = await interRes.json();
+            const candidate = extractInteractionsText(interJson);
+            if (candidate.length > 5) {
               reply = candidate;
               provider = 'gemini';
+              break;
             }
+          } else {
+            console.warn(`[Public AI] Gemini interactions (${modelName}) HTTP ${interRes.status}`);
           }
-        } catch {
-          // Gracefully use smart bilingual fallback
+        } catch (err: any) {
+          console.warn(`[Public AI] Gemini interactions (${modelName}) error:`, err?.name || err?.message);
         }
       }
     }

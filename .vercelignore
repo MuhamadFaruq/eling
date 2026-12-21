@@ -1,0 +1,6 @@
+server/
+scripts/
+docker-compose.yml
+Dockerfile
+nginx.conf
+*.pdf

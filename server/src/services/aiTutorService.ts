@@ -406,79 +406,111 @@ Tone & Formatting Rules:
 - Keep answers concise (3–5 short sentences or 2–3 clear bullet points), include 1 practical example, and end with 1 short encouraging next step.
 Learner Context: ${learningContext}.${ragBlock}`;
 
-    // 1. Primary: Google Gemini Interactions API (default model: gemini-4-hydrogen)
+    // 1. Primary: Google Gemini Interactions API (fast gemini-3.5-flash-lite + configured model fallback)
     const geminiKey = process.env.GEMINI_API_KEY;
-    const geminiModel = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+    const geminiModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     if (geminiKey) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 15000);
-        const interRes = await fetch(
-          'https://generativelanguage.googleapis.com/v1beta/interactions',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': geminiKey,
-            },
-            signal: controller.signal,
-            body: JSON.stringify({
-              model: geminiModel,
-              input: `${systemPrompt}\n\nStudent message: ${ctx.message}`,
-            }),
-          }
-        );
-        clearTimeout(timer);
-        if (interRes.ok) {
-          const interJson: any = await interRes.json();
-          const outputs = Array.isArray(interJson?.outputs) ? interJson.outputs : [];
-          const textOutputs = outputs.filter((o: any) => o?.type !== 'thought');
-          let candidate = '';
-          for (let i = textOutputs.length - 1; i >= 0; i--) {
-            const out = textOutputs[i];
-            if (typeof out?.text === 'string' && out.text.trim()) {
-              candidate = out.text.trim();
-              break;
+      const candidateModels = Array.from(
+        new Set(['gemini-3.5-flash-lite', geminiModel].filter(Boolean))
+      );
+
+      for (const modelName of candidateModels) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 15000);
+          const interRes = await fetch(
+            'https://generativelanguage.googleapis.com/v1beta/interactions',
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': geminiKey,
+              },
+              signal: controller.signal,
+              body: JSON.stringify({
+                model: modelName,
+                input: `${systemPrompt}\n\nStudent message: ${ctx.message}`,
+              }),
             }
-            if (Array.isArray(out?.parts)) {
-              const partText = out.parts
-                .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
-                .join(' ')
-                .trim();
-              if (partText) {
-                candidate = partText;
+          );
+          clearTimeout(timer);
+          if (interRes.ok) {
+            const interJson: any = await interRes.json();
+            let candidate = '';
+
+            // 1a. Standard Gemini Interactions API v1beta schema: steps[].content[].text
+            const steps = Array.isArray(interJson?.steps) ? interJson.steps : [];
+            for (let i = steps.length - 1; i >= 0; i--) {
+              const step = steps[i];
+              if (step?.type === 'thought') continue;
+              if (Array.isArray(step?.content)) {
+                const joined = step.content
+                  .map((c: any) => (typeof c?.text === 'string' ? c.text : ''))
+                  .join('\n')
+                  .trim();
+                if (joined) {
+                  candidate = joined;
+                  break;
+                }
+              }
+              if (typeof step?.text === 'string' && step.text.trim()) {
+                candidate = step.text.trim();
                 break;
               }
             }
-            if (Array.isArray(out?.content)) {
-              const contentText = out.content
-                .map((c: any) => (typeof c?.text === 'string' ? c.text : ''))
-                .join(' ')
-                .trim();
-              if (contentText) {
-                candidate = contentText;
-                break;
+
+            // 1b. Alternate outputs[] schema
+            if (!candidate) {
+              const outputs = Array.isArray(interJson?.outputs) ? interJson.outputs : [];
+              const textOutputs = outputs.filter((o: any) => o?.type !== 'thought');
+              for (let i = textOutputs.length - 1; i >= 0; i--) {
+                const out = textOutputs[i];
+                if (typeof out?.text === 'string' && out.text.trim()) {
+                  candidate = out.text.trim();
+                  break;
+                }
+                if (Array.isArray(out?.parts)) {
+                  const partText = out.parts
+                    .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
+                    .join(' ')
+                    .trim();
+                  if (partText) {
+                    candidate = partText;
+                    break;
+                  }
+                }
+                if (Array.isArray(out?.content)) {
+                  const contentText = out.content
+                    .map((c: any) => (typeof c?.text === 'string' ? c.text : ''))
+                    .join(' ')
+                    .trim();
+                  if (contentText) {
+                    candidate = contentText;
+                    break;
+                  }
+                }
               }
             }
+
+            if (!candidate && typeof interJson?.output?.text === 'string') {
+              candidate = interJson.output.text.trim();
+            }
+            if (!candidate && typeof interJson?.text === 'string') {
+              candidate = interJson.text.trim();
+            }
+            if (candidate.length > 5) {
+              return {
+                reply: candidate,
+                provider: 'gemini',
+                quotaRemaining,
+                dailyLimit,
+                sources,
+              };
+            }
           }
-          if (!candidate && typeof interJson?.output?.text === 'string') {
-            candidate = interJson.output.text.trim();
-          }
-          if (!candidate && typeof interJson?.text === 'string') {
-            candidate = interJson.text.trim();
-          }
-          if (candidate.length > 5) {
-            return {
-              reply: candidate,
-              provider: 'gemini',
-              quotaRemaining,
-              dailyLimit,
-              sources,
-            };
-          }
+        } catch {
+          // Try next Gemini model
         }
-      } catch {
-        // Fall through to Gemini generateContent fallback
       }
 
       // Secondary Gemini fallback: standard generateContent endpoint
