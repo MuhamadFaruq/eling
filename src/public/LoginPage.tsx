@@ -10,7 +10,6 @@ import {
   EyeOff,
   Globe,
   GraduationCap,
-  Landmark,
   Loader2,
   Lock,
   Mail,
@@ -62,11 +61,6 @@ const DEMO_ACCOUNTS = [
   },
 ];
 
-const SSO_INSTITUTIONS = [
-  { name: 'Universitas Sugeng Hartono (USH)', domain: 'ush.ac.id', logo: '/image/superadmin/inst-ush.png' },
-  { name: 'SMAK Pelita Nusantara Kasih', domain: 'pnk.sch.id', logo: '/image/superadmin/inst-smak-pnk.png' },
-];
-
 export const LoginPage: React.FC<LoginPageProps> = ({
   onLoginSuccess,
   onBackToPublic,
@@ -76,7 +70,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [lang, setLang] = useState<'en' | 'id'>('en');
-  const [showSsoList, setShowSsoList] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -322,55 +315,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               {!loading && <ArrowRight className="w-4 h-4" />}
             </button>
           </form>
-
-          <div className="relative flex items-center justify-center">
-            <div className="border-t border-slate-200 w-full" />
-            <span className="bg-white px-3 text-[10.5px] font-bold text-slate-400 uppercase">OR</span>
-            <div className="border-t border-slate-200 w-full" />
-          </div>
-
-          {/* Institutional SSO */}
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={() => setShowSsoList((v) => !v)}
-              className="w-full py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center justify-between cursor-pointer transition-colors"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Landmark className="w-4 h-4 text-blue-600" />
-                <span>Sign in with Institution Account (SSO)</span>
-              </span>
-              <ArrowRight className="w-4 h-4 text-slate-400" />
-            </button>
-
-            {showSsoList && (
-              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-                <p className="text-[10.5px] font-bold text-slate-500 px-1">
-                  Select SSO Institution:
-                </p>
-                {SSO_INSTITUTIONS.map((inst) => (
-                  <button
-                    key={inst.domain}
-                    type="button"
-                    onClick={() =>
-                      setError(
-                        lang === 'id'
-                          ? `SSO untuk ${inst.name} (@${inst.domain}) belum diaktifkan. Silakan login menggunakan email dan password Anda.`
-                          : `SSO for ${inst.name} (@${inst.domain}) is not enabled yet. Please sign in with your email and password.`
-                      )
-                    }
-                    className="w-full text-left px-3 py-2 rounded-lg bg-white hover:bg-blue-50 border border-slate-200/80 text-xs font-bold text-slate-700 flex items-center justify-between cursor-pointer"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <img src={inst.logo} alt={inst.name} className="w-5 h-5 rounded-full object-contain" />
-                      <span>{inst.name}</span>
-                    </span>
-                    <span className="text-[10px] text-blue-600">@{inst.domain}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
 
           {/* Demo Quick-Access Pills (only in local demo mode) */}
           {IS_DEMO_MODE && (

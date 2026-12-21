@@ -55,6 +55,8 @@ export const superadminApi = {
       autoApproveLearners?: boolean;
       proctoringRequired?: boolean;
       weeklyDigest?: boolean;
+      maxSeats?: number;
+      contractExpiresAt?: string;
     }
   ) {
     const res = await apiFetch(`${API_SUPERADMIN}/institutions/${id}/policies`, {

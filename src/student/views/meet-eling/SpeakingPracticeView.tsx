@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Mic,
   RotateCcw,
@@ -32,6 +32,65 @@ export const SpeakingPracticeView: React.FC<SpeakingPracticeViewProps> = ({
   const [activeMode, setActiveMode] = useState(1);
   const [topicIndex, setTopicIndex] = useState(0);
   const [modeNote, setModeNote] = useState<string | null>(null);
+  const [micError, setMicError] = useState<string | null>(null);
+  const [recordings, setRecordings] = useState<
+    { id: string; topic: string; url: string; duration: string; createdAt: string }[]
+  >([]);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  useEffect(() => {
+    return () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  const handleRealToggleRecording = async () => {
+    setMicError(null);
+    if (!isRecording) {
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        onToggleRecording();
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        streamRef.current = stream;
+        const recorder = new MediaRecorder(stream);
+        chunksRef.current = [];
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) chunksRef.current.push(ev.data);
+        };
+        recorder.onstop = () => {
+          const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+          const url = URL.createObjectURL(blob);
+          setRecordings((prev) => [
+            {
+              id: String(Date.now()),
+              topic: topics[topicIndex] || 'Speaking Practice',
+              url,
+              duration: formatTime(Math.max(1, recordingSeconds)),
+              createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            },
+            ...prev,
+          ]);
+          stream.getTracks().forEach((t) => t.stop());
+          streamRef.current = null;
+        };
+        recorder.start();
+        mediaRecorderRef.current = recorder;
+        onToggleRecording();
+      } catch {
+        setMicError('Microphone permission denied or unavailable. Running timer-only practice.');
+        onToggleRecording();
+      }
+    } else {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+      onToggleRecording();
+    }
+  };
 
   const formatTime = (secs: number) => {
     const m = Math.floor(secs / 60);
@@ -76,7 +135,7 @@ export const SpeakingPracticeView: React.FC<SpeakingPracticeViewProps> = ({
             type="button"
             onClick={() => {
               setActiveMode(i);
-              setModeNote(i === 4 ? 'No recordings are stored yet.' : null);
+              setModeNote(i === 4 && recordings.length === 0 ? 'Record your voice below to see playable recordings here.' : null);
             }}
             className={`px-3.5 py-1.5 rounded-xl transition-all cursor-pointer shrink-0 ${
               i === activeMode
@@ -117,10 +176,17 @@ export const SpeakingPracticeView: React.FC<SpeakingPracticeViewProps> = ({
             Talk about your hometown. You can mention where it is, what it is like, what people do there, and what you like or dislike about it. Speak for 1–2 minutes.
           </p>
 
+          {micError && (
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
+              {micError}
+            </div>
+          )}
+
           {/* Central Microphone Box */}
           <div className="py-8 flex flex-col items-center justify-center space-y-4">
             <button
-              onClick={onToggleRecording}
+              type="button"
+              onClick={() => void handleRealToggleRecording()}
               className={`w-20 h-20 rounded-full flex items-center justify-center transition-all duration-300 shadow-md cursor-pointer ${
                 isRecording
                   ? 'bg-rose-600 text-white ring-8 ring-rose-100 animate-pulse'
@@ -159,15 +225,40 @@ export const SpeakingPracticeView: React.FC<SpeakingPracticeViewProps> = ({
                   <span>{isPaused ? 'Resume' : 'Pause'}</span>
                 </button>
                 <button
-                  onClick={onToggleRecording}
+                  type="button"
+                  onClick={() => void handleRealToggleRecording()}
                   className="px-5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <Square className="w-3.5 h-3.5 fill-current" />
-                  <span>Finish</span>
+                  <span>Finish &amp; Save</span>
                 </button>
               </div>
             )}
           </div>
+
+          {recordings.length > 0 && (
+            <div className="pt-4 border-t border-slate-100 space-y-2.5">
+              <h4 className="text-xs font-black text-slate-800">
+                My Saved Voice Recordings ({recordings.length})
+              </h4>
+              <div className="space-y-2">
+                {recordings.map((rec) => (
+                  <div
+                    key={rec.id}
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                  >
+                    <div className="text-xs">
+                      <p className="font-bold text-slate-800">{rec.topic}</p>
+                      <p className="text-[10.5px] text-slate-500">
+                        Duration {rec.duration} · Recorded at {rec.createdAt}
+                      </p>
+                    </div>
+                    <audio controls src={rec.url} className="h-8 max-w-full" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right 4 Cols: Real-time Feedback & Tip */}

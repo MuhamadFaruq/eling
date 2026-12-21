@@ -21,6 +21,7 @@ import { announcementService } from '../services/announcementService.ts';
 import { buildAnalyticsSummary, buildGradeReport, gradeReportToCsv } from '../services/gradeReportService.ts';
 import { smfEarlyWarningService } from '../services/smfEarlyWarningService.ts';
 import { reportCertificateService } from '../services/reportCertificateService.ts';
+import { checkInstitutionSeatAndContract } from '../services/institutionService.ts';
 import { invalidateTokenVersionCache } from '../middlewares/auth.ts';
 
 function resolveInstitutionId(req: Request): number {
@@ -430,6 +431,7 @@ export const adminController = {
 
   createLearner: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
+    await checkInstitutionSeatAndContract(institutionId, 1);
     const author = req.user?.name || 'Admin';
     const learner = await learnerService.createLearner(req.body, author, institutionId);
     res.status(201).json(ApiResponse.created(learner, 'Learner created successfully'));
@@ -3134,6 +3136,25 @@ export const adminController = {
       res.status(400).json({ success: false, message: 'rows array is required' });
       return;
     }
+
+    // Enforce B2B seat quota & contract expiry before creating new learner seats
+    const candidateEmails = Array.from(
+      new Set(
+        rows
+          .slice(0, 500)
+          .map((r: any) => String(r?.email || '').trim().toLowerCase())
+          .filter((e: string) => e.includes('@'))
+      )
+    );
+    let estimatedNewSeats = candidateEmails.length;
+    if (candidateEmails.length > 0) {
+      const [existingEmails]: any = await pool.query(
+        'SELECT LOWER(email) AS email FROM learners WHERE COALESCE(institution_id, 1) = ? AND LOWER(email) IN (?)',
+        [institutionId, candidateEmails]
+      );
+      estimatedNewSeats = Math.max(0, candidateEmails.length - (existingEmails?.length || 0));
+    }
+    await checkInstitutionSeatAndContract(institutionId, estimatedNewSeats);
 
     const customDefault = typeof defaultPassword === 'string' ? defaultPassword.trim() : '';
     const batchTempPassword =

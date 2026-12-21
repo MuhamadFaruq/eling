@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   BarChart3,
@@ -8,6 +8,7 @@ import {
   ChevronRight,
   GraduationCap,
   Landmark,
+  Loader2,
   Mail,
   MessageCircle,
   Send,
@@ -23,14 +24,35 @@ interface PublicLandingPageProps {
   onEnterDemoDashboard?: () => void;
 }
 
-const PUBLIC_AI_ANSWERS: Record<string, string> = {
-  education:
-    'Elingway empowers schools and universities (such as USH & SMAK PNK) with multimodal LearnSpace, 5-type / 6-skill assessments, AI + Tutor MasterFeedback, and SMF monitoring (MOELAS, FUSPOEL, OSEL-OSE).',
-  corporate:
-    'For enterprises, our GLORY & EXCLUSIVE programs deliver Business English, Presentation Skills, and measurable quarterly workforce proficiency analytics.',
-  analytics:
-    'Elingway\'s Standardized Monitoring Framework (SMF) integrates MOELAS, FUSPOEL, and OSEL-OSE to identify at-risk learners early and generate executive reports automatically.',
-};
+const PUBLIC_AI_TOPICS = [
+  {
+    key: 'recommend',
+    label: 'Pilih Program',
+    sub: 'S1, kerja, pemula',
+    question: 'Program bahasa Inggris mana yang cocok untuk mahasiswa S1?',
+    icon: <GraduationCap className="w-4 h-4 text-blue-600" />,
+  },
+  {
+    key: 'corporate',
+    label: 'TOEFL & Kerja',
+    sub: 'TRIUMPH & GLORY',
+    question: 'Apa bedanya program TRIUMPH untuk TOEFL dan GLORY untuk kerja?',
+    icon: <Briefcase className="w-4 h-4 text-amber-600" />,
+  },
+  {
+    key: 'analytics',
+    label: 'Kampus & QR',
+    sub: 'SMF & sertifikat',
+    question: 'Jelaskan tentang monitoring SMF dan sertifikat resmi ber-QR Code.',
+    icon: <BarChart3 className="w-4 h-4 text-emerald-600" />,
+  },
+];
+
+interface PublicChatMessage {
+  id: string;
+  sender: 'eling' | 'visitor';
+  text: string;
+}
 
 const PROGRAMS = [
   {
@@ -72,9 +94,15 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
   onEnterDemoDashboard,
 }) => {
   const [aiInput, setAiInput] = useState('');
-  const [aiResponse, setAiResponse] = useState(
-    'Hi! I\'m Eling. Let me help you explore how Elingway can support your organization\'s language learning, assessment, and development needs.',
-  );
+  const [aiLoading, setAiLoading] = useState(false);
+  const [publicChat, setPublicChat] = useState<PublicChatMessage[]>([
+    {
+      id: 'welcome',
+      sender: 'eling',
+      text: 'Halo! Saya Eling, asisten AI Elingway. Tanyakan apa saja dalam Bahasa Indonesia atau English tentang program, biaya kampus, sertifikat QR, atau monitoring SMF!',
+    },
+  ]);
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
   const [isPartnerModalOpen, setIsPartnerModalOpen] = useState(false);
   const [partnerSubmitted, setPartnerSubmitted] = useState(false);
   const [partnerSubmitting, setPartnerSubmitting] = useState(false);
@@ -88,22 +116,56 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
   const [verifyCodeInput, setVerifyCodeInput] = useState('');
   const [activeVerifyCode, setActiveVerifyCode] = useState<string | null>(null);
 
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [publicChat, aiLoading]);
+
+  const sendPublicAiQuestion = async (rawQuestion: string) => {
+    const question = rawQuestion.trim();
+    if (!question || aiLoading) return;
+    const recentHistory = publicChat.slice(-6).map((m) => ({
+      sender: m.sender,
+      text: m.text.slice(0, 500),
+    }));
+    setPublicChat((prev) => [
+      ...prev,
+      { id: `v-${Date.now()}`, sender: 'visitor', text: question },
+    ]);
+    setAiInput('');
+    setAiLoading(true);
+
+    try {
+      const res = await fetch('/api/public/ai-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: question, history: recentHistory }),
+      });
+      const json = await res.json().catch(() => null);
+      const replyText =
+        res.ok && json?.data?.reply
+          ? String(json.data.reply)
+          : 'Maaf, Eling sedang sibuk sebentar. Anda bisa klik "Partner with Elingway" untuk konsultasi langsung bersama tim kami!';
+      setPublicChat((prev) => [
+        ...prev,
+        { id: `e-${Date.now()}`, sender: 'eling', text: replyText },
+      ]);
+    } catch {
+      setPublicChat((prev) => [
+        ...prev,
+        {
+          id: `e-${Date.now()}`,
+          sender: 'eling',
+          text: 'Koneksi ke server sedang terputus. Silakan coba lagi sebentar atau hubungi tim kami melalui tombol "Partner with Elingway".',
+        },
+      ]);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   const handleAskAi = (e: React.FormEvent) => {
     e.preventDefault();
-    const q = aiInput.trim().toLowerCase();
-    if (!q) return;
-    if (q.includes('toefl') || q.includes('test') || q.includes('triumph')) {
-      setAiResponse(
-        'Our TRIUMPH program is specifically designed for TOEFL ITP/iBT, IELTS, & TOEIC preparation with timed simulations, 6 core skills, and MOELAS analytics.',
-      );
-    } else if (q.includes('smf') || q.includes('analytics') || q.includes('monitor')) {
-      setAiResponse(PUBLIC_AI_ANSWERS.analytics);
-    } else if (q.includes('corp') || q.includes('business') || q.includes('glory')) {
-      setAiResponse(PUBLIC_AI_ANSWERS.corporate);
-    } else {
-      setAiResponse(PUBLIC_AI_ANSWERS.education);
-    }
-    setAiInput('');
+    void sendPublicAiQuestion(aiInput);
   };
 
   return (
@@ -234,33 +296,63 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
             {/* Right Public Meet Eling AI Widget (4 cols) */}
             <div className="lg:col-span-4">
               <div className="bg-white/95 backdrop-blur-md rounded-3xl border border-white/90 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.14)] p-4 sm:p-5 space-y-3.5">
-                <div className="flex items-center gap-3">
-                  <img
-                    src="/image/meet-eling-robot.png"
-                    alt="Meet Eling AI"
-                    className="w-12 h-12 rounded-2xl object-contain bg-sky-50 border border-sky-100 p-1 shrink-0"
-                  />
-                  <div>
-                    <h2 className="text-sm font-extrabold text-[#111C4E]">Meet Eling</h2>
-                    <p className="text-[11px] font-semibold text-slate-500">Your AI Co-Facilitator</p>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="relative shrink-0">
+                      <img
+                        src="/image/meet-eling-robot.png"
+                        alt="Meet Eling AI"
+                        className="w-11 h-11 rounded-2xl object-contain bg-sky-50 border border-sky-100 p-1"
+                      />
+                      <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm font-extrabold text-[#111C4E]">Meet Eling</h2>
+                      <p className="text-[11px] font-semibold text-slate-500">AI Concierge · ID / EN</p>
+                    </div>
                   </div>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                    Live AI
+                  </span>
                 </div>
 
-                <div className="p-3 rounded-2xl bg-slate-50/90 border border-slate-100 text-[11.5px] text-slate-700 leading-relaxed">
-                  {aiResponse}
+                {/* Scrollable Mini Chat Stream */}
+                <div className="max-h-[175px] overflow-y-auto space-y-2 pr-1">
+                  {publicChat.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`flex ${msg.sender === 'visitor' ? 'justify-end' : 'justify-start'}`}
+                    >
+                      <div
+                        className={`max-w-[92%] px-3 py-2 rounded-2xl text-[11.5px] leading-relaxed whitespace-pre-line ${
+                          msg.sender === 'visitor'
+                            ? 'bg-[#111C4E] text-white rounded-br-sm'
+                            : 'bg-slate-50/95 border border-slate-100 text-slate-700 rounded-bl-sm'
+                        }`}
+                      >
+                        {msg.text}
+                      </div>
+                    </div>
+                  ))}
+                  {aiLoading && (
+                    <div className="flex justify-start">
+                      <div className="px-3 py-2 rounded-2xl rounded-bl-sm bg-slate-50 border border-slate-100 text-[11px] text-slate-500 inline-flex items-center gap-1.5">
+                        <Loader2 className="w-3 h-3 animate-spin text-blue-600" />
+                        <span>Eling sedang mengetik...</span>
+                      </div>
+                    </div>
+                  )}
+                  <div ref={chatEndRef} />
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { key: 'education', label: 'Education Solutions', sub: 'Schools & universities', icon: <GraduationCap className="w-4 h-4 text-blue-600" /> },
-                    { key: 'corporate', label: 'Corporate Solutions', sub: 'Workplace English', icon: <Briefcase className="w-4 h-4 text-amber-600" /> },
-                    { key: 'analytics', label: 'Assessment & Analytics', sub: 'SMF & reporting', icon: <BarChart3 className="w-4 h-4 text-emerald-600" /> },
-                  ].map((card) => (
+                  {PUBLIC_AI_TOPICS.map((card) => (
                     <button
                       key={card.key}
                       type="button"
-                      onClick={() => setAiResponse(PUBLIC_AI_ANSWERS[card.key]!)}
-                      className="p-2 rounded-xl bg-slate-50/90 hover:bg-blue-50/80 border border-slate-200/70 hover:border-blue-300 text-left transition-all cursor-pointer space-y-1"
+                      disabled={aiLoading}
+                      onClick={() => void sendPublicAiQuestion(card.question)}
+                      className="p-2 rounded-xl bg-slate-50/90 hover:bg-blue-50/80 border border-slate-200/70 hover:border-blue-300 text-left transition-all cursor-pointer disabled:opacity-60 space-y-1"
                     >
                       {card.icon}
                       <p className="text-[10.5px] font-extrabold text-slate-800 leading-tight">{card.label}</p>
@@ -274,15 +366,17 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                     type="text"
                     value={aiInput}
                     onChange={(e) => setAiInput(e.target.value)}
-                    placeholder="How can Elingway support your organization?"
-                    className="flex-1 px-3 py-2 text-[11.5px] rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500"
+                    disabled={aiLoading}
+                    placeholder="Tanya Eling (ID / EN)..."
+                    className="flex-1 px-3 py-2 text-[11.5px] rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
                   />
                   <button
                     type="submit"
-                    className="p-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white cursor-pointer transition-colors shrink-0"
+                    disabled={aiLoading || !aiInput.trim()}
+                    className="p-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white cursor-pointer transition-colors shrink-0"
                     aria-label="Ask Eling AI"
                   >
-                    <Send className="w-4 h-4" />
+                    {aiLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                   </button>
                 </form>
               </div>

@@ -380,4 +380,68 @@ export const studentApi = {
     if (!res.ok) throw new Error(json?.message || 'Failed to generate official document');
     return json;
   },
+
+  async getGamifiedStats() {
+    const res = await apiFetch(`${API_STUDENT}/gamified`);
+    if (!res.ok) throw new Error('Failed to load gamified progress');
+    return await res.json();
+  },
+
+  async saveGamifiedScore(payload: { gameKey: string; unitTitle?: string; score: number }) {
+    const res = await apiFetch(`${API_STUDENT}/gamified/score`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to save game score');
+    return json;
+  },
+
+  async getTutorBookings() {
+    const res = await apiFetch(`${API_STUDENT}/tutor-bookings`);
+    if (!res.ok) throw new Error('Failed to load tutor bookings');
+    return await res.json();
+  },
+
+  async createTutorBooking(payload: {
+    tutorName: string;
+    tutorEmail?: string;
+    preferredDate: string;
+    preferredTime: string;
+    topic: string;
+    notes?: string;
+  }) {
+    const res = await apiFetch(`${API_STUDENT}/tutor-bookings`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to book session');
+    return json;
+  },
+
+  async getPeerEvaluations(assignmentKey = 'group-unit3') {
+    const res = await apiFetch(
+      `${API_STUDENT}/peer-evaluations?assignmentKey=${encodeURIComponent(assignmentKey)}`
+    );
+    if (!res.ok) throw new Error('Failed to load peer evaluations');
+    return await res.json();
+  },
+
+  async submitPeerEvaluation(payload: {
+    peerName: string;
+    assignmentKey?: string;
+    collaborationScore: number;
+    qualityScore: number;
+    timelinessScore: number;
+    comment?: string;
+  }) {
+    const res = await apiFetch(`${API_STUDENT}/peer-evaluations`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to save peer evaluation');
+    return json;
+  },
 };

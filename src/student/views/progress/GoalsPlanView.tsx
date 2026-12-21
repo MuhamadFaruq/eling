@@ -31,7 +31,6 @@ export const GoalsPlanView: React.FC<GoalsPlanViewProps> = ({
   const [newTitle, setNewTitle] = useState('');
   const [newSubtitle, setNewSubtitle] = useState('');
   const [newDate, setNewDate] = useState('');
-  const [planNote, setPlanNote] = useState<string | null>(null);
 
   const handleCreateGoal = (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,7 +38,7 @@ export const GoalsPlanView: React.FC<GoalsPlanViewProps> = ({
     onAddNewGoal(
       newTitle.trim(),
       newSubtitle.trim() || 'Custom goal',
-      newDate || '30 Dec 2025'
+      newDate || '30 Dec 2026'
     );
     setNewTitle('');
     setNewSubtitle('');
@@ -244,13 +243,16 @@ export const GoalsPlanView: React.FC<GoalsPlanViewProps> = ({
 
         <button
           type="button"
-          onClick={() => setPlanNote('A generated study plan is not installed. Add a goal on this page instead.')}
-          className="shrink-0 px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 transition-colors shadow-sm shadow-indigo-600/20 flex items-center gap-2"
+          onClick={() => {
+            setNewTitle('4-Week Structured Speaking & Grammar Plan');
+            setNewDate('30 Dec 2026');
+            setShowAddModal(true);
+          }}
+          className="shrink-0 px-5 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 transition-colors shadow-sm shadow-indigo-600/20 flex items-center gap-2 cursor-pointer"
         >
-          <span>Generate Study Plan</span>
+          <span>Create Study Plan Goal</span>
           <ArrowRight className="w-4 h-4" />
         </button>
-        {planNote ? <p className="w-full text-xs text-indigo-800">{planNote}</p> : null}
       </div>
 
       {/* Add New Goal Modal */}
@@ -296,7 +298,7 @@ export const GoalsPlanView: React.FC<GoalsPlanViewProps> = ({
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. 30 Jun 2025"
+                  placeholder="e.g. 30 Jun 2026"
                   value={newDate}
                   onChange={(e) => setNewDate(e.target.value)}
                   className="w-full text-xs px-3.5 py-2.5 rounded-xl border border-gray-200 outline-none focus:ring-2 focus:ring-teal-500/20"

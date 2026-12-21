@@ -34,12 +34,19 @@ export const StudentETalksView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [topicVotes, setTopicVotes] = useState<TopicVoteItem[]>(initialTopicVotes);
   const [activeModalSession, setActiveModalSession] = useState<ETalksSessionItem | null>(null);
+  const currentStudentName = (() => {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('elingway_auth_user') : null;
+      const parsed = raw ? JSON.parse(raw) : null;
+      return String(parsed?.name || '').trim() || 'Student';
+    } catch {
+      return 'Student';
+    }
+  })();
   const [chatMessages, setChatMessages] = useState<
     { sender: string; text: string; time: string; isMe?: boolean }[]
   >([
-    { sender: 'Bima Santoso (Tutor)', text: 'Welcome everyone to today’s ETalks session! Feel free to ask questions anytime.', time: '19:02' },
-    { sender: 'Alya Santosa', text: 'Hi Coach Sarah! Looking forward to the spontaneous speaking drill!', time: '19:04', isMe: true },
-    { sender: 'Sarah Jenkins', text: 'Great energy tonight! We will break into pairs in 10 minutes.', time: '19:05' },
+    { sender: 'ETalks Host (Tutor)', text: 'Welcome everyone to today’s ETalks session! Feel free to ask questions anytime.', time: '19:02' },
   ]);
   const [inputChat, setInputChat] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -174,7 +181,7 @@ export const StudentETalksView: React.FC = () => {
     if (!inputChat.trim()) return;
     const textSent = inputChat.trim();
     const newMsg = {
-      sender: 'Alya Santosa (You)',
+      sender: `${currentStudentName} (You)`,
       text: textSent,
       time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
       isMe: true,

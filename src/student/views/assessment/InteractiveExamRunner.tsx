@@ -156,6 +156,18 @@ export const InteractiveExamRunner: React.FC<InteractiveExamRunnerProps> = ({
         Number(activeSection.attemptsUsed ?? 0) < Number(activeSection.maxAttempts ?? 3))
   );
 
+  // Guard against accidental tab close or refresh during an active timed/adaptive exam
+  const isExamInProgress = Boolean(activeSection && !isCompleted && !needsStart);
+  useEffect(() => {
+    if (!isExamInProgress) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isExamInProgress]);
+
   const handleSubmit = useCallback(async () => {
     if (!activeSection || submitting) return;
     setSubmitting(true);

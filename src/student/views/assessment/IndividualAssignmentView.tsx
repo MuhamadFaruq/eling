@@ -212,7 +212,7 @@ export const IndividualAssignmentView: React.FC<IndividualAssignmentViewProps> =
         <div className="flex items-center gap-3 text-[11px]">
           <span className="flex items-center gap-1 text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md font-semibold">
             <Calendar className="w-3.5 h-3.5 text-purple-600" />
-            Due: March 24, 2025 • 23:59 WIB
+            Due: End of Current Module • 23:59 WIB
           </span>
           <span className="flex items-center gap-1 text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-md font-bold">
             <Award className="w-3.5 h-3.5" />

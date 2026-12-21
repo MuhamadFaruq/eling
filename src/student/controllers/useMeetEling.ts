@@ -14,6 +14,12 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
   // Chat state
   const [messages, setMessages] = useState<ChatMessage[]>(defaultChatMessages);
   const [chatInput, setChatInput] = useState<string>('');
+  const [isSendingChat, setIsSendingChat] = useState<boolean>(false);
+  const [aiStatusMeta, setAiStatusMeta] = useState<{
+    provider?: string;
+    quotaRemaining?: number;
+    dailyLimit?: number;
+  } | null>(null);
 
   // Practice Scenarios state
   const [scenarios] = useState<PracticeScenarioItem[]>(defaultScenarios);
@@ -72,18 +78,19 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
 
   const handleSendMessage = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!chatInput.trim()) return;
+    if (!chatInput.trim() || isSendingChat) return;
 
     const userText = chatInput.trim();
     const newMsg: ChatMessage = {
       id: Date.now().toString(),
       sender: 'user',
       text: userText,
-      time: 'Just now',
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
 
     setMessages((prev) => [...prev, newMsg]);
     setChatInput('');
+    setIsSendingChat(true);
 
     studentApi
       .sendAiChat({
@@ -92,13 +99,21 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
       })
       .then((res) => {
         const replyText = res?.data?.aiReply || 'Eling could not answer just now. Try again in a moment.';
+        if (res?.data?.provider || res?.data?.quotaRemaining !== undefined) {
+          setAiStatusMeta({
+            provider: res.data.provider,
+            quotaRemaining: res.data.quotaRemaining,
+            dailyLimit: res.data.dailyLimit,
+          });
+        }
         setMessages((prev) => [
           ...prev,
           {
             id: String(res?.data?.id || Date.now() + 1),
             sender: 'eling',
             text: replyText,
-            time: 'Just now',
+            time: res?.data?.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            sources: Array.isArray(res?.data?.sources) ? res.data.sources : undefined,
           },
         ]);
       })
@@ -109,9 +124,12 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
             id: (Date.now() + 1).toString(),
             sender: 'eling',
             text: 'Eling could not answer just now. Try again in a moment.',
-            time: 'Just now',
+            time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           },
         ]);
+      })
+      .finally(() => {
+        setIsSendingChat(false);
       });
   };
 
@@ -214,6 +232,8 @@ export function useMeetEling(initialTab: MeetElingTab = 'chat') {
     messages,
     chatInput,
     setChatInput,
+    isSendingChat,
+    aiStatusMeta,
     handleSendMessage,
     handleQuickPrompt,
     scenarios,

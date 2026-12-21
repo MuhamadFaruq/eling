@@ -5,6 +5,7 @@ import {
   CreditCard,
   ExternalLink,
   FileCheck2,
+  FileText,
   FileWarning,
   Plus,
   RefreshCw,
@@ -17,6 +18,7 @@ import {
 import { adminApi } from '../services/adminApi';
 import { uploadBinaryFile } from '../../lib/apiClient';
 import { TransferProofPreviewModal } from '../../components/TransferProofPreviewModal';
+import { B2bInvoiceModal } from '../../components/B2bInvoiceModal';
 import { consumePaymentFocus } from '../lib/paymentFocus';
 
 interface AdminPaymentRow {
@@ -82,6 +84,7 @@ export const PaymentStatusView: React.FC = () => {
   const [toast, setToast] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [previewProofFileId, setPreviewProofFileId] = useState<string | null>(null);
+  const [invoiceTarget, setInvoiceTarget] = useState<AdminPaymentRow | null>(null);
 
   // Selected payment detail (step before / beside bukti upload)
   const [selectedPayment, setSelectedPayment] = useState<AdminPaymentRow | null>(null);
@@ -554,28 +557,42 @@ export const PaymentStatusView: React.FC = () => {
                           </span>
                         </td>
                         <td className="py-3 px-3 text-right">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedPayment(p);
-                              if (p.status === 'Pending') openProofModal(p);
-                            }}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
-                              hasProof
-                                ? 'bg-sky-50 hover:bg-sky-100 text-sky-700'
-                                : 'bg-rose-50 hover:bg-rose-100 text-rose-700'
-                            }`}
-                          >
-                            {p.status === 'Pending' ? (
-                              <>
-                                <UploadCloud className="w-3 h-3" />
-                                <span>{hasProof ? 'Update Bukti' : 'Upload Bukti'}</span>
-                              </>
-                            ) : (
-                              <span>Lihat Rincian</span>
-                            )}
-                          </button>
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setInvoiceTarget(p);
+                              }}
+                              title="Cetak Invoice / Kwitansi PDF"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                            >
+                              <FileText className="w-3 h-3" />
+                              <span>{p.status === 'Approved' ? 'Kwitansi' : 'Invoice'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedPayment(p);
+                                if (p.status === 'Pending') openProofModal(p);
+                              }}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer ${
+                                hasProof
+                                  ? 'bg-sky-50 hover:bg-sky-100 text-sky-700'
+                                  : 'bg-rose-50 hover:bg-rose-100 text-rose-700'
+                              }`}
+                            >
+                              {p.status === 'Pending' ? (
+                                <>
+                                  <UploadCloud className="w-3 h-3" />
+                                  <span>{hasProof ? 'Update Bukti' : 'Upload Bukti'}</span>
+                                </>
+                              ) : (
+                                <span>Lihat Rincian</span>
+                              )}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1031,6 +1048,14 @@ export const PaymentStatusView: React.FC = () => {
       <TransferProofPreviewModal
         fileId={previewProofFileId}
         onClose={() => setPreviewProofFileId(null)}
+      />
+
+      <B2bInvoiceModal
+        payment={invoiceTarget}
+        bankAccount={
+          methods.find((m) => m.name === invoiceTarget?.paymentMethod) || methods[0] || null
+        }
+        onClose={() => setInvoiceTarget(null)}
       />
     </div>
   );

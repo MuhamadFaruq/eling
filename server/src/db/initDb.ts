@@ -1357,6 +1357,62 @@ export async function initializeDatabase() {
         INDEX idx_cert_status (institution_id, status)
       ) ENGINE=InnoDB;
     `);
+
+    // Interactive Gamified Comprehension scores + Class Leaderboard
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_game_scores (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255) NOT NULL,
+        game_key VARCHAR(80) NOT NULL,
+        unit_title VARCHAR(180) DEFAULT 'Unit 3: Campus Life',
+        best_score INT NOT NULL DEFAULT 0,
+        stars TINYINT NOT NULL DEFAULT 0,
+        attempts INT NOT NULL DEFAULT 1,
+        institution_id INT NOT NULL DEFAULT 1,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_student_game (institution_id, student_email, game_key),
+        INDEX idx_sgs_inst (institution_id, best_score)
+      ) ENGINE=InnoDB;
+    `);
+
+    // 1-on-1 Tutor Mentoring Bookings
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS tutor_booking_requests (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        student_email VARCHAR(255) NOT NULL,
+        student_name VARCHAR(255) NOT NULL,
+        tutor_name VARCHAR(255) NOT NULL,
+        tutor_email VARCHAR(255) NULL,
+        preferred_date VARCHAR(40) NOT NULL,
+        preferred_time VARCHAR(40) NOT NULL,
+        topic VARCHAR(255) NOT NULL,
+        notes TEXT NULL,
+        status ENUM('Requested', 'Confirmed', 'Completed', 'Cancelled') DEFAULT 'Requested',
+        institution_id INT NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_tbr_student (institution_id, student_email)
+      ) ENGINE=InnoDB;
+    `);
+
+    // Group Assignment Peer Evaluations
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS student_peer_evaluations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        evaluator_email VARCHAR(255) NOT NULL,
+        evaluator_name VARCHAR(255) NOT NULL,
+        peer_name VARCHAR(255) NOT NULL,
+        assignment_key VARCHAR(120) NOT NULL DEFAULT 'group-unit3',
+        collaboration_score TINYINT NOT NULL DEFAULT 5,
+        quality_score TINYINT NOT NULL DEFAULT 5,
+        timeliness_score TINYINT NOT NULL DEFAULT 5,
+        comment TEXT NULL,
+        institution_id INT NOT NULL DEFAULT 1,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_peer_eval (institution_id, evaluator_email, peer_name, assignment_key),
+        INDEX idx_spe_inst (institution_id, assignment_key)
+      ) ENGINE=InnoDB;
+    `);
     const allowDemoSeed = !(process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true');
     if (allowDemoSeed) {
       const [smfSurveyCount]: any = await conn.query('SELECT COUNT(*) AS cnt FROM smf_survey_responses');

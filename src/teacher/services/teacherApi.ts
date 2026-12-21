@@ -304,4 +304,23 @@ export const teacherApi = {
     });
     return await res.json();
   },
+
+  async getBookings() {
+    const res = await apiFetch(`${API_TEACHER}/bookings`);
+    if (!res.ok) throw new Error('Failed to fetch 1-on-1 mentoring bookings');
+    return await res.json();
+  },
+
+  async updateBookingStatus(
+    id: string,
+    status: 'Requested' | 'Confirmed' | 'Completed' | 'Cancelled'
+  ) {
+    const res = await apiFetch(`${API_TEACHER}/bookings/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(json?.message || 'Failed to update booking status');
+    return json;
+  },
 };

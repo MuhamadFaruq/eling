@@ -183,7 +183,14 @@ export const SmartBookView: React.FC = () => {
                 <Bookmark className="w-3.5 h-3.5" />
                 <span>Bookmark</span>
               </button>
-              <button type="button" onClick={() => setBookNote('This page has no PDF file.')} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer">
+              <button
+                type="button"
+                onClick={() => {
+                  setBookNote('Opening print / Save as PDF dialog...');
+                  window.print();
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
                 <Download className="w-3.5 h-3.5" />
                 <span>Download PDF</span>
               </button>

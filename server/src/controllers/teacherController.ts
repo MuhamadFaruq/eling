@@ -1409,4 +1409,62 @@ export const teacherController = {
     const result = await announcementService.markRead(annId, userId, institutionId, true);
     res.json(ApiResponse.ok(result, 'Announcement marked as read'));
   }),
+
+  getBookings: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const tutorEmail = getTutorEmailScope(req);
+    const tutorName = String(req.user?.name || '').trim();
+    const [rows]: any = await pool.query(
+      tutorEmail
+        ? `SELECT id, student_email, student_name, tutor_name, tutor_email, preferred_date, preferred_time, topic, notes, status, created_at
+           FROM tutor_booking_requests
+           WHERE institution_id = ?
+             AND (LOWER(COALESCE(tutor_email, '')) = LOWER(?) OR LOWER(TRIM(tutor_name)) = LOWER(TRIM(?)) OR tutor_email IS NULL)
+           ORDER BY FIELD(status, 'Requested', 'Confirmed', 'Completed', 'Cancelled'), id DESC
+           LIMIT 50`
+        : `SELECT id, student_email, student_name, tutor_name, tutor_email, preferred_date, preferred_time, topic, notes, status, created_at
+           FROM tutor_booking_requests
+           WHERE institution_id = ?
+           ORDER BY FIELD(status, 'Requested', 'Confirmed', 'Completed', 'Cancelled'), id DESC
+           LIMIT 50`,
+      tutorEmail ? [institutionId, tutorEmail, tutorName] : [institutionId]
+    );
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => ({
+          id: String(r.id),
+          studentEmail: r.student_email,
+          studentName: r.student_name,
+          tutorName: r.tutor_name,
+          preferredDate: r.preferred_date,
+          preferredTime: r.preferred_time,
+          topic: r.topic,
+          notes: r.notes || '',
+          status: r.status,
+          createdAt: r.created_at,
+        })),
+        'Tutor mentoring bookings retrieved'
+      )
+    );
+  }),
+
+  updateBookingStatus: asyncHandler(async (req: Request, res: Response) => {
+    const institutionId = resolveInstitutionId(req);
+    const id = Number(req.params.id);
+    const status = String(req.body?.status || '').trim();
+    if (!Number.isFinite(id) || id <= 0) {
+      throw ApiError.badRequest('Invalid booking ID.');
+    }
+    if (!['Requested', 'Confirmed', 'Completed', 'Cancelled'].includes(status)) {
+      throw ApiError.badRequest('Invalid booking status.');
+    }
+    const [result]: any = await pool.query(
+      'UPDATE tutor_booking_requests SET status = ? WHERE id = ? AND institution_id = ?',
+      [status, id, institutionId]
+    );
+    if (!result.affectedRows) {
+      throw ApiError.notFound('Booking request not found.');
+    }
+    res.json(ApiResponse.ok({ id: String(id), status }, `Booking status updated to ${status}`));
+  }),
 };

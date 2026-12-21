@@ -62,4 +62,8 @@ router.put('/announcements/:id', validate({ body: updateTeacherAnnouncementSchem
 router.delete('/announcements/:id', teacherController.deleteAnnouncement);
 router.post('/announcements/:id/read', teacherController.markAnnouncementRead);
 
+// 1-on-1 Student Mentoring Booking Requests
+router.get('/bookings', teacherController.getBookings);
+router.patch('/bookings/:id/status', teacherController.updateBookingStatus);
+
 export default router;

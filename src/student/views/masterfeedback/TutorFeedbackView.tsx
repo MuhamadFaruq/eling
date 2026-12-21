@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { navigateTo } from '../../../lib/navigate';
 import {
   Play,
@@ -10,8 +10,10 @@ import {
   Send,
   ChevronRight,
   ChevronDown,
+  X,
 } from 'lucide-react';
 import { TutorItem } from '../../models/masterFeedbackModel';
+import { studentApi } from '../../services/studentApi';
 
 interface TutorFeedbackViewProps {
   tutors: TutorItem[];
@@ -37,7 +39,59 @@ export const TutorFeedbackView: React.FC<TutorFeedbackViewProps> = ({
   onSendTutorChat,
 }) => {
   const [bookNote, setBookNote] = useState<string | null>(null);
+  const [isBookModalOpen, setIsBookModalOpen] = useState(false);
+  const [bookingDate, setBookingDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 2);
+    return d.toISOString().slice(0, 10);
+  });
+  const [bookingTime, setBookingTime] = useState('14:00 WIB');
+  const [bookingTopic, setBookingTopic] = useState('');
+  const [bookingSaving, setBookingSaving] = useState(false);
+  const [bookings, setBookings] = useState<
+    { id: string; tutorName: string; preferredDate: string; preferredTime: string; topic: string; status: string }[]
+  >([]);
   const activeTutor = tutors.find((t) => t.id === selectedTutorId) || tutors[0];
+
+  useEffect(() => {
+    let active = true;
+    studentApi
+      .getTutorBookings()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          setBookings(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleConfirmBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (bookingSaving || bookingTopic.trim().length < 3) return;
+    setBookingSaving(true);
+    setBookNote(null);
+    try {
+      const res = await studentApi.createTutorBooking({
+        tutorName: activeTutor?.name || 'Dr. Maya Lin, M.Hum.',
+        preferredDate: bookingDate,
+        preferredTime: bookingTime,
+        topic: bookingTopic.trim(),
+      });
+      if (res?.success && res.data) {
+        setBookings((prev) => [res.data, ...prev]);
+        setBookingTopic('');
+        setIsBookModalOpen(false);
+        setBookNote(`1-on-1 request saved for ${bookingDate} at ${bookingTime}.`);
+      }
+    } catch (err: unknown) {
+      setBookNote(err instanceof Error ? err.message : 'Failed to book session.');
+    } finally {
+      setBookingSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -321,16 +375,127 @@ export const TutorFeedbackView: React.FC<TutorFeedbackViewProps> = ({
             </p>
             <button
               type="button"
-              onClick={() => setBookNote('Session booking is not installed. Use the calendar for scheduled classes.')}
+              onClick={() => setIsBookModalOpen(true)}
               className="w-full py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <span>Book Now</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
-            {bookNote ? <p className="text-[11px] text-slate-600">{bookNote}</p> : null}
+            {bookNote ? (
+              <p className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                {bookNote}
+              </p>
+            ) : null}
+            {bookings.length > 0 && (
+              <div className="pt-2 border-t border-blue-200/60 space-y-1.5">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-blue-800">
+                  Your Requests ({bookings.length})
+                </p>
+                {bookings.slice(0, 2).map((b) => (
+                  <div key={b.id} className="p-2 rounded-lg bg-white/90 border border-blue-100 text-[10.5px]">
+                    <p className="font-bold text-slate-800 truncate">{b.topic}</p>
+                    <p className="text-slate-500">
+                      {b.preferredDate} · {b.preferredTime} ·{' '}
+                      <span className="font-bold text-blue-700">{b.status}</span>
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {/* 1-on-1 Tutor Booking Modal */}
+      {isBookModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setIsBookModalOpen(false)}
+        >
+          <form
+            onSubmit={handleConfirmBooking}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">Book 1-on-1 Mentoring Session</h3>
+                <p className="text-[11px] text-slate-500">
+                  Tutor: {activeTutor?.name || 'Dr. Maya Lin, M.Hum.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsBookModalOpen(false)}
+                aria-label="Close modal"
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Preferred Date</label>
+                <input
+                  type="date"
+                  required
+                  value={bookingDate}
+                  onChange={(e) => setBookingDate(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Time Slot</label>
+                <select
+                  value={bookingTime}
+                  onChange={(e) => setBookingTime(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                >
+                  <option>09:00 WIB</option>
+                  <option>11:00 WIB</option>
+                  <option>14:00 WIB</option>
+                  <option>16:00 WIB</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Topic / Focus Area
+              </label>
+              <input
+                type="text"
+                required
+                minLength={3}
+                value={bookingTopic}
+                onChange={(e) => setBookingTopic(e.target.value)}
+                placeholder="e.g. Speaking pronunciation feedback for Unit 3"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setIsBookModalOpen(false)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={bookingSaving || bookingTopic.trim().length < 3}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+              >
+                {bookingSaving ? 'Booking...' : 'Confirm Request'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

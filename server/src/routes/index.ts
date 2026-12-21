@@ -33,6 +33,427 @@ router.use('/superadmin', superadminRoutes);
 router.use('/files', fileRoutes);
 router.get('/catalog/categories', superadminController.getCatalogCategories);
 
+const publicAiChatSchema = z.object({
+  message: z.string().trim().min(1, 'Message is required').max(400, 'Message is too long'),
+  history: z
+    .array(
+      z.object({
+        sender: z.enum(['visitor', 'eling']),
+        text: z.string().max(600),
+      })
+    )
+    .max(8)
+    .optional()
+    .default([]),
+});
+
+function extractInteractionsText(interJson: any): string {
+  const outputs = Array.isArray(interJson?.outputs) ? interJson.outputs : [];
+  const textOutputs = outputs.filter((o: any) => o?.type !== 'thought');
+  for (let i = textOutputs.length - 1; i >= 0; i--) {
+    const out = textOutputs[i];
+    if (typeof out?.text === 'string' && out.text.trim()) return out.text.trim();
+    if (Array.isArray(out?.parts)) {
+      const joined = out.parts
+        .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
+        .join(' ')
+        .trim();
+      if (joined) return joined;
+    }
+    if (Array.isArray(out?.content)) {
+      const joined = out.content
+        .map((c: any) => (typeof c?.text === 'string' ? c.text : ''))
+        .join(' ')
+        .trim();
+      if (joined) return joined;
+    }
+  }
+  if (typeof interJson?.output?.text === 'string' && interJson.output.text.trim()) {
+    return interJson.output.text.trim();
+  }
+  if (typeof interJson?.text === 'string' && interJson.text.trim()) {
+    return interJson.text.trim();
+  }
+  return '';
+}
+
+interface PublicLiveRagData {
+  programs: Array<{
+    code: string;
+    name: string;
+    tag: string;
+    description: string;
+    price: number;
+    discountPrice: number | null;
+    billingCycle: string;
+  }>;
+  courses: Array<{ title: string; program: string; category: string }>;
+  institutions: Array<{ name: string; type: string }>;
+  fetchedAt: number;
+}
+
+let cachedPublicRag: PublicLiveRagData | null = null;
+const PUBLIC_RAG_TTL_MS = 60_000;
+
+function formatIdr(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) return '';
+  return `Rp ${Math.round(amount).toLocaleString('id-ID')}`;
+}
+
+async function retrievePublicLiveRag(): Promise<PublicLiveRagData> {
+  if (cachedPublicRag && Date.now() - cachedPublicRag.fetchedAt < PUBLIC_RAG_TTL_MS) {
+    return cachedPublicRag;
+  }
+
+  const data: PublicLiveRagData = {
+    programs: [],
+    courses: [],
+    institutions: [],
+    fetchedAt: Date.now(),
+  };
+
+  try {
+    const [progRes, courseRes, instRes] = await Promise.all([
+      pool
+        .query(
+          `SELECT code, name, tag, description, price, discount_price, billing_cycle
+           FROM programs
+           WHERE status = 'Active'
+           ORDER BY id ASC LIMIT 24`
+        )
+        .catch(() => [[]]),
+      pool
+        .query(
+          `SELECT title, program, category
+           FROM courses
+           WHERE status = 'Published'
+           ORDER BY id DESC LIMIT 15`
+        )
+        .catch(() => [[]]),
+      pool
+        .query(
+          `SELECT DISTINCT institution_name, institution_type
+           FROM institution_profile
+           WHERE institution_name IS NOT NULL AND TRIM(institution_name) != ''
+           ORDER BY id ASC LIMIT 12`
+        )
+        .catch(() => [[]]),
+    ]);
+
+    const seenCodes = new Set<string>();
+    for (const r of (progRes as any[])[0] || []) {
+      const code = String(r.code || '').trim().toUpperCase();
+      if (!code || seenCodes.has(code)) continue;
+      seenCodes.add(code);
+      data.programs.push({
+        code,
+        name: String(r.name || code),
+        tag: String(r.tag || ''),
+        description: String(r.description || '').slice(0, 180),
+        price: Number(r.price || 0),
+        discountPrice: r.discount_price !== null && r.discount_price !== undefined ? Number(r.discount_price) : null,
+        billingCycle: String(r.billing_cycle || 'Per Program'),
+      });
+    }
+
+    for (const c of (courseRes as any[])[0] || []) {
+      if (!c?.title) continue;
+      data.courses.push({
+        title: String(c.title),
+        program: String(c.program || ''),
+        category: String(c.category || ''),
+      });
+    }
+
+    for (const inst of (instRes as any[])[0] || []) {
+      if (!inst?.institution_name) continue;
+      data.institutions.push({
+        name: String(inst.institution_name),
+        type: String(inst.institution_type || 'Institution'),
+      });
+    }
+  } catch {
+    // Gracefully return empty live snapshot; static facts remain available
+  }
+
+  cachedPublicRag = data;
+  return data;
+}
+
+function buildPublicFallbackReply(message: string, live: PublicLiveRagData): string {
+  const q = message.toLowerCase();
+  const isId =
+    /\b(halo|hai|apa|bagaimana|gimana|berapa|harga|biaya|daftar|cara|kampus|sekolah|sertifikat|program|perusahaan|bisa|tolong|terima kasih|makasih|info|saya|aku|anda|kamu|yang|untuk|buat|mana|bahasa|inggris|rekomendasi|cocok|pilih|terbaik|s1|s2|kuliah|mahasiswa|sma|smk|pemula|dasar|belajar|mau|ingin|sedang|menjalani|dong|kak|min|online|offline|hp|jadwal|durasi|beda|keunggulan|mitra|partner)\b/i.test(
+      q
+    );
+
+  // 1. Mahasiswa S1 / Kuliah / Akademik
+  if (/\b(s1|s2|kuliah|mahasiswa|skripsi|semester|universitas|undergraduate|college)\b/i.test(q)) {
+    return isId
+      ? 'Untuk Anda yang sedang kuliah S1, ada 2 pilihan paling cocok:\n• SHINE — jika ingin memperkuat speaking, writing, dan komunikasi akademik sehari-hari.\n• TRIUMPH — jika sedang mengejar skor TOEFL ITP/IELTS untuk syarat wisuda, magang, atau beasiswa.\n\nSaat ini target utama Anda lebih ke kelancaran kuliah atau persiapan skor TOEFL/IELTS?'
+      : 'For undergraduate (S1) students, two tracks fit best:\n• SHINE — to build strong academic speaking, writing, and everyday fluency.\n• TRIUMPH — if you need a TOEFL ITP/IELTS score for graduation, internships, or scholarships.\n\nAre you focusing on daily fluency or test preparation right now?';
+  }
+
+  // 2. Harga / Biaya / Diskon (menggunakan data LIVE dari tabel programs)
+  if (/\b(harga|biaya|price|pricing|cost|bayar|fee|gratis|promo|diskon|discount|tarif)\b/i.test(q)) {
+    const priced = live.programs.filter((p) => p.price > 0);
+    if (priced.length > 0) {
+      const priceLines = priced.slice(0, 4).map((p) => {
+        const hasDiscount = p.discountPrice !== null && p.discountPrice > 0 && p.discountPrice < p.price;
+        const priceLabel = hasDiscount
+          ? `${formatIdr(p.discountPrice!)} (normal ${formatIdr(p.price)})`
+          : formatIdr(p.price);
+        return `• ${p.code} (${p.name}): ${priceLabel} / ${p.billingCycle}`;
+      });
+      return isId
+        ? `Berikut informasi biaya program aktif di ELINGWAY saat ini:\n${priceLines.join('\n')}\n\nUntuk paket institusi kampus/perusahaan dengan harga khusus, Anda bisa klik "Partner with Elingway" untuk konsultasi & demo gratis!`
+        : `Here is our current live program pricing on ELINGWAY:\n${priceLines.join('\n')}\n\nFor campus or corporate group pricing, click "Partner with Elingway" for a tailored proposal and live demo!`;
+    }
+    return isId
+      ? 'Biaya program ELINGWAY sangat fleksibel sesuai jalur yang dipilih (SHINE, GLORY, TRIUMPH, atau EXCLUSIVE) dan jumlah peserta untuk institusi. Klik tombol "Partner with Elingway" di atas untuk konsultasi & penawaran terbaik dari tim kami!'
+      : 'ELINGWAY pricing is flexible based on your chosen track (SHINE, GLORY, TRIUMPH, or EXCLUSIVE) and cohort size. Click "Partner with Elingway" above to get a custom quote and live demo!';
+  }
+
+  // 3. Partner / Kampus yang sudah pakai (menggunakan data LIVE dari institution_profile)
+  if (/\b(mitra|partner|kampus mana|siapa saja|institusi|terpercaya|trusted|clients|universities)\b/i.test(q)) {
+    if (live.institutions.length > 0) {
+      const names = live.institutions.slice(0, 5).map((i) => i.name).join(', ');
+      return isId
+        ? `Saat ini ELINGWAY telah dipercaya oleh institusi pendidikan seperti ${names}${live.institutions.length > 5 ? ', dan lainnya' : ''}. Setiap kampus mendapatkan workspace terisolasi, monitoring SMF, dan sertifikat co-branding resmi. Ingin jadwalkan demo untuk institusi Anda?`
+        : `ELINGWAY is currently trusted by institutions including ${names}${live.institutions.length > 5 ? ', and more' : ''}. Each institution gets an isolated campus workspace, SMF analytics, and co-branded QR certificates. Would you like to schedule a demo?`;
+    }
+  }
+
+  // 4. Sistem belajar Online/Offline, HP, Durasi
+  if (/\b(online|offline|hp|handphone|mobile|durasi|lama|berapa kali|jadwal|fleksibel|schedule)\b/i.test(q)) {
+    return isId
+      ? 'ELINGWAY bisa diakses 100% online maupun blended (hybrid bersama kelas kampus) melalui laptop maupun HP! Materi LearnSpace dan AI Eling aktif 24/7, dilengkapi sesi kelas terjadwal bersama tutor asli sesuai jadwal kampus Anda.'
+      : 'ELINGWAY works 100% online or blended with campus classes on both desktop and mobile! LearnSpace materials and Eling AI are available 24/7, complemented by scheduled live sessions with real tutors.';
+  }
+
+  // 5. Perbedaan / Keunggulan dibanding kursus lain
+  if (/\b(beda|keunggulan|kelebihan|duolingo|kursus lain|kenapa|mengapa|why elingway|advantage)\b/i.test(q)) {
+    return isId
+      ? 'Berbeda dari aplikasi bahasa biasa, ELINGWAY menggabungkan 4 hal dalam satu platform: AI Tutor 24/7 (Meet Eling), pendampingan Tutor asli (MasterFeedback), sistem peringatan dini SMF untuk kampus, serta Raport 6-Skill & Sertifikat resmi ber-QR Code.'
+      : 'Unlike standalone language apps, ELINGWAY unites 24/7 AI tutoring (Meet Eling), real human tutor coaching (MasterFeedback), SMF early-warning analytics for institutions, and official QR-verified 6-skill certificates.';
+  }
+
+  // 6. Pemula / Dasar
+  if (/\b(pemula|dasar|nol|baru mulai|beginner|basic|starter)\b/i.test(q)) {
+    return isId
+      ? 'Kalau baru mulai dari dasar, saya rekomendasikan program SHINE (General English)! Materinya disusun bertahap lewat video interaktif, kuis seru, dan latihan ngobrol santai bersama AI Eling tanpa perlu takut salah. Mau saya jelaskan alur belajarnya?'
+      : 'If you are starting from the basics, I recommend SHINE (General English)! You will learn step by step through interactive videos, fun games, and pressure-free speaking practice with Eling AI. Would you like to know how classes work?';
+  }
+
+  // 7. TOEFL / IELTS / TOEIC / TRIUMPH
+  if (/\b(toefl|ielts|toeic|triumph|ujian|test|cat|beasiswa|wisuda)\b/i.test(q)) {
+    return isId
+      ? 'Untuk persiapan TOEFL ITP/iBT, IELTS, atau TOEIC, pilihan terbaiknya adalah program TRIUMPH. Anda akan berlatih dengan simulasi ujian ber-timer, tes adaptif (Adaptive CAT), serta analisis kelemahan per skill agar skor naik lebih terarah.'
+      : 'For TOEFL ITP/iBT, IELTS, or TOEIC preparation, TRIUMPH is our best track — featuring timed simulations, Adaptive CAT exams, and skill-by-skill diagnostics to boost your score faster.';
+  }
+
+  // 8. Corporate / Kerja / GLORY
+  if (/\b(corp|perusahaan|kantor|business|glory|kerja|karyawan|hrd|profesional|interview|wawancara)\b/i.test(q)) {
+    return isId
+      ? 'Untuk kebutuhan kerja, interview, atau tim perusahaan, saya rekomendasikan GLORY (Business & Professional English). Fokusnya pada presentasi, email bisnis, meeting global, dan negosiasi—lengkap dengan laporan progres untuk HRD.'
+      : 'For career growth, interviews, or corporate teams, GLORY (Business & Professional English) is ideal—covering presentations, meetings, business writing, and executive progress reports for HR.';
+  }
+
+  // 9. Rekomendasi Program / Daftar Course (menggunakan data LIVE jika ada)
+  if (/\b(rekomendasi|rekomendasikan|cocok|pilih|terbaik|program mana|program|materi|course|kursus|recommend|which program|best track|courses)\b/i.test(q)) {
+    if (live.programs.length > 0) {
+      const list = live.programs
+        .slice(0, 4)
+        .map((p) => `• ${p.code} — ${p.name}${p.tag ? ` (${p.tag})` : ''}`)
+        .join('\n');
+      return isId
+        ? `Berikut program aktif di ELINGWAY saat ini:\n${list}\n\nBoleh tahu saat ini Anda pelajar, mahasiswa S1, atau sudah bekerja? Biar saya bantu pilihkan yang paling pas!`
+        : `Here are our active programs on ELINGWAY:\n${list}\n\nAre you a school student, university undergraduate, or working professional? I can recommend the best fit for you!`;
+    }
+    return isId
+      ? 'Di ELINGWAY ada 4 program utama yang bisa disesuaikan dengan kebutuhan Anda:\n• SHINE — Bahasa Inggris umum & akademik (Pemula–Mahir)\n• GLORY — Business English & komunikasi dunia kerja\n• TRIUMPH — Persiapan intensif TOEFL, IELTS & TOEIC\n• EXCLUSIVE — Program kustom khusus kampus/instansi\n\nBoleh tahu saat ini Anda pelajar, mahasiswa, atau sudah bekerja? Biar saya bantu pilihkan yang paling pas!'
+      : 'ELINGWAY offers 4 main tracks depending on your goal:\n• SHINE — General & Academic English (Beginner–Advanced)\n• GLORY — Business & Workplace English\n• TRIUMPH — TOEFL, IELTS & TOEIC Test Preparation\n• EXCLUSIVE — Custom institutional programs\n\nAre you a student, university undergraduate, or working professional? I can narrow down the best match for you!';
+  }
+
+  // 10. Sertifikat / QR / Raport
+  if (/\b(sertifikat|certificate|qr|raport|verify|verifikasi)\b/i.test(q)) {
+    return isId
+      ? 'Setiap lulusan ELINGWAY mendapatkan Raport Akademik 6-Skill dan Sertifikat Resmi ber-QR Code yang bisa dicek keasliannya secara instan oleh kampus maupun HRD melalui tombol "Verify Certificate".'
+      : 'Every ELINGWAY graduate earns a 6-Skill Academic Report and an Official QR-Verified Certificate that universities and employers can verify instantly via "Verify Certificate".';
+  }
+
+  // 11. Cara Daftar / Gabung
+  if (/\b(daftar|register|enroll|gabung|join|onboarding|cara|mulai)\b/i.test(q)) {
+    return isId
+      ? 'Cara mulainya gampang:\n• Untuk mahasiswa/peserta terdaftar, langsung klik "Log in" dengan akun dari kampus.\n• Untuk kampus, sekolah, atau perusahaan, klik "Partner with Elingway" dan tim kami akan menyiapkan workspace dalam 1 hari kerja.'
+      : 'Getting started is easy:\n• Enrolled learners & tutors can sign in directly via "Log in".\n• Universities, schools, or companies can click "Partner with Elingway" to launch a dedicated campus workspace within 1 business day.';
+  }
+
+  // 12. SMF / Monitoring / Analytics
+  if (/\b(smf|monitoring|analytics|moelas|fuspoel|osel|do|risiko)\b/i.test(q)) {
+    return isId
+      ? 'SMF (Standardized Monitoring Framework) memadukan MOELAS (asesmen), FUSPOEL (persepsi feedback), dan OSEL-OSE (keterlibatan belajar) untuk mendeteksi mahasiswa berisiko lebih dini dan membantu kampus menjaga kualitas kelas.'
+      : 'Our Standardized Monitoring Framework (SMF) unites MOELAS (assessment), FUSPOEL (feedback perception), and OSEL-OSE (engagement) to flag at-risk learners early and maintain teaching quality.';
+  }
+
+  // 13. Belajar / Fitur / AI / Speaking
+  if (/\b(belajar|fitur|speaking|grammar|writing|listening|reading|learnspace|ai|tutor)\b/i.test(q)) {
+    return isId
+      ? 'Belajar di ELINGWAY tidak membosankan karena menggabungkan LearnSpace (video interaktif, mini-game, SmartBook), Meet Eling AI untuk latihan speaking & writing 24/7, serta MasterFeedback langsung dari tutor asli!'
+      : 'Learning on ELINGWAY combines LearnSpace (interactive videos, gamified quizzes, SmartBook), Meet Eling AI for 24/7 speaking & writing practice, and MasterFeedback from real tutors!';
+  }
+
+  // 14. Greeting
+  if (/\b(halo|hai|hello|hi|hey|selamat|pagi|siang|sore|malam)\b/i.test(q)) {
+    return isId
+      ? 'Halo! Senang bertemu Anda di ELINGWAY. Saya Eling, siap bantu pilihkan program bahasa Inggris yang cocok, cek informasi biaya, sertifikat QR, atau kerja sama kampus. Ada yang sedang Anda cari hari ini?'
+      : 'Hi there! Welcome to ELINGWAY. I am Eling—happy to help you pick the right English program, check pricing, explain QR certificates, or discuss campus partnerships. What are you looking for today?';
+  }
+
+  return isId
+    ? 'Terima kasih sudah bertanya! Supaya saya bisa kasih saran yang tepat, boleh ceritakan sedikit tujuan Anda? Misalnya: sedang kuliah S1, persiapan TOEFL/IELTS, ingin lancar speaking untuk kerja, atau mencari platform untuk kampus/sekolah?'
+    : 'Thanks for asking! To give you the most helpful answer, could you share a bit about your goal? For example: university study, TOEFL/IELTS prep, workplace English, or a platform for your school or company?';
+}
+
+// Public AI Concierge for Landing Page (Rate-limited, Live DB RAG + Gemini Interactions API + Flash fallback + smart bilingual concierge)
+router.post('/public/ai-chat', authIpLimiter, async (req, res, next) => {
+  try {
+    const parsed = publicAiChatSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message || 'Please enter a message.',
+      });
+      return;
+    }
+
+    const { message, history } = parsed.data;
+    const liveRag = await retrievePublicLiveRag();
+    let reply = buildPublicFallbackReply(message, liveRag);
+    let provider: 'gemini' | 'concierge-fallback' = 'concierge-fallback';
+
+    const geminiKey = process.env.GEMINI_API_KEY;
+    const geminiModel = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+    if (geminiKey) {
+      const liveProgramsBlock =
+        liveRag.programs.length > 0
+          ? liveRag.programs
+              .map((p) => {
+                const priceInfo =
+                  p.discountPrice && p.discountPrice > 0 && p.discountPrice < p.price
+                    ? `Price: ${formatIdr(p.discountPrice)} (promo from ${formatIdr(p.price)}, ${p.billingCycle})`
+                    : p.price > 0
+                      ? `Price: ${formatIdr(p.price)} (${p.billingCycle})`
+                      : 'Price: Custom institutional quote';
+                return `- ${p.code} (${p.name}${p.tag ? ` / ${p.tag}` : ''}): ${p.description || 'Structured English track'}. ${priceInfo}`;
+              })
+              .join('\n')
+          : `- SHINE (General & Academic English)\n- GLORY (Business & Professional English)\n- TRIUMPH (TOEFL/IELTS/TOEIC Prep)\n- EXCLUSIVE (Custom Institutional Programs)`;
+
+      const liveInstitutionsBlock =
+        liveRag.institutions.length > 0
+          ? liveRag.institutions.map((i) => `${i.name} (${i.type})`).join(', ')
+          : 'Universitas Sugeng Hartono, SMAK Pelita Nusantara Kasih';
+
+      const liveCoursesBlock =
+        liveRag.courses.length > 0
+          ? liveRag.courses
+              .slice(0, 8)
+              .map((c) => `${c.title} [${c.program}]`)
+              .join('; ')
+          : '';
+
+      const historyBlock =
+        history.length > 0
+          ? `\nRecent conversation:\n${history
+              .slice(-6)
+              .map((h) => `${h.sender === 'visitor' ? 'Visitor' : 'Eling'}: ${h.text}`)
+              .join('\n')}\n`
+          : '';
+
+      const prompt = `You are Eling, a warm, conversational, and genuinely helpful AI Concierge on the ELINGWAY public landing page.
+
+LIVE DATABASE KNOWLEDGE (Always prioritize these real, up-to-date facts):
+- Partner Institutions: ${liveInstitutionsBlock}
+- Active Programs & Pricing:
+${liveProgramsBlock}${liveCoursesBlock ? `\n- Published Courses: ${liveCoursesBlock}` : ''}
+- Learning Model: 100% online or blended with campus classes, accessible on desktop & mobile (HP). 24/7 LearnSpace (Watch & Explore, Gamified Comprehension, SmartBook) + 24/7 Meet Eling AI + Real Human Tutors (MasterFeedback) + 5 Assessment Types & Adaptive CAT + SMF Early Warning (MOELAS, FUSPOEL, OSEL-OSE) + Official 6-Skill Raport & QR-Verified Certificates.
+- Onboarding: Enrolled learners sign in via "Log in"; institutions request a demo/quote via "Partner with Elingway"; anyone can verify certificates via "Verify Certificate".
+
+Rules:
+- Directly answer the visitor's specific situation using the LIVE DATABASE KNOWLEDGE above (quote real prices/programs/partners when asked).
+- Match the visitor's language naturally (warm, friendly Indonesian if they write in Indonesian; friendly English if they write in English).
+- Keep it concise (2–4 short sentences or 2–3 brief bullet points using "•"), write in plain text (avoid markdown **asterisks**), and end with 1 helpful follow-up question.${historyBlock}
+Visitor message: ${message}`;
+
+      // 1. Primary: Gemini Interactions API
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15000);
+        const interRes = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiKey,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({ model: geminiModel, input: prompt }),
+        });
+        clearTimeout(timer);
+        if (interRes.ok) {
+          const interJson: any = await interRes.json();
+          const candidate = extractInteractionsText(interJson);
+          if (candidate.length > 5) {
+            reply = candidate;
+            provider = 'gemini';
+          }
+        } else {
+          console.warn(`[Public AI] Gemini interactions HTTP ${interRes.status}`);
+        }
+      } catch (err: any) {
+        console.warn('[Public AI] Gemini interactions fallback:', err?.name || err?.message);
+      }
+
+      // 2. Secondary fast fallback: Gemini 2.0 Flash generateContent
+      if (provider !== 'gemini') {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 8000);
+          const flashRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
+              geminiKey
+            )}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                generationConfig: { temperature: 0.5, maxOutputTokens: 280 },
+              }),
+            }
+          );
+          clearTimeout(timer);
+          if (flashRes.ok) {
+            const flashJson: any = await flashRes.json();
+            const candidate = flashJson?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+            if (candidate && candidate.length > 5) {
+              reply = candidate;
+              provider = 'gemini';
+            }
+          }
+        } catch {
+          // Gracefully use smart bilingual fallback
+        }
+      }
+    }
+
+    res.json(ApiResponse.ok({ reply, provider }, 'Public AI concierge reply'));
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Public Partnership Inquiry (Persisted into Superadmin Helpdesk & Audit Logs)
 router.post('/public/partnership-inquiry', authIpLimiter, async (req, res, next) => {
   try {

@@ -373,24 +373,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         icon: <UserCheck className="w-4 h-4 shrink-0" />,
       },
       {
-        key: 'program-management',
-        label: 'Campus Overview',
-        icon: <Layers className="w-4 h-4 shrink-0" />,
+        key: 'program-catalogue',
+        label: 'Program Catalogue',
+        icon: <BookOpenText className="w-4 h-4 shrink-0" />,
         section: 'Curriculum & Exams',
       },
       {
-        key: 'program-catalogue',
-        label: 'Program Catalogue & Pricing',
-        icon: <BookOpenText className="w-4 h-4 shrink-0" />,
-      },
-      {
-        key: 'course-content',
-        label: 'Course Builder',
-        icon: <BookOpen className="w-4 h-4 shrink-0" />,
-      },
-      {
         key: 'content-management',
-        label: 'Course Approval Queue',
+        label: 'Content Management',
         icon: <FileText className="w-4 h-4 shrink-0" />,
       },
       {

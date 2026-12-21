@@ -24,6 +24,7 @@ router.use(guardRoles('student', 'admin', 'superadmin'));
 
 router.get('/dashboard', studentController.getDashboard);
 router.get('/calendar', studentController.getCalendar);
+router.get('/calendar/export.ics', studentController.exportCalendarIcs);
 router.get('/progress', studentController.getProgress);
 router.post('/goals', validate({ body: createStudentGoalSchema }), studentController.createGoal);
 router.get('/learnspace', studentController.getLearnSpace);
@@ -69,5 +70,11 @@ router.get('/discussions', studentController.getDiscussions);
 router.post('/discussions', studentController.createDiscussion);
 router.get('/support-tickets', studentController.getSupportTickets);
 router.post('/support-tickets', validate({ body: createStudentTicketSchema }), studentController.createSupportTicket);
+router.get('/gamified', studentController.getGamifiedStats);
+router.post('/gamified/score', studentController.saveGamifiedScore);
+router.get('/tutor-bookings', studentController.getTutorBookings);
+router.post('/tutor-bookings', studentController.createTutorBooking);
+router.get('/peer-evaluations', studentController.getPeerEvaluations);
+router.post('/peer-evaluations', studentController.submitPeerEvaluation);
 
 export default router;

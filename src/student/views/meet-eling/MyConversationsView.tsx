@@ -225,8 +225,8 @@ export const MyConversationsView: React.FC<MyConversationsViewProps> = ({
               <Sparkles className="w-3.5 h-3.5" />
               <span>Continue this topic</span>
             </button>
-            <button type="button" onClick={() => setActionNote('Practice question generation is not installed.')} className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer">
-              Generate practice questions
+            <button type="button" onClick={() => navigateTo('assessment')} className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors cursor-pointer">
+              Practice in Assessments
             </button>
             <button
               type="button"

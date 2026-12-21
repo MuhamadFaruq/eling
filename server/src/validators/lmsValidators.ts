@@ -347,7 +347,16 @@ export const createStudentGoalSchema = z.object({
 export const sendAiChatSchema = z.object({
   message: z.string().min(1, 'Message cannot be empty'),
   contextModule: z
-    .enum(['meet-eling', 'learnspace', 'support', 'assessment', 'masterfeedback'])
+    .enum([
+      'meet-eling',
+      'learnspace',
+      'support',
+      'assessment',
+      'masterfeedback',
+      'writing',
+      'speaking',
+      'scenarios',
+    ])
     .optional()
     .default('meet-eling'),
   unitTitle: z.string().optional(),
@@ -427,6 +436,8 @@ export const updateInstitutionPoliciesSchema = z.object({
   autoApproveLearners: z.boolean().optional(),
   proctoringRequired: z.boolean().optional(),
   weeklyDigest: z.boolean().optional(),
+  maxSeats: z.coerce.number().int().min(0).max(100000).optional(),
+  contractExpiresAt: z.string().trim().max(32).optional(),
 });
 
 export const updateInstitutionProgramsSchema = z.object({

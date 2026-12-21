@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   Users,
   ChevronRight,
@@ -18,8 +18,10 @@ import {
   Paperclip,
   Clock,
   Layers,
+  Star,
 } from 'lucide-react';
 import { GroupMember } from '../../models/assessmentTaskModel';
+import { studentApi } from '../../services/studentApi';
 
 interface GroupAssignmentViewProps {
   members: GroupMember[];
@@ -37,7 +39,59 @@ export const GroupAssignmentView: React.FC<GroupAssignmentViewProps> = ({
   members,
   onSubmitAssignment,
 }) => {
-  const [activeTab, setActiveTab] = useState<'details' | 'members' | 'discussion' | 'submission'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'members' | 'discussion' | 'submission' | 'peer'>('details');
+  const [peerTarget, setPeerTarget] = useState<string>(() => members[0]?.name || 'Team Member');
+  const [peerCollab, setPeerCollab] = useState<number>(5);
+  const [peerQuality, setPeerQuality] = useState<number>(5);
+  const [peerTimeliness, setPeerTimeliness] = useState<number>(5);
+  const [peerComment, setPeerComment] = useState<string>('');
+  const [peerSaving, setPeerSaving] = useState<boolean>(false);
+  const [peerNotice, setPeerNotice] = useState<string | null>(null);
+  const [savedPeers, setSavedPeers] = useState<
+    { id: string; peerName: string; collaborationScore: number; qualityScore: number; timelinessScore: number; comment: string }[]
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    studentApi
+      .getPeerEvaluations('group-unit3')
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          setSavedPeers(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSubmitPeerEval = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!peerTarget || peerSaving) return;
+    setPeerSaving(true);
+    setPeerNotice(null);
+    try {
+      await studentApi.submitPeerEvaluation({
+        peerName: peerTarget,
+        assignmentKey: 'group-unit3',
+        collaborationScore: peerCollab,
+        qualityScore: peerQuality,
+        timelinessScore: peerTimeliness,
+        comment: peerComment.trim(),
+      });
+      setPeerNotice(`Peer evaluation for ${peerTarget} saved.`);
+      setPeerComment('');
+      const refreshed = await studentApi.getPeerEvaluations('group-unit3');
+      if (refreshed?.success && Array.isArray(refreshed.data)) {
+        setSavedPeers(refreshed.data);
+      }
+    } catch (err: unknown) {
+      setPeerNotice(err instanceof Error ? err.message : 'Failed to save peer evaluation.');
+    } finally {
+      setPeerSaving(false);
+    }
+  };
 
   // Submission interactive states
   const [submissionMethod, setSubmissionMethod] = useState<'direct' | 'upload' | 'both'>('both');
@@ -156,7 +210,7 @@ export const GroupAssignmentView: React.FC<GroupAssignmentViewProps> = ({
         <div className="flex items-center gap-3 text-[11px]">
           <span className="flex items-center gap-1 text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md font-semibold">
             <Calendar className="w-3.5 h-3.5 text-rose-600" />
-            Due: March 28, 2025 • 23:59 WIB
+            Due: End of Current Module • 23:59 WIB
           </span>
           <span className="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 font-bold border border-rose-200">
             Group 3 • 4 Members
@@ -192,12 +246,13 @@ export const GroupAssignmentView: React.FC<GroupAssignmentViewProps> = ({
         {/* Left Column: Instructions & Submission Tabs */}
         <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-100 p-5 shadow-2xs space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3 text-xs font-bold overflow-x-auto">
-            {(['details', 'members', 'discussion', 'submission'] as const).map((tab) => {
+            {(['details', 'members', 'discussion', 'submission', 'peer'] as const).map((tab) => {
               const labels = {
                 details: 'Task Details',
                 members: 'Group Members',
                 discussion: 'Discussion Room',
                 submission: 'Submission',
+                peer: 'Peer Evaluation',
               };
               const isActive = activeTab === tab;
               return (
@@ -559,6 +614,116 @@ export const GroupAssignmentView: React.FC<GroupAssignmentViewProps> = ({
                       )}
                     </button>
                   </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Peer Evaluation Content */}
+          {activeTab === 'peer' && (
+            <div className="space-y-4">
+              <div>
+                <h4 className="font-extrabold text-slate-800 text-sm">Peer Evaluation Rubric</h4>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Rate each group member&apos;s collaboration, work quality, and timeliness (1–5 stars). Saved securely to your academic record.
+                </p>
+              </div>
+
+              <form onSubmit={handleSubmitPeerEval} className="space-y-3.5 rounded-xl bg-slate-50 border border-slate-200/80 p-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Select Group Member</label>
+                  <select
+                    value={peerTarget}
+                    onChange={(e) => setPeerTarget(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+                  >
+                    {members.map((m, i) => (
+                      <option key={i} value={m.name}>
+                        {m.name} ({m.role})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {[
+                    { label: 'Collaboration', val: peerCollab, set: setPeerCollab },
+                    { label: 'Work Quality', val: peerQuality, set: setPeerQuality },
+                    { label: 'Timeliness', val: peerTimeliness, set: setPeerTimeliness },
+                  ].map((criterion) => (
+                    <div key={criterion.label} className="bg-white rounded-xl border border-slate-200 p-3 space-y-1.5">
+                      <p className="text-[11px] font-bold text-slate-700">{criterion.label}</p>
+                      <div className="flex items-center gap-1">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => criterion.set(n)}
+                            aria-label={`${criterion.label} ${n} stars`}
+                            className="cursor-pointer"
+                          >
+                            <Star
+                              className={`w-4 h-4 ${
+                                n <= criterion.val ? 'text-amber-400 fill-amber-400' : 'text-slate-200'
+                              }`}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Constructive Feedback (Optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={peerComment}
+                    onChange={(e) => setPeerComment(e.target.value)}
+                    placeholder="Share one strength and one suggestion for your teammate..."
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500/30"
+                  />
+                </div>
+
+                {peerNotice && (
+                  <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
+                    {peerNotice}
+                  </p>
+                )}
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={peerSaving}
+                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  >
+                    {peerSaving ? 'Saving...' : 'Save Peer Evaluation'}
+                  </button>
+                </div>
+              </form>
+
+              {savedPeers.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                    Submitted Evaluations ({savedPeers.length})
+                  </p>
+                  {savedPeers.map((ev) => (
+                    <div key={ev.id} className="p-3 rounded-xl bg-white border border-slate-200/80 text-xs flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-slate-800">{ev.peerName}</p>
+                        {ev.comment && <p className="text-slate-500 mt-0.5">{ev.comment}</p>}
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg">
+                        <span>Collab {ev.collaborationScore}/5</span>
+                        <span>·</span>
+                        <span>Quality {ev.qualityScore}/5</span>
+                        <span>·</span>
+                        <span>Time {ev.timelinessScore}/5</span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>

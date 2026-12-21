@@ -9,6 +9,7 @@ import { auditService } from '../services/auditService.ts';
 import { announcementService } from '../services/announcementService.ts';
 import { smfEarlyWarningService } from '../services/smfEarlyWarningService.ts';
 import { reportCertificateService } from '../services/reportCertificateService.ts';
+import { aiTutorService } from '../services/aiTutorService.ts';
 import {
   AdaptiveSessionState,
   computeNextTier,
@@ -1274,59 +1275,18 @@ export const studentController = {
     const classCode = classRows[0]?.class_code || 'your class';
     const program = classRows[0]?.program || 'your program';
     const pendingTask = pendingRows[0]?.task_title || 'no pending assignment';
-    const learningContext = `${program}, class ${classCode}, pending task: ${pendingTask}${unitTitle ? `, unit: ${unitTitle}` : ''}`;
-    const lower = String(message).toLowerCase();
 
-    const classLabel = classCode && classCode !== program ? `, class ${classCode}` : '';
-    let aiReply = `In ${program}${classLabel}, your pending task is "${pendingTask}". Try one clear sentence about your question, then check it against that task.`;
-    if (lower.includes('mistake') || lower.includes('grammar') || lower.includes('tense')) {
-      aiReply =
-        'Looking at your structure: your subject-verb agreement is solid! Pay special attention to irregular past participles and present perfect transitions when describing ongoing campus activities.';
-    } else if (lower.includes('example') || lower.includes('phrase') || lower.includes('vocab')) {
-      aiReply =
-        'Here is a high-scoring academic example: "Excuse me, Dr. Lin, do you have a few minutes during office hours to review my thesis synthesis paragraph?"';
-    } else if (lower.includes('speaking') || lower.includes('pronunciation')) {
-      aiReply =
-        'For clear academic speaking, stress the syllable right before "-tion" and "-ity" suffixes (e.g., com-mu-ni-CA-tion, u-ni-VER-si-ty) and pause briefly at clause boundaries.';
-    }
-
-    // Optional external LLM integration (Gemini API) with automatic fallback to deterministic coach
-    const geminiKey = process.env.GEMINI_API_KEY;
-    if (geminiKey) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4500);
-        const llmRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [
-                    {
-                      text: `You are Eling, the English learning companion in Elingway. Reply in 2-3 sentences using only this learner context: ${learningContext}. Module: ${contextModule || 'meet-eling'}. Student message: ${message}`,
-                    },
-                  ],
-                },
-              ],
-            }),
-          }
-        );
-        clearTimeout(timer);
-        if (llmRes.ok) {
-          const llmJson: any = await llmRes.json();
-          const candidate = llmJson?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (typeof candidate === 'string' && candidate.trim().length > 10) {
-            aiReply = candidate.trim();
-          }
-        }
-      } catch {
-        // Fallback smoothly to deterministic academic reply
-      }
-    }
+    const aiResult = await aiTutorService.generateReply({
+      studentEmail: email,
+      institutionId,
+      program,
+      classCode,
+      pendingTask,
+      contextModule: contextModule || 'meet-eling',
+      unitTitle,
+      message: String(message || ''),
+    });
+    const aiReply = aiResult.reply;
 
     const [result]: any = await pool.query(
       `INSERT INTO student_ai_chats (student_email, institution_id, context_module, user_message, ai_reply)
@@ -1341,6 +1301,10 @@ export const studentController = {
           contextModule: contextModule || 'meet-eling',
           userMessage: message,
           aiReply,
+          provider: aiResult.provider,
+          quotaRemaining: aiResult.quotaRemaining,
+          dailyLimit: aiResult.dailyLimit,
+          sources: aiResult.sources,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
         'AI coaching response generated and saved'
@@ -2489,5 +2453,279 @@ export const studentController = {
       institutionId,
     });
     res.status(201).json(ApiResponse.created(issued, 'Official credential generated'));
+  }),
+
+  // RFC 5545 .ics iCalendar Export (Google / Apple / Outlook Calendar compatible)
+  exportCalendarIcs: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const [schedules]: any = await pool.query(
+      'SELECT id, class_code, class_name, program, topic, day_label, time_slot, room_platform, meeting_link FROM teaching_schedules WHERE institution_id = ? ORDER BY id ASC LIMIT 100',
+      [institutionId]
+    );
+    const [assessments]: any = await pool.query(
+      'SELECT id, title, type, class_name, due_date FROM assessments WHERE institution_id = ? ORDER BY id ASC LIMIT 100',
+      [institutionId]
+    );
+
+    const escapeIcs = (str: string) =>
+      String(str || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/\r?\n/g, '\\n')
+        .replace(/,/g, '\\,')
+        .replace(/;/g, '\\;');
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const formatUtcStamp = (d: Date) =>
+      `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00Z`;
+
+    const nowStamp = formatUtcStamp(new Date());
+    const lines: string[] = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//ELINGWAY//Digital English Village LMS//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+      'X-WR-CALNAME:ELINGWAY Learning Schedule',
+    ];
+
+    const baseDate = new Date();
+    baseDate.setHours(9, 0, 0, 0);
+
+    for (const s of schedules || []) {
+      const start = new Date(baseDate.getTime() + 86400000);
+      const end = new Date(start.getTime() + 90 * 60000);
+      const summary = `${s.class_name || s.class_code || 'Live Class'} — ${s.topic || s.program || 'English Session'}`;
+      const desc = `Day: ${s.day_label || 'Scheduled'} | Time: ${s.time_slot || 'TBD'}${
+        s.meeting_link ? ` | Join: ${s.meeting_link}` : ''
+      }`;
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:elingway-sched-${s.id}-${institutionId}@elingway.id`,
+        `DTSTAMP:${nowStamp}`,
+        `DTSTART:${formatUtcStamp(start)}`,
+        `DTEND:${formatUtcStamp(end)}`,
+        `SUMMARY:${escapeIcs(summary)}`,
+        `LOCATION:${escapeIcs(s.room_platform || 'Elingway Live Room')}`,
+        `DESCRIPTION:${escapeIcs(desc)}`,
+        'END:VEVENT'
+      );
+    }
+
+    for (const a of assessments || []) {
+      const parsed = a.due_date ? new Date(a.due_date) : null;
+      const dt = parsed && !Number.isNaN(parsed.getTime()) ? parsed : new Date(baseDate.getTime() + 3 * 86400000);
+      const end = new Date(dt.getTime() + 60 * 60000);
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:elingway-assess-${a.id}-${institutionId}@elingway.id`,
+        `DTSTAMP:${nowStamp}`,
+        `DTSTART:${formatUtcStamp(dt)}`,
+        `DTEND:${formatUtcStamp(end)}`,
+        `SUMMARY:${escapeIcs(`[${a.type || 'Assessment'}] ${a.title}`)}`,
+        `DESCRIPTION:${escapeIcs(`Class: ${a.class_name || 'All Classes'} | Learner: ${email}`)}`,
+        'END:VEVENT'
+      );
+    }
+
+    lines.push('END:VCALENDAR');
+    res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="elingway-schedule.ics"');
+    res.status(200).send(lines.join('\r\n'));
+  }),
+
+  // Gamified Comprehension: Live scores & Institution Leaderboard
+  getGamifiedStats: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const [[myRows], [leaderRows]]: any = await Promise.all([
+      pool.query(
+        `SELECT game_key, unit_title, best_score, stars, attempts, updated_at
+         FROM student_game_scores
+         WHERE institution_id = ? AND LOWER(student_email) = LOWER(?)`,
+        [institutionId, email]
+      ),
+      pool.query(
+        `SELECT student_email, MAX(student_name) AS student_name,
+                SUM(best_score) AS total_points,
+                ROUND(AVG(best_score)) AS avg_score,
+                SUM(stars) AS total_stars,
+                COUNT(*) AS games_completed
+         FROM student_game_scores
+         WHERE institution_id = ?
+         GROUP BY student_email
+         ORDER BY total_points DESC, avg_score DESC
+         LIMIT 10`,
+        [institutionId]
+      ),
+    ]);
+
+    res.json(
+      ApiResponse.ok(
+        {
+          scores: myRows.map((r: any) => ({
+            gameKey: r.game_key,
+            unitTitle: r.unit_title,
+            bestScore: Number(r.best_score || 0),
+            stars: Number(r.stars || 0),
+            attempts: Number(r.attempts || 0),
+            updatedAt: r.updated_at,
+          })),
+          leaderboard: leaderRows.map((r: any, idx: number) => ({
+            rank: idx + 1,
+            studentName: r.student_name,
+            isCurrentUser: String(r.student_email || '').toLowerCase() === email.toLowerCase(),
+            totalPoints: Number(r.total_points || 0),
+            avgScore: Number(r.avg_score || 0),
+            totalStars: Number(r.total_stars || 0),
+            gamesCompleted: Number(r.games_completed || 0),
+          })),
+        },
+        'Gamified comprehension progress retrieved'
+      )
+    );
+  }),
+
+  saveGamifiedScore: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const gameKey = String(req.body?.gameKey || '').trim().slice(0, 80);
+    const unitTitle = String(req.body?.unitTitle || 'Unit 3: Campus Life').trim().slice(0, 180);
+    const score = Math.max(0, Math.min(100, Math.round(Number(req.body?.score ?? 0))));
+    if (!gameKey) {
+      throw ApiError.badRequest('gameKey is required.');
+    }
+    const stars = score >= 90 ? 3 : score >= 70 ? 2 : score >= 40 ? 1 : 0;
+
+    await pool.query(
+      `INSERT INTO student_game_scores (student_email, student_name, game_key, unit_title, best_score, stars, attempts, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+       ON DUPLICATE KEY UPDATE
+         student_name = VALUES(student_name),
+         best_score = GREATEST(best_score, VALUES(best_score)),
+         stars = GREATEST(stars, VALUES(stars)),
+         attempts = attempts + 1,
+         updated_at = CURRENT_TIMESTAMP`,
+      [email, name, gameKey, unitTitle, score, stars, institutionId]
+    );
+
+    res.status(201).json(
+      ApiResponse.created({ gameKey, score, stars }, 'Game score saved')
+    );
+  }),
+
+  // 1-on-1 Tutor Mentoring Bookings
+  getTutorBookings: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const [rows]: any = await pool.query(
+      `SELECT id, tutor_name, tutor_email, preferred_date, preferred_time, topic, notes, status, created_at
+       FROM tutor_booking_requests
+       WHERE institution_id = ? AND LOWER(student_email) = LOWER(?)
+       ORDER BY id DESC LIMIT 30`,
+      [institutionId, email]
+    );
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => ({
+          id: String(r.id),
+          tutorName: r.tutor_name,
+          tutorEmail: r.tutor_email,
+          preferredDate: r.preferred_date,
+          preferredTime: r.preferred_time,
+          topic: r.topic,
+          notes: r.notes || '',
+          status: r.status,
+          createdAt: r.created_at,
+        })),
+        'Tutor mentoring bookings retrieved'
+      )
+    );
+  }),
+
+  createTutorBooking: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const tutorName = String(req.body?.tutorName || '').trim().slice(0, 255);
+    const tutorEmail = String(req.body?.tutorEmail || '').trim().slice(0, 255) || null;
+    const preferredDate = String(req.body?.preferredDate || '').trim().slice(0, 40);
+    const preferredTime = String(req.body?.preferredTime || '').trim().slice(0, 40);
+    const topic = String(req.body?.topic || '').trim().slice(0, 255);
+    const notes = String(req.body?.notes || '').trim().slice(0, 1000);
+
+    if (!tutorName || !preferredDate || !preferredTime || topic.length < 3) {
+      throw ApiError.badRequest('Tutor name, date, time, and topic (min 3 chars) are required.');
+    }
+
+    const [ins]: any = await pool.query(
+      `INSERT INTO tutor_booking_requests
+         (student_email, student_name, tutor_name, tutor_email, preferred_date, preferred_time, topic, notes, status, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Requested', ?)`,
+      [email, name, tutorName, tutorEmail, preferredDate, preferredTime, topic, notes, institutionId]
+    );
+
+    res.status(201).json(
+      ApiResponse.created(
+        { id: String(ins.insertId), tutorName, preferredDate, preferredTime, topic, status: 'Requested' },
+        '1-on-1 mentoring session requested'
+      )
+    );
+  }),
+
+  // Group Assignment Peer Evaluations
+  getPeerEvaluations: asyncHandler(async (req: Request, res: Response) => {
+    const { email, institutionId } = resolveStudentIdentity(req);
+    const assignmentKey = String(req.query.assignmentKey || 'group-unit3').trim().slice(0, 120);
+    const [rows]: any = await pool.query(
+      `SELECT id, peer_name, assignment_key, collaboration_score, quality_score, timeliness_score, comment, updated_at
+       FROM student_peer_evaluations
+       WHERE institution_id = ? AND LOWER(evaluator_email) = LOWER(?) AND assignment_key = ?
+       ORDER BY id DESC LIMIT 30`,
+      [institutionId, email, assignmentKey]
+    );
+    res.json(
+      ApiResponse.ok(
+        rows.map((r: any) => ({
+          id: String(r.id),
+          peerName: r.peer_name,
+          assignmentKey: r.assignment_key,
+          collaborationScore: Number(r.collaboration_score || 5),
+          qualityScore: Number(r.quality_score || 5),
+          timelinessScore: Number(r.timeliness_score || 5),
+          comment: r.comment || '',
+          updatedAt: r.updated_at,
+        })),
+        'Peer evaluations retrieved'
+      )
+    );
+  }),
+
+  submitPeerEvaluation: asyncHandler(async (req: Request, res: Response) => {
+    const { email, name, institutionId } = resolveStudentIdentity(req);
+    const peerName = String(req.body?.peerName || '').trim().slice(0, 255);
+    const assignmentKey = String(req.body?.assignmentKey || 'group-unit3').trim().slice(0, 120);
+    const collaborationScore = Math.max(1, Math.min(5, Math.round(Number(req.body?.collaborationScore ?? 5))));
+    const qualityScore = Math.max(1, Math.min(5, Math.round(Number(req.body?.qualityScore ?? 5))));
+    const timelinessScore = Math.max(1, Math.min(5, Math.round(Number(req.body?.timelinessScore ?? 5))));
+    const comment = String(req.body?.comment || '').trim().slice(0, 1000);
+
+    if (!peerName) {
+      throw ApiError.badRequest('peerName is required.');
+    }
+
+    await pool.query(
+      `INSERT INTO student_peer_evaluations
+         (evaluator_email, evaluator_name, peer_name, assignment_key, collaboration_score, quality_score, timeliness_score, comment, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         collaboration_score = VALUES(collaboration_score),
+         quality_score = VALUES(quality_score),
+         timeliness_score = VALUES(timeliness_score),
+         comment = VALUES(comment),
+         updated_at = CURRENT_TIMESTAMP`,
+      [email, name, peerName, assignmentKey, collaborationScore, qualityScore, timelinessScore, comment, institutionId]
+    );
+
+    res.status(201).json(
+      ApiResponse.created(
+        { peerName, assignmentKey, collaborationScore, qualityScore, timelinessScore, comment },
+        'Peer evaluation saved'
+      )
+    );
   }),
 };

@@ -95,7 +95,7 @@ export const AchievementTestView: React.FC<{ onStart?: () => void }> = ({ onStar
             <div className="flex items-center lg:justify-end gap-1.5 text-slate-500 font-medium">
               <Calendar className="w-3.5 h-3.5 text-slate-400" />
               <span>Test Availability:</span>
-              <span className="font-bold text-slate-800">15 Mar 2025 – 22 Mar 2025</span>
+              <span className="font-bold text-slate-800">Active Academic Term (2026/2027)</span>
             </div>
             <div className="flex items-center lg:justify-end gap-1.5 text-slate-500 font-medium">
               <Clock className="w-3.5 h-3.5 text-slate-400" />

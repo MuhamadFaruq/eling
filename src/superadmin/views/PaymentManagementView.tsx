@@ -30,6 +30,7 @@ import {
 import { useTableControls } from '../controllers/useTableControls';
 import { superadminApi } from '../services/superadminApi';
 import { TransferProofPreviewModal } from '../../components/TransferProofPreviewModal';
+import { B2bInvoiceModal } from '../../components/B2bInvoiceModal';
 
 interface PaymentRecord {
   id: string;
@@ -85,6 +86,7 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
   const [deleteMethodTarget, setDeleteMethodTarget] = useState<PaymentMethodItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [previewProofFileId, setPreviewProofFileId] = useState<string | null>(null);
+  const [invoiceTarget, setInvoiceTarget] = useState<PaymentRecord | null>(null);
 
   // Add payment form state
   const [studentName, setStudentName] = useState('');
@@ -727,6 +729,10 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
               ]}
               rowActions={(r) => [
                 { label: 'View Details', onClick: () => setDetailTarget(r) },
+                {
+                  label: r.status === 'Approved' ? 'Print Receipt / Kwitansi PDF' : 'Print Invoice PDF',
+                  onClick: () => setInvoiceTarget(r),
+                },
                 ...(r.status !== 'Approved'
                   ? [{ label: 'ACC / Approve Access', onClick: () => handleApprove(r) }]
                   : []),
@@ -1260,6 +1266,16 @@ export const PaymentManagementView: React.FC<{ mode?: 'payments' | 'methods' }> 
       <TransferProofPreviewModal
         fileId={previewProofFileId}
         onClose={() => setPreviewProofFileId(null)}
+      />
+
+      <B2bInvoiceModal
+        payment={invoiceTarget}
+        bankAccount={
+          methods.find((m) => m.name === invoiceTarget?.paymentMethod) ||
+          methods.find((m) => m.isActive) ||
+          null
+        }
+        onClose={() => setInvoiceTarget(null)}
       />
     </SuperadminPage>
   );

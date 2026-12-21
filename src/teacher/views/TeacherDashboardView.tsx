@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Calendar,
   Users,
@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useTeacherDashboard } from '../controllers/useTeacherDashboard';
 import { sessionsOnDate } from '../controllers/teacherCalendar';
+import { teacherApi } from '../services/teacherApi';
 import { NavItemKey } from '../../types';
 
 interface TeacherDashboardViewProps {
@@ -28,6 +29,40 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
   } = useTeacherDashboard();
   const todaySessions = sessionsOnDate(schedules, new Date());
   const pendingSubmissionsCount = submissions.filter((s) => s.status === 'Pending').length;
+  const [bookings, setBookings] = useState<
+    { id: string; studentName: string; preferredDate: string; preferredTime: string; topic: string; status: string }[]
+  >([]);
+  const [updatingBookingId, setUpdatingBookingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    teacherApi
+      .getBookings()
+      .then((res) => {
+        if (active && res?.success && Array.isArray(res.data)) {
+          setBookings(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleBookingStatus = async (
+    id: string,
+    status: 'Confirmed' | 'Completed' | 'Cancelled'
+  ) => {
+    setUpdatingBookingId(id);
+    try {
+      await teacherApi.updateBookingStatus(id, status);
+      setBookings((prev) => prev.map((b) => (b.id === id ? { ...b, status } : b)));
+    } catch {
+      // Non-fatal
+    } finally {
+      setUpdatingBookingId(null);
+    }
+  };
   const teacherDisplayName = (() => {
     try {
       const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('elingway_auth_user') : null;
@@ -126,10 +161,10 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
           </div>
           <div className="pt-3 border-t border-slate-100 mt-2">
             <span className="text-xs font-bold text-slate-800 block">
-              Dr. Maya Lin, M.Hum.
+              {teacherDisplayName}
             </span>
             <span className="text-[11px] text-teal-700 font-medium">
-              USH Lead Tutor Coordinator
+              English Program Educator
             </span>
           </div>
         </div>
@@ -310,6 +345,87 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
                 </div>
               </div>
             ))}
+          </div>
+
+          {/* 1-on-1 Student Mentoring Requests */}
+          <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-2xs space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-black text-slate-800 flex items-center gap-1.5">
+                <Calendar className="w-4 h-4 text-blue-600" />
+                <span>1-on-1 Mentoring Requests</span>
+              </h4>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">
+                {bookings.filter((b) => b.status === 'Requested').length} New
+              </span>
+            </div>
+
+            {bookings.length === 0 ? (
+              <p className="text-[11px] text-slate-400">
+                No 1-on-1 student booking requests yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {bookings.slice(0, 4).map((b) => (
+                  <div
+                    key={b.id}
+                    className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-bold text-slate-800 truncate">{b.studentName}</p>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                          b.status === 'Confirmed'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : b.status === 'Completed'
+                              ? 'bg-slate-200 text-slate-700'
+                              : b.status === 'Cancelled'
+                                ? 'bg-rose-50 text-rose-700'
+                                : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {b.status}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 truncate">{b.topic}</p>
+                    <p className="text-[10px] text-slate-400">
+                      {b.preferredDate} · {b.preferredTime}
+                    </p>
+                    {b.status === 'Requested' && (
+                      <div className="flex items-center gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          disabled={updatingBookingId === b.id}
+                          onClick={() => void handleBookingStatus(b.id, 'Confirmed')}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          disabled={updatingBookingId === b.id}
+                          onClick={() => void handleBookingStatus(b.id, 'Cancelled')}
+                          className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    )}
+                    {b.status === 'Confirmed' && (
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          disabled={updatingBookingId === b.id}
+                          onClick={() => void handleBookingStatus(b.id, 'Completed')}
+                          className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          Mark Completed
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Quick Guidance Box */}

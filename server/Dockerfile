@@ -7,7 +7,7 @@ RUN npm ci
 COPY tsconfig.json ./
 COPY src ./src
 
-RUN chown -R node:node /app
+RUN mkdir -p /app/uploads && chown -R node:node /app
 USER node
 
 ENV NODE_OPTIONS="--max-old-space-size=512"

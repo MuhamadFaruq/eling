@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Send,
   Paperclip,
@@ -21,6 +21,12 @@ interface ElingChatViewProps {
   onSendMessage: (e?: React.FormEvent) => void;
   onQuickPrompt: (prompt: string) => void;
   onOpenScenario?: (title: string) => void;
+  isSending?: boolean;
+  aiStatusMeta?: {
+    provider?: string;
+    quotaRemaining?: number;
+    dailyLimit?: number;
+  } | null;
 }
 
 export const ElingChatView: React.FC<ElingChatViewProps> = ({
@@ -30,10 +36,17 @@ export const ElingChatView: React.FC<ElingChatViewProps> = ({
   onSendMessage,
   onQuickPrompt,
   onOpenScenario,
+  isSending = false,
+  aiStatusMeta = null,
 }) => {
-  const [chatMenuNote, setChatMenuNote] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [messages.length, isSending]);
+
   return (
-    <div className="bg-white rounded-2xl border border-slate-100 shadow-2xs flex flex-col justify-between overflow-hidden min-h-[580px]">
+    <div className="bg-white rounded-2xl border border-slate-100 shadow-2xs flex flex-col justify-between overflow-hidden h-full min-h-[640px]">
       {/* 1. Chat Header */}
       <div className="p-3.5 sm:p-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-white">
         <div className="flex items-center gap-3">
@@ -51,8 +64,17 @@ export const ElingChatView: React.FC<ElingChatViewProps> = ({
               </h4>
               <span className="flex items-center gap-1 text-[10.5px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Online
+                {aiStatusMeta?.provider === 'gemini'
+                  ? 'Gemini AI'
+                  : aiStatusMeta?.provider === 'openai'
+                    ? 'OpenAI'
+                    : 'Online'}
               </span>
+              {aiStatusMeta && typeof aiStatusMeta.quotaRemaining === 'number' && (
+                <span className="hidden sm:inline-flex items-center text-[10px] font-semibold text-slate-500 bg-slate-50 px-2 py-0.5 rounded-full border border-slate-200/80">
+                  {aiStatusMeta.quotaRemaining}/{aiStatusMeta.dailyLimit ?? 40} left today
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-400">
               Your AI English Learning Companion
@@ -68,15 +90,14 @@ export const ElingChatView: React.FC<ElingChatViewProps> = ({
             <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
             <span>New Chat</span>
           </button>
-          <button type="button" onClick={() => setChatMenuNote('Chat options are not installed. Use New Chat to start again.')} className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer" aria-label="More options">
+          <button type="button" disabled title="More options (Coming in v2)" className="p-1.5 text-slate-300 rounded-lg cursor-not-allowed" aria-label="More options">
             <MoreVertical className="w-4 h-4" />
           </button>
         </div>
       </div>
-      {chatMenuNote ? <p className="px-4 pt-2 text-[11px] text-slate-500">{chatMenuNote}</p> : null}
 
       {/* 2. Messages Stream */}
-      <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1 max-h-[480px]">
+      <div className="p-4 sm:p-5 pb-6 space-y-4 overflow-y-auto flex-1 max-h-[680px]">
         {messages.map((msg, index) => {
           const isEling = msg.sender === 'eling';
 
@@ -203,6 +224,22 @@ export const ElingChatView: React.FC<ElingChatViewProps> = ({
                   </div>
                 )}
 
+                {/* Retrieved Curriculum RAG Sources */}
+                {isEling && msg.sources && msg.sources.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[10px] font-bold text-slate-400">Sources:</span>
+                    {msg.sources.map((src, sIdx) => (
+                      <span
+                        key={sIdx}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100 text-[10px] font-semibold"
+                      >
+                        <BookOpen className="w-2.5 h-2.5 shrink-0" />
+                        <span>{src.unitLabel} · {src.title}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
                 {/* Scenario card inside conversation */}
                 {msg.scenario && (
                   <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 space-y-2 text-left shadow-2xs">
@@ -230,6 +267,22 @@ export const ElingChatView: React.FC<ElingChatViewProps> = ({
             </div>
           );
         })}
+        {isSending && (
+          <div className="flex items-start gap-2.5">
+            <img
+              src="/image/logo-icon-ai.jpeg"
+              alt="Eling AI"
+              className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+            />
+            <div className="px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-100 text-xs text-slate-500 font-semibold flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-bounce" />
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-bounce [animation-delay:150ms]" />
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-bounce [animation-delay:300ms]" />
+              <span className="ml-1">Eling is thinking...</span>
+            </div>
+          </div>
+        )}
+        <div ref={messagesEndRef} />
       </div>
 
       {/* 3. Input & Quick Prompts Bar */}
@@ -237,8 +290,9 @@ export const ElingChatView: React.FC<ElingChatViewProps> = ({
         <form onSubmit={onSendMessage} className="relative flex items-center">
           <button
             type="button"
-            onClick={() => setChatMenuNote('File attachment is not installed in Chat with Eling.')}
-            className="absolute left-3 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+            disabled
+            title="File attachment (Coming in v2)"
+            className="absolute left-3 text-slate-300 p-1 cursor-not-allowed"
             aria-label="Attach file"
           >
             <Paperclip className="w-4 h-4" />

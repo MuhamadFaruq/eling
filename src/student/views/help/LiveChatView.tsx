@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Send,
   Paperclip,
@@ -29,7 +29,6 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({
   onNavigateToFaqs,
   onNavigateToTutorials,
 }) => {
-  const [attachNote, setAttachNote] = useState<string | null>(null);
   return (
     <div className="space-y-6">
       <div className="border-b border-gray-100 pb-3">
@@ -108,9 +107,9 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({
           >
             <button
               type="button"
-              onClick={() => setAttachNote('File attachment is not installed for live chat.')}
-              className="p-2.5 rounded-xl text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer shrink-0"
-              title="Attach File"
+              disabled
+              className="p-2.5 rounded-xl text-gray-300 cursor-not-allowed shrink-0"
+              title="File attachment (Coming in v2 — use Submit a Request for attachments)"
             >
               <Paperclip className="w-4 h-4" />
             </button>
@@ -131,7 +130,6 @@ export const LiveChatView: React.FC<LiveChatViewProps> = ({
               <Send className="w-4 h-4" />
             </button>
           </form>
-          {attachNote ? <p className="px-3 pb-2 text-[11px] text-slate-500">{attachNote}</p> : null}
         </div>
 
         {/* Right Sidebar (4 cols) */}

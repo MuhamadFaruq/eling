@@ -658,6 +658,7 @@ function AppShell() {
 
   const handleLoginSuccess = (user: AuthUserProfile) => {
     setCurrentUser(user);
+    setSessionNotice(null);
     setSessionReady(true);
     handleRoleChange(user.role, true);
     if (user.role === 'admin' && !hasSeenAdminWelcome(user.id)) {
@@ -670,6 +671,31 @@ function AppShell() {
     if (hasSeenAdminWelcome(currentUser.id)) return;
     setShowAdminWelcome(true);
   }, [sessionReady, currentRole, currentUser]);
+
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onOffline = () => setIsOffline(true);
+    const onOnline = () => setIsOffline(false);
+    const onSessionExpired = () => {
+      localStorage.removeItem('elingway_auth_user');
+      setCurrentUser(null);
+      setShowAdminWelcome(false);
+      setSessionNotice('Your session has expired or was revoked. Please sign in again.');
+      setIsLoginModalOpen(true);
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('elingway:session-expired', onSessionExpired);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('elingway:session-expired', onSessionExpired);
+    };
+  }, []);
 
   const dismissAdminWelcome = () => {
     if (currentUser) markAdminWelcomeSeen(currentUser.id);
@@ -967,6 +993,30 @@ function AppShell() {
       />
 
       {/* Main Body */}
+      {isOffline && (
+        <div
+          role="status"
+          className="bg-amber-500 text-slate-950 text-xs font-bold px-4 py-1.5 text-center shrink-0"
+        >
+          You are currently offline. Changes cannot be saved until your internet connection returns.
+        </div>
+      )}
+      {sessionNotice && (
+        <div
+          role="alert"
+          className="bg-rose-600 text-white text-xs font-bold px-4 py-1.5 text-center shrink-0 flex items-center justify-center gap-3"
+        >
+          <span>{sessionNotice}</span>
+          <button
+            type="button"
+            onClick={() => setSessionNotice(null)}
+            className="underline hover:opacity-80 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
         {/* Sidebar */}
         <Sidebar
@@ -1056,7 +1106,9 @@ function AppShell() {
                 </div>
               }
             >
-              {renderDashboardContent()}
+              <ErrorBoundary key={`${currentRole}-${activeNav}`}>
+                {renderDashboardContent()}
+              </ErrorBoundary>
             </Suspense>
           </div>
         </main>

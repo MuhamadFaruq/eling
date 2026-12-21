@@ -9,6 +9,8 @@ export interface InstitutionPolicies {
   autoApproveLearners: boolean;
   proctoringRequired: boolean;
   weeklyDigest: boolean;
+  maxSeats?: number;
+  contractExpiresAt?: string;
 }
 
 export const DEFAULT_INSTITUTION_POLICIES: InstitutionPolicies = {
@@ -16,7 +18,53 @@ export const DEFAULT_INSTITUTION_POLICIES: InstitutionPolicies = {
   autoApproveLearners: false,
   proctoringRequired: true,
   weeklyDigest: true,
+  maxSeats: 0,
+  contractExpiresAt: '',
 };
+
+export async function checkInstitutionSeatAndContract(
+  institutionId: number,
+  incomingNewSeats: number
+): Promise<void> {
+  if (!Number.isInteger(institutionId) || institutionId <= 0) return;
+
+  const [rows]: any = await pool.query(
+    'SELECT institution_name, portal_preferences FROM institution_profile WHERE institution_id = ? LIMIT 1',
+    [institutionId]
+  );
+  if (!rows || rows.length === 0) return;
+
+  const prefs = parseJsonSafe<Record<string, any>>(rows[0]?.portal_preferences, {});
+  const policies: InstitutionPolicies = {
+    ...DEFAULT_INSTITUTION_POLICIES,
+    ...(prefs.policies || {}),
+  };
+
+  const expiry = String(policies.contractExpiresAt || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(expiry)) {
+    const expiryEndOfDay = new Date(`${expiry}T23:59:59Z`);
+    if (!Number.isNaN(expiryEndOfDay.getTime()) && expiryEndOfDay.getTime() < Date.now()) {
+      throw ApiError.forbidden(
+        `Kontrak B2B untuk ${rows[0].institution_name || 'institusi ini'} telah berakhir pada ${expiry}. Hubungi Superadmin untuk perpanjangan kontrak.`
+      );
+    }
+  }
+
+  const maxSeats = Number(policies.maxSeats || 0);
+  if (maxSeats > 0 && incomingNewSeats > 0) {
+    const [cntRows]: any = await pool.query(
+      "SELECT COUNT(*) AS cnt FROM learners WHERE COALESCE(institution_id, 1) = ? AND status != 'Inactive'",
+      [institutionId]
+    );
+    const currentActive = Number(cntRows?.[0]?.cnt || 0);
+    if (currentActive + incomingNewSeats > maxSeats) {
+      const remaining = Math.max(0, maxSeats - currentActive);
+      throw ApiError.conflict(
+        `Kuota lisensi peserta penuh (${currentActive}/${maxSeats} seats terpakai, sisa ${remaining}). Hubungi Superadmin untuk menambah kuota B2B.`
+      );
+    }
+  }
+}
 
 export function parseSafeInstitutionId(raw: unknown): number | null {
   if (raw === null || raw === undefined) return null;

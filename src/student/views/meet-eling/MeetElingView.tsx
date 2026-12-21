@@ -26,6 +26,8 @@ export const MeetElingView: React.FC<MeetElingViewProps> = ({
     messages,
     chatInput,
     setChatInput,
+    isSendingChat,
+    aiStatusMeta,
     handleSendMessage,
     handleQuickPrompt,
     scenarios,
@@ -74,8 +76,8 @@ export const MeetElingView: React.FC<MeetElingViewProps> = ({
 
       {/* 1. Chat with Eling Tab */}
       {activeTab === 'chat' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          <div className="xl:col-span-8">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+          <div className="xl:col-span-8 flex flex-col">
             <ElingChatView
               messages={messages}
               chatInput={chatInput}
@@ -83,6 +85,8 @@ export const MeetElingView: React.FC<MeetElingViewProps> = ({
               onSendMessage={handleSendMessage}
               onQuickPrompt={handleQuickPrompt}
               onOpenScenario={() => handleTabChange('scenarios')}
+              isSending={isSendingChat}
+              aiStatusMeta={aiStatusMeta}
             />
           </div>
 

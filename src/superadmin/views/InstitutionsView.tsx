@@ -67,6 +67,8 @@ interface InstitutionPolicies {
   autoApproveLearners: boolean;
   proctoringRequired: boolean;
   weeklyDigest: boolean;
+  maxSeats?: number;
+  contractExpiresAt?: string;
 }
 
 interface InstitutionProgramEntry {
@@ -121,6 +123,8 @@ const DEFAULT_POLICIES: InstitutionPolicies = {
   autoApproveLearners: false,
   proctoringRequired: true,
   weeklyDigest: true,
+  maxSeats: 0,
+  contractExpiresAt: '',
 };
 
 const statusTone: Record<InstitutionStatus, Tone> = {
@@ -297,7 +301,7 @@ export const InstitutionsView: React.FC = () => {
   };
 
   const handleTogglePolicy = async (
-    key: keyof InstitutionPolicies,
+    key: 'ssoEnabled' | 'autoApproveLearners' | 'proctoringRequired' | 'weeklyDigest',
     value: boolean,
     label: string
   ) => {
@@ -321,6 +325,47 @@ export const InstitutionsView: React.FC = () => {
         prev ? { ...prev, policies: prevPolicies } : prev
       );
       notify(err?.message || 'Failed to save institution policy.', 'error');
+    } finally {
+      setIsSavingPolicy(false);
+    }
+  };
+
+  const [maxSeatsDraft, setMaxSeatsDraft] = useState('0');
+  const [contractExpiryDraft, setContractExpiryDraft] = useState('');
+
+  useEffect(() => {
+    const p = selectedDetails?.policies ?? DEFAULT_POLICIES;
+    setMaxSeatsDraft(String(p.maxSeats ?? 0));
+    setContractExpiryDraft(String(p.contractExpiresAt ?? ''));
+  }, [selectedDetails?.institutionId, selectedDetails?.policies?.maxSeats, selectedDetails?.policies?.contractExpiresAt]);
+
+  const handleSaveB2bQuota = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || !selectedNumericId || isSavingPolicy) return;
+    const parsedSeats = Math.max(0, Math.min(100000, Math.floor(Number(maxSeatsDraft) || 0)));
+    const cleanExpiry = contractExpiryDraft.trim();
+    setIsSavingPolicy(true);
+    try {
+      const res = await superadminApi.updateInstitutionPolicies(selectedNumericId, {
+        maxSeats: parsedSeats,
+        contractExpiresAt: cleanExpiry,
+      });
+      if (!res?.success) throw new Error(res?.message || 'Failed to save B2B quota');
+      setSelectedDetails((prev) =>
+        prev
+          ? {
+              ...prev,
+              policies: {
+                ...prev.policies,
+                maxSeats: parsedSeats,
+                contractExpiresAt: cleanExpiry,
+              },
+            }
+          : prev
+      );
+      notify(`Saved B2B license quota & contract for ${selected.name}.`, 'success');
+    } catch (err: any) {
+      notify(err?.message || 'Failed to save B2B quota & contract.', 'error');
     } finally {
       setIsSavingPolicy(false);
     }
@@ -784,6 +829,105 @@ export const InstitutionsView: React.FC = () => {
                   </div>
                 ) : (
                   <div className="space-y-2">
+                    {/* B2B License Seats & Contract Expiry Control */}
+                    {(() => {
+                      const activePolicies = selectedDetails?.policies ?? DEFAULT_POLICIES;
+                      const maxSeats = Number(activePolicies.maxSeats || 0);
+                      const usedSeats = Number(selectedDetails?.stats?.learnersCount || 0);
+                      const usagePct = maxSeats > 0 ? Math.min(100, Math.round((usedSeats / maxSeats) * 100)) : 0;
+                      const exp = String(activePolicies.contractExpiresAt || '').trim();
+                      let expStatus: { label: string; cls: string } = {
+                        label: 'Belum diatur',
+                        cls: 'bg-slate-100 text-slate-600',
+                      };
+                      if (/^\d{4}-\d{2}-\d{2}$/.test(exp)) {
+                        const daysLeft = Math.ceil(
+                          (new Date(`${exp}T23:59:59Z`).getTime() - Date.now()) / 86400_000
+                        );
+                        if (daysLeft < 0) {
+                          expStatus = { label: 'Kontrak Habis', cls: 'bg-rose-100 text-rose-700' };
+                        } else if (daysLeft <= 30) {
+                          expStatus = { label: `H-${daysLeft} Segera Habis`, cls: 'bg-amber-100 text-amber-700' };
+                        } else {
+                          expStatus = { label: `Aktif (${daysLeft} hari)`, cls: 'bg-emerald-100 text-emerald-700' };
+                        }
+                      }
+
+                      return (
+                        <form
+                          onSubmit={handleSaveB2bQuota}
+                          className="p-3 rounded-2xl bg-indigo-50/50 border border-indigo-100 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-extrabold text-[#111C4E]">
+                              B2B License Quota &amp; Contract
+                            </p>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${expStatus.cls}`}>
+                              {expStatus.label}
+                            </span>
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="flex justify-between text-[10.5px] font-semibold text-slate-600">
+                              <span>Seat Utilization</span>
+                              <span className="font-extrabold text-slate-800">
+                                {usedSeats} / {maxSeats > 0 ? maxSeats : 'Unlimited'} seats
+                              </span>
+                            </div>
+                            {maxSeats > 0 && (
+                              <div className="h-1.5 rounded-full bg-white overflow-hidden border border-indigo-100">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    usagePct >= 100
+                                      ? 'bg-rose-500'
+                                      : usagePct >= 85
+                                        ? 'bg-amber-500'
+                                        : 'bg-emerald-500'
+                                  }`}
+                                  style={{ width: `${usagePct}%` }}
+                                />
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                                Max Seats (0 = Unlimited)
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={100000}
+                                value={maxSeatsDraft}
+                                onChange={(e) => setMaxSeatsDraft(e.target.value)}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                                Contract Expiry
+                              </label>
+                              <input
+                                type="date"
+                                value={contractExpiryDraft}
+                                onChange={(e) => setContractExpiryDraft(e.target.value)}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+                              />
+                            </div>
+                          </div>
+
+                          <button
+                            type="submit"
+                            disabled={isSavingPolicy}
+                            className="w-full py-1.5 rounded-xl bg-[#111C4E] hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            {isSavingPolicy ? 'Saving...' : 'Simpan Kuota & Kontrak B2B'}
+                          </button>
+                        </form>
+                      );
+                    })()}
+
                     {[
                       {
                         key: 'ssoEnabled' as const,

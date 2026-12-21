@@ -11,6 +11,7 @@ export interface ChatMessage {
   sender: 'user' | 'eling';
   text: string;
   time: string;
+  sources?: { title: string; unitLabel: string; type: string }[];
   scenario?: {
     title: string;
     description: string;

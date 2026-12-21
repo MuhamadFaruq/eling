@@ -47,7 +47,23 @@ async function tryRefreshAccessToken(): Promise<string | null> {
   return await refreshPromise;
 }
 
+let lastSessionExpiredAt = 0;
+
+function notifySessionExpired() {
+  if (typeof localStorage !== 'undefined') {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+  }
+  const now = Date.now();
+  if (typeof window !== 'undefined' && now - lastSessionExpiredAt > 1500) {
+    lastSessionExpiredAt = now;
+    window.dispatchEvent(new CustomEvent('elingway:session-expired'));
+  }
+}
+
 export async function apiFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const hadAuthToken =
+    typeof localStorage !== 'undefined' && Boolean(localStorage.getItem(TOKEN_KEY));
   const mergedHeaders: Record<string, string> = {
     ...getAuthHeaders(),
     ...(init.headers as Record<string, string> | undefined),
@@ -65,6 +81,8 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
           Authorization: `Bearer ${nextToken}`,
         },
       });
+    } else if (hadAuthToken) {
+      notifySessionExpired();
     }
   }
 

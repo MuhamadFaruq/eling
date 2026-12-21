@@ -13,7 +13,7 @@ export const TeacherGroupsSection: React.FC = () => {
   const [groups, setGroups] = useState<StudentGroupItem[]>([]);
   const [classCode, setClassCode] = useState('TOEFL-01');
   const [groupName, setGroupName] = useState('');
-  const [membersRaw, setMembersRaw] = useState('Rina Wijaya <rina@student.ush.ac.id>, Alya Rahmawati <alya@student.ush.ac.id>');
+  const [membersRaw, setMembersRaw] = useState('');
   const [saving, setSaving] = useState(false);
 
   const load = () => {
