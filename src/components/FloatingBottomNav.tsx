@@ -69,7 +69,7 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({ currentRol
     },
     {
       key: 'teacher-grading',
-      label: 'Penilaian',
+      label: 'Grading',
       icon: <CheckSquare className="w-4 h-4 text-white" />,
       color: 'bg-amber-600',
     },
@@ -84,22 +84,26 @@ export const FloatingBottomNav: React.FC<FloatingBottomNavProps> = ({ currentRol
   const items = currentRole === 'teacher' ? teacherItems : studentItems;
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[95vw] overflow-x-auto no-scrollbar bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-2xl px-3 py-1.5 shadow-lg flex items-center gap-1.5 sm:gap-2">
+    <div
+      className={`fixed bottom-3 left-1/2 -translate-x-1/2 z-40 w-[calc(100vw-1rem)] sm:w-auto max-w-[96vw] bg-white/95 backdrop-blur-md border border-slate-200/80 rounded-2xl px-1.5 sm:px-3 py-1.5 shadow-lg grid ${
+        items.length === 5 ? 'grid-cols-5' : 'grid-cols-6'
+      } sm:flex items-center gap-0.5 sm:gap-2`}
+    >
       {items.map((item) => {
         const isActive = activeKey === item.key;
         return (
           <button
             key={item.key}
             onClick={() => onSelect(item.key)}
-            className={`flex flex-col items-center gap-1 px-3 py-1 rounded-xl transition-all cursor-pointer ${
-              isActive ? 'bg-slate-50' : 'hover:bg-slate-50/70'
+            className={`flex flex-col items-center justify-center gap-0.5 sm:gap-1 px-1 sm:px-3 py-1 rounded-xl transition-all cursor-pointer min-w-0 ${
+              isActive ? 'bg-slate-100/90' : 'hover:bg-slate-50/70'
             }`}
           >
-            <div className={`w-7 h-7 rounded-lg ${item.color} flex items-center justify-center shadow-2xs`}>
+            <div className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg ${item.color} flex items-center justify-center shadow-2xs shrink-0`}>
               {item.icon}
             </div>
             <span
-              className={`text-[9.5px] font-bold ${
+              className={`text-[8.5px] sm:text-[9.5px] font-bold leading-tight text-center truncate w-full ${
                 isActive ? 'text-slate-900' : 'text-slate-500'
               }`}
             >

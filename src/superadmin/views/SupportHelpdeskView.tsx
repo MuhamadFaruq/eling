@@ -115,6 +115,7 @@ export const SupportHelpdeskView: React.FC = () => {
   const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
   const [kbModalArticleId, setKbModalArticleId] = useState<string | 'all' | null>(null);
   const [activeTab, setActiveTab] = useState<TicketTab>('all');
+  const [institutionFilter, setInstitutionFilter] = useState('All');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [priorityFilter, setPriorityFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -169,12 +170,20 @@ export const SupportHelpdeskView: React.FC = () => {
     });
   }, [tickets]);
 
+  const institutionOptions = useMemo(() => {
+    const names = Array.from(
+      new Set(tickets.map((t) => String(t.userInstitution || '').trim()).filter(Boolean))
+    ).sort();
+    return [{ value: 'All', label: 'All Institutions' }, ...names.map((n) => ({ value: n, label: n }))];
+  }, [tickets]);
+
   const table = useTableControls({
     rows: tickets,
     getRowId: (r) => r.id,
     initialPageSize: 8,
     matches: (row, q) => {
       if (activeTab !== 'all' && row.status !== activeTab) return false;
+      if (institutionFilter !== 'All' && (row.userInstitution || '') !== institutionFilter) return false;
       if (categoryFilter !== 'All') {
         if (categoryFilter === 'Other') {
           if (NAMED_SIDEBAR_CATEGORIES.has(row.category)) return false;
@@ -492,6 +501,16 @@ export const SupportHelpdeskView: React.FC = () => {
             placeholder: 'Search tickets by subject, user, or ticket ID...',
           }}
           filters={[
+            {
+              id: 'institution',
+              label: 'Institution',
+              value: institutionFilter,
+              options: institutionOptions,
+              onChange: (v) => {
+                setInstitutionFilter(v);
+                table.resetPage();
+              },
+            },
             {
               id: 'category',
               label: 'Category',

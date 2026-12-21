@@ -1503,6 +1503,8 @@ export interface SecurityLogRecord {
   iconType: 'login' | 'edit' | 'user-plus' | 'shield-alert' | 'file' | 'institution' | 'database' | 'download';
   iconTone: Tone;
   tabGroup: 'Activity Logs' | 'Login History' | 'Security Events' | 'Access Control' | 'Audit Trail';
+  institutionId?: number;
+  institutionName?: string;
 }
 
 export const initialSecurityLogs: SecurityLogRecord[] = [

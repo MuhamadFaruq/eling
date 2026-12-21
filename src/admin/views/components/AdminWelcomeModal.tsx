@@ -87,8 +87,8 @@ export const AdminWelcomeModal: React.FC<AdminWelcomeModalProps> = ({
                 Selamat datang, {firstName}
               </h2>
               <p className="text-[12px] text-slate-600 mt-1 leading-relaxed">
-                Portal admin institusi Anda siap dipakai. Data operasional masih kosong —
-                belum ada siswa, kelas, atau tutor sampai Anda menginputnya.
+                Portal admin institusi Anda siap dipakai. Kelola pendaftaran siswa, jadwal kelas,
+                tutor, dan laporan akademik dari menu di sebelah kiri.
               </p>
             </div>
           </div>

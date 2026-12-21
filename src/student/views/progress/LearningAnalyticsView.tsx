@@ -82,12 +82,12 @@ export const LearningAnalyticsView: React.FC<LearningAnalyticsViewProps> = ({
       {/* Filters Bar */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <select className="text-xs font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl px-3 py-2 shadow-xs outline-none">
+          <select className="text-xs font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl px-3 py-2 shadow-xs outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400">
             <option>Last 8 Weeks</option>
             <option>Last 4 Weeks</option>
             <option>This Semester</option>
           </select>
-          <select className="text-xs font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl px-3 py-2 shadow-xs outline-none">
+          <select className="text-xs font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl px-3 py-2 shadow-xs outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400">
             <option>All Activities</option>
             <option>LearnSpace</option>
             <option>Assessment Tasks</option>

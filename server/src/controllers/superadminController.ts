@@ -64,6 +64,8 @@ function formatSecurityLogRow(r: any) {
     iconType,
     iconTone,
     tabGroup,
+    institutionId: Number(r.institution_id || 1),
+    institutionName: String(r.institution_name || 'Universitas Sugeng Hartono (USH)'),
   };
 }
 
@@ -482,10 +484,10 @@ export const superadminController = {
     const [dbAssessments]: any = await pool.query(
       'SELECT * FROM assessments ORDER BY id ASC LIMIT 200'
     );
+    const existingAssessments: any[] = Array.isArray(collections.assessmentRecords)
+      ? collections.assessmentRecords
+      : [];
     if (Array.isArray(dbAssessments) && dbAssessments.length > 0) {
-      const existingAssessments: any[] = Array.isArray(collections.assessmentRecords)
-        ? collections.assessmentRecords
-        : [];
       const seenAssTitles = new Set(
         existingAssessments.map((a: any) => String(a?.title || '').toLowerCase())
       );
@@ -507,6 +509,8 @@ export const superadminController = {
           lastUpdatedAuthor: 'DB Sync',
         }));
       collections.assessmentRecords = [...existingAssessments, ...mappedDbAss];
+    } else {
+      collections.assessmentRecords = existingAssessments;
     }
 
     // Merge relational users into collections.users & ensure complete ManagedUserRecord shape
@@ -730,7 +734,11 @@ export const superadminController = {
 
   getSecurityLogs: asyncHandler(async (_req: Request, res: Response) => {
     const [rows]: any = await pool.query(
-      'SELECT * FROM audit_logs ORDER BY id DESC LIMIT 200'
+      `SELECT al.*, COALESCE(ip.institution_name, 'Universitas Sugeng Hartono (USH)') AS institution_name
+       FROM audit_logs al
+       LEFT JOIN institution_profile ip
+         ON COALESCE(ip.institution_id, ip.id) = COALESCE(al.institution_id, 1)
+       ORDER BY al.id DESC LIMIT 200`
     );
     const mapped = rows.map(formatSecurityLogRow);
 
@@ -2428,13 +2436,50 @@ export const superadminController = {
         throw ApiError.notFound('No matching users found.');
       }
 
-      const eligible = found.filter(
+      let eligible = found.filter(
         (u: any) => String(u.role) !== 'superadmin' && Number(u.id) !== actorUserId
       );
-      const skippedCount = found.length - eligible.length;
       if (eligible.length === 0) {
         throw ApiError.forbidden('Super Admin accounts cannot be deactivated via bulk action.');
       }
+
+      // Guard: never deactivate the last active Institution Admin of any campus
+      if (nextActive === 0) {
+        const adminTargets = eligible.filter((u: any) => String(u.role) === 'admin');
+        if (adminTargets.length > 0) {
+          const instIds = Array.from(
+            new Set(adminTargets.map((u: any) => Number(u.institution_id || 1)))
+          );
+          const [activeAdmins]: any = await conn.query(
+            "SELECT id, COALESCE(institution_id, 1) AS inst_id FROM users WHERE role = 'admin' AND is_active = 1 AND COALESCE(institution_id, 1) IN (?)",
+            [instIds]
+          );
+          const remainingByInst = new Map<number, number>();
+          for (const a of activeAdmins) {
+            const iid = Number(a.inst_id || 1);
+            remainingByInst.set(iid, (remainingByInst.get(iid) || 0) + 1);
+          }
+          const protectedAdminIds = new Set<number>();
+          for (const u of adminTargets) {
+            const iid = Number(u.institution_id || 1);
+            const rem = remainingByInst.get(iid) || 0;
+            if (rem <= 1) {
+              protectedAdminIds.add(Number(u.id));
+            } else {
+              remainingByInst.set(iid, rem - 1);
+            }
+          }
+          if (protectedAdminIds.size > 0) {
+            eligible = eligible.filter((u: any) => !protectedAdminIds.has(Number(u.id)));
+            if (eligible.length === 0) {
+              throw ApiError.conflict(
+                'Cannot deactivate the last active Institution Admin of a campus. Assign another active admin first.'
+              );
+            }
+          }
+        }
+      }
+      const skippedCount = found.length - eligible.length;
 
       const eligibleIds = eligible.map((u: any) => Number(u.id));
       const eligibleEmails = eligible
@@ -2532,6 +2577,19 @@ export const superadminController = {
 
     const instId = Number(target.institution_id || 1);
 
+    // Guard: never delete the last active Institution Admin of a campus
+    if (String(target.role) === 'admin') {
+      const [otherAdmins]: any = await pool.query(
+        "SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin' AND is_active = 1 AND COALESCE(institution_id, 1) = ? AND id <> ?",
+        [instId, userId]
+      );
+      if (Number(otherAdmins[0]?.cnt || 0) === 0) {
+        throw ApiError.conflict(
+          'Cannot delete the last active Institution Admin for this campus. Assign another active admin first.'
+        );
+      }
+    }
+
     await withTransaction(async (conn) => {
       await conn.query('DELETE FROM refresh_tokens WHERE user_id = ?', [userId]);
       await conn.query('DELETE FROM password_reset_tokens WHERE user_id = ?', [userId]);
@@ -2544,6 +2602,26 @@ export const superadminController = {
         'DELETE FROM tutors WHERE LOWER(email) = LOWER(?) AND COALESCE(institution_id, 1) = ?',
         [target.email, instId]
       );
+      if (String(target.role) === 'tutor') {
+        await conn.query(
+          `UPDATE classes
+           SET tutor = 'Pending Superadmin Assignment'
+           WHERE COALESCE(institution_id, 1) = ? AND LOWER(TRIM(tutor)) = LOWER(TRIM(?))`,
+          [instId, target.name || '']
+        );
+        await conn.query(
+          `UPDATE teacher_classes
+           SET tutor_email = ''
+           WHERE COALESCE(institution_id, 1) = ? AND LOWER(tutor_email) = LOWER(?)`,
+          [instId, target.email || '']
+        );
+        await conn.query(
+          `UPDATE teaching_schedules
+           SET tutor_email = ''
+           WHERE COALESCE(institution_id, 1) = ? AND LOWER(tutor_email) = LOWER(?)`,
+          [instId, target.email || '']
+        );
+      }
       await conn.query('DELETE FROM users WHERE id = ?', [userId]);
     });
 

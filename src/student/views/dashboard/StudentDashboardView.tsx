@@ -15,6 +15,16 @@ interface StudentDashboardViewProps {
 
 export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({ onNavigate }) => {
   const { programs, activities, metrics } = useStudentDashboard();
+  const studentFirstName = (() => {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('elingway_auth_user') : null;
+      const parsed = raw ? JSON.parse(raw) : null;
+      const fullName = String(parsed?.name || '').trim();
+      return fullName ? fullName.split(/\s+/)[0] : 'Student';
+    } catch {
+      return 'Student';
+    }
+  })();
 
   return (
     <div className="p-4 lg:p-6 space-y-5">
@@ -22,12 +32,12 @@ export const StudentDashboardView: React.FC<StudentDashboardViewProps> = ({ onNa
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {/* Welcome Back Card */}
         <div className="lg:col-span-6 xl:col-span-6 flex flex-col justify-center">
-          <HeroBanner />
+          <HeroBanner studentName={studentFirstName} />
         </div>
 
         {/* Meet Eling AI Card */}
         <div className="lg:col-span-3 xl:col-span-3">
-          <MeetElingCard />
+          <MeetElingCard studentName={studentFirstName} />
         </div>
 
         {/* My Progress Card */}

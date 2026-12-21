@@ -1739,10 +1739,16 @@ export const studentController = {
 
       // Sync to student_quiz_attempts so SMF MOELAS & Reports immediately reflect the adaptive score
       await pool.query(
-        `INSERT INTO student_quiz_attempts (student_email, quiz_id, quiz_title, score, max_score, institution_id)
-         VALUES (?, ?, ?, ?, 100, ?)`,
-        [email, `ADAPT-${sectionId}`, `${sec.title} (Adaptive CAT)`, summary.score100, institutionId]
-      ).catch(() => {});
+        `INSERT INTO student_quiz_attempts (student_email, quiz_key, score, attempts_used, institution_id)
+         VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           score = VALUES(score),
+           attempts_used = VALUES(attempts_used),
+           updated_at = CURRENT_TIMESTAMP`,
+        [email, `ADAPT-${sectionId}`, summary.score100, nextAttempts, institutionId]
+      ).catch((err) => {
+        console.warn('[studentController] Failed to sync adaptive CAT score to student_quiz_attempts:', err?.message || err);
+      });
 
       res.json(
         ApiResponse.ok(

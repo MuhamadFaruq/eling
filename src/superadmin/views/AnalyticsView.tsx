@@ -18,6 +18,7 @@ import { downloadCsv } from '../../lib/downloadCsv';
 import { LiveGradeReport } from '../../admin/views/components/reports/LiveGradeReport';
 import { OfficialReportsCertPanel } from '../../admin/views/components/reports/OfficialReportsCertPanel';
 import { adminApi } from '../../admin/services/adminApi';
+import { useSuperadminStore } from '../controllers/SuperadminContext';
 import {
   Avatar,
   Badge,
@@ -86,9 +87,11 @@ function axisMax(values: number[]) {
 
 export const AnalyticsView: React.FC = () => {
   const notify = useToast();
+  const { institutions } = useSuperadminStore();
   const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [institutionFilter, setInstitutionFilter] = useState<string>('All');
   const [dateRange, setDateRange] = useState<'6m' | '3m'>('6m');
   const [programFilter, setProgramFilter] = useState('All Programs');
   const [roleFilter, setRoleFilter] = useState('All User Roles');
@@ -97,8 +100,9 @@ export const AnalyticsView: React.FC = () => {
   const fetchSummary = useCallback(() => {
     setLoading(true);
     setLoadError(null);
+    const parsedInst = institutionFilter !== 'All' ? Number(institutionFilter) : undefined;
     adminApi
-      .getAnalyticsSummary()
+      .getAnalyticsSummary(Number.isFinite(parsedInst) ? parsedInst : undefined)
       .then((res) => {
         if (res?.success && res.data) {
           setSummary(res.data);
@@ -110,7 +114,7 @@ export const AnalyticsView: React.FC = () => {
         setLoadError(err instanceof Error ? err.message : 'Failed to load analytics summary.');
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [institutionFilter]);
 
   useEffect(() => {
     fetchSummary();
@@ -144,10 +148,19 @@ export const AnalyticsView: React.FC = () => {
   );
 
   const isFiltered =
+    institutionFilter !== 'All' ||
     dateRange !== '6m' ||
     programFilter !== 'All Programs' ||
     roleFilter !== 'All User Roles' ||
     contentFilter !== 'All Content Types';
+
+  const institutionOptions = [
+    { value: 'All', label: 'All Institutions' },
+    ...institutions.map((inst) => ({
+      value: String(inst.id),
+      label: inst.name,
+    })),
+  ];
 
   const kpiValues = {
     totalUsers: String(summary?.users ?? 0),
@@ -292,6 +305,16 @@ export const AnalyticsView: React.FC = () => {
               onChange={(v) => setDateRange(v as '6m' | '3m')}
             />
             <SelectField
+              label="Institution"
+              hideLabel
+              value={institutionFilter}
+              options={institutionOptions}
+              onChange={(v) => {
+                setInstitutionFilter(v);
+                setProgramFilter('All Programs');
+              }}
+            />
+            <SelectField
               label="Program"
               hideLabel
               value={programFilter}
@@ -317,6 +340,7 @@ export const AnalyticsView: React.FC = () => {
             <button
               type="button"
               onClick={() => {
+                setInstitutionFilter('All');
                 setDateRange('6m');
                 setProgramFilter('All Programs');
                 setRoleFilter('All User Roles');

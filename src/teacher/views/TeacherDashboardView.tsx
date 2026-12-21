@@ -27,6 +27,16 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
     handleStartSession,
   } = useTeacherDashboard();
   const todaySessions = sessionsOnDate(schedules, new Date());
+  const pendingSubmissionsCount = submissions.filter((s) => s.status === 'Pending').length;
+  const teacherDisplayName = (() => {
+    try {
+      const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('elingway_auth_user') : null;
+      const parsed = raw ? JSON.parse(raw) : null;
+      return String(parsed?.name || '').trim() || 'Educator';
+    } catch {
+      return 'Educator';
+    }
+  })();
 
   const iconMap = {
     calendar: <Calendar className="w-5 h-5 text-teal-600" />,
@@ -54,12 +64,19 @@ export const TeacherDashboardView: React.FC<TeacherDashboardViewProps> = ({ onNa
               <span>Educator Portal • Universitas Sugeng Hartono</span>
             </div>
             <h1 className="text-xl sm:text-2xl lg:text-[27px] font-black text-slate-900 tracking-tight leading-snug flex items-center gap-2">
-              <span>Welcome Back, Dr. Maya Lin, M.Hum.</span>
+              <span>Welcome Back, {teacherDisplayName}</span>
               <span className="text-amber-500 text-xl animate-pulse">✦</span>
             </h1>
             <p className="text-xs sm:text-[13px] text-slate-600 font-medium leading-relaxed max-w-lg">
-              You have <strong className="text-teal-800 font-bold">2 active teaching sessions</strong> today and{' '}
-              <strong className="text-teal-800 font-bold">12 student assignments</strong> awaiting MasterFeedback evaluation.
+              You have{' '}
+              <strong className="text-teal-800 font-bold">
+                {todaySessions.length} active teaching {todaySessions.length === 1 ? 'session' : 'sessions'}
+              </strong>{' '}
+              today and{' '}
+              <strong className="text-teal-800 font-bold">
+                {pendingSubmissionsCount} student {pendingSubmissionsCount === 1 ? 'assignment' : 'assignments'}
+              </strong>{' '}
+              awaiting MasterFeedback evaluation.
             </p>
 
             <div className="flex flex-wrap items-center gap-2.5 pt-1.5">

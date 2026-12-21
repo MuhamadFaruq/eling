@@ -438,16 +438,25 @@ export const OfficialReportsCertPanel: React.FC<OfficialReportsCertPanelProps> =
     await loadData();
   };
 
-  const handleRevoke = async (cred: IssuedCredItem) => {
-    const reason = window.prompt(
-      `Masukkan alasan pencabutan dokumen ${cred.certificateNo}:`,
-      'Administrative correction / re-issuance'
-    );
-    if (!reason || reason.trim().length < 3) return;
+  const [revokeTarget, setRevokeTarget] = useState<IssuedCredItem | null>(null);
+  const [revokeReason, setRevokeReason] = useState('Administrative correction / re-issuance');
+
+  const handleRevoke = (cred: IssuedCredItem) => {
+    setRevokeTarget(cred);
+    setRevokeReason('Administrative correction / re-issuance');
+  };
+
+  const handleConfirmRevoke = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!revokeTarget) return;
+    const trimmed = revokeReason.trim();
+    if (trimmed.length < 3) return;
+    const cred = revokeTarget;
     setBusyKey(`revoke-${cred.id}`);
     try {
-      await adminApi.revokeCertificate(cred.id, reason.trim());
+      await adminApi.revokeCertificate(cred.id, trimmed);
       onNotifyRef.current?.(`Dokumen ${cred.certificateNo} telah dicabut (Revoked).`, 'info');
+      setRevokeTarget(null);
       await loadData();
     } catch (err: unknown) {
       onNotifyRef.current?.(
@@ -1182,6 +1191,54 @@ export const OfficialReportsCertPanel: React.FC<OfficialReportsCertPanelProps> =
             </form>
           )}
         </>
+      )}
+
+      {revokeTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="revoke-doc-title"
+        >
+          <form
+            onSubmit={handleConfirmRevoke}
+            className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4"
+          >
+            <h3 id="revoke-doc-title" className="text-sm font-extrabold text-slate-900">
+              Cabut Dokumen {revokeTarget.certificateNo}
+            </h3>
+            <div>
+              <label htmlFor="revoke-doc-reason" className="block text-xs font-bold text-slate-700 mb-1.5">
+                Alasan pencabutan (min. 3 karakter)
+              </label>
+              <textarea
+                id="revoke-doc-reason"
+                rows={3}
+                value={revokeReason}
+                onChange={(e) => setRevokeReason(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-500"
+                required
+                minLength={3}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRevokeTarget(null)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={busyKey === `revoke-${revokeTarget.id}` || revokeReason.trim().length < 3}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {busyKey === `revoke-${revokeTarget.id}` ? 'Mencabut...' : 'Cabut Dokumen'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {previewDoc && (

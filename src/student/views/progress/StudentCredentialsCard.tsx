@@ -109,7 +109,15 @@ export const StudentCredentialsCard: React.FC = () => {
             />
             <span className="text-slate-300 text-xs font-bold">×</span>
             <img
-              src={report.branding?.institutionLogoUrl || '/image/ush-logo.png'}
+              src={
+                report.branding?.institutionLogoUrl &&
+                !report.branding.institutionLogoUrl.includes('hero_laptop')
+                  ? report.branding.institutionLogoUrl
+                  : '/image/ush-logo.png'
+              }
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).src = '/image/ush-logo.png';
+              }}
               alt={report.branding?.institutionName || 'Campus'}
               className="h-6 w-6 object-contain"
             />

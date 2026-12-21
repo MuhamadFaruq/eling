@@ -64,6 +64,8 @@ export const CourseContentView: React.FC = () => {
   } = useCourseContent();
 
   const [selectedSyllabusCourse, setSelectedSyllabusCourse] = useState<string | null>(null);
+  const [localNotice, setLocalNotice] = useState<string | null>(null);
+  const activeToast = toast || (localNotice ? { message: localNotice, tone: 'info' as const } : null);
 
   const statusTabs: { key: CourseStatusFilter; label: string }[] = [
     { key: 'All', label: `All (${statusCounts.All})` },
@@ -76,19 +78,19 @@ export const CourseContentView: React.FC = () => {
   return (
     <div className="p-4 sm:p-5 lg:p-6 bg-[#F8FAFC] relative">
       {/* Feedback Toast */}
-      {toast && (
+      {activeToast && (
         <div
-          role={toast.tone === 'error' ? 'alert' : 'status'}
+          role={activeToast.tone === 'error' ? 'alert' : 'status'}
           className={`fixed bottom-5 right-5 z-[95] flex items-center gap-2 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-xl ${
-            toast.tone === 'error' ? 'bg-rose-600' : 'bg-slate-900'
+            activeToast.tone === 'error' ? 'bg-rose-600' : 'bg-slate-900'
           }`}
         >
-          {toast.tone === 'error' ? (
+          {activeToast.tone === 'error' ? (
             <AlertCircle className="w-4 h-4 text-rose-100 shrink-0" />
           ) : (
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           )}
-          <span>{toast.message}</span>
+          <span>{activeToast.message}</span>
         </div>
       )}
 
@@ -325,9 +327,10 @@ export const CourseContentView: React.FC = () => {
               if (isSuperadmin) {
                 setIsCreateModalOpen(true);
               } else {
-                window.alert(
+                setLocalNotice(
                   'Pembuatan Course Master hanya tersedia untuk Superadmin. Admin Institusi dapat mengunggah materi atau menggunakan course yang sudah dipublikasikan.'
                 );
+                window.setTimeout(() => setLocalNotice(null), 4500);
               }
             }}
             onOpenUploadMaterial={() => setIsUploadModalOpen(true)}

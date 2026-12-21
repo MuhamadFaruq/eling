@@ -50,6 +50,8 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
     setSelectedRawFile,
     isSubmitted,
     setIsSubmitted,
+    submitError,
+    setSubmitError,
     assignmentSubmission,
     handleSubmitAssignment,
     chatInput,
@@ -81,6 +83,21 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
 
   return (
     <div className="space-y-4 pb-12">
+      {submitError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700"
+        >
+          <span>{submitError}</span>
+          <button
+            type="button"
+            onClick={() => setSubmitError(null)}
+            className="text-rose-500 hover:text-rose-700 font-bold"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
       {/* Level 1: 5 Assessment Category Cards (default landing — does NOT open tasks immediately) */}
       {viewMode === 'categories' && (
         <>

@@ -761,9 +761,10 @@ function AppShell() {
         case 'help':
           return <AdminHelpSupportView />;
         case 'classes-scheduling':
+          return <ClassesSchedulingView canManageTeachers={false} />;
         case 'home':
         default:
-          return <ClassesSchedulingView canManageTeachers={false} />;
+          return <AdminDashboardView portalRole="admin" />;
       }
     }
 

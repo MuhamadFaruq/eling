@@ -8,11 +8,15 @@ import {
   ChevronRight,
   GraduationCap,
   Landmark,
+  Mail,
+  MessageCircle,
   Send,
+  ShieldCheck,
   Sparkles,
   Users,
   X,
 } from 'lucide-react';
+import { PublicVerifyModal } from '../components/PublicVerifyModal';
 
 interface PublicLandingPageProps {
   onOpenLogin: () => void;
@@ -73,9 +77,16 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
   );
   const [isPartnerModalOpen, setIsPartnerModalOpen] = useState(false);
   const [partnerSubmitted, setPartnerSubmitted] = useState(false);
+  const [partnerSubmitting, setPartnerSubmitting] = useState(false);
+  const [partnerError, setPartnerError] = useState<string | null>(null);
+  const [partnerTicketId, setPartnerTicketId] = useState<string | null>(null);
   const [partnerOrg, setPartnerOrg] = useState('');
   const [partnerEmail, setPartnerEmail] = useState('');
+  const [partnerPhone, setPartnerPhone] = useState('');
   const [partnerType, setPartnerType] = useState('University / Higher Education');
+  const [isVerifyPromptOpen, setIsVerifyPromptOpen] = useState(false);
+  const [verifyCodeInput, setVerifyCodeInput] = useState('');
+  const [activeVerifyCode, setActiveVerifyCode] = useState<string | null>(null);
 
   const handleAskAi = (e: React.FormEvent) => {
     e.preventDefault();
@@ -106,6 +117,14 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               alt="Elingway"
               className="h-9 w-auto object-contain"
             />
+            <div className="leading-tight">
+              <span className="block text-sm font-black tracking-tight text-[#111C4E]">
+                ELINGWAY
+              </span>
+              <span className="hidden sm:block text-[10px] font-semibold text-slate-500">
+                Digital English Village
+              </span>
+            </div>
           </div>
 
           <nav className="hidden lg:flex items-center gap-6 text-xs font-bold text-slate-600">
@@ -113,6 +132,17 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
             <a href="#programs" className="hover:text-blue-700 transition-colors">Programs</a>
             <a href="#smf" className="hover:text-blue-700 transition-colors">SMF Approach</a>
             <a href="#partners" className="hover:text-blue-700 transition-colors">Our Partners</a>
+            <button
+              type="button"
+              onClick={() => {
+                setVerifyCodeInput('');
+                setIsVerifyPromptOpen(true);
+              }}
+              className="inline-flex items-center gap-1 hover:text-blue-700 transition-colors cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Verify Certificate</span>
+            </button>
           </nav>
 
           <div className="flex items-center gap-2.5">
@@ -150,12 +180,12 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
       {/* Unified Hero + Docked 3 Solution Cards Canvas (Mockup Page 1) */}
       <section className="relative overflow-hidden bg-[#EEF6FF]">
         <img
-          src="/image/public-hero-village.jpg"
+          src="/image/public-hero-village.webp"
           alt="Elingway AI-Powered Digital English Village"
           className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
         />
         {/* Gentle left readability fade + bottom seamless white blend */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#F4F9FF]/95 via-[#F4F9FF]/55 via-38% to-transparent pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#F4F9FF]/98 via-[#F4F9FF]/75 via-45% to-transparent pointer-events-none" />
         <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-white via-white/85 to-transparent pointer-events-none" />
 
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 lg:pt-14 pb-8">
@@ -182,21 +212,18 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <a
-                  href="#solutions"
+                  href="#programs"
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FACC15] hover:bg-amber-400 text-slate-900 text-xs sm:text-sm font-extrabold shadow-sm transition-colors"
                 >
-                  <span>Explore Our Solutions</span>
+                  <span>Explore Programs</span>
                   <ArrowRight className="w-4 h-4" />
                 </a>
                 <button
                   type="button"
-                  onClick={() => {
-                    setPartnerSubmitted(false);
-                    setIsPartnerModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/95 hover:bg-white border border-emerald-300 text-emerald-700 text-xs sm:text-sm font-bold shadow-2xs cursor-pointer transition-colors"
+                  onClick={onOpenLogin}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-300 text-[#111C4E] text-xs sm:text-sm font-bold shadow-2xs cursor-pointer transition-colors"
                 >
-                  <span>Partner with Elingway</span>
+                  <span>Access Portal</span>
                 </button>
               </div>
             </div>
@@ -236,8 +263,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                       className="p-2 rounded-xl bg-slate-50/90 hover:bg-blue-50/80 border border-slate-200/70 hover:border-blue-300 text-left transition-all cursor-pointer space-y-1"
                     >
                       {card.icon}
-                      <p className="text-[10px] font-extrabold text-slate-800 leading-tight">{card.label}</p>
-                      <p className="text-[9px] text-slate-500 leading-tight">{card.sub}</p>
+                      <p className="text-[10.5px] font-extrabold text-slate-800 leading-tight">{card.label}</p>
+                      <p className="text-[10px] font-medium text-slate-600 leading-tight">{card.sub}</p>
                     </button>
                   ))}
                 </div>
@@ -329,8 +356,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
       <section id="partners" className="bg-white border-b border-slate-100 py-5">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-5 text-xs font-bold text-slate-600">
-            <span className="text-[11px] font-semibold text-slate-400 leading-tight max-w-[130px]">
-              Trusted by Educational and Professional Institutions
+            <span className="text-[11px] font-semibold text-slate-500 leading-tight max-w-[140px]">
+              Trusted by Educational &amp; Professional Institutions
             </span>
             <span className="inline-flex items-center gap-2 text-slate-800">
               <img src="/image/superadmin/inst-ush.png" alt="USH" className="w-7 h-7 rounded-full object-contain border border-slate-100" />
@@ -340,26 +367,45 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               <img src="/image/superadmin/inst-smak-pnk.png" alt="SMAK PNK" className="w-7 h-7 rounded-full object-contain border border-slate-100" />
               SMAK Pelita Nusantara Kasih
             </span>
-            <span className="inline-flex items-center gap-1.5 text-slate-500">
+            <span className="inline-flex items-center gap-1.5 text-slate-500 font-semibold">
               <Building2 className="w-4 h-4" /> Schools • Universities • Companies • Language Centers
             </span>
           </div>
-          <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#FFFBEB] border border-amber-200/70">
-            <span className="text-[11px] font-bold text-slate-700 leading-tight">
-              Let&apos;s build a stronger English-ready generation together.
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setPartnerSubmitted(false);
-                setIsPartnerModalOpen(true);
-              }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FACC15] hover:bg-amber-400 text-slate-900 text-xs font-extrabold cursor-pointer shrink-0 transition-colors"
+          <button
+            type="button"
+            onClick={() => {
+              setVerifyCodeInput('');
+              setIsVerifyPromptOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-50 text-emerald-800 text-xs font-bold cursor-pointer shrink-0 transition-colors"
+          >
+            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            <span>Verify Official Certificate</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Platform Capability Highlights */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 w-full">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {[
+            { value: '4 Programs', label: 'SHINE, GLORY, TRIUMPH & EXCLUSIVE tracks', accent: 'text-blue-700' },
+            { value: '6 Core Skills', label: 'Listening, Reading, Speaking, Writing, Vocab & Grammar', accent: 'text-emerald-700' },
+            { value: '3 SMF Pillars', label: 'MOELAS, FUSPOEL & OSEL-OSE early warning analytics', accent: 'text-amber-700' },
+            { value: '100% Verifiable', label: 'Official Raport & Certificate with public QR verification', accent: 'text-purple-700' },
+          ].map((stat) => (
+            <div
+              key={stat.value}
+              className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs"
             >
-              <span>Become a Partner</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
+              <p className={`text-lg sm:text-xl font-black tracking-tight ${stat.accent}`}>
+                {stat.value}
+              </p>
+              <p className="text-[11px] font-medium text-slate-600 mt-1 leading-snug">
+                {stat.label}
+              </p>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -423,6 +469,57 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
         </div>
       </section>
 
+      {/* How Implementation Works (4 Steps) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 w-full space-y-5">
+        <div className="max-w-2xl">
+          <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
+            Fast Campus Onboarding
+          </p>
+          <h2 className="text-2xl font-black text-[#111C4E] mt-1">
+            How Your Institution Launches in 4 Simple Steps
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            Designed so universities, schools, and corporate L&amp;D teams can go live without heavy IT setup.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {[
+            {
+              step: '01',
+              title: 'Institution Onboarding',
+              desc: 'Configure campus branding, admin access, programs, and pricing in a dedicated tenant workspace.',
+            },
+            {
+              step: '02',
+              title: 'Bulk Enrollment & Scheduling',
+              desc: 'Import learners via Excel, verify payment access, assign tutors, and publish class timetables.',
+            },
+            {
+              step: '03',
+              title: 'AI LearnSpace & SMF Tracking',
+              desc: 'Learners practice with Meet Eling & Adaptive CAT while SMF flags at-risk students early.',
+            },
+            {
+              step: '04',
+              title: 'Verified Raport & Certificates',
+              desc: 'Issue official bilingual academic reports and QR-verifiable certificates in one click.',
+            },
+          ].map((item) => (
+            <div
+              key={item.step}
+              className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-2.5"
+            >
+              <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-blue-50 text-blue-700 text-xs font-black">
+                {item.step}
+              </span>
+              <h3 className="text-sm font-extrabold text-[#111C4E]">{item.title}</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">{item.desc}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
       {/* SMF Approach Banner */}
       <section id="smf" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 w-full">
         <div className="rounded-3xl bg-[#111C4E] text-white p-6 sm:p-8 grid grid-cols-1 md:grid-cols-3 gap-5 items-center">
@@ -450,27 +547,179 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="mt-auto border-t border-slate-200 bg-white py-5">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
-          <p className="font-semibold">© {new Date().getFullYear()} Elingway — AI-Powered Digital English Village.</p>
-          <div className="flex items-center gap-4">
-            <button type="button" onClick={onOpenLogin} className="hover:text-slate-800 font-semibold cursor-pointer">
-              Portal Login
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setPartnerSubmitted(false);
-                setIsPartnerModalOpen(true);
-              }}
-              className="hover:text-slate-800 font-semibold cursor-pointer"
-            >
-              Partnership Inquiry
-            </button>
+      {/* Enterprise Footer */}
+      <footer className="mt-auto border-t border-slate-200 bg-white pt-10 pb-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-xs">
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-2">
+                <img src="/image/logo-1-new.png" alt="Elingway" className="h-8 w-auto object-contain" />
+                <span className="text-sm font-black text-[#111C4E]">ELINGWAY</span>
+              </div>
+              <p className="text-slate-500 leading-relaxed">
+                AI-Powered Digital English Village for universities, schools, and enterprise language programs across Indonesia and beyond.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <p className="font-extrabold text-[#111C4E] uppercase tracking-wider text-[10.5px]">Platform</p>
+              <ul className="space-y-1.5 text-slate-600 font-medium">
+                <li><a href="#solutions" className="hover:text-blue-700">Solutions</a></li>
+                <li><a href="#programs" className="hover:text-blue-700">Programs (SHINE – EXCLUSIVE)</a></li>
+                <li><a href="#smf" className="hover:text-blue-700">SMF Approach</a></li>
+                <li><a href="#partners" className="hover:text-blue-700">Institutional Partners</a></li>
+              </ul>
+            </div>
+
+            <div className="space-y-2">
+              <p className="font-extrabold text-[#111C4E] uppercase tracking-wider text-[10.5px]">Access &amp; Trust</p>
+              <ul className="space-y-1.5 text-slate-600 font-medium">
+                <li>
+                  <button type="button" onClick={onOpenLogin} className="hover:text-blue-700 cursor-pointer">
+                    Portal Login
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerifyCodeInput('');
+                      setIsVerifyPromptOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 hover:text-emerald-700 cursor-pointer"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Verify Official Certificate</span>
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPartnerSubmitted(false);
+                      setPartnerError(null);
+                      setIsPartnerModalOpen(true);
+                    }}
+                    className="hover:text-blue-700 cursor-pointer"
+                  >
+                    Request Institutional Demo
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2.5">
+              <p className="font-extrabold text-[#111C4E] uppercase tracking-wider text-[10.5px]">Partnership Desk</p>
+              <a
+                href="mailto:partnership@elingway.id"
+                className="flex items-center gap-2 text-slate-600 hover:text-blue-700 font-medium"
+              >
+                <Mail className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                <span>partnership@elingway.id</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  setPartnerSubmitted(false);
+                  setPartnerError(null);
+                  setIsPartnerModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Consult Partnership Team</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="pt-5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-500">
+            <p className="font-semibold">© {new Date().getFullYear()} Elingway — AI-Powered Digital English Village.</p>
+            <p className="text-slate-400">Multi-Campus LMS • Adaptive CAT • SMF Monitoring</p>
           </div>
         </div>
       </footer>
+
+      {/* Verify Certificate Code Prompt Modal */}
+      {isVerifyPromptOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setIsVerifyPromptOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="public-verify-prompt-title"
+        >
+          <form
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const clean = verifyCodeInput.trim();
+              if (!clean) return;
+              setIsVerifyPromptOpen(false);
+              setActiveVerifyCode(clean);
+            }}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <h3 id="public-verify-prompt-title" className="text-sm font-extrabold text-[#111C4E]">
+                  Verify Official Certificate / Raport
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsVerifyPromptOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3">
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Enter the verification code or certificate number printed on an official ELINGWAY academic document.
+              </p>
+              <div>
+                <label htmlFor="verify-cert-code-input" className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Verification Code / Certificate No.
+                </label>
+                <input
+                  id="verify-cert-code-input"
+                  type="text"
+                  required
+                  value={verifyCodeInput}
+                  onChange={(e) => setVerifyCodeInput(e.target.value)}
+                  placeholder="e.g. ELW-CERT-2026-0001"
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                />
+              </div>
+              <div className="pt-1 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsVerifyPromptOpen(false)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!verifyCodeInput.trim()}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  Verify Credential
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {activeVerifyCode && (
+        <PublicVerifyModal
+          code={activeVerifyCode}
+          onClose={() => setActiveVerifyCode(null)}
+        />
+      )}
 
       {/* Partner with Elingway Modal (Transparent Blur) */}
       {isPartnerModalOpen && (
@@ -496,8 +745,13 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               <div className="p-6 text-center space-y-3">
                 <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
                 <p className="text-sm font-extrabold text-slate-800">Thank You!</p>
+                {partnerTicketId && (
+                  <p className="inline-block px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+                    Reference ID: {partnerTicketId}
+                  </p>
+                )}
                 <p className="text-xs text-slate-500">
-                  Your partnership inquiry for <strong>{partnerOrg}</strong> has been received. The Elingway team will reach out to <strong>{partnerEmail}</strong>.
+                  Your partnership inquiry for <strong>{partnerOrg}</strong> has been saved. The Elingway team will reach out to <strong>{partnerEmail}</strong>.
                 </p>
                 <button
                   type="button"
@@ -510,45 +764,90 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
             ) : (
               <form
                 className="p-5 space-y-3.5"
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  setPartnerSubmitted(true);
+                  if (partnerSubmitting) return;
+                  setPartnerSubmitting(true);
+                  setPartnerError(null);
+                  try {
+                    const res = await fetch('/api/public/partnership-inquiry', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({
+                        organizationName: partnerOrg.trim(),
+                        email: partnerEmail.trim(),
+                        phone: partnerPhone.trim(),
+                        organizationType: partnerType,
+                      }),
+                    });
+                    const json = await res.json().catch(() => null);
+                    if (!res.ok || !json?.success) {
+                      throw new Error(json?.message || 'Failed to submit inquiry. Please try again.');
+                    }
+                    setPartnerTicketId(json.data?.ticketId || null);
+                    setPartnerSubmitted(true);
+                  } catch (err: unknown) {
+                    setPartnerError(err instanceof Error ? err.message : 'Failed to submit inquiry.');
+                  } finally {
+                    setPartnerSubmitting(false);
+                  }
                 }}
               >
+                {partnerError && (
+                  <div role="alert" className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-semibold">
+                    {partnerError}
+                  </div>
+                )}
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label htmlFor="partner-org-name" className="block text-[11px] font-bold text-slate-700 mb-1">
                     Institution / Company Name
                   </label>
                   <input
+                    id="partner-org-name"
                     type="text"
                     required
                     value={partnerOrg}
                     onChange={(e) => setPartnerOrg(e.target.value)}
                     placeholder="e.g. Universitas Sugeng Hartono"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label htmlFor="partner-official-email" className="block text-[11px] font-bold text-slate-700 mb-1">
                     Official Email
                   </label>
                   <input
+                    id="partner-official-email"
                     type="email"
                     required
                     value={partnerEmail}
                     onChange={(e) => setPartnerEmail(e.target.value)}
                     placeholder="contact@institution.ac.id"
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-blue-500"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  <label htmlFor="partner-phone" className="block text-[11px] font-bold text-slate-700 mb-1">
+                    WhatsApp / Phone Number (Optional)
+                  </label>
+                  <input
+                    id="partner-phone"
+                    type="tel"
+                    value={partnerPhone}
+                    onChange={(e) => setPartnerPhone(e.target.value)}
+                    placeholder="e.g. +62 812-3456-7890"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="partner-org-type" className="block text-[11px] font-bold text-slate-700 mb-1">
                     Organization Category
                   </label>
                   <select
+                    id="partner-org-type"
                     value={partnerType}
                     onChange={(e) => setPartnerType(e.target.value)}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
                   >
                     <option>University / Higher Education</option>
                     <option>Secondary School (High School)</option>
@@ -566,9 +865,10 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-xl bg-[#FACC15] hover:bg-amber-400 text-slate-900 text-xs font-extrabold cursor-pointer"
+                    disabled={partnerSubmitting}
+                    className="px-4 py-2 rounded-xl bg-[#FACC15] hover:bg-amber-400 text-slate-900 text-xs font-extrabold disabled:opacity-50 cursor-pointer"
                   >
-                    Submit Inquiry
+                    {partnerSubmitting ? 'Submitting...' : 'Submit Inquiry'}
                   </button>
                 </div>
               </form>

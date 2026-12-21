@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import authRoutes from './authRoutes.ts';
 import adminRoutes from './adminRoutes.ts';
 import teacherRoutes from './teacherRoutes.ts';
@@ -8,7 +9,18 @@ import fileRoutes from './fileRoutes.ts';
 import { ApiResponse } from '../utils/ApiResponse.ts';
 import { superadminController } from '../controllers/superadminController.ts';
 import { enforceMaintenanceMode } from '../middlewares/maintenanceMode.ts';
+import { authIpLimiter } from '../middlewares/rateLimiter.ts';
 import { reportCertificateService } from '../services/reportCertificateService.ts';
+import { auditService } from '../services/auditService.ts';
+import { pool } from '../config/db.ts';
+
+const partnershipInquirySchema = z.object({
+  organizationName: z.string().trim().min(2, 'Institution or company name is required').max(180),
+  email: z.string().trim().email('Valid official email is required').max(180),
+  organizationType: z.string().trim().min(2).max(100).default('University / Higher Education'),
+  phone: z.string().trim().max(50).optional().default(''),
+  notes: z.string().trim().max(1500).optional().default(''),
+});
 
 const router = Router();
 
@@ -20,6 +32,59 @@ router.use('/student', enforceMaintenanceMode, studentRoutes);
 router.use('/superadmin', superadminRoutes);
 router.use('/files', fileRoutes);
 router.get('/catalog/categories', superadminController.getCatalogCategories);
+
+// Public Partnership Inquiry (Persisted into Superadmin Helpdesk & Audit Logs)
+router.post('/public/partnership-inquiry', authIpLimiter, async (req, res, next) => {
+  try {
+    const parsed = partnershipInquirySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message || 'Invalid partnership inquiry payload.',
+      });
+      return;
+    }
+
+    const { organizationName, email, organizationType, phone, notes } = parsed.data;
+    const ticketId = `PARTNER-${Date.now().toString().slice(-6)}`;
+    const subject = `Partnership Inquiry: ${organizationName} (${organizationType})`;
+    const description = [
+      `Organization: ${organizationName}`,
+      `Category: ${organizationType}`,
+      `Official Email: ${email}`,
+      phone ? `Phone / WhatsApp: ${phone}` : null,
+      notes ? `Notes: ${notes}` : null,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    await pool.query(
+      `INSERT INTO support_tickets
+         (ticket_id, subject, status, last_updated, category, priority, created_by_email, description, institution_id)
+       VALUES (?, ?, 'Open', 'Just now', 'Institution Setup', 'High', ?, ?, 1)`,
+      [ticketId, subject.slice(0, 255), email, description]
+    );
+
+    await auditService.record({
+      action: 'CREATE',
+      resource: 'PARTNERSHIP_INQUIRY',
+      details: `Public partnership inquiry ${ticketId} from ${organizationName} (${email})`,
+      userName: organizationName,
+      userRole: 'public',
+      ipAddress: req.ip || '127.0.0.1',
+      institutionId: 1,
+    });
+
+    res.status(201).json(
+      ApiResponse.created(
+        { ticketId, organizationName, email, organizationType },
+        'Partnership inquiry submitted successfully'
+      )
+    );
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Public Certificate & Raport Verification (QR Code / Credential ID lookup)
 router.get('/public/verify/:code', async (req, res, next) => {

@@ -245,7 +245,7 @@ export const ProgressOverviewView: React.FC<ProgressOverviewViewProps> = ({
               <TrendingUp className="w-4 h-4 text-indigo-600" />
               <h3 className="text-sm font-bold text-gray-900">Skill Development Trend</h3>
             </div>
-            <select className="text-xs font-semibold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 outline-none">
+            <select className="text-xs font-semibold text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1 outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400">
               <option>Last 8 Weeks</option>
               <option>Last 4 Weeks</option>
               <option>This Semester</option>

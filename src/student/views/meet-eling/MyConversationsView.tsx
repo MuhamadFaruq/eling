@@ -102,7 +102,7 @@ export const MyConversationsView: React.FC<MyConversationsViewProps> = ({
             <input
               type="text"
               placeholder="Search conversation..."
-              className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-1.5 pr-8 text-xs text-slate-800 placeholder-slate-400 focus:outline-none"
+              className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-1.5 pr-8 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-400"
             />
             <Search className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2" />
           </div>
@@ -263,7 +263,7 @@ export const MyConversationsView: React.FC<MyConversationsViewProps> = ({
               value={followUp}
               onChange={(e) => setFollowUp(e.target.value)}
               placeholder="Ask a follow-up question..."
-              className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 pr-9 text-xs text-slate-800 placeholder-slate-400 focus:outline-none"
+              className="w-full rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 pr-9 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-400"
             />
             <button type="submit" className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg bg-emerald-600 text-white flex items-center justify-center cursor-pointer">
               <Send className="w-3 h-3" />

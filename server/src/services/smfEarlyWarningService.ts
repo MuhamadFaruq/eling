@@ -99,7 +99,7 @@ export const smfEarlyWarningService = {
          FROM student_submissions`
       ),
       pool.query(
-        `SELECT LOWER(student_email) AS email, score, max_score
+        `SELECT LOWER(student_email) AS email, score, 100 AS max_score
          FROM student_quiz_attempts ${instWhere}`,
         instParams
       ),

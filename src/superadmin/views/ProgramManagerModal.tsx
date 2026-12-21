@@ -222,6 +222,7 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
   const [enrolled, setEnrolled] = useState(0);
   const [price, setPrice] = useState<string>('0');
   const [discountPercent, setDiscountPercent] = useState<string>('');
+  const [promoError, setPromoError] = useState<string | null>(null);
   const [currency, setCurrency] = useState('IDR');
   const [billingCycle, setBillingCycle] = useState('Per Program');
   const [currencyOptions, setCurrencyOptions] = useState<CurrencyOption[]>(FALLBACK_CURRENCIES);
@@ -370,9 +371,10 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
         ? null
         : Math.min(100, Math.max(0, parsedPercentRaw));
     if (parsedPercent !== null && (parsedPercent < PROMO_MIN || parsedPercent > PROMO_MAX)) {
-      window.alert(`Promo discount must be between ${PROMO_MIN}% and ${PROMO_MAX}%.`);
+      setPromoError(`Promo discount must be between ${PROMO_MIN}% and ${PROMO_MAX}%.`);
       return;
     }
+    setPromoError(null);
     // 0% or empty => no promo; 100% => final price 0
     const effectivePercent = parsedPercent !== null && parsedPercent > 0 ? parsedPercent : null;
     const computedDiscountPrice =
@@ -642,7 +644,10 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
                         inputMode="numeric"
                         pattern="[0-9]*"
                         value={discountPercent}
-                        onChange={(e) => setDiscountPercent(sanitizePromoPercentInput(e.target.value))}
+                        onChange={(e) => {
+                          setDiscountPercent(sanitizePromoPercentInput(e.target.value));
+                          if (promoError) setPromoError(null);
+                        }}
                         onBlur={() => {
                           if (discountPercent.trim() === '') return;
                           setDiscountPercent(sanitizePromoPercentInput(discountPercent));
@@ -660,11 +665,17 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
                         %
                       </span>
                     </div>
-                    <p id="promo-percent-hint" className="text-[10px] text-slate-400 mt-1">
-                      {previewPromoFormatted !== null
-                        ? `Harga setelah promo: ${previewPromoFormatted}`
-                        : 'Opsional. Hanya 0–100%. Kosong atau 0 = tanpa promo.'}
-                    </p>
+                    {promoError ? (
+                      <p role="alert" className="text-[11px] font-semibold text-rose-600 mt-1">
+                        {promoError}
+                      </p>
+                    ) : (
+                      <p id="promo-percent-hint" className="text-[10px] text-slate-400 mt-1">
+                        {previewPromoFormatted !== null
+                          ? `Harga setelah promo: ${previewPromoFormatted}`
+                          : 'Opsional. Hanya 0–100%. Kosong atau 0 = tanpa promo.'}
+                      </p>
+                    )}
                   </div>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

@@ -146,7 +146,13 @@ export const Header: React.FC<HeaderProps> = ({
       typeof localStorage !== 'undefined' ? localStorage.getItem('elingway_auth_token') : null;
     if (!token || token.startsWith('offline_token_')) return;
     let active = true;
-    fetch('/api/admin/announcements', {
+    const annEndpoint =
+      currentRole === 'student'
+        ? '/api/student/announcements'
+        : currentRole === 'teacher'
+        ? '/api/teacher/announcements'
+        : '/api/admin/announcements';
+    fetch(annEndpoint, {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((r) => (r.ok ? r.json() : null))

@@ -663,8 +663,9 @@ export const adminApi = {
     return await res.json();
   },
 
-  async getAnalyticsSummary() {
-    const res = await apiFetch(`${API_ADMIN}/analytics-summary`);
+  async getAnalyticsSummary(institutionId?: number) {
+    const qs = institutionId && institutionId > 0 ? `?institutionId=${institutionId}` : '';
+    const res = await apiFetch(`${API_ADMIN}/analytics-summary${qs}`);
     if (!res.ok) throw new Error('Failed to fetch analytics summary');
     return await res.json();
   },

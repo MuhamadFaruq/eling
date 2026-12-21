@@ -48,6 +48,7 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [selectedRawFile, setSelectedRawFile] = useState<File | null>(null);
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [assignmentSubmission, setAssignmentSubmission] = useState<SavedSubmissionRecord | null>(null);
 
   // Eling Chat
@@ -173,6 +174,7 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
     let fileName = customPayload?.fileName || raw?.name || selectedFile;
     let fileId: string | undefined;
 
+    setSubmitError(null);
     try {
       if (raw) {
         const uploaded = await uploadBinaryFile(raw, 'submissions');
@@ -198,9 +200,7 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
       setIsSubmitted(true);
     } catch (err: any) {
       const msg = err?.message || 'Gagal mengirim tugas. Pastikan ukuran berkas maksimal 10 MB dan format didukung.';
-      if (typeof window !== 'undefined') {
-        window.alert(msg);
-      }
+      setSubmitError(msg);
     }
   };
 
@@ -255,6 +255,8 @@ export function useAssessmentTask(initialTab: AssessmentTab = 'form-focused') {
     setSelectedRawFile,
     isSubmitted,
     setIsSubmitted,
+    submitError,
+    setSubmitError,
     assignmentSubmission,
     handleSubmitAssignment,
     chatInput,

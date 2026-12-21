@@ -77,6 +77,7 @@ export const LogsSecurityView: React.FC = () => {
   const [liveCount, setLiveCount] = useState(0);
   const [activeTab, setActiveTab] = useState<LogTab>('all');
   const [dateRange, setDateRange] = useState<DateRangeKey>('All Time');
+  const [institutionFilter, setInstitutionFilter] = useState('All');
   const [roleFilter, setRoleFilter] = useState('All');
   const [actionFilter, setActionFilter] = useState('All');
   const [loginChartRange, setLoginChartRange] = useState<ChartRangeKey>('Last 7 Days');
@@ -121,6 +122,13 @@ export const LogsSecurityView: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [selectedLog]);
+
+  const institutionOptions = useMemo(() => {
+    const names = Array.from(
+      new Set(logs.map((l) => String(l.institutionName || '').trim()).filter(Boolean))
+    ).sort();
+    return [{ value: 'All', label: 'All Institutions' }, ...names.map((n) => ({ value: n, label: n }))];
+  }, [logs]);
 
   const roleOptions = useMemo(() => {
     const roles = Array.from(new Set(logs.map((l) => l.role).filter(Boolean))).sort();
@@ -211,6 +219,7 @@ export const LogsSecurityView: React.FC = () => {
     matches: (row, q) => {
       if (activeTab !== 'all' && row.tabGroup !== activeTab) return false;
       if (!matchesDateRange(row.date, dateRange)) return false;
+      if (institutionFilter !== 'All' && (row.institutionName || '') !== institutionFilter) return false;
       if (roleFilter !== 'All' && row.role !== roleFilter) return false;
       if (actionFilter !== 'All' && row.action !== actionFilter) return false;
       if (!q) return true;
@@ -622,6 +631,16 @@ export const LogsSecurityView: React.FC = () => {
             placeholder: 'Search logs by user, action, or IP address...',
           }}
           filters={[
+            {
+              id: 'institution',
+              label: 'Institution',
+              value: institutionFilter,
+              options: institutionOptions,
+              onChange: (v) => {
+                setInstitutionFilter(v);
+                table.resetPage();
+              },
+            },
             {
               id: 'dateRange',
               label: 'Date Range',

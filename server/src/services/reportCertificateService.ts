@@ -177,7 +177,7 @@ function mapIssuedRow(row: any): IssuedDocumentRecord {
 export const reportCertificateService = {
   async getInstitutionBranding(institutionId = 1): Promise<InstitutionBranding> {
     const [rows]: any = await pool.query(
-      `SELECT id, institution_id, name, logo_url, primary_color, secondary_color,
+      `SELECT id, institution_id, institution_name AS name, logo_url, primary_color, secondary_color,
               director_name, director_title, elingway_signatory_name, elingway_signatory_title
        FROM institution_profile
        WHERE COALESCE(institution_id, id) = ? OR id = ?
@@ -272,32 +272,44 @@ export const reportCertificateService = {
     const [[profiles], [feedbackRows], [paymentRows], [certRows], [examRows]]: any =
       await Promise.all([
         pool.query(
-          `SELECT id, COALESCE(institution_id, id) AS inst_id, name, logo_url, primary_color, secondary_color,
+          `SELECT id, COALESCE(institution_id, id) AS inst_id, institution_name AS name, logo_url, primary_color, secondary_color,
                   director_name, director_title, elingway_signatory_name, elingway_signatory_title
            FROM institution_profile`
         ),
         pool.query(
-          `SELECT LOWER(student_email) AS email, notes, tutor_name, score
-           FROM master_feedbacks ${instWhere}
+          `SELECT LOWER(student_email) AS email, feedback_text AS notes, author_name AS tutor_name
+           FROM teacher_feedbacks ${instWhere}
            ORDER BY id DESC LIMIT 1000`,
           instParams
-        ).catch(() => [[]]),
+        ).catch((err) => {
+          console.warn('[reportCertificateService] Failed to load teacher_feedbacks:', err?.message || err);
+          return [[]];
+        }),
         pool.query(
-          `SELECT LOWER(learner_email) AS email, status
-           FROM payments ${instWhere}
+          `SELECT LOWER(student_email) AS email, status
+           FROM program_payments ${instWhere}
            ORDER BY id DESC LIMIT 1000`,
           instParams
-        ).catch(() => [[]]),
+        ).catch((err) => {
+          console.warn('[reportCertificateService] Failed to load program_payments:', err?.message || err);
+          return [[]];
+        }),
         pool.query(
           `SELECT * FROM issued_certificates ${instWhere} ORDER BY id DESC LIMIT 1000`,
           instParams
-        ).catch(() => [[]]),
+        ).catch((err) => {
+          console.warn('[reportCertificateService] Failed to load issued_certificates:', err?.message || err);
+          return [[]];
+        }),
         pool.query(
-          `SELECT LOWER(a.student_email) AS email, s.skill_focus, a.score, a.max_score
-           FROM student_exam_attempts a
-           LEFT JOIN assessment_sections s ON s.id = a.section_id
-           WHERE a.status IN ('Submitted', 'Graded')`
-        ).catch(() => [[]]),
+          `SELECT LOWER(d.student_email) AS email, COALESCE(s.title, 'Grammar') AS skill_focus, d.total_score AS score, 100 AS max_score
+           FROM student_exam_drafts d
+           LEFT JOIN assessment_sections s ON s.id = d.section_id
+           WHERE d.status = 'submitted' AND d.total_score IS NOT NULL`
+        ).catch((err) => {
+          console.warn('[reportCertificateService] Failed to load student_exam_drafts:', err?.message || err);
+          return [[]];
+        }),
       ]);
 
     const brandingByInst = new Map<number, InstitutionBranding>();

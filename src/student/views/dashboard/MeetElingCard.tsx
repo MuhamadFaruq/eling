@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { BookOpen, RotateCcw, ArrowRight } from 'lucide-react';
 
-export const MeetElingCard: React.FC = () => {
+interface MeetElingCardProps {
+  studentName?: string;
+}
+
+export const MeetElingCard: React.FC<MeetElingCardProps> = ({ studentName = 'Student' }) => {
   const [inputVal, setInputVal] = useState('');
   const [messages, setMessages] = useState<string[]>([]);
 
@@ -35,7 +39,7 @@ export const MeetElingCard: React.FC = () => {
 
         {/* Friendly greeting */}
         <p className="text-xs font-semibold text-slate-700 mt-3 mb-2.5">
-          Hi Alya! What would you like to do today?
+          Hi {studentName}! What would you like to do today?
         </p>
 
         {/* Dynamic chat responses if any */}

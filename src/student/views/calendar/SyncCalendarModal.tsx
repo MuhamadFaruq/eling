@@ -88,7 +88,7 @@ export const SyncCalendarModal: React.FC<SyncCalendarModalProps> = ({ isOpen, on
               type="text"
               readOnly
               value={icalUrl}
-              className="flex-1 text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-gray-600 select-all outline-none"
+              className="flex-1 text-xs bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-gray-600 select-all outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
             />
             <button
               onClick={handleCopy}

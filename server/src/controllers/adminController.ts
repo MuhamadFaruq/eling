@@ -143,12 +143,52 @@ export const adminController = {
 
   createProgram: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
-    const { code, name, period, learners, status, progress, tag, badgeBg, description } = req.body;
+    const {
+      code,
+      name,
+      period,
+      learners,
+      status,
+      progress,
+      tag,
+      badgeBg,
+      description,
+      price,
+      discountPrice,
+      discountPercent,
+      currency,
+      billingCycle,
+    } = req.body;
     const author = req.user?.name || 'Admin';
+    const numericPrice = Math.max(0, Number(price ?? 0) || 0);
+    const numericDiscountPrice =
+      discountPrice !== undefined && discountPrice !== null && discountPrice !== ''
+        ? Math.max(0, Number(discountPrice) || 0)
+        : null;
+    const numericDiscountPercent =
+      discountPercent !== undefined && discountPercent !== null && discountPercent !== ''
+        ? Math.max(0, Math.min(100, Number(discountPercent) || 0))
+        : null;
     const [result]: any = await pool.query(
-      `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description, institution_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [code || 'NEW', name, period, learners || 0, status || 'Active', progress || 0, tag, badgeBg || 'emerald', description, institutionId]
+      `INSERT INTO programs (code, name, period, learners, status, progress, tag, badge_bg, description, price, discount_price, discount_percent, currency, billing_cycle, institution_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        code || 'NEW',
+        name,
+        period,
+        learners || 0,
+        status || 'Active',
+        progress || 0,
+        tag,
+        badgeBg || 'emerald',
+        description,
+        numericPrice,
+        numericDiscountPrice,
+        numericDiscountPercent,
+        currency || 'IDR',
+        billingCycle || 'Per Program',
+        institutionId,
+      ]
     );
 
     await auditService.record({
@@ -159,24 +199,86 @@ export const adminController = {
       institutionId,
     });
 
-    res.status(201).json(ApiResponse.created({ id: result.insertId, ...req.body }, 'Program created successfully'));
+    res.status(201).json(
+      ApiResponse.created(
+        {
+          id: result.insertId,
+          ...req.body,
+          price: numericPrice,
+          discountPrice: numericDiscountPrice,
+          discountPercent: numericDiscountPercent,
+          currency: currency || 'IDR',
+          billingCycle: billingCycle || 'Per Program',
+        },
+        'Program created successfully'
+      )
+    );
   }),
 
   updateProgram: asyncHandler(async (req: Request, res: Response) => {
     const institutionId = resolveInstitutionId(req);
     const { id } = req.params;
-    const { code, name, period, learners, status, progress, tag, badgeBg, description } = req.body;
+    const {
+      code,
+      name,
+      period,
+      learners,
+      status,
+      progress,
+      tag,
+      badgeBg,
+      description,
+      price,
+      discountPrice,
+      discountPercent,
+      currency,
+      billingCycle,
+    } = req.body;
     const author = req.user?.name || 'Admin';
 
     const [existing]: any = await pool.query('SELECT * FROM programs WHERE id = ? AND institution_id = ?', [id, institutionId]);
     if (existing.length === 0) throw ApiError.notFound('Program not found');
 
+    const hasPrice = price !== undefined && price !== null && price !== '';
+    const hasDiscountPrice = discountPrice !== undefined;
+    const hasDiscountPercent = discountPercent !== undefined;
+    const nextPrice = hasPrice ? Math.max(0, Number(price) || 0) : null;
+    const nextDiscountPrice = hasDiscountPrice
+      ? discountPrice === null || discountPrice === ''
+        ? null
+        : Math.max(0, Number(discountPrice) || 0)
+      : existing[0].discount_price;
+    const nextDiscountPercent = hasDiscountPercent
+      ? discountPercent === null || discountPercent === ''
+        ? null
+        : Math.max(0, Math.min(100, Number(discountPercent) || 0))
+      : existing[0].discount_percent;
+
     await pool.query(
       `UPDATE programs SET code = COALESCE(?, code), name = COALESCE(?, name), period = COALESCE(?, period),
        learners = COALESCE(?, learners), status = COALESCE(?, status), progress = COALESCE(?, progress),
-       tag = COALESCE(?, tag), badge_bg = COALESCE(?, badge_bg), description = COALESCE(?, description)
+       tag = COALESCE(?, tag), badge_bg = COALESCE(?, badge_bg), description = COALESCE(?, description),
+       price = COALESCE(?, price), discount_price = ?, discount_percent = ?,
+       currency = COALESCE(?, currency), billing_cycle = COALESCE(?, billing_cycle)
        WHERE id = ? AND institution_id = ?`,
-      [code, name, period, learners, status, progress, tag, badgeBg, description, id, institutionId]
+      [
+        code ?? null,
+        name ?? null,
+        period ?? null,
+        learners ?? null,
+        status ?? null,
+        progress ?? null,
+        tag ?? null,
+        badgeBg ?? null,
+        description ?? null,
+        nextPrice,
+        nextDiscountPrice,
+        nextDiscountPercent,
+        currency ?? null,
+        billingCycle ?? null,
+        id,
+        institutionId,
+      ]
     );
 
     await auditService.record({
@@ -197,6 +299,40 @@ export const adminController = {
 
     const [existing]: any = await pool.query('SELECT * FROM programs WHERE id = ? AND institution_id = ?', [id, institutionId]);
     if (existing.length === 0) throw ApiError.notFound('Program not found');
+
+    const prog = existing[0];
+    const progCode = String(prog.code || '').trim();
+    const progName = String(prog.name || '').trim();
+
+    // Guard: prevent deleting a program that still has active learners, classes, courses, or payments
+    const [[learnerCnt], [classCnt], [courseCnt], [paymentCnt]]: any = await Promise.all([
+      pool.query(
+        'SELECT COUNT(*) AS cnt FROM learners WHERE COALESCE(institution_id, 1) = ? AND (LOWER(program) = LOWER(?) OR LOWER(program) = LOWER(?))',
+        [institutionId, progName, progCode]
+      ),
+      pool.query(
+        'SELECT COUNT(*) AS cnt FROM classes WHERE COALESCE(institution_id, 1) = ? AND (LOWER(program) = LOWER(?) OR LOWER(program) = LOWER(?))',
+        [institutionId, progName, progCode]
+      ),
+      pool.query(
+        'SELECT COUNT(*) AS cnt FROM courses WHERE COALESCE(institution_id, 1) = ? AND (LOWER(program) = LOWER(?) OR LOWER(program) = LOWER(?))',
+        [institutionId, progName, progCode]
+      ),
+      pool.query(
+        'SELECT COUNT(*) AS cnt FROM program_payments WHERE COALESCE(institution_id, 1) = ? AND (LOWER(program_code) = LOWER(?) OR LOWER(program_name) = LOWER(?))',
+        [institutionId, progCode, progName]
+      ),
+    ]);
+    const refParts: string[] = [];
+    if (Number(learnerCnt[0]?.cnt || 0) > 0) refParts.push(`${learnerCnt[0].cnt} learner(s)`);
+    if (Number(classCnt[0]?.cnt || 0) > 0) refParts.push(`${classCnt[0].cnt} class(es)`);
+    if (Number(courseCnt[0]?.cnt || 0) > 0) refParts.push(`${courseCnt[0].cnt} course(s)`);
+    if (Number(paymentCnt[0]?.cnt || 0) > 0) refParts.push(`${paymentCnt[0].cnt} payment(s)`);
+    if (refParts.length > 0) {
+      throw ApiError.conflict(
+        `Cannot delete program '${progName}' because it is still referenced by ${refParts.join(', ')}. Mark it as Completed instead.`
+      );
+    }
 
     await pool.query('DELETE FROM programs WHERE id = ? AND institution_id = ?', [id, institutionId]);
 
@@ -915,6 +1051,7 @@ export const adminController = {
     const target = existingRows[0];
     const targetInstId = Number(target.institution_id || institutionId);
     const removedUserIds: number[] = [];
+    let detachedClassesCount = 0;
 
     await withTransaction(async (conn) => {
       await conn.query('DELETE FROM tutors WHERE id = ? AND COALESCE(institution_id, 1) = ?', [
@@ -922,7 +1059,29 @@ export const adminController = {
         targetInstId,
       ]);
 
+      // Reset any classes & schedules assigned to this tutor back to Pending Superadmin Assignment
+      const [clsRes]: any = await conn.query(
+        `UPDATE classes
+         SET tutor = 'Pending Superadmin Assignment'
+         WHERE COALESCE(institution_id, 1) = ? AND LOWER(TRIM(tutor)) = LOWER(TRIM(?))`,
+        [targetInstId, target.name || '']
+      );
+      detachedClassesCount = Number(clsRes?.affectedRows || 0);
+
       if (target.email) {
+        await conn.query(
+          `UPDATE teacher_classes
+           SET tutor_email = ''
+           WHERE COALESCE(institution_id, 1) = ? AND LOWER(tutor_email) = LOWER(?)`,
+          [targetInstId, target.email]
+        );
+        await conn.query(
+          `UPDATE teaching_schedules
+           SET tutor_email = ''
+           WHERE COALESCE(institution_id, 1) = ? AND LOWER(tutor_email) = LOWER(?)`,
+          [targetInstId, target.email]
+        );
+
         const [matchedUsers]: any = await conn.query(
           "SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND COALESCE(institution_id, 1) = ? AND role IN ('tutor', 'teacher')",
           [target.email, targetInstId]
@@ -945,11 +1104,20 @@ export const adminController = {
     await auditService.record({
       action: 'DELETE',
       resource: 'TUTORS',
-      details: `Deleted tutor #${target.id} (${target.email || target.name})`,
+      details: `Deleted tutor #${target.id} (${target.email || target.name})${
+        detachedClassesCount > 0 ? ` — ${detachedClassesCount} class(es) reset to Pending Superadmin Assignment` : ''
+      }`,
       userName: author,
       institutionId: targetInstId,
     });
-    res.json(ApiResponse.ok({ id: String(target.id), deleted: true }, 'Tutor removed successfully'));
+    res.json(
+      ApiResponse.ok(
+        { id: String(target.id), deleted: true, detachedClassesCount },
+        detachedClassesCount > 0
+          ? `Tutor removed; ${detachedClassesCount} class(es) queued for Superadmin reassignment`
+          : 'Tutor removed successfully'
+      )
+    );
   }),
 
   assignTutorToClass: asyncHandler(async (req: Request, res: Response) => {

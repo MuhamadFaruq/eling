@@ -174,6 +174,11 @@ export const createProgramSchema = z.object({
   tag: z.string().optional().default('Core'),
   badgeBg: z.string().optional().default('emerald'),
   description: z.string().optional().default(''),
+  price: z.coerce.number().min(0).optional().default(0),
+  discountPrice: z.union([z.coerce.number().min(0), z.null()]).optional(),
+  discountPercent: z.union([z.coerce.number().min(0).max(100), z.null()]).optional(),
+  currency: z.string().trim().min(2).max(10).optional().default('IDR'),
+  billingCycle: z.string().trim().max(50).optional().default('Per Program'),
 });
 
 export const bulkAssignLearnersSchema = z.object({

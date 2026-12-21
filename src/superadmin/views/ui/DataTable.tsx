@@ -180,9 +180,9 @@ export function DataTable<T>({
                     <span className="w-9 h-9 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
                       <SearchX className="w-4 h-4" aria-hidden />
                     </span>
-                    <p className="text-xs font-semibold text-slate-700">
+                    <div className="text-xs font-semibold text-slate-700">
                       {emptyState ?? 'No records match the current search or filters.'}
-                    </p>
+                    </div>
                     {onResetFilters && (
                       <button
                         type="button"

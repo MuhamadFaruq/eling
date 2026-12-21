@@ -33,16 +33,21 @@ export const apiLimiter = rateLimit({
   },
 });
 
-// Auth IP Limiter: prevents password spraying across many different emails from a single IP
+// Auth IP Limiter: prevents password spraying across many different emails from a single IP.
+// Uses skipSuccessfulRequests so hundreds of legitimate logins behind a shared campus Wi-Fi NAT
+// never lock out the campus, while failed password-spraying attempts are still strictly blocked.
+const AUTH_IP_MAX = Math.max(20, Number(process.env.AUTH_IP_RATE_LIMIT_MAX || 120) || 120);
+
 export const authIpLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 60,
+  max: AUTH_IP_MAX,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   store: authIpStore,
   keyGenerator: (req) => ipKeyGenerator(req.ip || '127.0.0.1'),
   handler: (req, res, next) => {
-    next(new ApiError(429, 'Too many authentication attempts from this network. Please wait 15 minutes before trying again.'));
+    next(new ApiError(429, 'Too many failed authentication attempts from this network. Please wait 15 minutes before trying again.'));
   },
 });
 
@@ -50,6 +55,7 @@ export const authIpLimiter = rateLimit({
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 10,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   store: authStore,

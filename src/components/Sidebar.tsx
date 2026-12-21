@@ -292,6 +292,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     icon: React.ReactNode;
   }[] = [
       {
+        key: 'home',
+        label: 'Overview',
+        icon: <Home className="w-4 h-4 shrink-0" />,
+      },
+      {
         key: 'learners',
         label: 'Learners',
         icon: <Users className="w-4 h-4 shrink-0" />,
@@ -369,23 +374,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
       },
       {
         key: 'program-management',
-        label: 'Program Overview',
+        label: 'Campus Overview',
         icon: <Layers className="w-4 h-4 shrink-0" />,
         section: 'Curriculum & Exams',
       },
       {
         key: 'program-catalogue',
-        label: 'Program Catalogue',
+        label: 'Program Catalogue & Pricing',
         icon: <BookOpenText className="w-4 h-4 shrink-0" />,
       },
       {
         key: 'course-content',
-        label: 'Course & Content',
+        label: 'Course Builder',
         icon: <BookOpen className="w-4 h-4 shrink-0" />,
       },
       {
         key: 'content-management',
-        label: 'Content Approval',
+        label: 'Course Approval Queue',
         icon: <FileText className="w-4 h-4 shrink-0" />,
       },
       {
@@ -395,12 +400,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       },
       {
         key: 'assessment',
-        label: 'Assessment Schedule',
+        label: 'Assessment Monitor',
         icon: <CheckSquare className="w-4 h-4 shrink-0" />,
       },
       {
         key: 'assessment-library',
-        label: 'Assessment Library',
+        label: 'Exam & Question Bank',
         icon: <ClipboardList className="w-4 h-4 shrink-0" />,
       },
       {
