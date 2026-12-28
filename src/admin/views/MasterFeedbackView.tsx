@@ -28,6 +28,11 @@ export const MasterFeedbackView: React.FC = () => {
     activityBreakdown,
     recentBriefs,
     templates,
+    templateDraftComment,
+    setTemplateDraftComment,
+    addTemplate,
+    deleteTemplate,
+    useTemplate,
     statusFilter,
     setStatusFilter,
     statusCounts,
@@ -113,7 +118,9 @@ export const MasterFeedbackView: React.FC = () => {
           {activeTab === 'feedback-templates' && (
             <FeedbackTemplatesTabView
               templates={templates}
-              onUseTemplate={() => setIsWriteModalOpen(true)}
+              onUseTemplate={useTemplate}
+              onAddTemplate={addTemplate}
+              onDeleteTemplate={deleteTemplate}
             />
           )}
 
@@ -140,7 +147,10 @@ export const MasterFeedbackView: React.FC = () => {
             onOverviewPeriodChange={setOverviewPeriod}
             activityBreakdown={activityBreakdown}
             recentBriefs={recentBriefs}
-            onOpenWriteFeedback={() => setIsWriteModalOpen(true)}
+            onOpenWriteFeedback={() => {
+              setTemplateDraftComment('');
+              setIsWriteModalOpen(true);
+            }}
             onViewPendingFeedback={() => {
               setActiveTab('feedback-list');
               setStatusFilter('Pending');
@@ -159,9 +169,13 @@ export const MasterFeedbackView: React.FC = () => {
 
       <WriteFeedbackModal
         isOpen={isWriteModalOpen}
-        onClose={() => setIsWriteModalOpen(false)}
+        onClose={() => {
+          setIsWriteModalOpen(false);
+          setTemplateDraftComment('');
+        }}
         onSubmit={addNewFeedback}
         programOptions={programOptions}
+        initialComment={templateDraftComment}
       />
     </div>
   );

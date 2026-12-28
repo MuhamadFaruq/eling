@@ -4,11 +4,9 @@ import { useAssessmentTask } from '../../controllers/useAssessmentTask';
 import { AssessmentHero } from './AssessmentHero';
 import { AssessmentTabs } from './AssessmentTabs';
 import { AssessmentAlert } from './AssessmentAlert';
-import { FormFocusedTasksView } from './FormFocusedTasksView';
 import { IndividualAssignmentView } from './IndividualAssignmentView';
 import { GroupAssignmentView } from './GroupAssignmentView';
 import { AchievementTestView } from './AchievementTestView';
-import { AssessmentRightSidebar } from './AssessmentRightSidebar';
 import { InteractiveExamRunner } from './InteractiveExamRunner';
 import {
   ASSESSMENT_CATEGORIES,
@@ -19,23 +17,17 @@ import {
 import { AssessmentTab } from '../../models/assessmentTaskModel';
 
 interface AssessmentTaskViewProps {
-  currentSubTab?: AssessmentTab;
-  onSubTabChange?: (tab: AssessmentTab) => void;
+  currentSubTab?: AssessmentTab | null;
+  onSubTabChange?: (tab: AssessmentTab | null) => void;
 }
 
 export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
-  currentSubTab = 'form-focused',
+  currentSubTab = null,
   onSubTabChange,
 }) => {
   const {
     activeTab,
     setActiveTab,
-    tasks,
-    deadlines,
-    unitFilter,
-    setUnitFilter,
-    statusFilter,
-    setStatusFilter,
     groupMembers,
     assignmentTab,
     setAssignmentTab,
@@ -54,22 +46,21 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
     setSubmitError,
     assignmentSubmission,
     handleSubmitAssignment,
-    chatInput,
-    setChatInput,
-    chatReplies,
-    handleSendChat,
-  } = useAssessmentTask(currentSubTab);
+  } = useAssessmentTask(currentSubTab || 'form-focused');
 
   const [viewMode, setViewMode] = useState<'categories' | 'units' | 'workspace'>('categories');
   const [selectedUnit, setSelectedUnit] = useState<AssessmentUnitItem | null>(null);
 
   useEffect(() => {
-    if (currentSubTab && currentSubTab !== activeTab) {
+    if (!currentSubTab) {
+      setViewMode('categories');
+      setSelectedUnit(null);
+    } else {
       setActiveTab(currentSubTab);
       setViewMode('units');
       setSelectedUnit(null);
     }
-  }, [currentSubTab, activeTab, setActiveTab]);
+  }, [currentSubTab, setActiveTab]);
 
   const handleTabChange = (tab: AssessmentTab) => {
     setActiveTab(tab);
@@ -116,6 +107,7 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
             onBackToCategories={() => {
               setViewMode('categories');
               setSelectedUnit(null);
+              onSubTabChange?.(null);
             }}
             onSelectUnit={(unit) => {
               setSelectedUnit(unit);
@@ -135,6 +127,7 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
                 onClick={() => {
                   setViewMode('categories');
                   setSelectedUnit(null);
+                  onSubTabChange?.(null);
                 }}
                 className="font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
               >
@@ -173,31 +166,8 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
             </button>
           </div>
 
-          {/* 1. Form-focused Task Workspace */}
-          {activeTab === 'form-focused' && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-              <div className="xl:col-span-8">
-                <FormFocusedTasksView
-                  tasks={tasks}
-                  unitFilter={unitFilter}
-                  setUnitFilter={setUnitFilter}
-                  statusFilter={statusFilter}
-                  setStatusFilter={setStatusFilter}
-                  onOpenTask={() => handleTabChange('quiz')}
-                />
-              </div>
-              <div className="xl:col-span-4">
-                <AssessmentRightSidebar
-                  deadlines={deadlines}
-                  tasks={tasks}
-                  chatInput={chatInput}
-                  setChatInput={setChatInput}
-                  chatReplies={chatReplies}
-                  handleSendChat={handleSendChat}
-                />
-              </div>
-            </div>
-          )}
+          {/* 1. Form-focused Task Workspace (Direct to questions: Fill in the Blank, Matching, Short Answer) */}
+          {activeTab === 'form-focused' && <InteractiveExamRunner showEmptyState />}
 
           {/* 2. Quiz Workspace (Server-backed Interactive Exam Engine) */}
           {activeTab === 'quiz' && <InteractiveExamRunner showEmptyState />}
@@ -233,15 +203,12 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
 
           {/* 5. Achievement Test Workspace */}
           {activeTab === 'achievement' && (
-            <div className="space-y-5">
-              <InteractiveExamRunner showEmptyState />
-              <AchievementTestView
-                onStart={() => {
-                  setActiveTab('quiz');
-                  setViewMode('workspace');
-                }}
-              />
-            </div>
+            <AchievementTestView
+              onStart={() => {
+                setActiveTab('quiz');
+                setViewMode('workspace');
+              }}
+            />
           )}
         </>
       )}

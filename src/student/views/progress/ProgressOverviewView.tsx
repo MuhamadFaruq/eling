@@ -164,7 +164,7 @@ export const ProgressOverviewView: React.FC<ProgressOverviewViewProps> = ({
           <div className="flex items-center justify-between mb-4">
             <div>
               <h3 className="text-sm font-bold text-gray-900">Progress by Learning Component</h3>
-              <p className="text-[11px] text-gray-500">Ringkasan skill diambil dari Form-Focused class &amp; unit tasks</p>
+              <p className="text-[11px] text-gray-500">Skill summary from Form-Focused class &amp; unit tasks</p>
             </div>
             <button
               onClick={onNavigateToSkills}

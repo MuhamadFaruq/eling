@@ -58,11 +58,10 @@ interface ProgramManagerModalProps {
 }
 
 const PROGRAM_TYPES: { label: ProgramType; tone: Tone }[] = [
-  { label: 'Language Program', tone: 'blue' },
-  { label: 'Test Preparation', tone: 'purple' },
-  { label: 'Professional Development', tone: 'red' },
-  { label: 'Community Program', tone: 'teal' },
-  { label: 'School Program', tone: 'green' },
+  { label: 'SHINE', tone: 'green' },
+  { label: 'GLORY', tone: 'blue' },
+  { label: 'TRIUMPH', tone: 'purple' },
+  { label: 'EXCLUSIVE', tone: 'red' },
 ];
 
 const PROGRAM_LEVELS: { label: ProgramLevel; tone: Tone }[] = [
@@ -201,6 +200,27 @@ const FALLBACK_CURRENCIES: CurrencyOption[] = [
   { code: 'USD', label: 'USD ($)', symbol: '$', stepValue: 0.01 },
 ];
 
+const LEARNSPACE_TYPES = [
+  'Watch & Explore',
+  'Gamified Comprehension',
+  'SmartBook',
+] as const;
+
+const ASSESSMENT_TASK_TYPES = [
+  'Form-focused Task',
+  'Quiz',
+  'Individual Assignment',
+  'Group Assignment',
+  'Achievement Test',
+] as const;
+
+function getSyllabusCategory(type?: string): 'LearnSpace' | 'Assessment Tasks' {
+  if (type && (ASSESSMENT_TASK_TYPES as readonly string[]).includes(type)) {
+    return 'Assessment Tasks';
+  }
+  return 'LearnSpace';
+}
+
 export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
   isOpen,
   mode,
@@ -215,7 +235,7 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
   // General Program Fields
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [type, setType] = useState<ProgramType>('Language Program');
+  const [type, setType] = useState<ProgramType>('SHINE');
   const [level, setLevel] = useState<ProgramLevel>('Intermediate');
   const [status, setStatus] = useState<ProgramStatus>('Active');
   const [institutions, setInstitutions] = useState(1);
@@ -232,7 +252,7 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
 
   // New Course inline form
   const [newCourseTitle, setNewCourseTitle] = useState('');
-  const [newCourseType, setNewCourseType] = useState('Learning Materials');
+  const [newCourseType, setNewCourseType] = useState<string>('Watch & Explore');
   const [newCourseDuration, setNewCourseDuration] = useState('8 units');
   const [newCourseStatus, setNewCourseStatus] = useState<'Published' | 'Draft'>('Published');
 
@@ -241,7 +261,7 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
     if (mode === 'edit' && program) {
       setTitle(program.title || '');
       setDescription(program.description || '');
-      setType(program.type || 'Language Program');
+      setType(program.type || 'SHINE');
       setLevel(program.level || 'Intermediate');
       setStatus(program.status || 'Active');
       setInstitutions(Number(program.institutions || 1));
@@ -276,7 +296,7 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
         .map((c) => ({
           id: c.id,
           title: c.title,
-          type: c.type || 'Learning Materials',
+          type: c.type || 'Watch & Explore',
           duration: c.duration || '8 units',
           status: c.status || 'Published',
           views: c.views || 0,
@@ -285,7 +305,7 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
     } else {
       setTitle('');
       setDescription('');
-      setType('Language Program');
+      setType('SHINE');
       setLevel('Intermediate');
       setStatus('Active');
       setInstitutions(1);
@@ -483,7 +503,7 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. GLORY Program"
+                  placeholder="e.g. TOEFL, TOEIC, TKA, etc."
                   className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20"
                 />
               </div>
@@ -512,6 +532,9 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
                         {t.label}
                       </option>
                     ))}
+                    {!PROGRAM_TYPES.some((t) => t.label === type) && type ? (
+                      <option value={type}>{type}</option>
+                    ) : null}
                   </select>
                 </div>
 
@@ -723,7 +746,7 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
                   Course Syllabus &amp; Modules for {title || 'this Program'}
                 </p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Manage the courses, units, and learning materials that learners access in this track.
+                  Manage the courses, units, LearnSpace modules, and Assessment Tasks that learners access in this track.
                 </p>
               </div>
 
@@ -745,9 +768,9 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 text-purple-600 flex items-center justify-center shrink-0">
-                          {c.type === 'Video' ? (
+                          {c.type === 'Video' || c.type === 'Watch & Explore' ? (
                             <Video className="w-3.5 h-3.5" />
-                          ) : c.type === 'Quiz' ? (
+                          ) : getSyllabusCategory(c.type) === 'Assessment Tasks' ? (
                             <ClipboardCheck className="w-3.5 h-3.5" />
                           ) : (
                             <FileText className="w-3.5 h-3.5" />
@@ -756,7 +779,7 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
                         <div className="min-w-0">
                           <p className="text-xs font-bold text-slate-800 truncate">{c.title}</p>
                           <p className="text-[10px] text-slate-400">
-                            {c.type} • {c.duration}
+                            {getSyllabusCategory(c.type)} • {c.type} • {c.duration}
                           </p>
                         </div>
                       </div>
@@ -807,11 +830,20 @@ export const ProgramManagerModal: React.FC<ProgramManagerModalProps> = ({
                       onChange={(e) => setNewCourseType(e.target.value)}
                       className="px-2.5 py-1.5 text-xs rounded-xl border border-purple-200 focus:outline-none focus:border-purple-500 bg-white"
                     >
-                      <option value="Learning Materials">Learning Materials</option>
-                      <option value="Video">Video Lecture</option>
-                      <option value="PDF">PDF Guide</option>
-                      <option value="Interactive">Interactive Workshop</option>
-                      <option value="Quiz">Assessment Quiz</option>
+                      <optgroup label="LearnSpace">
+                        {LEARNSPACE_TYPES.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Assessment Tasks">
+                        {ASSESSMENT_TASK_TYPES.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </optgroup>
                     </select>
 
                     <input

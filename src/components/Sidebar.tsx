@@ -59,7 +59,7 @@ interface SidebarProps {
   onToggleCollapse: () => void;
   learnSpaceSubTab?: LearnSpaceTab;
   onSelectLearnSpaceSubTab?: (tab: LearnSpaceTab) => void;
-  assessmentSubTab?: AssessmentTab;
+  assessmentSubTab?: AssessmentTab | null;
   onSelectAssessmentSubTab?: (tab: AssessmentTab) => void;
   masterFeedbackSubTab?: MasterFeedbackTab;
   onSelectMasterFeedbackSubTab?: (tab: MasterFeedbackTab) => void;
@@ -80,7 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapse,
   learnSpaceSubTab = 'watch-explore',
   onSelectLearnSpaceSubTab,
-  assessmentSubTab = 'form-focused',
+  assessmentSubTab = null,
   onSelectAssessmentSubTab,
   masterFeedbackSubTab = 'overview',
   onSelectMasterFeedbackSubTab,
@@ -213,7 +213,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       },
       {
         key: 'e-talks',
-        label: 'Student ETalks',
+        label: 'E-Talks',
         icon: <Radio className="w-4 h-4 shrink-0" />,
       },
       {
@@ -258,6 +258,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { key: 'my-feedback' as const, label: 'My Feedback', icon: <MessageSquare className="w-3 h-3" /> },
     { key: 'by-skill' as const, label: 'Feedback by Skill', icon: <Sparkles className="w-3 h-3" /> },
     { key: 'tutor-feedback' as const, label: 'Tutor Feedback', icon: <Users className="w-3 h-3" /> },
+    { key: 'ai-feedback' as const, label: 'AI Feedback (Eling AI)', icon: <Bot className="w-3 h-3" /> },
   ];
 
   const meetElingSubItems = [

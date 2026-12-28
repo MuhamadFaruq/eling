@@ -141,6 +141,7 @@ interface WriteFeedbackModalProps {
   onClose: () => void;
   onSubmit: (input: NewFeedbackInput) => void;
   programOptions: string[];
+  initialComment?: string;
 }
 
 export const WriteFeedbackModal: React.FC<WriteFeedbackModalProps> = ({
@@ -148,6 +149,7 @@ export const WriteFeedbackModal: React.FC<WriteFeedbackModalProps> = ({
   onClose,
   onSubmit,
   programOptions,
+  initialComment = '',
 }) => {
   const [learnerName, setLearnerName] = useState('');
   const [program, setProgram] = useState(
@@ -157,7 +159,13 @@ export const WriteFeedbackModal: React.FC<WriteFeedbackModalProps> = ({
   const [activityTitle, setActivityTitle] = useState('Writing Essay 2');
   const [scoreNum, setScoreNum] = useState(85);
   const [status, setStatus] = useState<FeedbackStatus>('Feedback Given');
-  const [comment, setComment] = useState('');
+  const [comment, setComment] = useState(initialComment);
+
+  useEffect(() => {
+    if (isOpen) {
+      setComment(initialComment || '');
+    }
+  }, [isOpen, initialComment]);
 
   if (!isOpen) return null;
 

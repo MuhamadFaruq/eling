@@ -387,7 +387,7 @@ function AppShell() {
 
   // Student Sub-Tab states
   const [learnSpaceSubTab, setLearnSpaceSubTab] = useState<LearnSpaceTab>('watch-explore');
-  const [assessmentSubTab, setAssessmentSubTab] = useState<AssessmentTab>('form-focused');
+  const [assessmentSubTab, setAssessmentSubTab] = useState<AssessmentTab | null>(null);
   const [masterFeedbackSubTab, setMasterFeedbackSubTab] = useState<MasterFeedbackTab>('overview');
   const [meetElingSubTab, setMeetElingSubTab] = useState<MeetElingTab>('chat');
   const [progressSubTab, setProgressSubTab] = useState<MyProgressTab>('overview');
@@ -1027,8 +1027,8 @@ function AppShell() {
             if (key === 'learnspace' && !learnSpaceSubTab) {
               setLearnSpaceSubTab('watch-explore');
             }
-            if (key === 'assessment' && !assessmentSubTab) {
-              setAssessmentSubTab('form-focused');
+            if (key === 'assessment') {
+              setAssessmentSubTab(null);
             }
             if (key === 'masterfeedback' && !masterFeedbackSubTab) {
               setMasterFeedbackSubTab('overview');
@@ -1124,8 +1124,8 @@ function AppShell() {
             if (key === 'learnspace' && !learnSpaceSubTab) {
               setLearnSpaceSubTab('watch-explore');
             }
-            if (key === 'assessment' && !assessmentSubTab) {
-              setAssessmentSubTab('form-focused');
+            if (key === 'assessment') {
+              setAssessmentSubTab(null);
             }
             if (key === 'masterfeedback' && !masterFeedbackSubTab) {
               setMasterFeedbackSubTab('overview');

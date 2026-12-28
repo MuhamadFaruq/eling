@@ -102,7 +102,7 @@ export const StudentETalksView: React.FC = () => {
           if (successPrefix) {
             showToast(
               nextOsel !== null
-                ? `${successPrefix} • Skor OSEL-OSE: ${nextOsel.toFixed(1)}/5.0`
+                ? `${successPrefix} • OSEL-OSE Score: ${nextOsel.toFixed(1)}/5.0`
                 : successPrefix
             );
           }
@@ -127,8 +127,8 @@ export const StudentETalksView: React.FC = () => {
         const nextReg = !s.isRegistered;
         showToast(
           nextReg
-            ? `✓ Berhasil terdaftar pada sesi: "${s.title}"`
-            : `Pendaftaran sesi "${s.title}" dibatalkan.`
+            ? `✓ Successfully registered for session: "${s.title}"`
+            : `Registration for "${s.title}" cancelled.`
         );
         return {
           ...s,
@@ -143,7 +143,7 @@ export const StudentETalksView: React.FC = () => {
         target.title,
         'register',
         'Registered for E-Talks session',
-        `✓ Terdaftar di "${target.title}"`
+        `✓ Registered for "${target.title}"`
       );
     }
   };
@@ -160,7 +160,7 @@ export const StudentETalksView: React.FC = () => {
           : { ...v, hasVoted: false }
       );
       const total = updated.reduce((acc, curr) => acc + curr.votes, 0);
-      showToast('✓ Terima kasih! Suara Anda telah dicatat untuk topik ETalks berikutnya.');
+      showToast('✓ Thank you! Your vote has been recorded for the next E-Talks topic.');
       return updated.map((v) => ({
         ...v,
         percentage: Math.round((v.votes / total) * 100),
@@ -217,7 +217,7 @@ export const StudentETalksView: React.FC = () => {
       s.title,
       'attend',
       'Confirmed E-Talks session attendance',
-      '✓ Kehadiran E-Talks tercatat di SMF'
+      '✓ E-Talks attendance recorded in SMF'
     );
   };
 
@@ -280,24 +280,24 @@ export const StudentETalksView: React.FC = () => {
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight leading-tight">
-              Student ETalks
+              E-Talks
             </h1>
             <p className="text-xs sm:text-sm text-purple-200 leading-relaxed">
-              Tingkatkan kelancaran berbicara bahasa Inggris melalui sesi siaran langsung mingguan, ruang diskusi interaktif, serta pertukaran budaya bersama pengajar internasional dan rekan kampus.
+              Boost your English speaking fluency through weekly live broadcast sessions, interactive discussion rooms, and cultural exchange with international coaches and campus peers.
             </p>
 
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 pt-1 text-xs">
               <div className="flex items-center gap-1.5 text-purple-200 font-semibold">
                 <Calendar className="w-4 h-4 text-purple-400" />
-                <span>Sesi mengikuti data tersimpan</span>
+                <span>Sessions follow saved schedule</span>
               </div>
               <div className="flex items-center gap-1.5 text-purple-200 font-semibold">
                 <Users className="w-4 h-4 text-purple-400" />
-                <span>Jumlah peserta tidak dihitung di halaman ini</span>
+                <span>Participant count tracked per session</span>
               </div>
               <div className="flex items-center gap-1.5 text-purple-200 font-semibold">
                 <Award className="w-4 h-4 text-amber-400" />
-                <span>XP kehadiran belum tercatat</span>
+                <span>Attendance XP not recorded yet</span>
               </div>
             </div>
           </div>
@@ -380,7 +380,7 @@ export const StudentETalksView: React.FC = () => {
                 className="w-full py-3 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black transition-all shadow-md shadow-purple-200 flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Video className="w-4 h-4" />
-                <span>Masuk ke Ruang Sesi (Live Room)</span>
+                <span>Join Live Room</span>
               </button>
 
               <button
@@ -395,12 +395,12 @@ export const StudentETalksView: React.FC = () => {
                 {featuredSession.isRegistered ? (
                   <>
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>Terdaftar • Siap Menghadiri</span>
+                    <span>Registered • Ready to Attend</span>
                   </>
                 ) : (
                   <>
                     <Calendar className="w-4 h-4 text-purple-600" />
-                    <span>Daftar Sesi ({featuredSession.enrolledSeats}/{featuredSession.maxCapacity})</span>
+                    <span>Register Session ({featuredSession.enrolledSeats}/{featuredSession.maxCapacity})</span>
                   </>
                 )}
               </button>
@@ -414,11 +414,11 @@ export const StudentETalksView: React.FC = () => {
         {/* Category Pills */}
         <div className="flex items-center gap-1.5 overflow-x-auto text-xs font-bold pb-1 sm:pb-0">
           {[
-            { id: 'all' as const, label: 'Semua Sesi' },
-            { id: 'upcoming' as const, label: 'Siaran Live / Mendatang' },
+            { id: 'all' as const, label: 'All Sessions' },
+            { id: 'upcoming' as const, label: 'Live / Upcoming' },
             { id: 'conversation-club' as const, label: 'Conversation Club' },
             { id: 'academic-career' as const, label: 'Academic & Career' },
-            { id: 'recorded' as const, label: 'Rekaman (Replay)' },
+            { id: 'recorded' as const, label: 'Recorded (Replay)' },
           ].map((cat) => (
             <button
               key={cat.id}
@@ -442,7 +442,7 @@ export const StudentETalksView: React.FC = () => {
             onChange={(e) => setProgramFilter(e.target.value)}
             className="text-xs px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white font-bold text-slate-700 focus:outline-none focus:border-purple-500"
           >
-            <option value="All">Semua Program</option>
+            <option value="All">All Programs</option>
             <option value="SHINE">SHINE Track</option>
             <option value="GLORY">GLORY Track</option>
             <option value="TRIUMPH">TRIUMPH Track</option>
@@ -455,7 +455,7 @@ export const StudentETalksView: React.FC = () => {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari topik atau tutor..."
+              placeholder="Search topics or tutors..."
               className="pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-purple-500 w-44 sm:w-52"
             />
           </div>
@@ -468,7 +468,7 @@ export const StudentETalksView: React.FC = () => {
         <div className="lg:col-span-8 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-extrabold text-slate-800">
-              Daftar Sesi Diskusi &amp; Webinar ({filteredSessions.length})
+              Discussion &amp; Webinar Sessions ({filteredSessions.length})
             </h3>
             <span className="text-[11px] font-bold text-purple-700">
               Speaking Community Hub
@@ -560,7 +560,7 @@ export const StudentETalksView: React.FC = () => {
                       {!isRecorded && (
                         <div className="space-y-1">
                           <div className="flex items-center justify-between text-[10px] text-slate-500 font-semibold">
-                            <span>Kuota Peserta</span>
+                            <span>Participant Quota</span>
                             <span>{session.enrolledSeats} / {session.maxCapacity}</span>
                           </div>
                           <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
@@ -584,7 +584,7 @@ export const StudentETalksView: React.FC = () => {
                       className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
                     >
                       {isRecorded ? <Play className="w-3.5 h-3.5 fill-current text-blue-600" /> : <Video className="w-3.5 h-3.5 text-purple-600" />}
-                      <span>{isRecorded ? 'Tonton Replay' : 'Detail Sesi'}</span>
+                      <span>{isRecorded ? 'Watch Replay' : 'Session Details'}</span>
                     </button>
 
                     {!isRecorded ? (
@@ -597,11 +597,11 @@ export const StudentETalksView: React.FC = () => {
                             : 'bg-purple-600 hover:bg-purple-700 text-white shadow-2xs'
                         }`}
                       >
-                        {session.isRegistered ? '✓ Terdaftar' : '+ Daftar Sesi'}
+                        {session.isRegistered ? '✓ Registered' : '+ Register'}
                       </button>
                     ) : (
                       <span className="text-[11px] font-bold text-blue-600">
-                        {session.materialsCount} Materi Tersedia
+                        {session.materialsCount} Materials Available
                       </span>
                     )}
                   </div>
@@ -621,10 +621,10 @@ export const StudentETalksView: React.FC = () => {
               </div>
               <div>
                 <h4 className="text-xs font-extrabold text-slate-800">
-                  Student Voice • Vote Topik
+                  Student Voice • Topic Poll
                 </h4>
                 <p className="text-[11px] text-slate-500">
-                  Pilih topik yang ingin Anda bahas di ETalks minggu depan:
+                  Vote for the topic you want to discuss in next week&apos;s E-Talks:
                 </p>
               </div>
             </div>
@@ -657,9 +657,9 @@ export const StudentETalksView: React.FC = () => {
                   </div>
 
                   <div className="flex items-center justify-between text-[10.5px] text-slate-500">
-                    <span>{vote.votes} Suara</span>
+                    <span>{vote.votes} Votes</span>
                     <span className="font-bold text-purple-700">
-                      {vote.hasVoted ? '✓ Pilihan Anda' : 'Klik untuk Vote'}
+                      {vote.hasVoted ? '✓ Your Vote' : 'Click to Vote'}
                     </span>
                   </div>
                 </div>
@@ -671,28 +671,28 @@ export const StudentETalksView: React.FC = () => {
           <div className="bg-gradient-to-br from-indigo-50 to-purple-50 rounded-3xl border border-indigo-100 p-5 shadow-2xs space-y-3">
             <div className="flex items-center gap-2 text-indigo-900 font-extrabold text-xs">
               <Globe className="w-4 h-4 text-indigo-600" />
-              <span>Etika Diskusi Student ETalks</span>
+              <span>E-Talks Discussion Guidelines</span>
             </div>
 
             <ul className="space-y-2 text-[11px] text-slate-600 leading-relaxed list-disc list-inside">
               <li>
-                <strong className="text-slate-800">No Judgment Zone:</strong> Semua aksen dan tingkatan kefasihan diterima dengan hangat.
+                <strong className="text-slate-800">No Judgment Zone:</strong> All accents and fluency levels are warmly welcomed.
               </li>
               <li>
-                <strong className="text-slate-800">Aktifkan Kamera &amp; Suara:</strong> Bergabunglah di breakout room untuk interaksi langsung.
+                <strong className="text-slate-800">Enable Camera &amp; Mic:</strong> Join breakout rooms for live interactive practice.
               </li>
               <li>
-                <strong className="text-slate-800">Dapatkan Sertifikat:</strong> Hadiri 4 sesi per semester untuk sertifikat partisipasi speaking.
+                <strong className="text-slate-800">Earn a Certificate:</strong> Attend 4 sessions per semester to earn a speaking participation certificate.
               </li>
             </ul>
 
             <div className="pt-2 border-t border-indigo-200/60 flex items-center justify-between text-xs">
-              <span className="font-bold text-indigo-800">Tanya seputar ETalks?</span>
+              <span className="font-bold text-indigo-800">Questions about E-Talks?</span>
               <a
                 href="mailto:etalks@elingway.id"
                 className="font-extrabold text-purple-700 hover:underline inline-flex items-center gap-1"
               >
-                <span>Hubungi Admin</span>
+                <span>Contact Admin</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>
@@ -756,15 +756,15 @@ export const StudentETalksView: React.FC = () => {
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center p-4 text-white space-y-3">
                     <button
                       type="button"
-                      onClick={() => showToast('Sesi ini tidak punya file video.')}
+                      onClick={() => showToast('This session does not have a video file yet.')}
                       className="w-14 h-14 rounded-full bg-purple-600 hover:bg-purple-700 text-white flex items-center justify-center shadow-lg transition-transform hover:scale-110 cursor-pointer"
                     >
                       <Play className="w-6 h-6 fill-current ml-0.5" />
                     </button>
                     <p className="text-xs font-bold">
                       {activeModalSession.status === 'Live Now'
-                        ? 'Siaran Langsung Sedang Berlangsung'
-                        : 'Klik untuk memutar rekaman sesi'}
+                        ? 'Live Broadcast in Progress'
+                        : 'Click to play session recording'}
                     </p>
                   </div>
 
@@ -782,7 +782,7 @@ export const StudentETalksView: React.FC = () => {
 
                 {/* Session Description */}
                 <div className="space-y-2 text-xs">
-                  <h4 className="font-extrabold text-slate-800">Tentang Sesi Ini</h4>
+                  <h4 className="font-extrabold text-slate-800">About This Session</h4>
                   <p className="text-slate-600 leading-relaxed">
                     {activeModalSession.summary}
                   </p>
@@ -792,7 +792,7 @@ export const StudentETalksView: React.FC = () => {
                 <div className="p-3.5 rounded-2xl bg-purple-50/60 border border-purple-100 space-y-2 text-xs">
                   <h5 className="font-extrabold text-purple-900 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                    <span>Poin Kunci &amp; Pembelajaran:</span>
+                    <span>Key Takeaways &amp; Learning Outcomes:</span>
                   </h5>
                   <ul className="space-y-1.5 pl-1">
                     {activeModalSession.keyTakeaways.map((point, idx) => (
@@ -816,17 +816,17 @@ export const StudentETalksView: React.FC = () => {
                         <p className="font-bold text-slate-800">
                           {activeModalSession.title.slice(0, 35)}...slide.pdf
                         </p>
-                        <p className="text-[10px] text-slate-400">Tidak ada file tersimpan</p>
+                        <p className="text-[10px] text-slate-400">No file stored</p>
                       </div>
                     </div>
 
                     <button
                       type="button"
-                      onClick={() => showToast('Sesi ini tidak punya file handout.')}
+                      onClick={() => showToast('This session does not have a handout file.')}
                       className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200 flex items-center gap-1 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Unduh</span>
+                      <span>Download</span>
                     </button>
                   </div>
                 </div>
@@ -871,13 +871,13 @@ export const StudentETalksView: React.FC = () => {
                       type="text"
                       value={inputChat}
                       onChange={(e) => setInputChat(e.target.value)}
-                      placeholder="Ketik pertanyaan untuk Coach..."
+                      placeholder="Type a question for the Coach..."
                       className="flex-1 text-xs px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-purple-500 font-sans"
                     />
                     <button
                       type="submit"
                       className="p-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white cursor-pointer transition-colors"
-                      title="Kirim pesan"
+                      title="Send message"
                     >
                       <Send className="w-4 h-4" />
                     </button>
@@ -889,7 +889,7 @@ export const StudentETalksView: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-extrabold text-slate-800 flex items-center gap-1">
                       <Award className="w-4 h-4 text-amber-500" />
-                      <span>Absensi Kehadiran Sesi</span>
+                      <span>Session Attendance</span>
                     </span>
                     <span className="text-[10px] font-black text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
                       XP not recorded
@@ -901,7 +901,7 @@ export const StudentETalksView: React.FC = () => {
                       onClick={handleClaimXp}
                       className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white text-xs font-extrabold cursor-pointer transition-all shadow-xs"
                     >
-                      XP belum tercatat
+                      Confirm Attendance &amp; Claim XP
                     </button>
                 </div>
               </div>

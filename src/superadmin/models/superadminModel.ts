@@ -598,6 +598,10 @@ export const initialManagedUsers: ManagedUserRecord[] = [
 export type ProgramStatus = 'Active' | 'Draft' | 'Archived';
 
 export type ProgramType =
+  | 'SHINE'
+  | 'GLORY'
+  | 'TRIUMPH'
+  | 'EXCLUSIVE'
   | 'Language Program'
   | 'Test Preparation'
   | 'Professional Development'
@@ -639,7 +643,7 @@ export const initialCataloguePrograms: CatalogueProgram[] = [
     title: 'SHINE Program',
     description: 'Foundational English fluency and confidence building (SHINE track).',
     thumbnail: '/image/superadmin/prog-general-english.png',
-    type: 'Language Program',
+    type: 'SHINE',
     typeTone: 'green',
     level: 'Beginner - Intermediate',
     levelTone: 'green',
@@ -654,7 +658,7 @@ export const initialCataloguePrograms: CatalogueProgram[] = [
     title: 'GLORY Program',
     description: 'Intermediate academic communication and skill mastery (GLORY track).',
     thumbnail: '/image/superadmin/prog-toefl-itp.png',
-    type: 'Language Program',
+    type: 'GLORY',
     typeTone: 'blue',
     level: 'Intermediate',
     levelTone: 'blue',
@@ -669,7 +673,7 @@ export const initialCataloguePrograms: CatalogueProgram[] = [
     title: 'TRIUMPH Program',
     description: 'Standardized test preparation (TOEFL ITP, TOEFL iBT, IELTS) & advanced English mastery.',
     thumbnail: '/image/superadmin/prog-toefl-ibt.png',
-    type: 'Test Preparation',
+    type: 'TRIUMPH',
     typeTone: 'purple',
     level: 'Intermediate - Advanced',
     levelTone: 'amber',
@@ -684,7 +688,7 @@ export const initialCataloguePrograms: CatalogueProgram[] = [
     title: 'EXCLUSIVE Program',
     description: 'Intensive personalized coaching and executive fluency track (EXCLUSIVE).',
     thumbnail: '/image/superadmin/prog-academic-lecturers.png',
-    type: 'Professional Development',
+    type: 'EXCLUSIVE',
     typeTone: 'red',
     level: 'Advanced',
     levelTone: 'red',
@@ -697,12 +701,10 @@ export const initialCataloguePrograms: CatalogueProgram[] = [
 ];
 
 export const programCategories = [
-  { label: 'Language Program', count: 18, tone: 'blue' as Tone },
-  { label: 'Test Preparation', count: 9, tone: 'purple' as Tone },
-  { label: 'Professional Development', count: 6, tone: 'red' as Tone },
-  { label: 'School Program', count: 5, tone: 'green' as Tone },
-  { label: 'Community Program', count: 4, tone: 'teal' as Tone },
-  { label: 'Other', count: 6, tone: 'slate' as Tone },
+  { label: 'SHINE', count: 12, tone: 'green' as Tone },
+  { label: 'GLORY', count: 10, tone: 'blue' as Tone },
+  { label: 'TRIUMPH', count: 8, tone: 'purple' as Tone },
+  { label: 'EXCLUSIVE', count: 5, tone: 'red' as Tone },
 ];
 
 /* ============================================================================
@@ -710,11 +712,18 @@ export const programCategories = [
  * ========================================================================== */
 
 export type ContentItemType =
+  | 'Watch & Explore'
+  | 'Gamified Comprehension'
+  | 'SmartBook'
+  | 'Form-focused Task'
+  | 'Quiz'
+  | 'Individual Assignment'
+  | 'Group Assignment'
+  | 'Achievement Test'
   | 'Video'
   | 'PDF'
   | 'Interactive'
   | 'Audio'
-  | 'Quiz'
   | 'Template'
   | 'Reading'
   | 'Resource';

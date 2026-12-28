@@ -1,9 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, X, PlusCircle, CalendarClock } from 'lucide-react';
 import { AdminAssessmentItem, AssessmentStatus, AssessmentType } from '../../../models/assessmentModel';
 import { NewAssessmentInput } from '../../../controllers/useAssessment';
+import { useOptionalSuperadminStore } from '../../../../superadmin/controllers/SuperadminContext';
 
 import { CatalogCategoryItem, DEFAULT_CATALOG_CATEGORIES } from '../../../../config/catalogDefaults';
+
+const PROGRAM_TYPE_OPTIONS = ['SHINE', 'GLORY', 'TRIUMPH', 'EXCLUSIVE'] as const;
+type CanonicalProgramType = (typeof PROGRAM_TYPE_OPTIONS)[number];
 
 function getTodayIso(): string {
   const now = new Date();
@@ -32,27 +36,65 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
   categoryOptions = DEFAULT_CATALOG_CATEGORIES.assessmentCategories,
   defaultType,
 }) => {
+  const superadminStore = useOptionalSuperadminStore();
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [type, setType] = useState<AssessmentType>(defaultType || 'Quiz');
-  const [program, setProgram] = useState(
-    programOptions.find((p) => p !== 'All Programs') ?? 'General English'
-  );
+  const [programType, setProgramType] = useState<CanonicalProgramType>('SHINE');
+  const [programTitle, setProgramTitle] = useState('');
   const [classCode, setClassCode] = useState('');
   const [dueDate, setDueDate] = useState(getTodayIso);
   const [status, setStatus] = useState<AssessmentStatus>('Scheduled');
 
+  const programTitleOptions = useMemo(() => {
+    const cataloguePrograms = superadminStore?.programs ?? [];
+    const matched = cataloguePrograms
+      .filter((p) => {
+        const pType = String(p.type || '').trim();
+        if (pType === programType) return true;
+        // Backward compatibility for legacy Program Type values
+        const upperTitle = String(p.title || '').toUpperCase();
+        if (upperTitle.includes(programType)) return true;
+        if (pType === 'Test Preparation' && programType === 'TRIUMPH') return true;
+        if (pType === 'Professional Development' && programType === 'EXCLUSIVE') return true;
+        return false;
+      })
+      .map((p) => String(p.title || '').trim())
+      .filter(Boolean);
+
+    if (matched.length > 0) {
+      return Array.from(new Set(matched));
+    }
+
+    // Fallback to API programOptions matching the selected Program Type if store is empty
+    const apiFallback = programOptions
+      .filter((p) => p !== 'All Programs')
+      .filter((p) => p.toUpperCase().includes(programType));
+    if (apiFallback.length > 0) {
+      return Array.from(new Set(apiFallback));
+    }
+
+    return [];
+  }, [superadminStore?.programs, programType, programOptions]);
+
   useEffect(() => {
     if (!isOpen) return;
     if (defaultType) setType(defaultType);
-    const validPrograms = programOptions.filter((p) => p !== 'All Programs');
-    if (validPrograms.length > 0 && !validPrograms.includes(program)) {
-      setProgram(validPrograms[0]!);
-    }
     if (!classCode && classOptions.length > 0) {
       setClassCode(classOptions[0]!);
     }
-  }, [isOpen, defaultType, programOptions, classOptions]);
+  }, [isOpen, defaultType, classOptions]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (programTitleOptions.length > 0) {
+      if (!programTitleOptions.includes(programTitle)) {
+        setProgramTitle(programTitleOptions[0]!);
+      }
+    } else {
+      setProgramTitle('');
+    }
+  }, [isOpen, programTitleOptions, programTitle]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -72,7 +114,7 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
       title: title.trim(),
       subtitle: subtitle.trim(),
       type,
-      program,
+      program: programTitle || `${programType} Program`,
       classCode: classCode.trim() || '-',
       dueDate: dueDate || getTodayIso(),
       status,
@@ -157,22 +199,44 @@ export const CreateAssessmentModal: React.FC<CreateAssessmentModalProps> = ({
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                Program
+                Program Type
               </label>
               <select
-                value={program}
-                onChange={(e) => setProgram(e.target.value)}
+                value={programType}
+                onChange={(e) => setProgramType(e.target.value as CanonicalProgramType)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
               >
-                {programOptions
-                  .filter((p) => p !== 'All Programs')
-                  .map((p) => (
-                    <option key={p} value={p}>
-                      {p}
-                    </option>
-                  ))}
+                {PROGRAM_TYPE_OPTIONS.map((pt) => (
+                  <option key={pt} value={pt}>
+                    {pt}
+                  </option>
+                ))}
               </select>
             </div>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-bold text-slate-700 mb-1">
+              Program Title
+            </label>
+            <select
+              value={programTitle}
+              onChange={(e) => setProgramTitle(e.target.value)}
+              disabled={programTitleOptions.length === 0}
+              className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white disabled:bg-slate-50 disabled:text-slate-400"
+            >
+              {programTitleOptions.length === 0 ? (
+                <option value="">
+                  Belum ada Program Title untuk {programType} di Program Catalogue
+                </option>
+              ) : (
+                programTitleOptions.map((pt) => (
+                  <option key={pt} value={pt}>
+                    {pt}
+                  </option>
+                ))
+              )}
+            </select>
           </div>
 
           <div className="grid grid-cols-3 gap-3">

@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Trophy,
-  ChevronRight,
   Calendar,
   Clock,
   Headphones,
@@ -16,44 +14,6 @@ export const AchievementTestView: React.FC<{ onStart?: () => void }> = ({ onStar
 
   return (
     <div className="space-y-4">
-      {/* Hero Banner */}
-      <div className="bg-gradient-to-r from-[#FFFBEB] via-[#FEF3C7] to-[#FFFBEB] rounded-2xl border border-amber-200/80 p-4 sm:p-5 relative overflow-hidden shadow-2xs">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5 z-10 max-w-xl">
-            <div className="w-12 h-12 rounded-2xl bg-[#D97706] text-white flex items-center justify-center shrink-0 shadow-sm mt-0.5">
-              <Trophy className="w-6 h-6" />
-            </div>
-            <div>
-              <h2 className="text-xl sm:text-2xl font-black text-slate-800 tracking-tight">
-                Achievement Test
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed">
-                Take a comprehensive test to measure your overall progress.
-              </p>
-            </div>
-          </div>
-
-          <div className="w-full md:w-auto h-24 sm:h-28 flex items-center justify-end z-10">
-            <img
-              src="/image/prog-hero-banner.webp"
-              alt="Achievement Test"
-              className="h-full object-contain rounded-xl drop-shadow-sm select-none"
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Breadcrumb */}
-      <div className="flex items-center gap-1.5 text-xs text-slate-500 font-medium">
-        <span>Assessment Tasks</span>
-        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-        <span>Achievement Test</span>
-        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-        <span>Unit 3. Campus Life</span>
-        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-        <span className="text-amber-700 font-bold">Achievement Test 1</span>
-      </div>
-
       {/* Header Info Card */}
       <div className="bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-2xs flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
         <div className="space-y-2 flex-1">

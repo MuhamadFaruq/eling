@@ -397,3 +397,7 @@ export function useSuperadminStore(): SuperadminContextValue {
   }
   return ctx;
 }
+
+export function useOptionalSuperadminStore(): SuperadminContextValue | null {
+  return useContext(SuperadminContext);
+}

@@ -80,12 +80,12 @@ export const StudentCredentialsCard: React.FC = () => {
         openDoc(documentType, res.data);
       }
       setNotice({
-        text: `${documentType === 'certificate' ? 'Sertifikat' : 'Raport'} resmi berhasil dibuat.`,
+        text: `Official ${documentType === 'certificate' ? 'Certificate' : 'Report'} generated successfully.`,
         tone: 'success',
       });
     } catch (err: unknown) {
       setNotice({
-        text: err instanceof Error ? err.message : 'Gagal membuat dokumen resmi.',
+        text: err instanceof Error ? err.message : 'Failed to generate official document.',
         tone: 'error',
       });
     } finally {
@@ -124,10 +124,10 @@ export const StudentCredentialsCard: React.FC = () => {
           </div>
           <div>
             <h3 className="text-sm font-bold text-slate-900">
-              Official Academic Raport &amp; Certificate
+              Official Academic Report &amp; Certificate
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Dokumen resmi berlogo ELINGWAY × {report.branding?.institutionName} lengkap dengan kode verifikasi keaslian.
+              Official document co-branded by ELINGWAY × {report.branding?.institutionName} with an authenticity verification code.
             </p>
           </div>
         </div>
@@ -139,7 +139,7 @@ export const StudentCredentialsCard: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold cursor-pointer"
           >
             <FileText className="w-3.5 h-3.5 text-indigo-600" />
-            {latestRaport ? 'Open Official Raport' : 'Preview Raport'}
+            {latestRaport ? 'Open Official Report' : 'Preview Report'}
           </button>
 
           <button
@@ -220,8 +220,8 @@ export const StudentCredentialsCard: React.FC = () => {
           issuing={busy === previewDoc.documentType}
           issueLabel={
             previewDoc.documentType === 'raport'
-              ? 'Generate Raport Resmi'
-              : 'Generate Sertifikat Resmi'
+              ? 'Generate Official Report'
+              : 'Generate Official Certificate'
           }
           onIssueOfficial={
             previewDoc.status === 'Preview' &&

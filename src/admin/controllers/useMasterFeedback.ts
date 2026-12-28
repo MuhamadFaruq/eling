@@ -14,6 +14,7 @@ import {
   FeedbackTemplateItem,
   MonthlyFeedbackOverviewPoint,
   RecentFeedbackBrief,
+  initialFeedbackTemplates,
 } from '../models/masterFeedbackModel';
 
 export type FeedbackStatusFilter =
@@ -39,7 +40,10 @@ export function useMasterFeedback() {
   const [availablePrograms, setAvailablePrograms] = useState<string[]>([
     ...CANONICAL_PROGRAM_FALLBACK,
   ]);
-  const [templates] = useState<FeedbackTemplateItem[]>([]);
+  const [templates, setTemplates] = useState<FeedbackTemplateItem[]>(
+    initialFeedbackTemplates
+  );
+  const [templateDraftComment, setTemplateDraftComment] = useState('');
 
   // Filters & search
   const [statusFilter, setStatusFilter] = useState<FeedbackStatusFilter>('All');
@@ -350,6 +354,31 @@ export function useMasterFeedback() {
       .catch(() => showToast('Failed to delete feedback from server.'));
   };
 
+  const addTemplate = (input: { title: string; category: string; snippet: string }) => {
+    const newTpl: FeedbackTemplateItem = {
+      id: `ft-${Date.now()}`,
+      title: input.title.trim(),
+      category: input.category.trim() || 'General',
+      snippet: input.snippet.trim(),
+      usageCount: 0,
+    };
+    setTemplates((prev) => [newTpl, ...prev]);
+    showToast(`Template "${newTpl.title}" added.`);
+  };
+
+  const deleteTemplate = (id: string) => {
+    setTemplates((prev) => prev.filter((t) => t.id !== id));
+    showToast('Feedback template removed.');
+  };
+
+  const useTemplate = (tpl: FeedbackTemplateItem) => {
+    setTemplates((prev) =>
+      prev.map((t) => (t.id === tpl.id ? { ...t, usageCount: t.usageCount + 1 } : t))
+    );
+    setTemplateDraftComment(tpl.snippet);
+    setIsWriteModalOpen(true);
+  };
+
   return {
     activeTab,
     setActiveTab,
@@ -360,6 +389,11 @@ export function useMasterFeedback() {
     activityBreakdown,
     recentBriefs,
     templates,
+    templateDraftComment,
+    setTemplateDraftComment,
+    addTemplate,
+    deleteTemplate,
+    useTemplate,
     statusFilter,
     setStatusFilter,
     statusCounts,

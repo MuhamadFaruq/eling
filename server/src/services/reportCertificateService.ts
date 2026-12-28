@@ -429,30 +429,30 @@ export const reportCertificateService = {
       const checks = [
         {
           key: 'payment',
-          label: 'Akses & Pembayaran Aktif',
+          label: 'Active Access & Payment',
           passed: paymentOk,
-          detail: paymentOk ? 'Terverifikasi' : `Status: ${payStatus || 'Pending'}`,
+          detail: paymentOk ? 'Verified' : `Status: ${payStatus || 'Pending'}`,
         },
         {
           key: 'smf',
-          label: 'Standing SMF Aman (> 2.0 / 5.0)',
+          label: 'SMF Standing Safe (> 2.0 / 5.0)',
           passed: smfOk,
           detail: `${smf.overallScore.toFixed(1)} / 5.0 (${smf.riskStatus})`,
         },
         {
           key: 'attendance',
-          label: 'Kehadiran Kelas Minimal 75%',
+          label: 'Minimum 75% Class Attendance',
           passed: attendanceOk,
           detail:
             smf.breakdown.attendanceTotal > 0
-              ? `${smf.breakdown.attendancePct}% (${smf.breakdown.attendanceTotal} sesi)`
-              : 'Belum ada absen negatif',
+              ? `${smf.breakdown.attendancePct}% (${smf.breakdown.attendanceTotal} sessions)`
+              : 'No negative attendance',
         },
         {
           key: 'feedback',
-          label: 'Feedback Wajib Terisi',
+          label: 'Required Feedback Completed',
           passed: feedbackOk,
-          detail: feedbackOk ? 'Sudah diisi' : 'Belum diisi',
+          detail: feedbackOk ? 'Completed' : 'Not completed',
         },
       ];
 

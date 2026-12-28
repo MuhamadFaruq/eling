@@ -143,16 +143,15 @@ export const ProgramCatalogueView: React.FC = () => {
 
   const liveProgramCategories = useMemo(() => {
     const toneByType: Record<string, Tone> = {
-      'Language Program': 'blue',
-      'Test Preparation': 'purple',
-      'Professional Development': 'red',
-      'Community Program': 'teal',
-      'School Program': 'green',
+      SHINE: 'green',
+      GLORY: 'blue',
+      TRIUMPH: 'purple',
+      EXCLUSIVE: 'red',
     };
     const counts = new Map<string, number>();
     for (const key of Object.keys(toneByType)) counts.set(key, 0);
     for (const p of programs) {
-      const t = String(p.type || 'Language Program').trim();
+      const t = String(p.type || 'SHINE').trim();
       counts.set(t, (counts.get(t) || 0) + 1);
     }
     return Array.from(counts.entries()).map(([label, count]) => ({
@@ -164,11 +163,10 @@ export const ProgramCatalogueView: React.FC = () => {
 
   const typeFilterOptions = useMemo(() => {
     const set = new Set<string>([
-      'Language Program',
-      'Test Preparation',
-      'Professional Development',
-      'Community Program',
-      'School Program',
+      'SHINE',
+      'GLORY',
+      'TRIUMPH',
+      'EXCLUSIVE',
     ]);
     for (const p of programs) {
       if (p.type) set.add(p.type);
@@ -919,22 +917,32 @@ export const ProgramCatalogueView: React.FC = () => {
             setPrograms((prev) => [newProg, ...prev]);
 
             if (updatedCourses && updatedCourses.length > 0) {
-              const newRecords: ContentRecord[] = updatedCourses.map((c, i) => ({
-                id: c.id || `cnt-new-${Date.now()}-${i}`,
-                title: c.title,
-                description: `${data.title} syllabus course`,
-                type: (c.type as any) || 'Learning Materials',
-                typeTone: 'blue',
-                tabGroup: 'Learning Materials',
-                program: data.title,
-                lastUpdatedDate: 'Just now',
-                lastUpdatedAuthor: 'Super Admin',
-                status: c.status || 'Published',
-                views: c.views || 0,
-                level: data.level,
-                duration: c.duration || '8 units',
-                fileSize: '-',
-              }));
+              const assessmentTypes = new Set([
+                'Form-focused Task',
+                'Quiz',
+                'Individual Assignment',
+                'Group Assignment',
+                'Achievement Test',
+              ]);
+              const newRecords: ContentRecord[] = updatedCourses.map((c, i) => {
+                const isAssessment = assessmentTypes.has(c.type || '');
+                return {
+                  id: c.id || `cnt-new-${Date.now()}-${i}`,
+                  title: c.title,
+                  description: `${data.title} syllabus course`,
+                  type: (c.type as any) || 'Watch & Explore',
+                  typeTone: isAssessment ? 'purple' : 'blue',
+                  tabGroup: isAssessment ? 'Assessments' : 'Learning Materials',
+                  program: data.title,
+                  lastUpdatedDate: 'Just now',
+                  lastUpdatedAuthor: 'Super Admin',
+                  status: c.status || 'Published',
+                  views: c.views || 0,
+                  level: data.level,
+                  duration: c.duration || '8 units',
+                  fileSize: '-',
+                };
+              });
               setContentRecords((prev) => [...newRecords, ...prev]);
             }
             notify(`Program "${data.title}" added successfully.`, 'success');
@@ -953,28 +961,38 @@ export const ProgramCatalogueView: React.FC = () => {
             );
 
             if (updatedCourses) {
+              const assessmentTypes = new Set([
+                'Form-focused Task',
+                'Quiz',
+                'Individual Assignment',
+                'Group Assignment',
+                'Achievement Test',
+              ]);
               setContentRecords((prev) => {
                 const other = prev.filter(
                   (c) =>
                     !c.program.toLowerCase().includes(selectedProgram.title.toLowerCase()) &&
                     !selectedProgram.title.toLowerCase().includes(c.program.toLowerCase())
                 );
-                const currentUpdated: ContentRecord[] = updatedCourses.map((c, i) => ({
-                  id: c.id || `cnt-upd-${Date.now()}-${i}`,
-                  title: c.title,
-                  description: `${data.title} syllabus course`,
-                  type: (c.type as any) || 'Learning Materials',
-                  typeTone: 'blue',
-                  tabGroup: 'Learning Materials',
-                  program: data.title,
-                  lastUpdatedDate: 'Just now',
-                  lastUpdatedAuthor: 'Super Admin',
-                  status: c.status || 'Published',
-                  views: c.views || 0,
-                  level: data.level,
-                  duration: c.duration || '8 units',
-                  fileSize: '-',
-                }));
+                const currentUpdated: ContentRecord[] = updatedCourses.map((c, i) => {
+                  const isAssessment = assessmentTypes.has(c.type || '');
+                  return {
+                    id: c.id || `cnt-upd-${Date.now()}-${i}`,
+                    title: c.title,
+                    description: `${data.title} syllabus course`,
+                    type: (c.type as any) || 'Watch & Explore',
+                    typeTone: isAssessment ? 'purple' : 'blue',
+                    tabGroup: isAssessment ? 'Assessments' : 'Learning Materials',
+                    program: data.title,
+                    lastUpdatedDate: 'Just now',
+                    lastUpdatedAuthor: 'Super Admin',
+                    status: c.status || 'Published',
+                    views: c.views || 0,
+                    level: data.level,
+                    duration: c.duration || '8 units',
+                    fileSize: '-',
+                  };
+                });
                 return [...other, ...currentUpdated];
               });
             }
