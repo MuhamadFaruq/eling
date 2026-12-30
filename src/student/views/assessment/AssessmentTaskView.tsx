@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Lock } from 'lucide-react';
 import { useAssessmentTask } from '../../controllers/useAssessmentTask';
+import {
+  StudentLearnSpaceUnit,
+  learnspaceUnitApi,
+} from '../../../lib/learnspaceUnitApi';
 import { AssessmentHero } from './AssessmentHero';
 import { AssessmentTabs } from './AssessmentTabs';
 import { AssessmentAlert } from './AssessmentAlert';
@@ -19,11 +23,13 @@ import { AssessmentTab } from '../../models/assessmentTaskModel';
 interface AssessmentTaskViewProps {
   currentSubTab?: AssessmentTab | null;
   onSubTabChange?: (tab: AssessmentTab | null) => void;
+  onOpenLearnSpace?: () => void;
 }
 
 export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
   currentSubTab = null,
   onSubTabChange,
+  onOpenLearnSpace,
 }) => {
   const {
     activeTab,
@@ -50,6 +56,34 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
 
   const [viewMode, setViewMode] = useState<'categories' | 'units' | 'workspace'>('categories');
   const [selectedUnit, setSelectedUnit] = useState<AssessmentUnitItem | null>(null);
+  const [lockedByLearnSpace, setLockedByLearnSpace] = useState<
+    Record<number, { unitTitle: string; reason: string }>
+  >({});
+
+  useEffect(() => {
+    let active = true;
+    learnspaceUnitApi
+      .getStudentUnits()
+      .then((res) => {
+        if (!active || !res?.success || !Array.isArray(res.data)) return;
+        const nextLocks: Record<number, { unitTitle: string; reason: string }> = {};
+        for (const u of res.data as StudentLearnSpaceUnit[]) {
+          if (u.locks?.assessmentLocked) {
+            nextLocks[Number(u.unitNumber)] = {
+              unitTitle: u.unitTitle,
+              reason:
+                u.locks.assessmentLockReason ||
+                'Selesaikan tahapan Watch & Explore, Gamified Comprehension, dan SmartBook di LearnSpace terlebih dahulu.',
+            };
+          }
+        }
+        setLockedByLearnSpace(nextLocks);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!currentSubTab) {
@@ -89,6 +123,39 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
           </button>
         </div>
       )}
+      {Object.keys(lockedByLearnSpace).length > 0 && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/90 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <Lock className="w-4 h-4" />
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-xs font-extrabold text-amber-950">
+                Alur Belajar Berurutan Aktif (LearnSpace → Assessment Tasks)
+              </p>
+              <p className="text-xs text-amber-800 leading-relaxed">
+                {Object.entries(lockedByLearnSpace)
+                  .map(
+                    ([num, info]) =>
+                      `Unit ${num} (${info.unitTitle}): ${info.reason}`
+                  )
+                  .join(' · ')}
+              </p>
+            </div>
+          </div>
+          {onOpenLearnSpace && (
+            <button
+              type="button"
+              onClick={onOpenLearnSpace}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#111C4E] hover:bg-slate-800 text-white text-xs font-extrabold shrink-0 cursor-pointer self-start sm:self-center"
+            >
+              <span>Buka LearnSpace</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Level 1: 5 Assessment Category Cards (default landing — does NOT open tasks immediately) */}
       {viewMode === 'categories' && (
         <>
@@ -104,12 +171,20 @@ export const AssessmentTaskView: React.FC<AssessmentTaskViewProps> = ({
           <AssessmentTabs activeTab={activeTab} onSelect={handleTabChange} />
           <AssessmentUnitsGrid
             category={activeCategoryMeta}
+            lockedByLearnSpace={lockedByLearnSpace}
+            onOpenLearnSpace={onOpenLearnSpace}
             onBackToCategories={() => {
               setViewMode('categories');
               setSelectedUnit(null);
               onSubTabChange?.(null);
             }}
             onSelectUnit={(unit) => {
+              const lockInfo =
+                unit.status !== 'completed' ? lockedByLearnSpace[unit.unitNumber] : undefined;
+              if (lockInfo) {
+                setSubmitError(`Unit ${unit.unitNumber} masih terkunci: ${lockInfo.reason}`);
+                return;
+              }
               setSelectedUnit(unit);
               setViewMode('workspace');
             }}

@@ -46,6 +46,7 @@ import {
 import { CategoryManagerModal } from './CategoryManagerModal';
 import { TeacherProposalsPanel } from './TeacherProposalsPanel';
 import { UnitContentManagerModal } from './UnitContentManagerModal';
+import { LearnSpaceStudio } from '../../components/learnspace-editor/LearnSpaceStudio';
 import { superadminApi } from '../services/superadminApi';
 
 type ContentTab =
@@ -98,6 +99,7 @@ export const ContentManagementView: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; title: string } | null>(null);
   const [isDeletingContent, setIsDeletingContent] = useState(false);
   const [activeTab, setActiveTab] = useState<ContentTab>('all');
+  const [workspaceMode, setWorkspaceMode] = useState<'studio' | 'repository'>('studio');
 
   const selectedCourse = useMemo(
     () => records.find((r) => r.id === selectedId) || null,
@@ -267,7 +269,7 @@ export const ContentManagementView: React.FC = () => {
 
   return (
     <SuperadminPage
-      aside={
+      aside={workspaceMode === 'studio' ? undefined : (
         <>
           {/* Quick Actions */}
           <Panel title="Quick Actions">
@@ -463,18 +465,48 @@ export const ContentManagementView: React.FC = () => {
             )}
           </Panel>
         </>
-      }
+      )}
     >
       {/* Hero Banner */}
       <PageHero
         icon={<BookOpen />}
         iconTone="purple"
-        title="Content Management"
-        description="Manage all learning content across programs, including learning materials, multimedia, quizzes, and supporting resources."
+        title="Content Management & LearnSpace Studio"
+        description="Satu Editor Unit terpadu untuk 3 mode LearnSpace (Watch & Explore → Gamified Comprehension → SmartBook) serta katalog materi pendukung."
         image="/image/superadmin/hero-content.png"
         imageAlt="Quality Content for Better Learning"
       />
 
+      {/* Workspace Mode Switcher */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-1.5 inline-flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => setWorkspaceMode('studio')}
+          className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+            workspaceMode === 'studio'
+              ? 'bg-[#0da678] text-white'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          Kelola LearnSpace (Editor Unit 3-Mode)
+        </button>
+        <button
+          type="button"
+          onClick={() => setWorkspaceMode('repository')}
+          className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+            workspaceMode === 'repository'
+              ? 'bg-[#111C4E] text-white'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          Katalog Course &amp; File Pendukung ({kpiCounts.total})
+        </button>
+      </div>
+
+      {workspaceMode === 'studio' ? (
+        <LearnSpaceStudio canPublish isSuperadmin />
+      ) : (
+        <>
       {/* 4 KPI Cards */}
       <KpiGrid
         items={[
@@ -807,6 +839,8 @@ export const ContentManagementView: React.FC = () => {
           onPageSizeChange={table.setPageSize}
         />
       </Panel>
+        </>
+      )}
 
       <CategoryManagerModal
         isOpen={isCategoryModalOpen}

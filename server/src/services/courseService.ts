@@ -137,7 +137,7 @@ export const courseService = {
   },
 
   async getCourseResources(institutionId = 1) {
-    const [[unitRows], [contentRows], [assessmentRows]]: any = await Promise.all([
+    const [[unitRows], [contentRows], [assessmentRows], [lsuRows]]: any = await Promise.all([
       pool
         .query(
           `SELECT u.id, u.unit_number, u.title, u.skill_focus, c.title AS course_title, c.program
@@ -169,18 +169,60 @@ export const courseService = {
           [institutionId]
         )
         .catch(() => [[]]),
+      pool
+        .query(
+          `SELECT id, program_code, course_title, unit_number, unit_title, cefr_level, status,
+                  watch_json, gamified_json, smartbook_json
+           FROM learnspace_units
+           WHERE institution_id = ? OR institution_id = 1
+           ORDER BY unit_number ASC, id DESC
+           LIMIT 100`,
+          [institutionId]
+        )
+        .catch(() => [[]]),
     ]);
 
-    const learningUnits = (unitRows as any[]).map((u) => ({
-      id: `unit-${u.id}`,
-      title: `Unit ${u.unit_number}: ${u.title}`,
-      course: String(u.course_title || u.program || 'General Course'),
-      duration: String(u.skill_focus || 'Core Skill'),
-      materialsCount: (contentRows as any[]).filter(
-        (c) => Number(c.unit_number) === Number(u.unit_number)
-      ).length,
-      status: 'Published' as const,
-    }));
+    const parseArrLen = (raw: any): number => {
+      if (!raw) return 0;
+      try {
+        const arr = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        return Array.isArray(arr) ? arr.length : 0;
+      } catch {
+        return 0;
+      }
+    };
+
+    const lsuMappedUnits = ((lsuRows as any[]) || []).map((u) => {
+      const totalItems =
+        parseArrLen(u.watch_json) + parseArrLen(u.gamified_json) + parseArrLen(u.smartbook_json);
+      return {
+        id: `lsu-${u.id}`,
+        title: `Unit ${u.unit_number}: ${u.unit_title}`,
+        course: String(
+          u.course_title || (u.program_code ? `${u.program_code} Program` : 'General Course')
+        ),
+        duration: String(u.cefr_level || '3 Modes (Watch · Game · SmartBook)'),
+        materialsCount: Math.max(1, totalItems),
+        status: u.status === 'Draft' ? ('Draft' as const) : ('Published' as const),
+      };
+    });
+
+    const lsuTitleKeys = new Set(lsuMappedUnits.map((u) => u.title.trim().toLowerCase()));
+
+    const legacyUnits = (unitRows as any[])
+      .map((u) => ({
+        id: `unit-${u.id}`,
+        title: `Unit ${u.unit_number}: ${u.title}`,
+        course: String(u.course_title || u.program || 'General Course'),
+        duration: String(u.skill_focus || 'Core Skill'),
+        materialsCount: (contentRows as any[]).filter(
+          (c) => Number(c.unit_number) === Number(u.unit_number)
+        ).length,
+        status: 'Published' as const,
+      }))
+      .filter((u) => !lsuTitleKeys.has(u.title.trim().toLowerCase()));
+
+    const learningUnits = [...lsuMappedUnits, ...legacyUnits];
 
     // If units table is empty, derive unique units from learning_contents so tab is immediately useful
     if (learningUnits.length === 0 && (contentRows as any[]).length > 0) {

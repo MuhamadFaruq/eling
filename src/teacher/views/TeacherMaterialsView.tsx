@@ -36,52 +36,8 @@ function renderMaterialIcon(iconType: MaterialItem['iconType']) {
 export const TeacherMaterialsView: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [materials, setMaterials] = useState<MaterialItem[]>([
-    {
-      id: 'm-1',
-      title: 'Slide Deck: Advanced Subject-Verb Inversion & Conditionals',
-      program: 'TOEFL ITP Preparation',
-      classCode: 'TOEFL-01',
-      type: 'Presentation Slides (PDF)',
-      size: '6.4 MB',
-      updatedAt: 'March 18, 2025',
-      iconType: 'pdf',
-      downloads: 48,
-    },
-    {
-      id: 'm-2',
-      title: 'Audio Package: TOEFL Listening Part A & B Practice Tests 1-10',
-      program: 'TOEFL ITP Preparation',
-      classCode: 'TOEFL-01',
-      type: 'Audio Archive (ZIP)',
-      size: '54.2 MB',
-      updatedAt: 'March 12, 2025',
-      iconType: 'audio',
-      downloads: 64,
-    },
-    {
-      id: 'm-3',
-      title: 'Worksheet: Academic Synthesis & Paraphrasing Drill',
-      program: 'Academic English Readiness',
-      classCode: 'AER-02',
-      type: 'Student Worksheet (PDF)',
-      size: '2.1 MB',
-      updatedAt: 'March 15, 2025',
-      iconType: 'worksheet',
-      downloads: 32,
-    },
-    {
-      id: 'm-4',
-      title: 'Diagnostic Placement Test Answer Keys & Scoring Rubrics',
-      program: 'General English (USH)',
-      classCode: 'GE-03',
-      type: 'Rubric Guide (PDF)',
-      size: '1.4 MB',
-      updatedAt: 'March 10, 2025',
-      iconType: 'rubric',
-      downloads: 85,
-    },
-  ]);
+  const [materials, setMaterials] = useState<MaterialItem[]>([]);
+  const [isLoadingMaterials, setIsLoadingMaterials] = useState(true);
 
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -92,14 +48,18 @@ export const TeacherMaterialsView: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    setIsLoadingMaterials(true);
     teacherApi
       .getMaterials()
       .then((res) => {
-        if (active && res.success && Array.isArray(res.data) && res.data.length > 0) {
+        if (active && res.success && Array.isArray(res.data)) {
           setMaterials(res.data);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setIsLoadingMaterials(false);
+      });
     return () => {
       active = false;
     };
@@ -248,7 +208,23 @@ export const TeacherMaterialsView: React.FC = () => {
 
       {/* Materials List */}
       <div className="space-y-3">
-        {filtered.map((item) => (
+        {isLoadingMaterials ? (
+          <div className="bg-white border border-slate-100 rounded-2xl p-8 text-center text-xs text-slate-500">
+            Memuat daftar materi pengajaran dari database...
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="bg-white border border-slate-100 rounded-2xl p-8 text-center space-y-2">
+            <p className="text-sm font-bold text-slate-800">
+              {searchQuery.trim()
+                ? 'Tidak ada file materi yang cocok dengan pencarian'
+                : 'Belum ada file suplemen kelas yang diunggah'}
+            </p>
+            <p className="text-xs text-slate-500">
+              Klik tombol &ldquo;Upload New Material&rdquo; untuk mengunggah slide PDF, worksheet, atau paket audio kelas Anda.
+            </p>
+          </div>
+        ) : (
+          filtered.map((item) => (
           <div
             key={item.id}
             className="bg-white border border-slate-100 rounded-2xl p-4 sm:p-5 shadow-2xs hover:border-slate-200 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -283,7 +259,8 @@ export const TeacherMaterialsView: React.FC = () => {
               </button>
             </div>
           </div>
-        ))}
+          ))
+        )}
       </div>
 
       {/* Upload Modal */}

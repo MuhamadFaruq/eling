@@ -382,7 +382,7 @@ function AppShell() {
       if (view === 'public') return 'public';
       if (view === 'login') return 'login';
     }
-    return initialUser ? 'portal' : 'login';
+    return initialUser ? 'portal' : 'public';
   });
 
   // Student Sub-Tab states
@@ -927,6 +927,7 @@ function AppShell() {
           <AssessmentTaskView
             currentSubTab={assessmentSubTab}
             onSubTabChange={setAssessmentSubTab}
+            onOpenLearnSpace={() => setActiveNav('learnspace')}
           />
         );
 

@@ -44,12 +44,12 @@ export function useLearnSpace(initialTab: LearnSpaceTab = 'watch-explore') {
     };
   }, []);
 
-  const handleSendChat = (e?: FormEvent) => {
+  const handleSendChat = (e?: FormEvent, overrideUnitTitle?: string) => {
     if (e) e.preventDefault();
     if (!chatInput.trim()) return;
     const query = chatInput.trim();
     setChatInput('');
-    const unitTitle = unitContents[0]?.title || 'LearnSpace';
+    const unitTitle = overrideUnitTitle || unitContents[0]?.title || 'LearnSpace';
 
     studentApi
       .sendAiChat({
@@ -86,6 +86,30 @@ export function useLearnSpace(initialTab: LearnSpaceTab = 'watch-explore') {
       .catch(() => {});
   };
 
+  const askDirectPrompt = async (promptText: string, overrideUnitTitle?: string): Promise<string> => {
+    const query = promptText.trim();
+    if (!query) return '';
+    const unitTitle = overrideUnitTitle || unitContents[0]?.title || 'LearnSpace';
+    try {
+      const res = await studentApi.sendAiChat({
+        message: query,
+        contextModule: 'learnspace',
+        unitTitle,
+      });
+      if (res?.success && res.data?.aiReply) {
+        setChatReplies((prev) => [...prev, res.data.aiReply]);
+        return res.data.aiReply;
+      }
+      const fallback = 'Eling belum dapat menjawab saat ini. Silakan coba sesaat lagi.';
+      setChatReplies((prev) => [...prev, fallback]);
+      return fallback;
+    } catch {
+      const fallback = 'Eling belum dapat menjawab saat ini. Silakan coba sesaat lagi.';
+      setChatReplies((prev) => [...prev, fallback]);
+      return fallback;
+    }
+  };
+
   return {
     activeTab,
     setActiveTab,
@@ -97,5 +121,6 @@ export function useLearnSpace(initialTab: LearnSpaceTab = 'watch-explore') {
     setChatInput,
     chatReplies,
     handleSendChat,
+    askDirectPrompt,
   };
 }

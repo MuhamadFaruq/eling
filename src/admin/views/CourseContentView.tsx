@@ -19,6 +19,7 @@ import {
   EditCourseModal,
   UploadMaterialModal,
 } from './components/course-content/CourseContentModals';
+import { LearnSpaceStudio } from '../../components/learnspace-editor/LearnSpaceStudio';
 
 export const CourseContentView: React.FC = () => {
   const {
@@ -65,6 +66,8 @@ export const CourseContentView: React.FC = () => {
 
   const [selectedSyllabusCourse, setSelectedSyllabusCourse] = useState<string | null>(null);
   const [localNotice, setLocalNotice] = useState<string | null>(null);
+  const [showLearnSpaceStudio, setShowLearnSpaceStudio] = useState(false);
+  const [studioInitialUnitId, setStudioInitialUnitId] = useState<string | undefined>(undefined);
   const activeToast = toast || (localNotice ? { message: localNotice, tone: 'info' as const } : null);
 
   const statusTabs: { key: CourseStatusFilter; label: string }[] = [
@@ -94,11 +97,43 @@ export const CourseContentView: React.FC = () => {
         </div>
       )}
 
+      {showLearnSpaceStudio ? (
+        <LearnSpaceStudio
+          canPublish={isSuperadmin}
+          isSuperadmin={isSuperadmin}
+          readOnly={!isSuperadmin}
+          initialUnitId={studioInitialUnitId}
+          onBack={() => {
+            setShowLearnSpaceStudio(false);
+            setStudioInitialUnitId(undefined);
+          }}
+        />
+      ) : (
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Main Left/Center Column (9 cols) */}
         <div className="xl:col-span-9 space-y-4 min-w-0">
           {/* 1. Hero Banner */}
           <CourseContentHero />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-2xl border border-slate-200 p-3">
+            <div className="text-xs">
+              <p className="font-extrabold text-slate-800">
+                {isSuperadmin ? 'Editor Unit LearnSpace (3 Mode Terpadu)' : 'Preview & Analitik LearnSpace'}
+              </p>
+              <p className="text-slate-500">
+                {isSuperadmin
+                  ? 'Susun Watch & Explore, Gamified Comprehension, dan SmartBook dengan Bank Kosakata bersama.'
+                  : 'Pantau preview unit dan analitik penyelesaian mahasiswa. Pengeditan & publikasi unit dikelola oleh Superadmin.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowLearnSpaceStudio(true)}
+              className="px-3.5 py-2 rounded-xl bg-[#0da678] hover:bg-[#07805c] text-white text-xs font-extrabold cursor-pointer"
+            >
+              {isSuperadmin ? 'Buka Editor Unit LearnSpace →' : 'Lihat Preview & Analitik →'}
+            </button>
+          </div>
 
           {/* PRD RBAC Notice (shown to non-Superadmin campus admins) */}
           {!isSuperadmin && (
@@ -291,6 +326,14 @@ export const CourseContentView: React.FC = () => {
               units={learningUnits}
               selectedCourseTitle={selectedSyllabusCourse}
               onClearCourseFilter={() => setSelectedSyllabusCourse(null)}
+              onOpenUnitInStudio={
+                isSuperadmin
+                  ? (rawUnitId) => {
+                      setStudioInitialUnitId(rawUnitId);
+                      setShowLearnSpaceStudio(true);
+                    }
+                  : undefined
+              }
             />
           )}
 
@@ -338,6 +381,7 @@ export const CourseContentView: React.FC = () => {
           />
         </div>
       </div>
+      )}
 
       {/* Modals */}
       <CreateCourseModal

@@ -19,7 +19,8 @@ export const LearningUnitsTabView: React.FC<{
   units: LearningUnitItem[];
   selectedCourseTitle?: string | null;
   onClearCourseFilter?: () => void;
-}> = ({ units, selectedCourseTitle, onClearCourseFilter }) => {
+  onOpenUnitInStudio?: (unitId: string) => void;
+}> = ({ units, selectedCourseTitle, onClearCourseFilter, onOpenUnitInStudio }) => {
   const visibleUnits = selectedCourseTitle
     ? units.filter((u) =>
         u.course.toLowerCase().includes(selectedCourseTitle.toLowerCase()) ||
@@ -102,6 +103,15 @@ export const LearningUnitsTabView: React.FC<{
                 >
                   {unit.status}
                 </span>
+                {onOpenUnitInStudio && unit.id.startsWith('lsu-') && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenUnitInStudio(unit.id.replace(/^lsu-/, ''))}
+                    className="px-2.5 py-1 rounded-lg bg-[#0da678] hover:bg-[#07805c] text-white text-[10.5px] font-bold cursor-pointer"
+                  >
+                    Buka di Studio
+                  </button>
+                )}
               </div>
             </div>
           ))}

@@ -20,6 +20,7 @@ interface UnitLane {
 
 interface LearnSpaceRightSidebarProps {
   onSwitchTab?: (tab: LearnSpaceTab) => void;
+  onNextAction?: () => void;
   chatInput: string;
   setChatInput: (val: string) => void;
   chatReplies: string[];
@@ -33,6 +34,7 @@ interface LearnSpaceRightSidebarProps {
 
 export const LearnSpaceRightSidebar: React.FC<LearnSpaceRightSidebarProps> = ({
   onSwitchTab,
+  onNextAction,
   chatInput,
   setChatInput,
   chatReplies,
@@ -163,7 +165,7 @@ export const LearnSpaceRightSidebar: React.FC<LearnSpaceRightSidebarProps> = ({
 
       {/* 3. Next Activity Card */}
       <div
-        onClick={() => onSwitchTab?.('gamified')}
+        onClick={() => (onNextAction ? onNextAction() : onSwitchTab?.('gamified'))}
         className="group bg-white rounded-2xl border border-slate-100 p-3 shadow-2xs hover:shadow-xs transition-all cursor-pointer"
       >
         <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">

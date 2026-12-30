@@ -820,6 +820,26 @@ export const studentController = {
        LIMIT 20`,
       [email, institutionId]
     );
+    const [lsuProgRows]: any = await pool
+      .query(
+        `SELECT p.updated_at, p.watch_completed, p.gamified_completed, p.smartbook_completed,
+                p.gamified_score, u.unit_number, u.unit_title
+         FROM learnspace_unit_progress p
+         JOIN learnspace_units u ON u.id = p.unit_id
+         WHERE LOWER(p.student_email) = LOWER(?) AND p.institution_id = ?
+         ORDER BY p.updated_at DESC
+         LIMIT 20`,
+        [email, institutionId]
+      )
+      .catch(() => [[]]);
+    const lsuDoneModesCount = (lsuProgRows || []).reduce(
+      (acc: number, r: any) =>
+        acc +
+        (Number(r.watch_completed) === 1 ? 1 : 0) +
+        (Number(r.gamified_completed) === 1 ? 1 : 0) +
+        (Number(r.smartbook_completed) === 1 ? 1 : 0),
+      0
+    );
 
     const completedSteps = stepRows.filter((r: any) => r.status === 'Completed').length;
     const totalSteps = stepRows.length;
@@ -945,6 +965,19 @@ export const studentController = {
         type: row.content_type === 'smartbook' ? 'smartbook' : row.content_type === 'gamified' ? 'quiz' : 'assignment',
         at: new Date(row.updated_at).getTime() || 0,
       })),
+      ...(lsuProgRows || []).map((row: any) => ({
+        id: `lsu-${row.unit_number}-${row.updated_at}`,
+        title:
+          Number(row.smartbook_completed) === 1
+            ? 'Completed LearnSpace Unit (3 Modes)'
+            : Number(row.gamified_completed) === 1
+              ? `Completed Gamified (${row.gamified_score || 0}/100)`
+              : 'Studied LearnSpace Unit',
+        subtitle: `Unit ${row.unit_number}: ${row.unit_title}`,
+        timestamp: formatActivityTime(row.updated_at),
+        type: Number(row.smartbook_completed) === 1 ? 'smartbook' : 'quiz',
+        at: new Date(row.updated_at).getTime() || 0,
+      })),
     ]
       .sort((a, b) => b.at - a.at)
       .slice(0, 8)
@@ -964,8 +997,17 @@ export const studentController = {
       ApiResponse.ok(
         {
           overallPercentage: avgStepProgress,
-          completedActivities: completedSteps + subRows.length + contentRows.filter((row: any) => row.status === 'completed').length,
-          totalActivities: totalSteps + subRows.length + contentRows.length + examRows.length,
+          completedActivities:
+            completedSteps +
+            subRows.length +
+            contentRows.filter((row: any) => row.status === 'completed').length +
+            lsuDoneModesCount,
+          totalActivities:
+            totalSteps +
+            subRows.length +
+            contentRows.length +
+            examRows.length +
+            (lsuProgRows?.length || 0) * 3,
           averageScore: avgSubScore,
           assessmentRecords,
           goals,

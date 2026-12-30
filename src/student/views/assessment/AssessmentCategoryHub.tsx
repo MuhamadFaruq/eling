@@ -309,7 +309,15 @@ export const AssessmentUnitsGrid: React.FC<{
   category: AssessmentCategoryMeta;
   onBackToCategories: () => void;
   onSelectUnit: (unit: AssessmentUnitItem) => void;
-}> = ({ category, onBackToCategories, onSelectUnit }) => (
+  lockedByLearnSpace?: Record<number, { unitTitle: string; reason: string }>;
+  onOpenLearnSpace?: () => void;
+}> = ({
+  category,
+  onBackToCategories,
+  onSelectUnit,
+  lockedByLearnSpace,
+  onOpenLearnSpace,
+}) => (
   <div className="space-y-4">
     {/* Breadcrumb & Back */}
     <div className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-2xl border border-slate-100 px-4 py-3 shadow-xs">
@@ -344,13 +352,15 @@ export const AssessmentUnitsGrid: React.FC<{
     {/* Units List */}
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       {category.units.map((unit) => {
-        const isLocked = unit.status === 'locked';
+        const prereqLock =
+          unit.status !== 'completed' ? lockedByLearnSpace?.[unit.unitNumber] : undefined;
+        const isLocked = unit.status === 'locked' || Boolean(prereqLock);
         return (
           <div
             key={unit.id}
             className={`bg-white rounded-2xl border p-4 shadow-xs flex flex-col justify-between gap-3 transition-all ${
               isLocked
-                ? 'border-slate-100 opacity-65'
+                ? 'border-amber-200/70 bg-slate-50/40'
                 : 'border-slate-200/80 hover:border-indigo-300 hover:shadow-md'
             }`}
           >
@@ -363,16 +373,18 @@ export const AssessmentUnitsGrid: React.FC<{
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                     unit.status === 'completed'
                       ? 'bg-emerald-50 text-emerald-700'
-                      : unit.status === 'in-progress'
-                        ? 'bg-blue-50 text-blue-700'
-                        : unit.status === 'locked'
-                          ? 'bg-slate-100 text-slate-500'
-                          : 'bg-amber-50 text-amber-700'
+                      : prereqLock
+                        ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                        : unit.status === 'in-progress'
+                          ? 'bg-blue-50 text-blue-700'
+                          : unit.status === 'locked'
+                            ? 'bg-slate-100 text-slate-500'
+                            : 'bg-amber-50 text-amber-700'
                   }`}
                 >
                   {unit.status === 'completed' ? (
                     <CheckCircle2 className="w-3 h-3" />
-                  ) : unit.status === 'locked' ? (
+                  ) : isLocked ? (
                     <Lock className="w-3 h-3" />
                   ) : (
                     <Clock className="w-3 h-3" />
@@ -380,17 +392,29 @@ export const AssessmentUnitsGrid: React.FC<{
                   <span>
                     {unit.status === 'completed'
                       ? unit.scoreLabel || 'Completed'
-                      : unit.status === 'in-progress'
-                        ? 'In Progress'
-                        : unit.status === 'locked'
-                          ? 'Locked'
-                          : 'Not Started'}
+                      : prereqLock
+                        ? 'Prasyarat LearnSpace'
+                        : unit.status === 'in-progress'
+                          ? 'In Progress'
+                          : unit.status === 'locked'
+                            ? 'Locked'
+                            : 'Not Started'}
                   </span>
                 </span>
               </div>
 
               <h3 className="text-sm font-extrabold text-slate-800">{unit.taskTitle}</h3>
               <p className="text-xs text-slate-500 leading-relaxed">{unit.description}</p>
+
+              {prereqLock && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2 text-[11px] font-semibold text-amber-900 flex items-start gap-2">
+                  <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Unit {unit.unitNumber} ({prereqLock.unitTitle}):</strong>{' '}
+                    {prereqLock.reason}
+                  </span>
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {unit.skills.map((sk) => (
@@ -408,15 +432,26 @@ export const AssessmentUnitsGrid: React.FC<{
               <span className="text-[11px] font-semibold text-slate-500">
                 {unit.durationOrDue}
               </span>
-              <button
-                type="button"
-                disabled={isLocked}
-                onClick={() => onSelectUnit(unit)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold cursor-pointer disabled:cursor-not-allowed transition-colors"
-              >
-                <span>{unit.status === 'completed' ? 'Review Unit' : 'Start Task'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              {prereqLock && onOpenLearnSpace ? (
+                <button
+                  type="button"
+                  onClick={onOpenLearnSpace}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                >
+                  <span>Selesaikan di LearnSpace</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isLocked}
+                  onClick={() => onSelectUnit(unit)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#10B981] hover:bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold cursor-pointer disabled:cursor-not-allowed transition-colors"
+                >
+                  <span>{unit.status === 'completed' ? 'Review Unit' : 'Start Task'}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           </div>
         );

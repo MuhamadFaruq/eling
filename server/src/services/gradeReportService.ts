@@ -325,6 +325,22 @@ export async function buildAnalyticsSummary(institutionId: number) {
      FROM student_exam_drafts WHERE institution_id = ? AND status IN ('submitted', 'graded')`,
     [institutionId]
   );
+  const [[lsuUnits], [lsuProgs]]: any = await Promise.all([
+    pool
+      .query(
+        `SELECT id, unit_number, unit_title FROM learnspace_units
+         WHERE (institution_id = ? OR institution_id = 1) AND status = 'Published'`,
+        [institutionId]
+      )
+      .catch(() => [[]]),
+    pool
+      .query(
+        `SELECT unit_id, watch_completed, gamified_completed, smartbook_completed
+         FROM learnspace_unit_progress WHERE institution_id = ?`,
+        [institutionId]
+      )
+      .catch(() => [[]]),
+  ]);
 
   const months = recentMonths();
   const monthIndex = new Map(months.map((month, index) => [month.key, index]));
@@ -409,6 +425,25 @@ export async function buildAnalyticsSummary(institutionId: number) {
     contentByType.set(row.content_type, bucket);
   }
 
+  const lsuPublishedCount = Array.isArray(lsuUnits) ? lsuUnits.length : 0;
+  if (lsuPublishedCount > 0) {
+    for (const modeKey of ['watch_explore', 'gamified', 'smartbook'] as const) {
+      const b = contentByType.get(modeKey) || { published: 0, completed: 0, inProgress: 0 };
+      b.published += lsuPublishedCount;
+      for (const p of lsuProgs || []) {
+        const done =
+          modeKey === 'watch_explore'
+            ? Number(p.watch_completed) === 1
+            : modeKey === 'gamified'
+              ? Number(p.gamified_completed) === 1
+              : Number(p.smartbook_completed) === 1;
+        if (done) b.completed += 1;
+        else b.inProgress += 1;
+      }
+      contentByType.set(modeKey, b);
+    }
+  }
+
   const monthSubmissionCounts = months.map((month) =>
     subRows.filter((row: any) => monthKey(row.created_at) === month.key).length
   );
@@ -433,7 +468,9 @@ export async function buildAnalyticsSummary(institutionId: number) {
     users: userRows.reduce((sum: number, row: any) => sum + Number(row.cnt || 0), 0),
     learners: learnerCount,
     programs: Number(programCountRows[0]?.cnt || 0),
-    contentItems: contentRows.reduce((sum: number, row: any) => sum + Number(row.published || 0), 0),
+    contentItems:
+      contentRows.reduce((sum: number, row: any) => sum + Number(row.published || 0), 0) +
+      lsuPublishedCount * 3,
     assessmentsTaken: subRows.length + examRows.length,
     gradedSubmissions: subRows.filter((row: any) => row.current_score != null).length,
     submittedExams: examRows.length,

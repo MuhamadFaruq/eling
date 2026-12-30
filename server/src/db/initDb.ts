@@ -1011,6 +1011,67 @@ export async function initializeDatabase() {
       ) ENGINE=InnoDB;
     `);
     await ensureColumn(conn, 'learning_contents', 'learning_objectives', 'TEXT NULL');
+
+    // Unified 3-Mode LearnSpace Unit Editor Tables (Watch & Explore + Gamified + SmartBook + Sequential Unlock)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS learnspace_units (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        institution_id INT NOT NULL DEFAULT 1,
+        program_code VARCHAR(50) NOT NULL DEFAULT 'SHINE',
+        course_title VARCHAR(255) NOT NULL DEFAULT 'Academic English Readiness',
+        unit_number INT NOT NULL DEFAULT 1,
+        unit_title VARCHAR(255) NOT NULL,
+        cefr_level VARCHAR(100) NOT NULL DEFAULT 'Elementary – Pre-Intermediate',
+        status ENUM('Draft', 'In Review', 'Published') NOT NULL DEFAULT 'Draft',
+        unlock_rule ENUM('complete_prev', 'min_score_70', 'min_2_stars', 'unlocked') NOT NULL DEFAULT 'complete_prev',
+        review_note TEXT NULL,
+        access_json TEXT NULL,
+        objectives_json LONGTEXT,
+        vocabulary_json LONGTEXT,
+        watch_json LONGTEXT,
+        gamified_json LONGTEXT,
+        smartbook_json LONGTEXT,
+        version INT NOT NULL DEFAULT 1,
+        updated_by VARCHAR(150) DEFAULT 'Super Admin',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_lsu_inst_prog (institution_id, program_code, status)
+      ) ENGINE=InnoDB;
+    `);
+
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS learnspace_unit_progress (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        institution_id INT NOT NULL DEFAULT 1,
+        unit_id INT NOT NULL,
+        student_email VARCHAR(255) NOT NULL,
+        watch_completed TINYINT(1) NOT NULL DEFAULT 0,
+        watch_videos_json TEXT,
+        gamified_completed TINYINT(1) NOT NULL DEFAULT 0,
+        gamified_score INT NOT NULL DEFAULT 0,
+        gamified_stars INT NOT NULL DEFAULT 0,
+        activity_scores_json TEXT,
+        smartbook_completed TINYINT(1) NOT NULL DEFAULT 0,
+        bookmarks_json TEXT,
+        vocab_clicks_json TEXT,
+        annotations_json LONGTEXT,
+        read_chapters_json TEXT,
+        reflections_json LONGTEXT,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_lsu_prog (unit_id, student_email),
+        INDEX idx_lsup_inst (institution_id, unit_id)
+      ) ENGINE=InnoDB;
+    `);
+    await conn
+      .query(
+        "ALTER TABLE learnspace_units MODIFY COLUMN status ENUM('Draft', 'In Review', 'Published') NOT NULL DEFAULT 'Draft'"
+      )
+      .catch(() => {});
+    await ensureColumn(conn, 'learnspace_units', 'review_note', 'TEXT NULL');
+    await ensureColumn(conn, 'learnspace_units', 'access_json', 'TEXT NULL');
+    await ensureColumn(conn, 'learnspace_unit_progress', 'annotations_json', 'LONGTEXT NULL');
+    await ensureColumn(conn, 'learnspace_unit_progress', 'read_chapters_json', 'TEXT NULL');
+    await ensureColumn(conn, 'learnspace_unit_progress', 'reflections_json', 'LONGTEXT NULL');
     await ensureColumn(conn, 'teacher_classes', 'skill_focus', "VARCHAR(120) DEFAULT 'Grammar'");
     await ensureColumn(conn, 'classes', 'skill_focus_set', 'TINYINT(1) NOT NULL DEFAULT 0');
     await ensureColumn(conn, 'teacher_classes', 'skill_focus_set', 'TINYINT(1) NOT NULL DEFAULT 0');

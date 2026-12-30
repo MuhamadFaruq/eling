@@ -89,7 +89,7 @@ async function retrieveCurriculumContext(ctx: AiTutorContext): Promise<Retrieved
   const chunks: RetrievedChunk[] = [];
 
   try {
-    const [[lcRows], [courseRows], [matRows], [schedRows], [quizRows], [fbRows], [annRows]]: any =
+    const [[lcRows], [lsuRows], [courseRows], [matRows], [schedRows], [quizRows], [fbRows], [annRows]]: any =
       await Promise.all([
         pool
           .query(
@@ -97,6 +97,15 @@ async function retrieveCurriculumContext(ctx: AiTutorContext): Promise<Retrieved
              FROM learning_contents
              WHERE COALESCE(institution_id, 1) = ? AND status = 'Published'
              ORDER BY unit_number ASC, id DESC LIMIT 60`,
+            [ctx.institutionId]
+          )
+          .catch(() => [[]]),
+        pool
+          .query(
+            `SELECT program_code, course_title, unit_number, unit_title, vocabulary_json, watch_json, smartbook_json
+             FROM learnspace_units
+             WHERE (institution_id = ? OR institution_id = 1) AND status = 'Published'
+             ORDER BY unit_number ASC, id DESC LIMIT 20`,
             [ctx.institutionId]
           )
           .catch(() => [[]]),
@@ -170,6 +179,64 @@ async function retrieveCurriculumContext(ctx: AiTutorContext): Promise<Retrieved
     };
 
     const progLower = String(ctx.program || '').toLowerCase();
+
+    for (const u of lsuRows || []) {
+      const progMatch =
+        Boolean(u.program_code) && progLower.includes(String(u.program_code).toLowerCase());
+      try {
+        const vocab = JSON.parse(u.vocabulary_json || '[]');
+        const videos = JSON.parse(u.watch_json || '[]');
+        const chapters = JSON.parse(u.smartbook_json || '[]');
+        const vocabStr = Array.isArray(vocab)
+          ? vocab.map((v: any) => `${v.word}: ${v.definition}`).join('; ')
+          : '';
+        const transcriptStr = Array.isArray(videos)
+          ? videos.map((v: any) => `${v.title}: ${v.overview || ''} ${v.transcript || ''}`).join(' ')
+          : '';
+        const bookStr = Array.isArray(chapters)
+          ? chapters
+              .map((ch: any) => {
+                const blocks = [
+                  ...(ch.tabs?.content || []),
+                  ...(ch.tabs?.key_points || []),
+                  ...(ch.tabs?.examples || []),
+                ];
+                const blockTexts = blocks.map((b: any) => {
+                  const parts = [b.heading, b.text, b.caption];
+                  if (Array.isArray(b.cards)) {
+                    parts.push(b.cards.map((c: any) => `${c.front}: ${c.back}`).join('; '));
+                  }
+                  if (Array.isArray(b.items)) {
+                    parts.push(b.items.map((it: any) => `${it.title}: ${it.content}`).join('; '));
+                  }
+                  if (Array.isArray(b.rows)) {
+                    parts.push(b.rows.map((r: any) => (Array.isArray(r) ? r.join(' | ') : '')).join('; '));
+                  }
+                  return parts.filter(Boolean).join(' ');
+                });
+                return `${ch.number} ${ch.title}: ${blockTexts.join(' ')}`;
+              })
+              .join(' ')
+          : '';
+        const combined = [u.course_title, u.unit_title, vocabStr, transcriptStr, bookStr]
+          .filter(Boolean)
+          .join(' — ');
+        const sc = scoreText(combined, `${u.unit_title} ${vocabStr}`, progMatch);
+        if (sc > 0) {
+          chunks.push({
+            source: {
+              title: `Unit ${u.unit_number}: ${u.unit_title}`,
+              unitLabel: `${u.course_title} (LearnSpace)`,
+              type: 'learnspace_unit',
+            },
+            snippet: combined.slice(0, 420),
+            score: sc + 3,
+          });
+        }
+      } catch {
+        // Ignore malformed unit JSON
+      }
+    }
 
     for (const r of lcRows || []) {
       const combined = [r.unit_title, r.title, r.description, r.learning_objectives, r.body_text]
