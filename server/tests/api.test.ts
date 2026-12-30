@@ -1218,7 +1218,7 @@ describe('Elingways Enterprise API & Security Suite', () => {
       studentAuth
     );
     assert.equal(sendRes.status, 201);
-    assert.ok(String(sendRes.json.data.aiReply).includes('subject-verb agreement'));
+    assert.ok(String(sendRes.json.data.aiReply).includes('Simple Past'));
     const chatId = sendRes.json.data.id;
 
     const histRes = await api('GET', '/api/student/ai-chat?contextModule=meet-eling', undefined, studentAuth);
