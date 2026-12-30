@@ -475,9 +475,7 @@ export const superadminController = {
           duration: '-',
           fileSize: '-',
         }));
-      if (existingContent.length > 0 || mappedDbCourses.length > 0) {
-        collections.contentRecords = [...existingContent, ...mappedDbCourses];
-      }
+      collections.contentRecords = [...existingContent, ...mappedDbCourses];
     }
 
     // Merge relational assessments into collections.assessmentRecords

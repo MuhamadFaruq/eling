@@ -354,7 +354,7 @@ export const authService = {
     const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
 
     const [rows]: any = await pool.query(
-      `SELECT token_hash, user_id, email, expires_at, used_at
+      `SELECT token_hash, user_id, email, used_at, expires_at <= NOW() AS is_expired
        FROM password_reset_tokens
        WHERE token_hash = ? LIMIT 1`,
       [tokenHash]
@@ -363,7 +363,7 @@ export const authService = {
     if (
       rows.length === 0 ||
       rows[0].used_at !== null ||
-      new Date(rows[0].expires_at).getTime() <= Date.now()
+      Number(rows[0].is_expired) !== 0
     ) {
       throw ApiError.badRequest('Invalid or expired password reset token.');
     }
