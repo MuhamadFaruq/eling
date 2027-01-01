@@ -9,6 +9,7 @@ export interface AiTutorContext {
   contextModule?: string;
   unitTitle?: string;
   message: string;
+  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
 }
 
 export interface RagSource {
@@ -466,125 +467,151 @@ export const aiTutorService = {
             .join('\n')}`
         : '';
     const studioInstruction = buildStudioGuidance(ctx.contextModule || 'meet-eling');
+    const historyBlock =
+      Array.isArray(ctx.history) && ctx.history.length > 0
+        ? `\n\nRecent conversation:\n${ctx.history
+            .slice(-6)
+            .map((h) => `${h.role === 'user' ? 'Student' : 'Eling'}: ${h.content.slice(0, 500)}`)
+            .join('\n')}`
+        : '';
     const systemPrompt = `${studioInstruction}
 Tone & Formatting Rules:
 - Be warm, supportive, clear, and user-friendly (avoid robotic jargon).
 - Match the student's language: if the student writes in Indonesian, explain warmly in Indonesian with clear English examples; if in English, reply in friendly, easy-to-follow English.
 - Keep answers concise (3–5 short sentences or 2–3 clear bullet points), include 1 practical example, and end with 1 short encouraging next step.
-Learner Context: ${learningContext}.${ragBlock}`;
+Learner Context: ${learningContext}.${ragBlock}${historyBlock}`;
 
-    // 1. Primary: Google Gemini Interactions API (default model: gemini-4-hydrogen)
+    const extractInteractionsText = (interJson: any): string => {
+      // 1. Standard Gemini Interactions API v1beta schema: steps[].content[].text
+      const steps = Array.isArray(interJson?.steps) ? interJson.steps : [];
+      for (let i = steps.length - 1; i >= 0; i--) {
+        const step = steps[i];
+        if (step?.type === 'thought') continue;
+        if (Array.isArray(step?.content)) {
+          const joined = step.content
+            .map((c: any) => (typeof c?.text === 'string' ? c.text : ''))
+            .join('\n')
+            .trim();
+          if (joined) return joined;
+        }
+        if (typeof step?.text === 'string' && step.text.trim()) return step.text.trim();
+      }
+
+      // 2. Alternate outputs[] schema
+      const outputs = Array.isArray(interJson?.outputs) ? interJson.outputs : [];
+      const textOutputs = outputs.filter((o: any) => o?.type !== 'thought');
+      for (let i = textOutputs.length - 1; i >= 0; i--) {
+        const out = textOutputs[i];
+        if (typeof out?.text === 'string' && out.text.trim()) return out.text.trim();
+        if (Array.isArray(out?.parts)) {
+          const partText = out.parts
+            .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
+            .join(' ')
+            .trim();
+          if (partText) return partText;
+        }
+        if (Array.isArray(out?.content)) {
+          const contentText = out.content
+            .map((c: any) => (typeof c?.text === 'string' ? c.text : ''))
+            .join(' ')
+            .trim();
+          if (contentText) return contentText;
+        }
+      }
+      if (typeof interJson?.output?.text === 'string' && interJson.output.text.trim()) {
+        return interJson.output.text.trim();
+      }
+      if (typeof interJson?.text === 'string' && interJson.text.trim()) {
+        return interJson.text.trim();
+      }
+      return '';
+    };
+
+    // 1. Primary: Google Gemini Interactions API (fast flash-lite + configured model)
     const geminiKey = process.env.GEMINI_API_KEY;
     const geminiModel = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
     if (geminiKey) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 15000);
-        const interRes = await fetch(
-          'https://generativelanguage.googleapis.com/v1beta/interactions',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': geminiKey,
-            },
-            signal: controller.signal,
-            body: JSON.stringify({
-              model: geminiModel,
-              input: `${systemPrompt}\n\nStudent message: ${ctx.message}`,
-            }),
-          }
-        );
-        clearTimeout(timer);
-        if (interRes.ok) {
-          const interJson: any = await interRes.json();
-          const outputs = Array.isArray(interJson?.outputs) ? interJson.outputs : [];
-          const textOutputs = outputs.filter((o: any) => o?.type !== 'thought');
-          let candidate = '';
-          for (let i = textOutputs.length - 1; i >= 0; i--) {
-            const out = textOutputs[i];
-            if (typeof out?.text === 'string' && out.text.trim()) {
-              candidate = out.text.trim();
-              break;
+      const candidateModels = Array.from(
+        new Set(['gemini-3.5-flash-lite', geminiModel].filter(Boolean))
+      );
+
+      for (const modelName of candidateModels) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 15000);
+          const interRes = await fetch(
+            'https://generativelanguage.googleapis.com/v1beta/interactions',
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': geminiKey,
+              },
+              signal: controller.signal,
+              body: JSON.stringify({
+                model: modelName,
+                input: `${systemPrompt}\n\nStudent message: ${ctx.message}`,
+              }),
             }
-            if (Array.isArray(out?.parts)) {
-              const partText = out.parts
-                .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
-                .join(' ')
-                .trim();
-              if (partText) {
-                candidate = partText;
-                break;
-              }
-            }
-            if (Array.isArray(out?.content)) {
-              const contentText = out.content
-                .map((c: any) => (typeof c?.text === 'string' ? c.text : ''))
-                .join(' ')
-                .trim();
-              if (contentText) {
-                candidate = contentText;
-                break;
-              }
+          );
+          clearTimeout(timer);
+          if (interRes.ok) {
+            const interJson: any = await interRes.json();
+            const candidate = extractInteractionsText(interJson);
+            if (candidate.length > 5) {
+              return {
+                reply: candidate,
+                provider: 'gemini',
+                quotaRemaining,
+                dailyLimit,
+                sources,
+              };
             }
           }
-          if (!candidate && typeof interJson?.output?.text === 'string') {
-            candidate = interJson.output.text.trim();
-          }
-          if (!candidate && typeof interJson?.text === 'string') {
-            candidate = interJson.text.trim();
-          }
-          if (candidate.length > 5) {
-            return {
-              reply: candidate,
-              provider: 'gemini',
-              quotaRemaining,
-              dailyLimit,
-              sources,
-            };
-          }
+        } catch {
+          // Try next candidate model
         }
-      } catch {
-        // Fall through to Gemini generateContent fallback
       }
 
-      // Secondary Gemini fallback: standard generateContent endpoint
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 6000);
-        const llmRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
-            geminiKey
-          )}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              contents: [
-                {
-                  parts: [{ text: `${systemPrompt}\n\nStudent message: ${ctx.message}` }],
-                },
-              ],
-            }),
+      // Secondary Gemini fallback: standard generateContent endpoint (only for standard AIza keys)
+      if (!geminiKey.startsWith('AQ.')) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 6000);
+          const llmRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
+              geminiKey
+            )}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: controller.signal,
+              body: JSON.stringify({
+                contents: [
+                  {
+                    parts: [{ text: `${systemPrompt}\n\nStudent message: ${ctx.message}` }],
+                  },
+                ],
+              }),
+            }
+          );
+          clearTimeout(timer);
+          if (llmRes.ok) {
+            const llmJson: any = await llmRes.json();
+            const candidate = llmJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (typeof candidate === 'string' && candidate.trim().length > 5) {
+              return {
+                reply: candidate.trim(),
+                provider: 'gemini',
+                quotaRemaining,
+                dailyLimit,
+                sources,
+              };
+            }
           }
-        );
-        clearTimeout(timer);
-        if (llmRes.ok) {
-          const llmJson: any = await llmRes.json();
-          const candidate = llmJson?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (typeof candidate === 'string' && candidate.trim().length > 5) {
-            return {
-              reply: candidate.trim(),
-              provider: 'gemini',
-              quotaRemaining,
-              dailyLimit,
-              sources,
-            };
-          }
+        } catch {
+          // Fall through to OpenAI or pedagogical fallback
         }
-      } catch {
-        // Fall through to OpenAI or pedagogical fallback
       }
     }
 

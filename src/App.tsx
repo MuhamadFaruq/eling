@@ -1,4 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ElingAssistant } from './components/eling/ElingAssistant';
+import './components/eling/eling.css';
+import type { ElingSendHandler } from './components/eling/types';
+import { getAuthHeaders } from './lib/apiClient';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { FloatingBottomNav } from './components/FloatingBottomNav';
@@ -952,32 +956,73 @@ function AppShell() {
     }
   };
 
-  if (appScreen === 'public') {
-    return (
-      <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC]" />}>
-        <PublicLandingPage
-          onOpenLogin={() => setAppScreen('login')}
-        />
-      </Suspense>
-    );
-  }
+  const isAssessmentActive =
+    appScreen === 'portal' && currentRole === 'student' && activeNav === 'assessment';
 
-  if (appScreen === 'login' || !currentUser) {
-    return (
-      <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC]" />}>
-        <LoginPage
-          onLoginSuccess={(u) => {
-            handleLoginSuccess(u);
-            setAppScreen('portal');
-          }}
-          onBackToPublic={() => setAppScreen('public')}
-        />
-      </Suspense>
-    );
-  }
+  const elingContext = useMemo(
+    () => ({
+      page:
+        appScreen === 'public'
+          ? '/'
+          : appScreen === 'login'
+            ? '/login'
+            : `/${currentRole}/${activeNav}`,
+      role: appScreen === 'portal' ? currentRole : 'public',
+      assessment: isAssessmentActive,
+    }),
+    [appScreen, currentRole, activeNav, isAssessmentActive]
+  );
 
-  return (
-    <div className="h-screen overflow-hidden bg-slate-50 flex flex-col font-sans text-slate-800 antialiased">
+  const elingEnabled = (import.meta as any)?.env?.VITE_ELING_ENABLED !== 'false';
+
+  const handleElingSendMessage = useCallback<ElingSendHandler>(async (request, callbacks) => {
+    const response = await fetch('/api/eling/chat', {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(request),
+    });
+    if (!response.ok) {
+      throw new Error(`Eling chat endpoint ${response.status}`);
+    }
+    const data = (await response.json()) as Record<string, unknown>;
+    const text = String(data.reply ?? data.text ?? data.message ?? '');
+    if (!text) throw new Error('Eling chat endpoint returned no reply');
+    callbacks.onToken?.(text);
+    const rawMood = data.mood;
+    const mood =
+      rawMood === 'talk' || rawMood === 'happy' || rawMood === 'confused' || rawMood === 'sleep'
+        ? rawMood
+        : 'talk';
+    return { text, mood };
+  }, []);
+
+  const renderScreen = () => {
+    if (appScreen === 'public') {
+      return (
+        <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC]" />}>
+          <PublicLandingPage
+            onOpenLogin={() => setAppScreen('login')}
+          />
+        </Suspense>
+      );
+    }
+
+    if (appScreen === 'login' || !currentUser) {
+      return (
+        <Suspense fallback={<div className="min-h-screen bg-[#F8FAFC]" />}>
+          <LoginPage
+            onLoginSuccess={(u) => {
+              handleLoginSuccess(u);
+              setAppScreen('portal');
+            }}
+            onBackToPublic={() => setAppScreen('public')}
+          />
+        </Suspense>
+      );
+    }
+
+    return (
+      <div className="h-screen overflow-hidden bg-slate-50 flex flex-col font-sans text-slate-800 antialiased">
       {/* Top Main Navbar */}
       <Header
         currentRole={currentRole}
@@ -1175,6 +1220,22 @@ function AppShell() {
         onConfirm={handleLogout}
       />
     </div>
+    );
+  };
+
+  return (
+    <>
+      {renderScreen()}
+      <ElingAssistant
+        key={currentUser ? `eling-user-${currentUser.id}` : 'eling-guest'}
+        enabled={elingEnabled}
+        locale="en"
+        assetBasePath="/eling"
+        assessment={isAssessmentActive}
+        context={elingContext}
+        onSendMessage={handleElingSendMessage}
+      />
+    </>
   );
 }
 

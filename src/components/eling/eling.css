@@ -1,0 +1,777 @@
+/*
+ * Eling melayang — CSS animasi maskot berlayer.
+ * Semua kelas berawalan "eling-" agar tidak bentrok dengan CSS proyek.
+ * Import sekali di root layout (App Router) atau _app (Pages Router):
+ *   import "@/components/eling/eling.css";
+ * Atur z-index bila perlu lewat variabel --eling-z-* di :root Anda.
+ */
+:root {
+  --eling-navy: #0b1e4b;
+  --eling-navy-2: #122a63;
+  --eling-muted: #5b6b85;
+  --eling-line: #dde7f0;
+  --eling-yellow: #ffc800;
+  --eling-teal: #0aa6a6;
+  --eling-teal-dark: #077d7d;
+  --eling-shadow-lg: 0 24px 60px rgba(11, 30, 75, 0.22);
+  --eling-z: 1200;        /* maskot di pojok/tengah */
+  --eling-z-chat: 1300;   /* panel AI room */
+  --eling-z-perch: 1400;  /* maskot saat bertengger di atas panel */
+  --eling-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* ---------- wadah melayang ---------- */
+.eling-wrap {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: var(--eling-z);
+  width: 118px;
+  height: 168px;
+  pointer-events: none;
+  transform: translate(calc(100vw - 152px), calc(100dvh - 212px));
+  transition:
+    transform 1.05s cubic-bezier(0.45, 0.05, 0.25, 1),
+    width 0.95s cubic-bezier(0.45, 0.05, 0.25, 1),
+    height 0.95s cubic-bezier(0.45, 0.05, 0.25, 1);
+  will-change: transform;
+  --eling-eye-x: 0px;
+  --eling-eye-y: 0px;
+  --eling-lean: 4deg;
+  --eling-watch-rot: -6deg;
+  --eling-watch-rot-2: 4deg;
+  font-family: inherit;
+}
+.eling-wrap.eling-face-left { --eling-lean: -4deg; }
+.eling-wrap.eling-no-anim { transition: none; }
+.eling-wrap.eling-chat-open { z-index: var(--eling-z-perch); }
+
+.eling-btn {
+  pointer-events: auto;
+  background: none;
+  border: 0;
+  width: 118px;
+  height: 128px;
+  display: block;
+  position: relative;
+  padding: 0;
+  cursor: pointer;
+  transition: width 0.95s cubic-bezier(0.45, 0.05, 0.25, 1),
+    height 0.95s cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+.eling-btn:focus-visible,
+.eling-ask-pill:focus-visible,
+.eling-peek:focus-visible,
+.eling-menu-btn:focus-visible {
+  outline: 3px solid var(--eling-yellow);
+  outline-offset: 3px;
+  border-radius: 16px;
+}
+
+.eling-body {
+  display: block;
+  position: relative;
+  width: 92px;
+  height: 127px;
+  margin: 0 auto;
+  perspective: 620px;
+  transform-origin: 50% 88%;
+  animation: eling-bob 2.6s ease-in-out infinite;
+  transition: width 0.95s cubic-bezier(0.45, 0.05, 0.25, 1),
+    height 0.95s cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+@keyframes eling-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+.eling-stack {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.36s cubic-bezier(0.34, 1.3, 0.5, 1);
+  transform-origin: 50% 55%;
+  filter: drop-shadow(0 12px 16px rgba(11, 30, 75, 0.28));
+}
+.eling-wrap.eling-face-left .eling-stack { transform: rotateY(180deg); }
+.eling-wrap.eling-perched .eling-stack {
+  filter: drop-shadow(0 16px 20px rgba(11, 30, 75, 0.34));
+}
+
+/* putaran hadap di puncak penerbangan: lompat kecil + kedip,
+   bukan kartu dibalik sesudah mendarat */
+.eling-wrap.eling-anticipating .eling-body { animation: eling-anticipate 0.24s ease-in-out 1; }
+@keyframes eling-anticipate {
+  0% { transform: translateY(0) scale(1, 1); }
+  55% { transform: translateY(5px) scale(1.05, 0.91); }
+  100% { transform: translateY(-3px) scale(0.98, 1.03); }
+}
+.eling-wrap.eling-flipping .eling-body { animation: eling-flip-hop 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) 1; }
+@keyframes eling-flip-hop {
+  0% { transform: translateY(0) scale(1, 1); }
+  45% { transform: translateY(-17px) scale(0.95, 1.06); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+.eling-wrap.eling-flipping .eling-eye-l,
+.eling-wrap.eling-flipping .eling-eye-r {
+  animation: none;
+  transform: translate(var(--eling-eye-x), var(--eling-eye-y)) scaleY(0.08);
+}
+
+/* ---------- layer bagian tubuh (pivot di sendi) ---------- */
+.eling-part-wrap,
+.eling-part {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.eling-part-wrap { transition: transform 0.42s ease; }
+.eling-arm-r-wrap { transform-origin: 64.7% 36.6%; }
+.eling-hand-r-wrap { transform-origin: 80.3% 33.5%; }
+.eling-arm-l-wrap { transform-origin: 14.8% 44.4%; }
+.eling-hand-l-wrap { transform-origin: 15.6% 61.4%; }
+.eling-leg-r-wrap { transform-origin: 33.7% 65.9%; }
+.eling-shoe-r-wrap { transform-origin: 58% 79%; }
+.eling-leg-l-wrap { transform-origin: 28.3% 76.4%; }
+.eling-shoe-l-wrap { transform-origin: 22.9% 79%; }
+.eling-eye-l { transform-origin: 20.5% 22.8%; }
+.eling-eye-r { transform-origin: 45.3% 15%; }
+.eling-brow-l { transform-origin: 16% 8%; }
+.eling-brow-r { transform-origin: 45% 4%; }
+.eling-eye-l,
+.eling-eye-r {
+  transform: translate(var(--eling-eye-x), var(--eling-eye-y));
+  transition: transform 0.18s ease;
+  animation: eling-blink 4.8s ease-in-out infinite;
+}
+@keyframes eling-blink {
+  0%, 91%, 100% { transform: translate(var(--eling-eye-x), var(--eling-eye-y)) scaleY(1); }
+  94%, 96% { transform: translate(var(--eling-eye-x), var(--eling-eye-y)) scaleY(0.12); }
+}
+.eling-brow-l,
+.eling-brow-r { transition: transform 0.3s ease; }
+.eling-arm-r-wrap { animation: eling-arm-idle 3.4s ease-in-out infinite alternate; }
+@keyframes eling-arm-idle {
+  from { transform: rotate(-2.5deg); }
+  to { transform: rotate(2.5deg); }
+}
+
+/* ---------- tombol Ask Eling, menu mode, tab sembunyi ---------- */
+.eling-ask-pill {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: -8px auto 0;
+  background: var(--eling-teal-dark);
+  color: #fff;
+  border: 0;
+  font: inherit;
+  font-weight: 800;
+  font-size: 13.5px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  box-shadow: 0 10px 24px rgba(7, 125, 125, 0.4);
+  min-height: 40px;
+  cursor: pointer;
+  transition: opacity 0.3s, transform 0.3s, background 0.2s;
+  white-space: nowrap;
+  width: max-content;
+  max-width: 150px;
+}
+.eling-ask-pill:hover { background: var(--eling-teal); }
+.eling-wrap.eling-chat-open .eling-ask-pill,
+.eling-wrap.eling-idle-big .eling-ask-pill {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px) scale(0.82);
+}
+
+.eling-menu-btn {
+  pointer-events: auto;
+  position: absolute;
+  right: -6px;
+  bottom: 34px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid var(--eling-line);
+  background: #fff;
+  color: var(--eling-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s;
+  box-shadow: 0 6px 16px rgba(11, 30, 75, 0.18);
+}
+.eling-wrap:hover .eling-menu-btn,
+.eling-wrap:focus-within .eling-menu-btn { opacity: 1; }
+@media (hover: none) {
+  .eling-menu-btn { opacity: 0.85; }
+}
+.eling-wrap.eling-chat-open .eling-menu-btn,
+.eling-wrap.eling-idle-big .eling-menu-btn { display: none; }
+.eling-menu {
+  pointer-events: auto;
+  position: absolute;
+  right: 0;
+  bottom: 176px;
+  width: 210px;
+  background: #fff;
+  border: 1px solid var(--eling-line);
+  border-radius: 16px;
+  box-shadow: var(--eling-shadow-lg);
+  padding: 8px;
+  z-index: 5;
+}
+.eling-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--eling-navy);
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.eling-menu button:hover { background: #eef6f6; }
+.eling-menu button[aria-checked="true"] { background: #e3f6f6; color: var(--eling-teal-dark); }
+
+.eling-wrap.eling-hidden-mode {
+  transform: translate(calc(100vw - 56px), calc(100dvh - 130px)) !important;
+}
+.eling-wrap.eling-hidden-mode .eling-btn,
+.eling-wrap.eling-hidden-mode .eling-ask-pill,
+.eling-wrap.eling-hidden-mode .eling-bubble,
+.eling-wrap.eling-hidden-mode .eling-menu-btn,
+.eling-wrap.eling-hidden-mode .eling-menu { display: none; }
+.eling-peek {
+  pointer-events: auto;
+  display: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 50% 0 0 50%;
+  border: 0;
+  background: var(--eling-teal-dark);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: var(--eling-shadow-lg);
+  margin-left: 56px;
+  padding: 4px 8px 4px 2px;
+}
+.eling-peek img { height: 40px; width: auto; display: block; margin: 0 auto; transform: scaleX(-1); }
+.eling-wrap.eling-hidden-mode .eling-peek { display: block; }
+
+/* ---------- pop-up sapaan / tawaran ---------- */
+.eling-bubble {
+  position: absolute;
+  right: -4px;
+  bottom: 180px;
+  width: 278px;
+  max-width: calc(100vw - 36px);
+  background: var(--eling-navy);
+  color: #fff;
+  border-radius: 18px;
+  padding: 16px 18px 14px;
+  box-shadow: var(--eling-shadow-lg);
+  transform-origin: bottom right;
+  animation: eling-bubble-in 0.38s cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+@keyframes eling-bubble-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+.eling-bubble::after {
+  content: "";
+  position: absolute;
+  right: 46px;
+  bottom: -9px;
+  border: 10px solid transparent;
+  border-top-color: var(--eling-navy);
+  border-bottom: 0;
+}
+.eling-bubble p { font-size: 14px; line-height: 1.55; padding-right: 24px; margin: 0; }
+.eling-bubble p b { color: var(--eling-yellow); }
+.eling-bubble-x {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  color: #b9c8e8;
+  font-size: 17px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.eling-bubble-x:hover { color: #fff; background: rgba(255, 255, 255, 0.14); }
+.eling-bubble-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.eling-bubble-actions button {
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 8px 13px;
+  border-radius: 999px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.eling-bubble-actions button.eling-primary {
+  background: var(--eling-yellow);
+  border-color: var(--eling-yellow);
+  color: var(--eling-navy);
+}
+.eling-bubble-actions button:hover { filter: brightness(1.15); }
+
+/* pop-up mode tengah: terpusat di atas maskot, ekor di tengah */
+.eling-bubble.eling-bubble-center {
+  left: 50%;
+  right: auto;
+  width: 300px;
+  transform: translateX(-50%);
+  transform-origin: bottom center;
+  animation: eling-bubble-center-in 0.38s cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+@keyframes eling-bubble-center-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(14px) scale(0.94); }
+  to { opacity: 1; transform: translateX(-50%); }
+}
+.eling-bubble.eling-bubble-center::after { right: auto; left: 50%; margin-left: -10px; }
+
+/* mode idle tengah halaman: membesar ±1,8x desktop (HP ±1,6x di bawah),
+   pop-up di atas kepala dengan jarak, Ask Eling disembunyikan */
+.eling-wrap.eling-idle-big { width: 212px; height: 230px; }
+.eling-wrap.eling-idle-big .eling-btn { width: 212px; height: 230px; }
+.eling-wrap.eling-idle-big .eling-body { width: 166px; height: 229px; }
+.eling-wrap.eling-idle-big .eling-stack {
+  filter: drop-shadow(0 22px 28px rgba(11, 30, 75, 0.32));
+}
+.eling-wrap.eling-idle-big .eling-bubble.eling-bubble-center {
+  width: 340px;
+  bottom: 248px;
+  padding: 18px 20px 16px;
+}
+.eling-wrap.eling-idle-big .eling-bubble.eling-bubble-center p { font-size: 15.5px; }
+.eling-wrap.eling-idle-big .eling-bubble-actions button {
+  padding: 10px 18px;
+  font-size: 13.5px;
+  min-height: 42px;
+}
+
+/* ---------- aksesori pose: titik pikir, kilau, zzz, lengkung lambaian ---------- */
+.eling-zzz,
+.eling-think-dots,
+.eling-sparkles,
+.eling-wave-arcs {
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+  position: absolute;
+}
+.eling-think-dots { top: 2px; right: 0; display: flex; gap: 3px; align-items: flex-end; }
+.eling-wrap.eling-face-left .eling-think-dots { right: auto; left: 0; }
+.eling-think-dots i {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--eling-teal);
+  animation: eling-dot-pulse 1s ease-in-out infinite;
+}
+.eling-think-dots i:nth-child(2) { width: 9px; height: 9px; animation-delay: 0.18s; }
+.eling-think-dots i:nth-child(3) { width: 11px; height: 11px; animation-delay: 0.36s; }
+@keyframes eling-dot-pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+.eling-zzz { top: -4px; right: 2px; color: var(--eling-muted); font-weight: 800; font-size: 14px; }
+.eling-zzz b { font-size: 19px; }
+.eling-wrap.eling-face-left .eling-zzz { right: auto; left: 2px; }
+@keyframes eling-z-float {
+  0% { opacity: 0; transform: translateY(3px); }
+  40% { opacity: 1; }
+  100% { opacity: 0.2; transform: translateY(-4px); }
+}
+.eling-sparkles { inset: 0; color: var(--eling-yellow); font-size: 19px; text-shadow: 0 2px 6px rgba(11, 30, 75, 0.3); }
+.eling-sparkles i { position: absolute; font-style: normal; animation: eling-sparkle-pop 0.55s ease-in-out infinite alternate; }
+.eling-sparkles i:first-child { top: 8px; left: 2px; }
+.eling-sparkles i:last-child { top: 26px; right: 0; font-size: 15px; animation-delay: 0.25s; }
+.eling-wrap.eling-face-left .eling-sparkles i:first-child { left: auto; right: 2px; }
+.eling-wrap.eling-face-left .eling-sparkles i:last-child { right: auto; left: 0; }
+@keyframes eling-sparkle-pop {
+  from { transform: scale(0.7) rotate(-8deg); opacity: 0.6; }
+  to { transform: scale(1.15) rotate(8deg); opacity: 1; }
+}
+.eling-wave-arcs { top: 14px; right: -4px; width: 30px; height: 42px; transition: opacity 0.25s; }
+.eling-wrap.eling-face-left .eling-wave-arcs { right: auto; left: -4px; transform: scaleX(-1); }
+.eling-wave-arcs i {
+  position: absolute; top: 50%; right: 0;
+  border: 3px solid transparent;
+  border-right-color: var(--eling-teal);
+  border-radius: 50%;
+  transform: translateY(-50%);
+}
+.eling-wave-arcs i:nth-child(1) { width: 14px; height: 22px; }
+.eling-wave-arcs i:nth-child(2) { width: 24px; height: 34px; opacity: 0.65; }
+.eling-wave-arcs i:nth-child(3) { width: 34px; height: 46px; opacity: 0.35; }
+@keyframes eling-arc-pulse { from { scale: 0.86; } to { scale: 1.08; } }
+
+/* ---------- pose tubuh (kelas eling-st-* pada wrap) ---------- */
+.eling-st-wave .eling-body { animation: eling-wave-wiggle 0.5s ease-in-out 6; }
+@keyframes eling-wave-wiggle {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  35% { transform: rotate(var(--eling-lean)) translateY(-7px); }
+  70% { transform: rotate(calc(var(--eling-lean) * -0.7)) translateY(-3px); }
+}
+.eling-st-wave .eling-wave-arcs { opacity: 1; animation: eling-arc-pulse 0.5s ease-in-out infinite alternate; }
+.eling-st-wave .eling-arm-r-wrap { animation: eling-wave-arm 0.48s ease-in-out 7 alternate; }
+@keyframes eling-wave-arm { from { transform: rotate(-21deg); } to { transform: rotate(7deg); } }
+.eling-st-wave .eling-hand-r-wrap { animation: eling-wave-hand 0.48s ease-in-out 7 alternate; }
+@keyframes eling-wave-hand { from { transform: rotate(-27deg); } to { transform: rotate(17deg); } }
+.eling-st-wave .eling-arm-l-wrap { animation: eling-wave-arm-l 0.48s ease-in-out 7 alternate; }
+@keyframes eling-wave-arm-l { from { transform: rotate(5deg); } to { transform: rotate(-5deg); } }
+.eling-st-wave .eling-brow-l,
+.eling-st-wave .eling-brow-r { transform: translateY(-2.5px); }
+
+.eling-st-move .eling-body { animation: eling-move-lean 0.34s ease-in-out infinite alternate; }
+@keyframes eling-move-lean {
+  from { transform: rotate(-6deg) translateY(0); }
+  to { transform: rotate(6deg) translateY(-7px); }
+}
+.eling-st-move .eling-leg-r-wrap { animation: eling-leg-swing 0.34s ease-in-out infinite alternate; }
+.eling-st-move .eling-leg-l-wrap { animation: eling-leg-swing 0.34s ease-in-out infinite alternate-reverse; }
+@keyframes eling-leg-swing { from { transform: rotate(-11deg); } to { transform: rotate(11deg); } }
+.eling-st-move .eling-shoe-r-wrap { animation: eling-shoe-swing 0.34s ease-in-out infinite alternate; }
+.eling-st-move .eling-shoe-l-wrap { animation: eling-shoe-swing 0.34s ease-in-out infinite alternate-reverse; }
+@keyframes eling-shoe-swing { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+.eling-st-move .eling-arm-r-wrap { animation: eling-arm-swing 0.34s ease-in-out infinite alternate; }
+.eling-st-move .eling-arm-l-wrap { animation: eling-arm-swing 0.34s ease-in-out infinite alternate-reverse; }
+@keyframes eling-arm-swing { from { transform: rotate(-13deg); } to { transform: rotate(13deg); } }
+
+.eling-st-watch .eling-body { animation: eling-watch-lean 0.85s ease-in-out infinite alternate; }
+@keyframes eling-watch-lean {
+  from { transform: rotate(var(--eling-watch-rot)) translateY(4px); }
+  to { transform: rotate(var(--eling-watch-rot-2)) translateY(1px); }
+}
+.eling-st-watch .eling-arm-r-wrap { animation: none; transform: rotate(12deg); }
+.eling-st-watch .eling-hand-r-wrap { transform: rotate(9deg); }
+.eling-st-watch .eling-brow-l,
+.eling-st-watch .eling-brow-r { transform: translateY(-1.8px); }
+
+.eling-st-think { --eling-eye-x: -2.6px; --eling-eye-y: -3.2px; }
+.eling-st-think .eling-body { animation: none; transform: rotate(calc(var(--eling-lean) * 1.8)) translateY(1px); }
+.eling-st-think .eling-think-dots { opacity: 1; }
+.eling-st-think .eling-arm-r-wrap { animation: none; transform: rotate(33deg); }
+.eling-st-think .eling-hand-r-wrap { transform: rotate(-19deg); }
+.eling-st-think .eling-brow-l { transform: translateY(1.6px) rotate(5deg); }
+.eling-st-think .eling-brow-r { transform: translateY(1.6px) rotate(-5deg); }
+
+.eling-st-talk .eling-body { animation: eling-talk-bob 0.42s ease-in-out infinite; }
+@keyframes eling-talk-bob {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-8px) rotate(2.5deg); }
+}
+.eling-st-talk .eling-sparkles,
+.eling-st-happy .eling-sparkles { opacity: 1; }
+.eling-st-happy .eling-body { animation: eling-happy-bounce 0.5s ease-in-out 3; }
+@keyframes eling-happy-bounce {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-14px) rotate(-3deg); }
+  70% { transform: translateY(-4px) rotate(3deg); }
+}
+.eling-st-talk .eling-arm-r-wrap,
+.eling-st-happy .eling-arm-r-wrap { animation: eling-arm-cheer 0.42s ease-in-out infinite alternate; }
+.eling-st-talk .eling-arm-l-wrap,
+.eling-st-happy .eling-arm-l-wrap { animation: eling-arm-cheer-l 0.42s ease-in-out infinite alternate; }
+@keyframes eling-arm-cheer { from { transform: rotate(-19deg); } to { transform: rotate(-6deg); } }
+@keyframes eling-arm-cheer-l { from { transform: rotate(6deg); } to { transform: rotate(17deg); } }
+.eling-st-talk .eling-leg-r-wrap,
+.eling-st-happy .eling-leg-r-wrap { animation: eling-leg-kick 0.42s ease-in-out infinite alternate; }
+.eling-st-talk .eling-leg-l-wrap,
+.eling-st-happy .eling-leg-l-wrap { animation: eling-leg-kick 0.42s ease-in-out infinite alternate-reverse; }
+@keyframes eling-leg-kick { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+.eling-st-talk .eling-brow-l, .eling-st-talk .eling-brow-r,
+.eling-st-happy .eling-brow-l, .eling-st-happy .eling-brow-r { transform: translateY(-2.5px); }
+
+.eling-st-land .eling-body { animation: eling-land-squash 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) 1; }
+@keyframes eling-land-squash {
+  0% { transform: translateY(-12px) scale(1, 1); }
+  45% { transform: translateY(3px) scale(1.07, 0.9); }
+  75% { transform: translateY(-4px) scale(0.97, 1.04); }
+  100% { transform: none; }
+}
+
+.eling-st-sleep .eling-body { animation: eling-sleep-bob 3.6s ease-in-out infinite; }
+@keyframes eling-sleep-bob {
+  0%, 100% { transform: translateY(2px) rotate(2deg); }
+  50% { transform: translateY(5px) rotate(4deg); }
+}
+.eling-st-sleep .eling-stack { filter: drop-shadow(0 8px 14px rgba(11, 30, 75, 0.2)) saturate(0.55); }
+.eling-st-sleep .eling-zzz { opacity: 1; animation: eling-z-float 2.2s ease-in-out infinite; }
+.eling-st-sleep .eling-arm-r-wrap { animation: none; transform: rotate(15deg); }
+.eling-st-sleep .eling-arm-l-wrap { transform: rotate(-7deg); }
+.eling-st-sleep .eling-eye-l,
+.eling-st-sleep .eling-eye-r { animation: none; transform: translate(0, 1px) scaleY(0.1); }
+.eling-st-sleep .eling-brow-l,
+.eling-st-sleep .eling-brow-r { transform: translateY(2px); }
+
+.eling-st-confused { --eling-eye-x: 3px; --eling-eye-y: -1.5px; }
+.eling-st-confused .eling-body { animation: eling-tilt-q 0.6s ease-in-out 3; }
+@keyframes eling-tilt-q {
+  0%, 100% { transform: rotate(0); }
+  50% { transform: rotate(calc(var(--eling-lean) * 2.4)) translateY(-2px); }
+}
+.eling-st-confused .eling-arm-r-wrap { animation: none; transform: rotate(-33deg); }
+.eling-st-confused .eling-hand-r-wrap { transform: rotate(-21deg); }
+.eling-st-confused .eling-brow-l { transform: translateY(-2.5px) rotate(-6deg); }
+.eling-st-confused .eling-brow-r { transform: translateY(1.5px) rotate(6deg); }
+
+/* pojok bawah hidup terbatas: hover menoleh + lambaian kecil (desktop) */
+.eling-st-hover .eling-body { animation: eling-hover-lean 0.7s ease-in-out infinite alternate; }
+@keyframes eling-hover-lean {
+  from { transform: rotate(var(--eling-lean)) translateY(-2px); }
+  to { transform: rotate(calc(var(--eling-lean) * 0.4)) translateY(-7px); }
+}
+.eling-st-hover .eling-arm-r-wrap { animation: eling-hover-wave 0.46s ease-in-out infinite alternate; }
+@keyframes eling-hover-wave { from { transform: rotate(-13deg); } to { transform: rotate(2deg); } }
+.eling-st-hover .eling-hand-r-wrap { animation: eling-hover-hand 0.46s ease-in-out infinite alternate; }
+@keyframes eling-hover-hand { from { transform: rotate(-15deg); } to { transform: rotate(9deg); } }
+.eling-st-hover .eling-brow-l,
+.eling-st-hover .eling-brow-r { transform: translateY(-2.2px); }
+
+/* variasi idle tiap 8-14 detik: melirik, mengetuk kaki, meregang */
+.eling-st-look .eling-body { animation: eling-look-tilt 1.1s ease-in-out 2 alternate; }
+@keyframes eling-look-tilt {
+  from { transform: rotate(calc(var(--eling-lean) * -0.8)) translateY(0); }
+  to { transform: rotate(var(--eling-lean)) translateY(-3px); }
+}
+.eling-st-look .eling-brow-l,
+.eling-st-look .eling-brow-r { transform: translateY(-2px); }
+.eling-st-tap .eling-leg-r-wrap { animation: eling-foot-tap 0.3s ease-in-out 6 alternate; }
+@keyframes eling-foot-tap { from { transform: rotate(0); } to { transform: rotate(-9deg); } }
+.eling-st-tap .eling-shoe-r-wrap { animation: eling-shoe-tap 0.3s ease-in-out 6 alternate; }
+@keyframes eling-shoe-tap { from { transform: rotate(0); } to { transform: rotate(13deg); } }
+.eling-st-stretch .eling-body { animation: eling-stretch-body 1.15s ease-in-out 1; }
+@keyframes eling-stretch-body {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  45% { transform: translateY(-9px) scale(0.97, 1.05) rotate(calc(var(--eling-lean) * 0.7)); }
+}
+.eling-st-stretch .eling-arm-r-wrap { animation: none; transform: rotate(-31deg); }
+.eling-st-stretch .eling-arm-l-wrap { transform: rotate(25deg); }
+.eling-st-stretch .eling-eye-l,
+.eling-st-stretch .eling-eye-r { animation: none; transform: translate(0, 1px) scaleY(0.18); }
+.eling-st-stretch .eling-brow-l,
+.eling-st-stretch .eling-brow-r { transform: translateY(-3px); }
+
+/* reaksi kecil saat user menghapus ketikan */
+.eling-st-delete .eling-body { animation: eling-delete-shake 0.32s ease-in-out 2; }
+@keyframes eling-delete-shake {
+  0%, 100% { transform: rotate(0) translateY(2px); }
+  50% { transform: rotate(calc(var(--eling-lean) * -1.4)) translateY(3px); }
+}
+.eling-st-delete .eling-brow-l { transform: translateY(-2.4px) rotate(-5deg); }
+.eling-st-delete .eling-brow-r { transform: translateY(0.5px); }
+
+/* ---------- panel AI room chat ---------- */
+.eling-chat {
+  position: fixed;
+  right: 18px;
+  bottom: calc(18px + var(--eling-safe-bottom));
+  z-index: var(--eling-z-chat);
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  height: min(540px, calc(100dvh - 196px));
+  min-height: 340px;
+  background: #fff;
+  border-radius: 22px;
+  box-shadow: var(--eling-shadow-lg);
+  border: 1px solid var(--eling-line);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform-origin: bottom right;
+  animation: eling-chat-in 0.38s cubic-bezier(0.3, 1.25, 0.5, 1);
+  font-family: inherit;
+}
+@keyframes eling-chat-in {
+  from { opacity: 0; transform: translateY(28px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+/* ruang kiri 114px: maskot bertengger berhenti sebelum judul/status */
+.eling-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 16px 18px 15px 114px;
+  background: linear-gradient(135deg, var(--eling-navy), var(--eling-navy-2));
+  color: #fff;
+  min-height: 72px;
+}
+.eling-chat-head b { font-size: 15.5px; display: block; line-height: 1.25; }
+.eling-chat-head span {
+  font-size: 12px;
+  color: #b9c8e8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.eling-chat-head span::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  flex: none;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25);
+}
+.eling-chat-close {
+  margin-left: auto;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.13);
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+  flex: none;
+}
+.eling-chat-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #f6fafc;
+}
+.eling-msg {
+  max-width: 86%;
+  padding: 11px 14px;
+  border-radius: 16px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.eling-msg-bot {
+  background: #fff;
+  border: 1px solid var(--eling-line);
+  border-bottom-left-radius: 5px;
+  align-self: flex-start;
+}
+.eling-msg-me {
+  background: var(--eling-teal-dark);
+  color: #fff;
+  border-bottom-right-radius: 5px;
+  align-self: flex-end;
+}
+.eling-msg-typing { color: var(--eling-muted); font-style: italic; }
+.eling-chat-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 14px 4px;
+  background: #f6fafc;
+}
+.eling-chat-chips button {
+  border: 1.5px solid #bfe3e3;
+  background: #fff;
+  color: var(--eling-teal-dark);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 8px 13px;
+  border-radius: 999px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.eling-chat-chips button:hover { background: #e6f7f7; }
+.eling-chat-form {
+  display: flex;
+  gap: 9px;
+  padding: 12px 14px calc(12px + var(--eling-safe-bottom));
+  border-top: 1px solid var(--eling-line);
+  background: #fff;
+}
+.eling-chat-form input {
+  flex: 1;
+  border: 1.5px solid var(--eling-line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font: inherit;
+  font-size: 14px;
+  min-height: 46px;
+  min-width: 0;
+}
+.eling-chat-form button {
+  width: 48px;
+  height: 46px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--eling-teal-dark);
+  color: #fff;
+  font-size: 18px;
+  flex: none;
+  cursor: pointer;
+}
+.eling-chat-form button:disabled { opacity: 0.45; cursor: default; }
+
+/* ---------- HP ---------- */
+@media (max-width: 560px) {
+  .eling-wrap { width: 92px; height: 144px; }
+  .eling-btn { width: 92px; height: 104px; }
+  .eling-body { width: 72px; height: 100px; }
+  .eling-bubble {
+    right: -2px;
+    width: 248px;
+    max-width: calc(100vw - 32px);
+    bottom: 154px;
+  }
+  .eling-menu { bottom: 152px; }
+  .eling-ask-pill { margin-left: -13px; font-size: 12.5px; padding: 9px 14px; }
+  .eling-chat {
+    right: 12px;
+    height: min(520px, calc(100dvh - 172px));
+  }
+  .eling-chat-head { padding-left: 92px; }
+  /* idle tengah di HP: ±1,6x ukuran pojok, pop-up tetap di dalam layar */
+  .eling-wrap.eling-idle-big { width: 147px; height: 166px; }
+  .eling-wrap.eling-idle-big .eling-btn { width: 147px; height: 166px; }
+  .eling-wrap.eling-idle-big .eling-body { width: 115px; height: 160px; }
+  .eling-wrap.eling-idle-big .eling-bubble.eling-bubble-center {
+    width: min(320px, calc(100vw - 32px));
+    bottom: 182px;
+    padding: 16px 18px 14px;
+  }
+  .eling-wrap.eling-idle-big .eling-bubble.eling-bubble-center p { font-size: 14.5px; }
+}
+
+/* ---------- hormat preferensi kurangi gerakan ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .eling-body,
+  .eling-zzz,
+  .eling-sparkles i,
+  .eling-think-dots i,
+  .eling-wave-arcs,
+  .eling-eye-l,
+  .eling-eye-r,
+  .eling-arm-r-wrap,
+  .eling-part-wrap {
+    animation: none !important;
+  }
+  .eling-stack,
+  .eling-part-wrap,
+  .eling-wrap,
+  .eling-btn,
+  .eling-body {
+    transition: none;
+  }
+  .eling-bubble,
+  .eling-chat { animation: none; }
+}

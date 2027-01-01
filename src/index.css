@@ -1,6 +1,10 @@
 @import "tailwindcss";
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   }
@@ -238,8 +242,8 @@
   animation: partnerMarquee 44s linear infinite;
 }
 
-#partners:hover .animate-partner-marquee,
-#media-coverage:hover .animate-media-marquee {
+.animate-partner-marquee:has(> :hover),
+.animate-media-marquee:has(> :hover) {
   animation-play-state: paused;
 }
 
@@ -262,5 +266,11 @@
     animation: none !important;
     stroke-dashoffset: 0 !important;
     transform: none !important;
+  }
+
+  .marquee-track-viewport {
+    overflow-x: auto !important;
+    mask-image: none !important;
+    -webkit-mask-image: none !important;
   }
 }

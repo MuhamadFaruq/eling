@@ -11,8 +11,10 @@ import { ApiResponse } from '../utils/ApiResponse.ts';
 import { superadminController } from '../controllers/superadminController.ts';
 import { enforceMaintenanceMode } from '../middlewares/maintenanceMode.ts';
 import { authIpLimiter } from '../middlewares/rateLimiter.ts';
+import { optionalAuth } from '../middlewares/auth.ts';
 import { reportCertificateService } from '../services/reportCertificateService.ts';
 import { auditService } from '../services/auditService.ts';
+import { aiTutorService } from '../services/aiTutorService.ts';
 import { pool } from '../config/db.ts';
 
 const partnershipInquirySchema = z.object({
@@ -333,63 +335,54 @@ function buildPublicFallbackReply(message: string, live: PublicLiveRagData): str
     : 'Thanks for asking! To give you the most helpful answer, could you share a bit about your goal? For example: university study, TOEFL/IELTS prep, workplace English, or a platform for your school or company?';
 }
 
-// Public AI Concierge for Landing Page (Rate-limited, Live DB RAG + Gemini Interactions API + Flash fallback + smart bilingual concierge)
-router.post('/public/ai-chat', authIpLimiter, async (req, res, next) => {
-  try {
-    const parsed = publicAiChatSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({
-        success: false,
-        message: parsed.error.issues[0]?.message || 'Please enter a message.',
-      });
-      return;
-    }
+async function generatePublicMeetElingReply(
+  message: string,
+  history: Array<{ sender: 'visitor' | 'eling'; text: string }>
+): Promise<{ reply: string; provider: 'gemini' | 'concierge-fallback' }> {
+  const liveRag = await retrievePublicLiveRag();
+  let reply = buildPublicFallbackReply(message, liveRag);
+  let provider: 'gemini' | 'concierge-fallback' = 'concierge-fallback';
 
-    const { message, history } = parsed.data;
-    const liveRag = await retrievePublicLiveRag();
-    let reply = buildPublicFallbackReply(message, liveRag);
-    let provider: 'gemini' | 'concierge-fallback' = 'concierge-fallback';
+  const geminiKey = process.env.GEMINI_API_KEY;
+  const geminiModel = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+  if (geminiKey) {
+    const liveProgramsBlock =
+      liveRag.programs.length > 0
+        ? liveRag.programs
+            .map((p) => {
+              const priceInfo =
+                p.discountPrice && p.discountPrice > 0 && p.discountPrice < p.price
+                  ? `Price: ${formatIdr(p.discountPrice)} (promo from ${formatIdr(p.price)}, ${p.billingCycle})`
+                  : p.price > 0
+                    ? `Price: ${formatIdr(p.price)} (${p.billingCycle})`
+                    : 'Price: Custom institutional quote';
+              return `- ${p.code} (${p.name}${p.tag ? ` / ${p.tag}` : ''}): ${p.description || 'Structured English track'}. ${priceInfo}`;
+            })
+            .join('\n')
+        : `- SHINE (General & Academic English)\n- GLORY (Business & Professional English)\n- TRIUMPH (TOEFL/IELTS/TOEIC Prep)\n- EXCLUSIVE (Custom Institutional Programs)`;
 
-    const geminiKey = process.env.GEMINI_API_KEY;
-    const geminiModel = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
-    if (geminiKey) {
-      const liveProgramsBlock =
-        liveRag.programs.length > 0
-          ? liveRag.programs
-              .map((p) => {
-                const priceInfo =
-                  p.discountPrice && p.discountPrice > 0 && p.discountPrice < p.price
-                    ? `Price: ${formatIdr(p.discountPrice)} (promo from ${formatIdr(p.price)}, ${p.billingCycle})`
-                    : p.price > 0
-                      ? `Price: ${formatIdr(p.price)} (${p.billingCycle})`
-                      : 'Price: Custom institutional quote';
-                return `- ${p.code} (${p.name}${p.tag ? ` / ${p.tag}` : ''}): ${p.description || 'Structured English track'}. ${priceInfo}`;
-              })
-              .join('\n')
-          : `- SHINE (General & Academic English)\n- GLORY (Business & Professional English)\n- TRIUMPH (TOEFL/IELTS/TOEIC Prep)\n- EXCLUSIVE (Custom Institutional Programs)`;
+    const liveInstitutionsBlock =
+      liveRag.institutions.length > 0
+        ? liveRag.institutions.map((i) => `${i.name} (${i.type})`).join(', ')
+        : 'Universitas Sugeng Hartono, SMAK Pelita Nusantara Kasih';
 
-      const liveInstitutionsBlock =
-        liveRag.institutions.length > 0
-          ? liveRag.institutions.map((i) => `${i.name} (${i.type})`).join(', ')
-          : 'Universitas Sugeng Hartono, SMAK Pelita Nusantara Kasih';
+    const liveCoursesBlock =
+      liveRag.courses.length > 0
+        ? liveRag.courses
+            .slice(0, 8)
+            .map((c) => `${c.title} [${c.program}]`)
+            .join('; ')
+        : '';
 
-      const liveCoursesBlock =
-        liveRag.courses.length > 0
-          ? liveRag.courses
-              .slice(0, 8)
-              .map((c) => `${c.title} [${c.program}]`)
-              .join('; ')
-          : '';
+    const historyBlock =
+      history.length > 0
+        ? `\nRecent conversation:\n${history
+            .slice(-6)
+            .map((h) => `${h.sender === 'visitor' ? 'Visitor' : 'Eling'}: ${h.text}`)
+            .join('\n')}\n`
+        : '';
 
-      const historyBlock =
-        history.length > 0
-          ? `\nRecent conversation:\n${history
-              .slice(-6)
-              .map((h) => `${h.sender === 'visitor' ? 'Visitor' : 'Eling'}: ${h.text}`)
-              .join('\n')}\n`
-          : '';
-
-      const prompt = `You are Eling, a warm, conversational, and genuinely helpful AI Concierge on the ELINGWAY public landing page.
+    const prompt = `You are Eling, a warm, conversational, and genuinely helpful AI Concierge on the ELINGWAY public landing page.
 
 LIVE DATABASE KNOWLEDGE (Always prioritize these real, up-to-date facts):
 - Partner Institutions: ${liveInstitutionsBlock}
@@ -405,44 +398,195 @@ Rules:
 - Keep it concise (2–4 short sentences or 2–3 brief bullet points using "•"), write in plain text (avoid markdown **asterisks**), and end with 1 helpful follow-up question.${historyBlock}
 Visitor message: ${message}`;
 
-      // Try fast reliable Gemini Interactions models in order (3.5-flash-lite + configured model)
-      const candidateModels = Array.from(
-        new Set(['gemini-3.5-flash-lite', geminiModel].filter(Boolean))
-      );
+    const candidateModels = Array.from(
+      new Set(['gemini-3.5-flash-lite', geminiModel].filter(Boolean))
+    );
 
-      for (const modelName of candidateModels) {
-        if (provider === 'gemini') break;
-        try {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 12000);
-          const interRes = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': geminiKey,
-            },
-            signal: controller.signal,
-            body: JSON.stringify({ model: modelName, input: prompt }),
-          });
-          clearTimeout(timer);
-          if (interRes.ok) {
-            const interJson: any = await interRes.json();
-            const candidate = extractInteractionsText(interJson);
-            if (candidate.length > 5) {
-              reply = candidate;
-              provider = 'gemini';
-              break;
-            }
-          } else {
-            console.warn(`[Public AI] Gemini interactions (${modelName}) HTTP ${interRes.status}`);
+    for (const modelName of candidateModels) {
+      if (provider === 'gemini') break;
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 12000);
+        const interRes = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiKey,
+          },
+          signal: controller.signal,
+          body: JSON.stringify({ model: modelName, input: prompt }),
+        });
+        clearTimeout(timer);
+        if (interRes.ok) {
+          const interJson: any = await interRes.json();
+          const candidate = extractInteractionsText(interJson);
+          if (candidate.length > 5) {
+            reply = candidate;
+            provider = 'gemini';
+            break;
           }
-        } catch (err: any) {
-          console.warn(`[Public AI] Gemini interactions (${modelName}) error:`, err?.name || err?.message);
+        } else {
+          console.warn(`[Public AI] Gemini interactions (${modelName}) HTTP ${interRes.status}`);
         }
+      } catch (err: any) {
+        console.warn(`[Public AI] Gemini interactions (${modelName}) error:`, err?.name || err?.message);
+      }
+    }
+  }
+
+  return { reply, provider };
+}
+
+// Public AI Concierge for Landing Page (Rate-limited, Live DB RAG + Gemini Interactions API + Flash fallback + smart bilingual concierge)
+router.post('/public/ai-chat', authIpLimiter, async (req, res, next) => {
+  try {
+    const parsed = publicAiChatSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        message: parsed.error.issues[0]?.message || 'Please enter a message.',
+      });
+      return;
+    }
+
+    const { message, history } = parsed.data;
+    const { reply, provider } = await generatePublicMeetElingReply(message, history);
+    res.json(ApiResponse.ok({ reply, provider }, 'Public AI concierge reply'));
+  } catch (err) {
+    next(err);
+  }
+});
+
+const elingChatSchema = z.object({
+  message: z.string().trim().min(1, 'Message is required').max(4000, 'Message is too long'),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(4000),
+      })
+    )
+    .max(20)
+    .optional()
+    .default([]),
+  context: z
+    .object({
+      page: z.string().max(200).optional(),
+      program: z.string().max(120).optional(),
+      unit: z.string().max(200).optional(),
+      assessment: z.boolean().optional(),
+    })
+    .passthrough()
+    .optional()
+    .default({}),
+  locale: z.enum(['en', 'id']).optional().default('en'),
+});
+
+// Unified Floating Eling Assistant Chat Endpoint (One Brain: Student aiTutorService + Public Meet Eling Concierge + Server-Side Assessment Guard)
+router.post('/eling/chat', authIpLimiter, optionalAuth, async (req, res, next) => {
+  try {
+    const parsed = elingChatSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'invalid_message',
+        message: parsed.error.issues[0]?.message || 'Invalid message payload.',
+      });
+      return;
+    }
+
+    const { message, history, context } = parsed.data;
+
+    // Server-side Assessment verification from DB (never trust client flag alone)
+    let assessmentVerifiedByServer = false;
+    if (req.user?.role === 'student' && req.user.email) {
+      try {
+        const [activeDrafts]: any = await pool.query(
+          `SELECT id FROM student_exam_drafts
+           WHERE student_email = ?
+             AND status = 'draft'
+             AND started_at IS NOT NULL
+             AND (expires_at IS NULL OR expires_at > NOW())
+           LIMIT 1`,
+          [req.user.email]
+        );
+        assessmentVerifiedByServer = Array.isArray(activeDrafts) && activeDrafts.length > 0;
+      } catch {
+        // Non-blocking fallback if table is unavailable
       }
     }
 
-    res.json(ApiResponse.ok({ reply, provider }, 'Public AI concierge reply'));
+    if (assessmentVerifiedByServer || context.assessment === true) {
+      res.json({
+        reply:
+          'Saya lagi tidur selama Assessment 💤 Selesaikan dulu ujiannya — setelah itu saya bantu bahas hasilnya. Saya tidak membantu menjawab soal ujian.',
+        mood: 'sleep',
+      });
+      return;
+    }
+
+    // Authenticated Student -> reuse existing Meet Eling AI Tutor brain (aiTutorService)
+    if (req.user?.role === 'student' && req.user.email) {
+      const email = req.user.email;
+      const institutionId = Number(req.user.institutionId || 1);
+      const [classRows]: any = await pool
+        .query(
+          `SELECT class_code, program FROM teacher_students
+           WHERE institution_id = ? AND email = ? ORDER BY id ASC LIMIT 1`,
+          [institutionId, email]
+        )
+        .catch(() => [[]]);
+      const [pendingRows]: any = await pool
+        .query(
+          `SELECT task_title FROM student_submissions
+           WHERE institution_id = ? AND student_email = ? AND status = 'Pending'
+           ORDER BY id DESC LIMIT 1`,
+          [institutionId, email]
+        )
+        .catch(() => [[]]);
+
+      const classCode = classRows[0]?.class_code || 'your class';
+      const program = context.program || classRows[0]?.program || 'your program';
+      const pendingTask = pendingRows[0]?.task_title || 'no pending assignment';
+
+      const aiResult = await aiTutorService.generateReply({
+        studentEmail: email,
+        institutionId,
+        program,
+        classCode,
+        pendingTask,
+        contextModule: context.page || 'meet-eling',
+        unitTitle: context.unit,
+        message,
+        history: history.slice(-6),
+      });
+
+      await pool
+        .query(
+          `INSERT INTO student_ai_chats (student_email, institution_id, context_module, user_message, ai_reply)
+           VALUES (?, ?, ?, ?, ?)`,
+          [email, institutionId, context.page || 'meet-eling', message, aiResult.reply]
+        )
+        .catch(() => {});
+
+      res.json({
+        reply: aiResult.reply,
+        mood: 'talk',
+        provider: aiResult.provider,
+      });
+      return;
+    }
+
+    // Public visitor or non-student role -> reuse existing Public Meet Eling Concierge
+    const mappedHistory = history.slice(-8).map((h) => ({
+      sender: (h.role === 'user' ? 'visitor' : 'eling') as 'visitor' | 'eling',
+      text: h.content.slice(0, 600),
+    }));
+    const { reply, provider } = await generatePublicMeetElingReply(message.slice(0, 400), mappedHistory);
+    res.json({
+      reply,
+      mood: 'talk',
+      provider,
+    });
   } catch (err) {
     next(err);
   }
