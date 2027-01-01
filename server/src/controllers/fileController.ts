@@ -13,9 +13,48 @@ import { auditService } from '../services/auditService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const UPLOADS_ROOT = env.UPLOADS_DIR
+const DEFAULT_UPLOADS_ROOT = path.resolve(__dirname, '../../uploads');
+const CONFIGURED_UPLOADS_ROOT = env.UPLOADS_DIR
   ? path.resolve(env.UPLOADS_DIR)
-  : path.resolve(__dirname, '../../uploads');
+  : DEFAULT_UPLOADS_ROOT;
+
+async function resolveWritableCategoryDir(category: string): Promise<string> {
+  const primaryDir = path.join(CONFIGURED_UPLOADS_ROOT, category);
+  try {
+    await fs.promises.mkdir(primaryDir, { recursive: true });
+    await fs.promises.access(primaryDir, fs.constants.W_OK);
+    return primaryDir;
+  } catch (err: any) {
+    if (CONFIGURED_UPLOADS_ROOT !== DEFAULT_UPLOADS_ROOT) {
+      console.warn(
+        `[fileController] Cannot write to '${primaryDir}' (${err?.code || err?.message}). Falling back to '${DEFAULT_UPLOADS_ROOT}'. Set RAILWAY_RUN_UID=0 if using a Railway Volume.`
+      );
+      const fallbackDir = path.join(DEFAULT_UPLOADS_ROOT, category);
+      await fs.promises.mkdir(fallbackDir, { recursive: true });
+      return fallbackDir;
+    }
+    throw err;
+  }
+}
+
+async function resolveExistingFilePath(category: string, storedName: string): Promise<string | null> {
+  const primaryPath = path.join(CONFIGURED_UPLOADS_ROOT, category, storedName);
+  try {
+    await fs.promises.access(primaryPath, fs.constants.R_OK);
+    return primaryPath;
+  } catch {
+    if (CONFIGURED_UPLOADS_ROOT !== DEFAULT_UPLOADS_ROOT) {
+      const fallbackPath = path.join(DEFAULT_UPLOADS_ROOT, category, storedName);
+      try {
+        await fs.promises.access(fallbackPath, fs.constants.R_OK);
+        return fallbackPath;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
 
 const ALLOWED_EXTENSIONS = new Set([
   '.pdf',
@@ -274,8 +313,7 @@ export const fileController = {
 
     const id = crypto.randomUUID();
     const storedName = `${id}${ext}`;
-    const categoryDir = path.join(UPLOADS_ROOT, rawCategory);
-    await fs.promises.mkdir(categoryDir, { recursive: true });
+    const categoryDir = await resolveWritableCategoryDir(rawCategory);
     const tmpPath = path.join(categoryDir, `${storedName}.part`);
     const finalPath = path.join(categoryDir, storedName);
 
@@ -350,11 +388,8 @@ export const fileController = {
   download: asyncHandler(async (req: Request, res: Response) => {
     const record = await findAccessibleFile(req);
 
-    const filePath = path.join(UPLOADS_ROOT, record.category, record.stored_name);
-
-    try {
-      await fs.promises.access(filePath);
-    } catch {
+    const filePath = await resolveExistingFilePath(record.category, record.stored_name);
+    if (!filePath) {
       throw ApiError.notFound('Stored file missing on disk');
     }
 
@@ -405,9 +440,13 @@ export const fileController = {
     }
 
     const mimeType = String(rows[0].mime_type || 'application/octet-stream');
+    const filePath = await resolveExistingFilePath(rows[0].category, rows[0].stored_name);
+    if (!filePath) {
+      throw ApiError.notFound('Stored file missing on disk');
+    }
     // sendFile handles Range requests, which seeking (and Safari) depend on.
     res.sendFile(
-      path.join(UPLOADS_ROOT, rows[0].category, rows[0].stored_name),
+      filePath,
       {
         headers: {
           'Content-Type': mimeType,
