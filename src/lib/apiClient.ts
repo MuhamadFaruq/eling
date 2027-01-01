@@ -102,6 +102,12 @@ export async function uploadBinaryFile(
   file: File,
   category: 'materials' | 'submissions' | 'avatars'
 ): Promise<UploadedFileMeta> {
+  // Check here so an oversized file fails right away instead of after uploading.
+  const isVideo = /\.mp4$/i.test(file.name);
+  const maxMb = category === 'avatars' ? 2 : category === 'submissions' ? 10 : isVideo ? 100 : 25;
+  if (file.size > maxMb * 1024 * 1024) {
+    throw new Error(`File "${file.name}" exceeds the ${maxMb} MB limit.`);
+  }
   const token = typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
   const headers: Record<string, string> = {
     'Content-Type': file.type || 'application/octet-stream',

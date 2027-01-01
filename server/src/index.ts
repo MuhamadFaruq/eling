@@ -49,7 +49,7 @@ if (env.isProduction) {
         ts: tokens.date(req, res, 'iso'),
         reqId: res.getHeader('X-Request-Id'),
         method: tokens.method(req, res),
-        url: tokens.url(req, res),
+        url: tokens.url(req, res)?.replace(/([?&]token=)[^&]+/, '$1***'),
         status: Number(tokens.status(req, res) || 0),
         ms: Number(tokens['response-time'](req, res) || 0),
       })

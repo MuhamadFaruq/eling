@@ -34,6 +34,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { VideoPlayer } from '../../../components/VideoPlayer';
 import {
   GamifiedActivityItem,
   GamifiedQuestionItem,
@@ -1213,7 +1214,7 @@ export const DynamicUnitPlayer: React.FC<DynamicUnitPlayerProps> = ({
                 />
               </div>
             ) : (
-              <video src={blk.mediaUrl} controls className="w-full aspect-video rounded-xl bg-slate-900" />
+              <VideoPlayer src={blk.mediaUrl} controls className="w-full aspect-video rounded-xl bg-slate-900" />
             )}
             {blk.caption && <p className={`text-[11px] ${mutedTextClass}`}>{blk.caption}</p>}
           </div>
@@ -1509,7 +1510,7 @@ export const DynamicUnitPlayer: React.FC<DynamicUnitPlayerProps> = ({
                 />
               </div>
             ) : curVideo.videoUrl ? (
-              <video
+              <VideoPlayer
                 src={curVideo.videoUrl}
                 poster={curVideo.thumbnail}
                 controls
