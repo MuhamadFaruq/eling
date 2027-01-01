@@ -34,6 +34,7 @@ import {
   X,
 } from 'lucide-react';
 import { uploadBinaryFile } from '../../lib/apiClient';
+import { VideoPlayer } from '../VideoPlayer';
 import {
   GamifiedActivityItem,
   GamifiedTemplateKey,
@@ -1983,7 +1984,7 @@ export const LearnSpaceStudio: React.FC<{
                           />
                         </div>
                       ) : curVideo.videoUrl ? (
-                        <video
+                        <VideoPlayer
                           src={curVideo.videoUrl}
                           poster={curVideo.thumbnail}
                           controls
@@ -2688,7 +2689,7 @@ export const LearnSpaceStudio: React.FC<{
                                         />
                                       </div>
                                     ) : blk.mediaUrl ? (
-                                      <video src={blk.mediaUrl} controls className="w-full rounded-lg" />
+                                      <VideoPlayer src={blk.mediaUrl} controls className="w-full aspect-video rounded-lg" />
                                     ) : (
                                       <div className="p-5 rounded-lg bg-slate-900 text-white text-xs text-center">
                                         Isi URL YouTube / MP4 di panel kanan
