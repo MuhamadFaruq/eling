@@ -33,7 +33,6 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { VideoPlayer } from '../VideoPlayer';
 import { uploadBinaryFile } from '../../lib/apiClient';
 import {
   GamifiedActivityItem,
@@ -533,8 +532,10 @@ export const LearnSpaceStudio: React.FC<{
       e.target.value = '';
       if (!file || !draft || !uploadTarget) return;
       try {
-        notify(`Mengunggah "${file.name}"...`);
-        const uploaded = await uploadBinaryFile(file, 'materials');
+        setToast(`Mengunggah "${file.name}"... 0%`);
+        const uploaded = await uploadBinaryFile(file, 'materials', (pct) => {
+          setToast(`Mengunggah "${file.name}"... ${pct}%`);
+        });
         const url = uploaded.downloadUrl;
         if (uploadTarget === 'watch_video') {
           updateDraft((prev) => {
@@ -565,8 +566,8 @@ export const LearnSpaceStudio: React.FC<{
           });
         }
         notify(`File "${file.name}" berhasil dipasang.`);
-      } catch {
-        notify('Gagal mengunggah file media.');
+      } catch (err: any) {
+        notify(err?.message || 'Gagal mengunggah file media.');
       } finally {
         setUploadTarget(null);
       }
@@ -751,16 +752,16 @@ export const LearnSpaceStudio: React.FC<{
           type="file"
           accept={
             uploadTarget === 'watch_video'
-              ? 'video/mp4'
+              ? 'video/*'
               : uploadTarget === 'watch_thumb'
                 ? 'image/*'
                 : selectedBlock?.type === 'image'
                   ? 'image/*'
                   : selectedBlock?.type === 'video'
-                    ? 'video/mp4'
+                    ? 'video/*'
                     : selectedBlock?.type === 'audio'
                       ? 'audio/*'
-                      : 'video/mp4,audio/*,image/*'
+                      : 'video/*,audio/*,image/*'
           }
           className="hidden"
           onChange={handleFileUpload}
@@ -1982,7 +1983,7 @@ export const LearnSpaceStudio: React.FC<{
                           />
                         </div>
                       ) : curVideo.videoUrl ? (
-                        <VideoPlayer
+                        <video
                           src={curVideo.videoUrl}
                           poster={curVideo.thumbnail}
                           controls
@@ -2687,7 +2688,7 @@ export const LearnSpaceStudio: React.FC<{
                                         />
                                       </div>
                                     ) : blk.mediaUrl ? (
-                                      <VideoPlayer src={blk.mediaUrl} controls className="w-full rounded-lg" />
+                                      <video src={blk.mediaUrl} controls className="w-full rounded-lg" />
                                     ) : (
                                       <div className="p-5 rounded-lg bg-slate-900 text-white text-xs text-center">
                                         Isi URL YouTube / MP4 di panel kanan

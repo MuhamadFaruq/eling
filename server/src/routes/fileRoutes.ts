@@ -1,5 +1,5 @@
-import express, { Router } from 'express';
-import { fileController, MAX_VIDEO_BYTES } from '../controllers/fileController.ts';
+import { Router } from 'express';
+import { fileController } from '../controllers/fileController.ts';
 import { optionalAuth, guardRoles } from '../middlewares/auth.ts';
 
 const router = Router();
@@ -8,21 +8,10 @@ const router = Router();
 router.get('/:id/stream', fileController.stream);
 
 router.use(optionalAuth);
-router.use(guardRoles('student', 'tutor', 'admin', 'program_manager', 'superadmin'));
+router.use(guardRoles('student', 'tutor', 'teacher', 'admin', 'program_manager', 'superadmin'));
 
-// Only staff uploading materials may send a video-sized body.
-const parseUpload = express.raw({ type: '*/*', limit: '25mb' });
-const parseMaterialUpload = express.raw({ type: '*/*', limit: MAX_VIDEO_BYTES });
-
-router.post(
-  '/upload',
-  (req, res, next) => {
-    const category = String(req.headers['x-file-category'] || 'materials').toLowerCase();
-    const parse = category === 'materials' && req.user?.role !== 'student' ? parseMaterialUpload : parseUpload;
-    parse(req, res, next);
-  },
-  fileController.upload
-);
+// Streamed directly to disk inside fileController.upload to avoid buffering up to 100 MB in RAM.
+router.post('/upload', fileController.upload);
 
 router.get('/:id/stream-url', fileController.streamUrl);
 

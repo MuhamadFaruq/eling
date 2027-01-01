@@ -50,5 +50,6 @@ export const env = {
   SMTP_PASS: process.env.SMTP_PASS || '',
   SMTP_FROM: process.env.SMTP_FROM || 'Elingway Support <no-reply@elingway.id>',
   APP_PUBLIC_URL: process.env.APP_PUBLIC_URL || 'http://localhost:5173',
+  UPLOADS_DIR: process.env.UPLOADS_DIR || '',
   isProduction,
 };

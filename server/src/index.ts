@@ -38,7 +38,15 @@ app.use(cors({
   origin: !env.isProduction && env.CORS_ORIGIN === '*' ? true : allowedOrigins,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Enforce-RBAC'],
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'X-Requested-With',
+    'X-Enforce-RBAC',
+    'X-File-Name',
+    'X-File-Category',
+  ],
+  exposedHeaders: ['Content-Disposition', 'Content-Range', 'Accept-Ranges', 'Content-Length'],
 }));
 
 // 3. HTTP Request Logging (Structured JSON in production, concise dev line locally)

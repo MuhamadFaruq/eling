@@ -13,7 +13,9 @@ import { auditService } from '../services/auditService.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const UPLOADS_ROOT = path.resolve(__dirname, '../../uploads');
+const UPLOADS_ROOT = env.UPLOADS_DIR
+  ? path.resolve(env.UPLOADS_DIR)
+  : path.resolve(__dirname, '../../uploads');
 
 const ALLOWED_EXTENSIONS = new Set([
   '.pdf',
@@ -110,13 +112,14 @@ async function findAccessibleFile(req: Request) {
   const institutionId = req.user?.institutionId || 1;
   const isSuperadmin = req.user?.role === 'superadmin';
 
-  // Avatars are shared profile photos (any authenticated user may fetch by id).
-  // Other categories stay tenant-scoped; superadmin can read across tenants.
+  // Avatars are shared profile photos; global materials from institution 1 (Superadmin)
+  // are shared across B2B client institutions. Other categories stay strictly tenant-scoped.
   const [rows]: any = await pool.query(
     `SELECT * FROM uploaded_files
      WHERE id = ?
        AND (
          category = 'avatars'
+         OR (category = 'materials' AND institution_id = 1)
          OR institution_id = ?
          OR ? = 1
        )
@@ -154,13 +157,74 @@ function formatSizeLabel(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+const STREAMABLE_MIME_PREFIXES = ['video/', 'audio/', 'image/'];
+
+function isStreamableMime(mimeType: string): boolean {
+  return STREAMABLE_MIME_PREFIXES.some((prefix) => mimeType.startsWith(prefix));
+}
+
+async function streamRequestToFile(
+  req: Request,
+  tmpPath: string,
+  maxBytes: number
+): Promise<{ totalBytes: number; headerBuf: Buffer }> {
+  return new Promise((resolve, reject) => {
+    const ws = fs.createWriteStream(tmpPath);
+    const headerChunks: Buffer[] = [];
+    let headerLen = 0;
+    let totalBytes = 0;
+    let settled = false;
+
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      req.removeAllListeners('data');
+      req.removeAllListeners('end');
+      req.removeAllListeners('aborted');
+      req.removeAllListeners('error');
+      ws.destroy();
+      fs.promises.unlink(tmpPath).catch(() => undefined);
+      reject(err);
+    };
+
+    ws.on('error', (err) => fail(err));
+    req.on('error', (err) => fail(err));
+    req.on('aborted', () => fail(ApiError.badRequest('Upload was aborted before completion.')));
+
+    req.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      totalBytes += chunk.length;
+      if (totalBytes > maxBytes) {
+        req.pause();
+        fail(ApiError.badRequest(`File exceeds the ${maxBytes / (1024 * 1024)} MB limit.`));
+        return;
+      }
+      if (headerLen < 4096) {
+        const needed = Math.min(chunk.length, 4096 - headerLen);
+        headerChunks.push(chunk.subarray(0, needed));
+        headerLen += needed;
+      }
+      if (!ws.write(chunk)) {
+        req.pause();
+        ws.once('drain', () => {
+          if (!settled) req.resume();
+        });
+      }
+    });
+
+    req.on('end', () => {
+      if (settled) return;
+      ws.end(() => {
+        if (settled) return;
+        settled = true;
+        resolve({ totalBytes, headerBuf: Buffer.concat(headerChunks, headerLen) });
+      });
+    });
+  });
+}
+
 export const fileController = {
   upload: asyncHandler(async (req: Request, res: Response) => {
-    const buf = req.body as Buffer;
-    if (!Buffer.isBuffer(buf) || buf.length === 0) {
-      throw ApiError.badRequest('Uploaded file body is empty.');
-    }
-
     const rawCategory = String(req.headers['x-file-category'] || 'materials').toLowerCase();
     if (rawCategory !== 'materials' && rawCategory !== 'submissions' && rawCategory !== 'avatars') {
       throw ApiError.badRequest(`Invalid file category '${rawCategory}'.`);
@@ -202,19 +266,49 @@ export const fileController = {
         : rawCategory === 'avatars'
           ? 2 * 1024 * 1024
           : 10 * 1024 * 1024;
-    if (buf.length > maxBytes) {
-      throw ApiError.badRequest(`File exceeds the ${maxBytes / (1024 * 1024)} MB limit.`);
-    }
 
-    if (!verifyMagicBytes(ext, buf)) {
-      throw ApiError.badRequest('File content does not match its declared extension (invalid signature).');
+    const declaredLength = Number(req.headers['content-length'] || 0);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      throw ApiError.badRequest(`File exceeds the ${maxBytes / (1024 * 1024)} MB limit.`);
     }
 
     const id = crypto.randomUUID();
     const storedName = `${id}${ext}`;
     const categoryDir = path.join(UPLOADS_ROOT, rawCategory);
     await fs.promises.mkdir(categoryDir, { recursive: true });
-    await fs.promises.writeFile(path.join(categoryDir, storedName), buf);
+    const tmpPath = path.join(categoryDir, `${storedName}.part`);
+    const finalPath = path.join(categoryDir, storedName);
+
+    let totalBytes = 0;
+    let headerBuf: Buffer;
+
+    if (Buffer.isBuffer(req.body)) {
+      totalBytes = req.body.length;
+      if (totalBytes === 0) {
+        throw ApiError.badRequest('Uploaded file body is empty.');
+      }
+      if (totalBytes > maxBytes) {
+        throw ApiError.badRequest(`File exceeds the ${maxBytes / (1024 * 1024)} MB limit.`);
+      }
+      headerBuf = req.body.subarray(0, Math.min(req.body.length, 4096));
+      await fs.promises.writeFile(tmpPath, req.body);
+    } else {
+      const streamed = await streamRequestToFile(req, tmpPath, maxBytes);
+      totalBytes = streamed.totalBytes;
+      headerBuf = streamed.headerBuf;
+    }
+
+    if (totalBytes === 0) {
+      await fs.promises.unlink(tmpPath).catch(() => undefined);
+      throw ApiError.badRequest('Uploaded file body is empty.');
+    }
+
+    if (!verifyMagicBytes(ext, headerBuf)) {
+      await fs.promises.unlink(tmpPath).catch(() => undefined);
+      throw ApiError.badRequest('File content does not match its declared extension (invalid signature).');
+    }
+
+    await fs.promises.rename(tmpPath, finalPath);
 
     const mimeType = MIME_MAP[ext] || 'application/octet-stream';
     const institutionId = req.user?.institutionId || 1;
@@ -225,7 +319,7 @@ export const fileController = {
     await pool.query(
       `INSERT INTO uploaded_files (id, stored_name, original_name, category, mime_type, size_bytes, institution_id, uploaded_by, uploaded_by_user_id, uploaded_by_email)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, storedName, safeOriginalName, rawCategory, mimeType, buf.length, institutionId, actor, actorId, actorEmail]
+      [id, storedName, safeOriginalName, rawCategory, mimeType, totalBytes, institutionId, actor, actorId, actorEmail]
     );
 
     await auditService.record({
@@ -234,7 +328,7 @@ export const fileController = {
       userRole: req.user?.role || 'student',
       action: 'CREATE',
       resource: 'FILE_UPLOAD',
-      details: `Uploaded '${safeOriginalName}' (${buf.length} bytes) to ${rawCategory} [id=${id}]`,
+      details: `Uploaded '${safeOriginalName}' (${totalBytes} bytes) to ${rawCategory} [id=${id}]`,
       institutionId,
     });
 
@@ -243,8 +337,8 @@ export const fileController = {
         {
           id,
           originalName: safeOriginalName,
-          sizeBytes: buf.length,
-          sizeLabel: formatSizeLabel(buf.length),
+          sizeBytes: totalBytes,
+          sizeLabel: formatSizeLabel(totalBytes),
           mimeType,
           downloadUrl: `/api/files/${id}/download`,
         },
@@ -279,12 +373,13 @@ export const fileController = {
     });
     stream.pipe(res);
   }),
-  // <video> cannot send an Authorization header, so signed-in users trade theirs
-  // for a short-lived URL that only plays this one file.
+  // <video>/<audio>/<img> cannot send an Authorization header, so signed-in users
+  // trade theirs for a short-lived signed URL scoped to this single file.
   streamUrl: asyncHandler(async (req: Request, res: Response) => {
     const record = await findAccessibleFile(req);
-    if (record.mime_type !== 'video/mp4') {
-      throw ApiError.badRequest('Only video files can be streamed.');
+    const mime = String(record.mime_type || '');
+    if (!isStreamableMime(mime)) {
+      throw ApiError.badRequest('Only video, audio, and image files can be streamed.');
     }
     const token = jwt.sign({ fileId: record.id }, STREAM_SECRET, { expiresIn: '4h' });
     res.json(ApiResponse.ok({ url: `/api/files/${record.id}/stream?token=${token}` }));
@@ -295,24 +390,31 @@ export const fileController = {
     try {
       fileId = (jwt.verify(String(req.query.token || ''), STREAM_SECRET) as { fileId: string }).fileId;
     } catch {
-      throw ApiError.unauthorized('Video link is invalid or has expired.');
+      throw ApiError.unauthorized('Media link is invalid or has expired.');
     }
     if (fileId !== req.params.id) {
-      throw ApiError.forbidden('Video link does not match this file.');
+      throw ApiError.forbidden('Media link does not match this file.');
     }
 
     const [rows]: any = await pool.query(
-      "SELECT category, stored_name FROM uploaded_files WHERE id = ? AND mime_type = 'video/mp4' LIMIT 1",
+      'SELECT category, stored_name, mime_type FROM uploaded_files WHERE id = ? LIMIT 1',
       [fileId]
     );
-    if (rows.length === 0) {
+    if (rows.length === 0 || !isStreamableMime(String(rows[0].mime_type || ''))) {
       throw ApiError.notFound('File not found');
     }
 
+    const mimeType = String(rows[0].mime_type || 'application/octet-stream');
     // sendFile handles Range requests, which seeking (and Safari) depend on.
     res.sendFile(
       path.join(UPLOADS_ROOT, rows[0].category, rows[0].stored_name),
-      { headers: { 'Content-Type': 'video/mp4', 'Cache-Control': 'private, max-age=3600' } },
+      {
+        headers: {
+          'Content-Type': mimeType,
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'private, max-age=3600',
+        },
+      },
       (err) => {
         if (err && !res.headersSent) {
           res.status(404).json({ success: false, message: 'Stored file missing on disk' });
