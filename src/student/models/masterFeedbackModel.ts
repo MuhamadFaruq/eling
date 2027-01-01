@@ -69,7 +69,7 @@ export const defaultRecentFeedback: RecentFeedbackCard[] = [
       'You have a good range of vocabulary. Try to use more precise words in academic contexts.',
     authorName: 'Eling AI',
     authorRole: 'AI Co-Facilitator',
-    authorAvatar: '/image/logo-icon-ai.jpeg',
+    authorAvatar: '/image/brand/mascot-pose-01.webp',
     isAI: true,
   },
   {
@@ -94,7 +94,7 @@ export const defaultRecentFeedback: RecentFeedbackCard[] = [
       'Your fluency has improved. Try to expand your answers with more details and examples.',
     authorName: 'Eling AI',
     authorRole: 'AI Co-Facilitator',
-    authorAvatar: '/image/logo-icon-ai.jpeg',
+    authorAvatar: '/image/brand/mascot-pose-01.webp',
     isAI: true,
   },
 ];

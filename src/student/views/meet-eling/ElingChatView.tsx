@@ -52,7 +52,7 @@ export const ElingChatView: React.FC<ElingChatViewProps> = ({
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-400 to-blue-500 p-0.5 shadow-2xs flex items-center justify-center shrink-0">
             <img
-              src="/image/logo-icon-ai.jpeg"
+              src="/image/brand/mascot-pose-01.webp"
               alt="Eling AI"
               className="w-full h-full object-cover bg-white rounded-[10px]"
             />
@@ -112,7 +112,7 @@ export const ElingChatView: React.FC<ElingChatViewProps> = ({
               {isEling ? (
                 <div className="w-8 h-8 rounded-xl bg-white border border-slate-200 shadow-2xs overflow-hidden shrink-0 mt-0.5">
                   <img
-                    src="/image/logo-icon-ai.jpeg"
+                    src="/image/brand/mascot-pose-01.webp"
                     alt="Eling AI"
                     className="w-full h-full object-cover"
                   />
@@ -270,7 +270,7 @@ export const ElingChatView: React.FC<ElingChatViewProps> = ({
         {isSending && (
           <div className="flex items-start gap-2.5">
             <img
-              src="/image/logo-icon-ai.jpeg"
+              src="/image/brand/mascot-pose-01.webp"
               alt="Eling AI"
               className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
             />

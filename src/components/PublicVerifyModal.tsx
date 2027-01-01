@@ -110,7 +110,7 @@ export const PublicVerifyModal: React.FC<PublicVerifyModalProps> = ({ code, onCl
 
             <div className="flex items-center justify-between gap-3 bg-slate-50 border border-slate-200/80 rounded-xl p-3">
               <img
-                src="/image/logo-1-new.png"
+                src="/image/brand/logo-icon.png"
                 alt="Elingway"
                 className="h-8 w-auto object-contain"
               />

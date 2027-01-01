@@ -177,7 +177,7 @@ export const MyConversationsView: React.FC<MyConversationsViewProps> = ({
                   >
                     <div className="flex items-center gap-2">
                       <img
-                        src="/image/logo-icon-ai.jpeg"
+                        src="/image/brand/mascot-pose-01.webp"
                         alt="Eling AI"
                         className="w-5 h-5 rounded-md object-cover"
                       />
@@ -199,7 +199,7 @@ export const MyConversationsView: React.FC<MyConversationsViewProps> = ({
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-slate-700 space-y-2 max-w-[90%]">
                   <div className="flex items-center gap-2">
                     <img
-                      src="/image/logo-icon-ai.jpeg"
+                      src="/image/brand/mascot-pose-01.webp"
                       alt="Eling AI"
                       className="w-5 h-5 rounded-md object-cover"
                     />

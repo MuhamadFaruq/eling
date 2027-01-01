@@ -103,7 +103,7 @@ export const StudentCredentialsCard: React.FC = () => {
         <div className="flex items-start gap-3">
           <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 shrink-0">
             <img
-              src={report.branding?.elingwayLogoUrl || '/image/logo-1-new.png'}
+              src={report.branding?.elingwayLogoUrl || '/image/brand/logo-icon.png'}
               alt="Elingway"
               className="h-6 w-auto object-contain"
             />

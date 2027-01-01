@@ -170,7 +170,7 @@ export const MeetElingRightSidebar: React.FC<MeetElingRightSidebarProps> = ({
       <div className="bg-gradient-to-br from-amber-50/70 via-sky-50/40 to-blue-50/50 rounded-2xl border border-amber-100 p-4 shadow-2xs space-y-2">
         <div className="flex items-center gap-2">
           <img
-            src="/image/logo-icon-ai.jpeg"
+            src="/image/brand/mascot-pose-01.webp"
             alt="Eling AI"
             className="w-6 h-6 rounded-md object-cover"
           />

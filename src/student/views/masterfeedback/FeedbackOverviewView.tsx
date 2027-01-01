@@ -266,7 +266,7 @@ export const FeedbackOverviewView: React.FC<FeedbackOverviewViewProps> = ({
               {/* Eling AI Comment */}
               <div className="p-3.5 rounded-xl bg-purple-50/50 border border-purple-100/70 flex items-start gap-3">
                 <img
-                  src="/image/logo-icon-ai.jpeg"
+                  src="/image/brand/mascot-pose-01.webp"
                   alt="Eling AI"
                   className="w-8 h-8 rounded-lg object-cover shrink-0 mt-0.5"
                 />
@@ -339,7 +339,7 @@ export const FeedbackOverviewView: React.FC<FeedbackOverviewViewProps> = ({
               <div className="p-3.5 rounded-xl bg-sky-50/60 border border-sky-100/80 space-y-2.5">
                 <div className="flex items-center gap-2">
                   <img
-                    src="/image/logo-icon-ai.jpeg"
+                    src="/image/brand/mascot-pose-01.webp"
                     alt="Eling AI"
                     className="w-5 h-5 rounded-md object-cover"
                   />

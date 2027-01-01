@@ -214,7 +214,7 @@ export const AssessmentRightSidebar: React.FC<AssessmentRightSidebarProps> = ({
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-white shadow-2xs border border-blue-100 overflow-hidden flex items-center justify-center shrink-0">
             <img
-              src="/image/logo-icon-ai.jpeg"
+              src="/image/brand/mascot-pose-01.webp"
               alt="Eling AI"
               className="w-full h-full object-cover"
             />

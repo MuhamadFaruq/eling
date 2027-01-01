@@ -1657,8 +1657,15 @@ export const DynamicUnitPlayer: React.FC<DynamicUnitPlayerProps> = ({
         <>
           {unit.locks.gamifiedLocked ? (
             <div className="bg-white rounded-2xl border border-amber-200 p-6 text-center space-y-3">
-              <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
-                <Lock className="w-5 h-5" />
+              <div className="relative w-16 h-16 mx-auto flex items-center justify-center">
+                <img
+                  src="/image/brand/mascot-pose-01.webp"
+                  alt="Maskot Eling"
+                  className="w-16 h-16 object-contain"
+                />
+                <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-amber-100 text-amber-700 border border-amber-200 flex items-center justify-center">
+                  <Lock className="w-3.5 h-3.5" />
+                </span>
               </div>
               <h3 className="text-sm font-black text-slate-900">Mode Gamified Masih Terkunci</h3>
               <p className="text-xs text-slate-600 max-w-md mx-auto">{unit.locks.gamifiedLockReason}</p>
@@ -1675,8 +1682,12 @@ export const DynamicUnitPlayer: React.FC<DynamicUnitPlayerProps> = ({
               {/* Summary Banner */}
               <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#7c5cd6] text-white flex items-center justify-center">
-                    <Gamepad2 className="w-5 h-5" />
+                  <div className="w-11 h-11 rounded-xl bg-violet-50 border border-violet-100 p-1 flex items-center justify-center shrink-0">
+                    <img
+                      src="/image/brand/mascot-pose-02.webp"
+                      alt="Maskot Eling Gamified"
+                      className="w-full h-full object-contain"
+                    />
                   </div>
                   <div>
                     <h3 className="text-sm font-black text-slate-900">

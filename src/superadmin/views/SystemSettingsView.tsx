@@ -332,7 +332,7 @@ export const SystemSettingsView: React.FC = () => {
           >
             <div className="py-3 px-2.5 rounded-xl bg-slate-50/70 border border-slate-100 flex items-center justify-center gap-2.5">
               <img
-                src="/image/logo-1-new.png"
+                src="/image/brand/logo-icon.png"
                 alt={`${form.platformName || 'Elingway'} Logo`}
                 className="w-11 h-11 object-contain shrink-0"
               />

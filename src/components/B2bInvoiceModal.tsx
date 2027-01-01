@@ -437,7 +437,7 @@ export const B2bInvoiceModal: React.FC<B2bInvoiceModalProps> = ({
   <div class="sheet">
     <div class="letterhead">
       <div class="brand">
-        <img src="${window.location.origin}/image/logo-1-new.png" alt="ELINGWAY" />
+        <img src="${window.location.origin}/image/brand/logo-icon.png" alt="ELINGWAY" />
         <div>
           <p class="brand-name">ELINGWAY</p>
           <p class="brand-sub">AI-Powered Digital English Village · Institutional B2B Consortium</p>
@@ -660,7 +660,7 @@ export const B2bInvoiceModal: React.FC<B2bInvoiceModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b-[3px] border-[#0F172A] relative">
               <div className="flex items-center gap-3">
                 <img
-                  src="/image/logo-1-new.png"
+                  src="/image/brand/logo-icon.png"
                   alt="ELINGWAY"
                   className="h-11 w-auto object-contain"
                 />

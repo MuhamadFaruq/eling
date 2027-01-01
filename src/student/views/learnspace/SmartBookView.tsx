@@ -322,7 +322,7 @@ export const SmartBookView: React.FC = () => {
           <div className="bg-white rounded-2xl border border-slate-100 p-4 shadow-2xs space-y-2.5">
             <div className="flex items-center gap-2">
               <img
-                src="/image/logo-icon-ai.jpeg"
+                src="/image/brand/mascot-pose-01.webp"
                 alt="Meet Eling"
                 className="w-7 h-7 rounded-lg object-cover"
               />
