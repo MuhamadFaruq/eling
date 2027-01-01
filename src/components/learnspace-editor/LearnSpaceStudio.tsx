@@ -34,7 +34,6 @@ import {
   X,
 } from 'lucide-react';
 import { uploadBinaryFile } from '../../lib/apiClient';
-import { VideoPlayer } from '../VideoPlayer';
 import {
   GamifiedActivityItem,
   GamifiedTemplateKey,
@@ -81,6 +80,37 @@ const SMARTBOOK_TABS: Array<{ key: SmartBookTabKey; label: string }> = [
   { key: 'reflection', label: 'Reflection' },
 ];
 
+function isGamifiedActivityIncomplete(a: GamifiedActivityItem): boolean {
+  if (!Array.isArray(a.questions) || a.questions.length === 0) return true;
+  return a.questions.some((q) => {
+    if (!String(q.prompt || '').trim() || !String(q.feedback || '').trim()) return true;
+    const qType = q.questionType || 'multiple_choice';
+    if (qType === 'matching') {
+      return (
+        !Array.isArray(q.pairs) ||
+        q.pairs.filter((p) => String(p?.left || '').trim() && String(p?.right || '').trim()).length < 2
+      );
+    }
+    if (qType === 'word_order') {
+      return String(q.sentence || '').trim().split(/\s+/).filter(Boolean).length < 3;
+    }
+    if (qType === 'fill_blank') {
+      const hasAccepted =
+        Array.isArray(q.acceptedAnswers) &&
+        q.acceptedAnswers.some((ans) => String(ans || '').trim().length > 0);
+      const hasOptionFallback =
+        Array.isArray(q.options) && Boolean(String(q.options[q.answerIndex] || '').trim());
+      return !hasAccepted && !hasOptionFallback;
+    }
+    return (
+      !Array.isArray(q.options) ||
+      q.options.filter((o) => String(o || '').trim()).length < 2 ||
+      q.answerIndex < 0 ||
+      q.answerIndex >= q.options.length
+    );
+  });
+}
+
 function computeLocalChecklist(unit: LearnSpaceUnitRecord): UnitChecklistResult {
   const validObj = (unit.objectives || []).filter((o) => o.trim().length > 3);
   const validVoc = (unit.vocabulary || []).filter((v) => v.word.trim() && v.definition.trim());
@@ -88,16 +118,7 @@ function computeLocalChecklist(unit: LearnSpaceUnitRecord): UnitChecklistResult 
   const mainVid = videos.find((v) => v.isMain) || videos[0];
   const missingTrans = videos.filter((v) => (v.transcript || '').trim().length < 20);
   const acts = unit.gamifiedActivities || [];
-  const brokenActs = acts.filter(
-    (a) =>
-      !a.questions?.length ||
-      a.questions.some(
-        (q) =>
-          !q.prompt.trim() ||
-          q.options.filter((o) => o.trim()).length < 2 ||
-          !q.feedback.trim()
-      )
-  );
+  const brokenActs = acts.filter(isGamifiedActivityIncomplete);
   const chs = unit.smartbookChapters || [];
   const emptyChs = chs.filter(
     (c) => !(c.tabs?.content?.length > 0) || !(c.tabs?.reflection?.length > 0)
@@ -703,6 +724,67 @@ export const LearnSpaceStudio: React.FC<{
       notify(`Aktivitas "${label}" ditambahkan ke urutan #${nextIdx + 1}.`);
     };
 
+    const scrollToElement = (elementId: string) => {
+      window.setTimeout(() => {
+        const el = document.getElementById(elementId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 60);
+    };
+
+    const handleJumpToChecklistItem = (key: string, targetIdx?: number) => {
+      if (!draft) return;
+      setChecklistOpen(false);
+      if (key === 'objectives') {
+        scrollToElement('ls-unit-objectives');
+        return;
+      }
+      if (key === 'vocabulary') {
+        scrollToElement('ls-unit-vocabulary');
+        return;
+      }
+      if (key === 'watch_main') {
+        setModeTab('watch');
+        setSelectedVideoIdx(typeof targetIdx === 'number' ? targetIdx : 0);
+        setWatchSubTab('overview');
+        scrollToElement('ls-mode-workspace');
+        return;
+      }
+      if (key === 'watch_transcript') {
+        const firstMissing = draft.watchVideos.findIndex(
+          (v) => (v.transcript || '').trim().length < 20
+        );
+        setModeTab('watch');
+        setSelectedVideoIdx(
+          typeof targetIdx === 'number' ? targetIdx : firstMissing >= 0 ? firstMissing : 0
+        );
+        setWatchSubTab('transcript');
+        scrollToElement('ls-mode-workspace');
+        return;
+      }
+      if (key === 'gamified_complete') {
+        const firstBroken = draft.gamifiedActivities.findIndex(isGamifiedActivityIncomplete);
+        setModeTab('gamified');
+        setSelectedActIdx(
+          typeof targetIdx === 'number' ? targetIdx : firstBroken >= 0 ? firstBroken : 0
+        );
+        scrollToElement('ls-mode-workspace');
+        return;
+      }
+      if (key === 'smartbook_complete') {
+        const firstEmpty = draft.smartbookChapters.findIndex(
+          (c) => !(c.tabs?.content?.length > 0) || !(c.tabs?.reflection?.length > 0)
+        );
+        const idx = typeof targetIdx === 'number' ? targetIdx : firstEmpty >= 0 ? firstEmpty : 0;
+        const targetCh = draft.smartbookChapters[idx];
+        setModeTab('smartbook');
+        setSelectedChapterIdx(idx);
+        setSmartTab(targetCh && !(targetCh.tabs?.content?.length > 0) ? 'content' : 'reflection');
+        scrollToElement('ls-mode-workspace');
+      }
+    };
+
     // Simulation lock check for Preview Mahasiswa (computed from simProgress)
     const simWatchDone = simProgress.watchCompleted;
     const simGameDone = simProgress.gamifiedCompleted;
@@ -1266,22 +1348,82 @@ export const LearnSpaceStudio: React.FC<{
                   </button>
                 </div>
                 <div className="divide-y divide-slate-100">
-                  {activeChecklist.items.map((item) => (
-                    <div key={item.key} className="py-2 flex items-start gap-2.5 text-xs">
-                      <span
-                        className={`w-5 h-5 rounded-full flex items-center justify-center font-black shrink-0 mt-0.5 ${item.passed
-                          ? 'bg-emerald-100 text-emerald-700'
-                          : 'bg-amber-100 text-amber-800'
+                  {activeChecklist.items.map((item) => {
+                    const missingVideos =
+                      item.key === 'watch_transcript'
+                        ? draft.watchVideos
+                            .map((v, idx) => ({ idx, label: v.title || `Video #${idx + 1}` }))
+                            .filter(({ idx }) => (draft.watchVideos[idx]?.transcript || '').trim().length < 20)
+                        : [];
+                    const brokenActivities =
+                      item.key === 'gamified_complete'
+                        ? draft.gamifiedActivities
+                            .map((a, idx) => ({ idx, label: a.title || `Aktivitas #${idx + 1}` }))
+                            .filter(({ idx }) => isGamifiedActivityIncomplete(draft.gamifiedActivities[idx]))
+                        : [];
+                    const emptyChapters =
+                      item.key === 'smartbook_complete'
+                        ? draft.smartbookChapters
+                            .map((c, idx) => ({ idx, label: `${c.number} ${c.title}`.trim() }))
+                            .filter(({ idx }) => {
+                              const ch = draft.smartbookChapters[idx];
+                              return !(ch?.tabs?.content?.length > 0) || !(ch?.tabs?.reflection?.length > 0);
+                            })
+                        : [];
+                    const subTargets = [...missingVideos, ...brokenActivities, ...emptyChapters];
+
+                    return (
+                      <div key={item.key} className="py-2 space-y-1.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => handleJumpToChecklistItem(item.key)}
+                          className={`w-full text-left flex items-start justify-between gap-2.5 p-1.5 -mx-1.5 rounded-xl transition-colors cursor-pointer ${
+                            item.passed ? 'hover:bg-slate-50' : 'hover:bg-amber-50/80'
                           }`}
-                      >
-                        {item.passed ? '✓' : '!'}
-                      </span>
-                      <div>
-                        <p className="font-bold text-slate-800">{item.label}</p>
-                        <p className="text-[11px] text-slate-500">{item.detail}</p>
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <span
+                              className={`w-5 h-5 rounded-full flex items-center justify-center font-black shrink-0 mt-0.5 ${
+                                item.passed
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {item.passed ? '✓' : '!'}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="font-bold text-slate-800">{item.label}</p>
+                              <p className="text-[11px] text-slate-500">{item.detail}</p>
+                            </div>
+                          </div>
+                          <span
+                            className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
+                              item.passed
+                                ? 'text-slate-500 bg-slate-100'
+                                : 'text-amber-900 bg-amber-100 border border-amber-300'
+                            }`}
+                          >
+                            {item.passed ? 'Lihat →' : 'Perbaiki →'}
+                          </span>
+                        </button>
+
+                        {!item.passed && subTargets.length > 0 && (
+                          <div className="pl-7 flex flex-wrap gap-1.5">
+                            {subTargets.map((t) => (
+                              <button
+                                key={`${item.key}-${t.idx}`}
+                                type="button"
+                                onClick={() => handleJumpToChecklistItem(item.key, t.idx)}
+                                className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold cursor-pointer"
+                              >
+                                Buka: {t.label} →
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
@@ -1343,7 +1485,10 @@ export const LearnSpaceStudio: React.FC<{
 
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5">
                 {/* 1. Shared Learning Objectives */}
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2">
+                <div
+                  id="ls-unit-objectives"
+                  className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2"
+                >
                   <p className="text-xs font-extrabold text-slate-800">
                     Learning Objectives ({draft.objectives.length})
                   </p>
@@ -1414,7 +1559,10 @@ export const LearnSpaceStudio: React.FC<{
                 </div>
 
                 {/* 2. Shared Unit Vocabulary Bank */}
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2">
+                <div
+                  id="ls-unit-vocabulary"
+                  className="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2"
+                >
                   <p className="text-xs font-extrabold text-slate-800">
                     Bank Kosakata Unit ({draft.vocabulary.length})
                   </p>
@@ -1567,7 +1715,7 @@ export const LearnSpaceStudio: React.FC<{
             </div>
 
             {/* 3 Large Color-Coded Mode Switcher Tabs */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <div id="ls-mode-workspace" className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
               <button
                 type="button"
                 onClick={() => setModeTab('watch')}
@@ -1984,7 +2132,7 @@ export const LearnSpaceStudio: React.FC<{
                           />
                         </div>
                       ) : curVideo.videoUrl ? (
-                        <VideoPlayer
+                        <video
                           src={curVideo.videoUrl}
                           poster={curVideo.thumbnail}
                           controls
@@ -2689,7 +2837,7 @@ export const LearnSpaceStudio: React.FC<{
                                         />
                                       </div>
                                     ) : blk.mediaUrl ? (
-                                      <VideoPlayer src={blk.mediaUrl} controls className="w-full aspect-video rounded-lg" />
+                                      <video src={blk.mediaUrl} controls className="w-full rounded-lg" />
                                     ) : (
                                       <div className="p-5 rounded-lg bg-slate-900 text-white text-xs text-center">
                                         Isi URL YouTube / MP4 di panel kanan
