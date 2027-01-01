@@ -240,7 +240,11 @@ export const LearnSpaceStudio: React.FC<{
     const [programFilter, setProgramFilter] = useState<string>('ALL');
     const [courseFilter, setCourseFilter] = useState<string>('ALL');
     const [statusFilter, setStatusFilter] = useState<'ALL' | 'Draft' | 'In Review' | 'Published'>('ALL');
-    const [toast, setToast] = useState<string | null>(null);
+    const [toast, setToast] = useState<{
+      message: string;
+      tone: 'success' | 'error' | 'warning' | 'loading';
+      progress?: number;
+    } | null>(null);
 
     // Active editing unit
     const [draft, setDraft] = useState<LearnSpaceUnitRecord | null>(null);
@@ -301,11 +305,40 @@ export const LearnSpaceStudio: React.FC<{
     const importJsonRef = useRef<HTMLInputElement>(null);
     const [uploadTarget, setUploadTarget] = useState<'watch_video' | 'watch_thumb' | 'block_media' | null>(null);
     const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    const notify = useCallback((msg: string) => {
-      setToast(msg);
-      setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 3400);
-    }, []);
+    const notify = useCallback(
+      (msg: string, explicitTone?: 'success' | 'error' | 'warning' | 'loading', progress?: number) => {
+        if (toastTimerRef.current) {
+          clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = null;
+        }
+        const lower = msg.toLowerCase();
+        const tone: 'success' | 'error' | 'warning' | 'loading' =
+          explicitTone ||
+          (lower.includes('gagal') ||
+          lower.includes('melebihi') ||
+          lower.includes('tidak valid') ||
+          lower.includes('ditolak') ||
+          lower.includes('terputus') ||
+          lower.includes('error')
+            ? 'error'
+            : lower.includes('belum lengkap') || lower.includes('terkunci') || lower.includes('revisi')
+              ? 'warning'
+              : 'success');
+
+        setToast({ message: msg, tone, progress });
+
+        if (tone !== 'loading') {
+          const durationMs = tone === 'error' ? 6000 : tone === 'warning' ? 5000 : 3800;
+          toastTimerRef.current = setTimeout(() => {
+            setToast(null);
+            toastTimerRef.current = null;
+          }, durationMs);
+        }
+      },
+      []
+    );
 
     const loadUnits = useCallback(async () => {
       setLoading(true);
@@ -555,9 +588,9 @@ export const LearnSpaceStudio: React.FC<{
       e.target.value = '';
       if (!file || !draft || !uploadTarget) return;
       try {
-        setToast(`Mengunggah "${file.name}"... 0%`);
+        notify(`Mengunggah "${file.name}"...`, 'loading', 0);
         const uploaded = await uploadBinaryFile(file, 'materials', (pct) => {
-          setToast(`Mengunggah "${file.name}"... ${pct}%`);
+          notify(`Mengunggah "${file.name}"...`, 'loading', pct);
         });
         const url = uploaded.downloadUrl;
         if (uploadTarget === 'watch_video') {
@@ -852,9 +885,79 @@ export const LearnSpaceStudio: React.FC<{
         />
 
         {toast && (
-          <div className="fixed bottom-5 right-5 z-[90] px-4 py-2.5 rounded-xl bg-[#111C4E] text-white text-xs font-bold shadow-lg flex items-center gap-2">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span>{toast}</span>
+          <div
+            role={toast.tone === 'error' ? 'alert' : 'status'}
+            aria-live="polite"
+            className={`fixed top-5 right-5 z-[95] w-[calc(100vw-2rem)] max-w-sm rounded-2xl border shadow-xl p-3.5 transition-all ${
+              toast.tone === 'error'
+                ? 'bg-white border-rose-200 text-slate-900'
+                : toast.tone === 'warning'
+                  ? 'bg-white border-amber-300 text-slate-900'
+                  : toast.tone === 'loading'
+                    ? 'bg-white border-sky-200 text-slate-900'
+                    : 'bg-white border-emerald-200 text-slate-900'
+            }`}
+          >
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                  toast.tone === 'error'
+                    ? 'bg-rose-100 text-rose-600'
+                    : toast.tone === 'warning'
+                      ? 'bg-amber-100 text-amber-700'
+                      : toast.tone === 'loading'
+                        ? 'bg-sky-100 text-sky-600'
+                        : 'bg-emerald-100 text-emerald-600'
+                }`}
+              >
+                {toast.tone === 'error' || toast.tone === 'warning' ? (
+                  <AlertTriangle className="w-4 h-4" />
+                ) : toast.tone === 'loading' ? (
+                  <Upload className="w-4 h-4 animate-pulse" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4" />
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-black text-slate-900">
+                    {toast.tone === 'error'
+                      ? 'Terjadi Kendala'
+                      : toast.tone === 'warning'
+                        ? 'Perhatian'
+                        : toast.tone === 'loading'
+                          ? `Mengunggah File${typeof toast.progress === 'number' ? ` (${toast.progress}%)` : ''}`
+                          : 'Berhasil'}
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="Tutup notifikasi"
+                    onClick={() => {
+                      if (toastTimerRef.current) {
+                        clearTimeout(toastTimerRef.current);
+                        toastTimerRef.current = null;
+                      }
+                      setToast(null);
+                    }}
+                    className="p-1 -mr-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed break-words">{toast.message}</p>
+                {toast.tone === 'loading' && typeof toast.progress === 'number' && (
+                  <div className="pt-1">
+                    <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div
+                        className="h-full bg-[#0da678] transition-all duration-150"
+                        style={{ width: `${Math.max(4, Math.min(100, toast.progress))}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
 
