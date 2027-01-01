@@ -34,7 +34,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
-import { VideoPlayer } from '../../../components/VideoPlayer';
+import { SignedAudio, SignedImage, VideoPlayer } from '../../../components/VideoPlayer';
 import {
   GamifiedActivityItem,
   GamifiedQuestionItem,
@@ -1178,7 +1178,7 @@ export const DynamicUnitPlayer: React.FC<DynamicUnitPlayerProps> = ({
         {blk.type === 'image' && blk.mediaUrl && (
           <figure className="space-y-1.5">
             <div className={`relative group rounded-xl border p-2 text-center ${subSurfaceClass}`}>
-              <img
+              <SignedImage
                 src={blk.mediaUrl}
                 alt={blk.caption || curChapter?.title || 'SmartBook image'}
                 onClick={() => setZoomImage({ url: blk.mediaUrl!, caption: blk.caption })}
@@ -1223,7 +1223,7 @@ export const DynamicUnitPlayer: React.FC<DynamicUnitPlayerProps> = ({
         {blk.type === 'audio' && (blk.mediaUrl || blk.text) && (
           <div className={`p-3.5 rounded-xl border space-y-2 ${subSurfaceClass}`}>
             {blk.mediaUrl ? (
-              <audio src={blk.mediaUrl} controls className="w-full" />
+              <SignedAudio src={blk.mediaUrl} controls className="w-full" />
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-extrabold flex items-center gap-1.5">
@@ -1812,7 +1812,7 @@ export const DynamicUnitPlayer: React.FC<DynamicUnitPlayerProps> = ({
                                 )}
                               </div>
                               {playingAct.audioUrl && (
-                                <audio src={playingAct.audioUrl} controls className="w-full" />
+                                <SignedAudio src={playingAct.audioUrl} controls className="w-full" />
                               )}
                             </div>
                           )}
@@ -2996,7 +2996,7 @@ export const DynamicUnitPlayer: React.FC<DynamicUnitPlayerProps> = ({
               </button>
             </div>
             <div className="max-h-[78vh] overflow-auto flex items-center justify-center bg-slate-950 rounded-xl p-2">
-              <img
+              <SignedImage
                 src={zoomImage.url}
                 alt={zoomImage.caption || 'Zoomed SmartBook illustration'}
                 className="max-w-full max-h-[74vh] object-contain rounded-lg"

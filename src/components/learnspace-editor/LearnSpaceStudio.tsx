@@ -33,6 +33,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { SignedAudio, SignedImage, VideoPlayer } from '../VideoPlayer';
 import { uploadBinaryFile } from '../../lib/apiClient';
 import {
   GamifiedActivityItem,
@@ -2132,7 +2133,7 @@ export const LearnSpaceStudio: React.FC<{
                           />
                         </div>
                       ) : curVideo.videoUrl ? (
-                        <video
+                        <VideoPlayer
                           src={curVideo.videoUrl}
                           poster={curVideo.thumbnail}
                           controls
@@ -2809,7 +2810,7 @@ export const LearnSpaceStudio: React.FC<{
                                 {blk.type === 'image' && (
                                   <div className="space-y-1.5">
                                     {blk.mediaUrl ? (
-                                      <img
+                                      <SignedImage
                                         src={blk.mediaUrl}
                                         alt={blk.caption || 'SmartBook illustration'}
                                         className="w-full max-h-52 object-cover rounded-lg border border-slate-200"
@@ -2837,7 +2838,7 @@ export const LearnSpaceStudio: React.FC<{
                                         />
                                       </div>
                                     ) : blk.mediaUrl ? (
-                                      <video src={blk.mediaUrl} controls className="w-full rounded-lg" />
+                                      <VideoPlayer src={blk.mediaUrl} controls className="w-full rounded-lg" />
                                     ) : (
                                       <div className="p-5 rounded-lg bg-slate-900 text-white text-xs text-center">
                                         Isi URL YouTube / MP4 di panel kanan
@@ -2850,7 +2851,7 @@ export const LearnSpaceStudio: React.FC<{
                                 {blk.type === 'audio' && (
                                   <div className="space-y-1.5">
                                     {blk.mediaUrl ? (
-                                      <audio src={blk.mediaUrl} controls className="w-full" />
+                                      <SignedAudio src={blk.mediaUrl} controls className="w-full" />
                                     ) : (
                                       <div className="p-3 rounded-lg bg-slate-100 text-xs text-slate-600">
                                         Unggah file audio (.mp3/.wav) di panel kanan

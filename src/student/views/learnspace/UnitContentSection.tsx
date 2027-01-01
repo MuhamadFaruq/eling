@@ -14,7 +14,7 @@ import {
   Printer,
   Sparkles,
 } from 'lucide-react';
-import { VideoPlayer } from '../../../components/VideoPlayer';
+import { SignedAudio, VideoPlayer } from '../../../components/VideoPlayer';
 
 export interface StudentUnitContentItem {
   id: string;
@@ -694,7 +694,7 @@ export const UnitContentSection: React.FC<{
                     <span>Audio Narration</span>
                   </div>
                   {isDirectAudioFile(activeItem.audioUrl) ? (
-                    <audio src={activeItem.audioUrl} controls className="w-full" />
+                    <SignedAudio src={activeItem.audioUrl} controls className="w-full" />
                   ) : (
                     <a
                       href={activeItem.audioUrl}
