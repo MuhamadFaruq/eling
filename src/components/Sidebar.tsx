@@ -816,9 +816,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </div>
                 <div className="mt-2 flex justify-center">
                   <img
-                    src="/image/hero-eling-robot-cropped.jpeg"
+                    src="/image/brand/mascot-pose-02.webp"
                     alt="Educator Mascot"
-                    className="w-16 h-16 rounded-xl object-cover drop-shadow-sm border border-teal-200"
+                    className="w-16 h-16 object-contain drop-shadow-sm"
                   />
                 </div>
               </div>

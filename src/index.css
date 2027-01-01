@@ -220,6 +220,29 @@
   background-color: rgba(100, 116, 139, 0.6);
 }
 
+@keyframes partnerMarquee {
+  0% {
+    transform: translateX(0);
+  }
+
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-partner-marquee {
+  animation: partnerMarquee 36s linear infinite;
+}
+
+.animate-media-marquee {
+  animation: partnerMarquee 44s linear infinite;
+}
+
+#partners:hover .animate-partner-marquee,
+#media-coverage:hover .animate-media-marquee {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   .animate-page-enter,
@@ -233,7 +256,9 @@
   .animate-check-circle,
   .animate-check-mark,
   .animate-row-enter,
-  .animate-countdown-bar {
+  .animate-countdown-bar,
+  .animate-partner-marquee,
+  .animate-media-marquee {
     animation: none !important;
     stroke-dashoffset: 0 !important;
     transform: none !important;

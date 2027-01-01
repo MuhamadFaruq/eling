@@ -427,7 +427,7 @@ export const OfficialDocumentPreviewModal: React.FC<OfficialDocumentPreviewModal
                   {/* Subtle Centered Crest Watermark */}
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.035]">
                     <img
-                      src={doc.branding.elingwayLogoUrl || '/image/logo-1-new.png'}
+                      src={doc.branding.elingwayLogoUrl || '/image/brand/logo-icon.png'}
                       alt=""
                       className="w-64 h-64 object-contain grayscale"
                     />
@@ -438,7 +438,7 @@ export const OfficialDocumentPreviewModal: React.FC<OfficialDocumentPreviewModal
                     <div className="flex items-center gap-3">
                       {!elingwayLogoFailed ? (
                         <img
-                          src={doc.branding.elingwayLogoUrl || '/image/logo-1-new.png'}
+                          src={doc.branding.elingwayLogoUrl || '/image/brand/logo-icon.png'}
                           alt="Elingway Logo"
                           onError={() => setElingwayLogoFailed(true)}
                           className="h-11 w-auto object-contain"
@@ -611,7 +611,7 @@ export const OfficialDocumentPreviewModal: React.FC<OfficialDocumentPreviewModal
                   <div className="flex items-center gap-3">
                     {!elingwayLogoFailed ? (
                       <img
-                        src={doc.branding.elingwayLogoUrl || '/image/logo-1-new.png'}
+                        src={doc.branding.elingwayLogoUrl || '/image/brand/logo-icon.png'}
                         alt="Elingway Logo"
                         onError={() => setElingwayLogoFailed(true)}
                         className="h-11 w-auto object-contain"

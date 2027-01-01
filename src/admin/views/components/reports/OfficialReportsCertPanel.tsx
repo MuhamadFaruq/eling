@@ -115,7 +115,7 @@ export const OfficialReportsCertPanel: React.FC<OfficialReportsCertPanelProps> =
   const [branding, setBranding] = useState<OfficialDocPayload['branding']>({
     institutionName: 'Universitas Sugeng Hartono (USH)',
     institutionLogoUrl: '/image/ush-logo.png',
-    elingwayLogoUrl: '/image/logo-1-new.png',
+    elingwayLogoUrl: '/image/brand/logo-icon.png',
     primaryColor: '#1E3A8A',
     directorName: 'Dr. Academic Director',
     directorTitle: 'Head of Language Center',
@@ -1062,7 +1062,7 @@ export const OfficialReportsCertPanel: React.FC<OfficialReportsCertPanelProps> =
               <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-4 flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <img
-                    src={branding.elingwayLogoUrl || '/image/logo-1-new.png'}
+                    src={branding.elingwayLogoUrl || '/image/brand/logo-icon.png'}
                     alt="Elingway Logo"
                     className="h-10 w-auto object-contain"
                   />

@@ -291,7 +291,7 @@ export const Header: React.FC<HeaderProps> = ({
 
           <div className="flex items-center gap-2.5">
             <img
-              src="/image/logo-1-new.png"
+              src="/image/brand/logo-icon.png"
               alt="ELINGWAY Logo"
               className="w-8 h-8 rounded-xl object-contain drop-shadow-2xs"
             />

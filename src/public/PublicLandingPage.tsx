@@ -3,8 +3,8 @@ import {
   ArrowRight,
   BarChart3,
   Briefcase,
-  Building2,
   CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   GraduationCap,
   Landmark,
@@ -16,6 +16,7 @@ import {
   Sparkles,
   Users,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import { PublicVerifyModal } from '../components/PublicVerifyModal';
 
@@ -53,6 +54,77 @@ interface PublicChatMessage {
   sender: 'eling' | 'visitor';
   text: string;
 }
+
+const CORPORATE_SOLUTION_IMAGES = [
+  '/image/superadmin/photo_2023-09-30%2020.03.31.jpg',
+  '/image/superadmin/photo_2023-09-30%2020.03.38.jpg',
+  '/image/superadmin/photo_2023-09-30%2020.03.43.jpg',
+  '/image/superadmin/photo_2023-09-30%2020.03.45.jpg',
+  '/image/superadmin/photo_2023-09-30%2020.03.47.jpg',
+  '/image/superadmin/photo_2023-09-30%2020.03.48.jpg',
+  '/image/superadmin/photo_2023-09-30%2020.03.51.jpg',
+];
+
+const ANALYTICS_SOLUTION_IMAGES = [
+  '/image/superadmin/IMG_0281.jpg',
+  '/image/superadmin/IMG_0303.jpg',
+  '/image/superadmin/IMG_0092.jpg',
+];
+
+const COLLABORATION_PARTNERS = [
+  {
+    name: 'Pascasarjana UNTAG Cirebon',
+    category: 'Postgraduate Program',
+    logo: '/image/partners/untag-cirebon.webp',
+  },
+  {
+    name: 'Fakultas Pertanian Universitas Majalengka (UNMA)',
+    category: 'Faculty Collaboration',
+    logo: '/image/partners/unma.png',
+  },
+  {
+    name: 'UPT Bahasa Universitas Swadaya Gunung Jati (UGJ) Cirebon',
+    category: 'Language Resource Center',
+    logo: '/image/partners/ugj-upt-bahasa.png',
+  },
+  {
+    name: 'Universitas Kuningan (UNIKU)',
+    category: 'Higher Education',
+    logo: '/image/partners/uniku.png',
+  },
+  {
+    name: 'Universitas Islam Bunga Bangsa Cirebon (UIBBC)',
+    category: 'Higher Education',
+    logo: '/image/partners/uibbc.png',
+  },
+  {
+    name: 'Yayasan As-Salaam Cirebon (SD Plus & SMP Plus As-Salaam Cirebon)',
+    category: 'Primary & Secondary Education',
+    logo: '/image/partners/assalaam-cirebon.png',
+  },
+  {
+    name: 'Universitas Muhammadiyah Cirebon (UMC)',
+    category: 'Higher Education',
+    logo: '/image/partners/umc.png',
+  },
+  {
+    name: 'DKUKMPP Kota Cirebon',
+    category: 'Government & UMKM Collaboration',
+    logo: '/image/partners/dkukmpp-cirebon.svg',
+  },
+];
+
+const MEDIA_COVERAGES = [
+  { name: 'Liputan6', image: '/image/media/liputan6.webp' },
+  { name: 'Kabar Cirebon', image: '/image/media/kabar-cirebon-1.webp' },
+  { name: 'Kabar Cirebon', image: '/image/media/kabar-cirebon-2.webp' },
+  { name: 'Radar Cirebon', image: '/image/media/radar-cirebon.webp' },
+  { name: 'Kilas Cirebon', image: '/image/media/kilas-cirebon.webp' },
+  { name: 'About Cirebon', image: '/image/media/about-cirebon.webp' },
+  { name: 'RMOL Jabar', image: '/image/media/rmol-jabar.webp' },
+  { name: 'Citrust.id', image: '/image/media/citrust.webp' },
+  { name: 'Media Cirebon', image: '/image/media/media-cirebon.webp' },
+];
 
 const PROGRAMS = [
   {
@@ -115,6 +187,41 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
   const [isVerifyPromptOpen, setIsVerifyPromptOpen] = useState(false);
   const [verifyCodeInput, setVerifyCodeInput] = useState('');
   const [activeVerifyCode, setActiveVerifyCode] = useState<string | null>(null);
+  const [solutionSlideTick, setSolutionSlideTick] = useState(0);
+  const [previewModal, setPreviewModal] = useState<{
+    title: string;
+    caption: string;
+    images: string[];
+    index: number;
+  } | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setSolutionSlideTick((prev) => prev + 1);
+    }, 3200);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!previewModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPreviewModal(null);
+      } else if (e.key === 'ArrowRight' && previewModal.images.length > 1) {
+        setPreviewModal((prev) =>
+          prev ? { ...prev, index: (prev.index + 1) % prev.images.length } : null
+        );
+      } else if (e.key === 'ArrowLeft' && previewModal.images.length > 1) {
+        setPreviewModal((prev) =>
+          prev
+            ? { ...prev, index: (prev.index - 1 + prev.images.length) % prev.images.length }
+            : null
+        );
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewModal]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -172,10 +279,10 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
     <div className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col">
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-100">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <img
-              src="/image/logo-1-new.png"
+              src="/image/brand/logo-icon.png"
               alt="Elingway"
               className="h-9 w-auto object-contain"
             />
@@ -242,33 +349,33 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
       {/* Unified Hero + Docked 3 Solution Cards Canvas (Mockup Page 1) */}
       <section className="relative overflow-hidden bg-[#EEF6FF]">
         <img
-          src="/image/public-hero-village.webp"
+          src="/image/superadmin/hero_landing.webp"
           alt="Elingway AI-Powered Digital English Village"
           className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none"
         />
-        {/* Gentle left readability fade + bottom seamless white blend */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#F4F9FF]/98 via-[#F4F9FF]/75 via-45% to-transparent pointer-events-none" />
-        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-white via-white/85 to-transparent pointer-events-none" />
+        {/* Soft white-blue left readability gradient + bottom seamless white blend */}
+        <div className="absolute inset-0 bg-gradient-to-r from-white/90 via-[#E8F2FF]/65 via-35% to-transparent pointer-events-none" />
+        <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-white/95 via-white/45 to-transparent pointer-events-none" />
 
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 lg:pt-14 pb-8">
+        <div className="relative max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10 pt-10 lg:pt-14 pb-8">
           {/* Hero Top Row: Left Headline + Center Students Showcase + Right Meet Eling Card */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left Hero Copy (5 cols) */}
-            <div className="lg:col-span-5 space-y-4 pt-2 pb-4">
+            {/* Left Hero Copy (4 cols) */}
+            <div className="lg:col-span-4 space-y-4 pt-2 pb-4">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 border border-blue-200/80 text-blue-700 text-[11px] font-bold shadow-2xs">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>From Indonesia to a Global Learning Community</span>
               </span>
 
-              <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-black text-[#111C4E] tracking-tight leading-[1.1]">
+              <h1 className="text-3xl sm:text-4xl lg:text-[42px] font-black text-[#111C4E] tracking-tight leading-[1.1] drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)]">
                 AI-Powered Digital <br />
                 English Village
               </h1>
 
-              <p className="text-sm sm:text-[15px] font-bold text-slate-800 leading-relaxed max-w-md">
+              <p className="text-sm sm:text-[15px] font-bold text-slate-900 leading-relaxed max-w-md drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)]">
                 Transforming Language Learning Through Technology, Assessment, and Learning Analytics.
               </p>
-              <p className="text-xs sm:text-[13px] text-slate-600 font-medium leading-relaxed max-w-md">
+              <p className="text-xs sm:text-[13px] text-slate-800 font-semibold leading-relaxed max-w-md drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)]">
                 Delivering structured, measurable, and adaptive English learning powered by AI and our Standardized Monitoring Framework (SMF).
               </p>
 
@@ -290,8 +397,8 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               </div>
             </div>
 
-            {/* Center Clear Showcase Window for Students & Campus (3 cols) */}
-            <div className="hidden lg:block lg:col-span-3 min-h-[280px]" />
+            {/* Center Clear Showcase Window for Students & Campus (4 cols) */}
+            <div className="hidden lg:block lg:col-span-4 min-h-[280px]" />
 
             {/* Right Public Meet Eling AI Widget (4 cols) */}
             <div className="lg:col-span-4">
@@ -300,11 +407,11 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                   <div className="flex items-center gap-3">
                     <div className="relative shrink-0">
                       <img
-                        src="/image/meet-eling-robot.png"
+                        src="/image/brand/mascot-pose-01.webp"
                         alt="Meet Eling AI"
-                        className="w-11 h-11 rounded-2xl object-contain bg-sky-50 border border-sky-100 p-1"
+                        className="w-12 h-12 object-contain"
                       />
-                      <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
+                      <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white" />
                     </div>
                     <div>
                       <h2 className="text-sm font-extrabold text-[#111C4E]">Meet Eling</h2>
@@ -389,21 +496,23 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               {
                 title: 'Education & Institutional Solutions',
                 desc: 'English learning, assessment, and monitoring for schools, universities, and educational organizations.',
-                image: '/image/video-campus-life.webp',
+                image: '/image/superadmin/Education_Institutional_Solutions.jpg',
                 icon: <Landmark className="w-4 h-4 text-blue-600" />,
                 bg: 'bg-blue-50',
               },
               {
                 title: 'Corporate Learning Solutions',
                 desc: 'Customized English training and assessment for a more competent global workforce.',
-                image: '/image/superadmin/prog-academic-lecturers.png',
+                image: CORPORATE_SOLUTION_IMAGES[0],
+                images: CORPORATE_SOLUTION_IMAGES,
                 icon: <Users className="w-4 h-4 text-emerald-600" />,
                 bg: 'bg-emerald-50',
               },
               {
                 title: 'Assessment & Learning Analytics',
                 desc: 'Data-driven insights to monitor progress, measure outcomes, and inform decisions.',
-                image: '/image/hero_laptop.webp',
+                image: ANALYTICS_SOLUTION_IMAGES[0],
+                images: ANALYTICS_SOLUTION_IMAGES,
                 icon: <BarChart3 className="w-4 h-4 text-teal-600" />,
                 bg: 'bg-teal-50',
               },
@@ -413,13 +522,45 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                 onClick={onOpenLogin}
                 className="group bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/80 p-3 shadow-[0_10px_30px_-12px_rgba(15,23,42,0.12)] hover:shadow-md hover:border-blue-200 transition-all flex items-stretch gap-3 cursor-pointer"
               >
-                <div className="w-28 sm:w-32 rounded-xl overflow-hidden bg-slate-100 shrink-0">
-                  <img
-                    src={sol.image}
-                    alt={sol.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const solImages = 'images' in sol && sol.images ? sol.images : [sol.image];
+                    const activeIdx =
+                      'images' in sol && sol.images ? solutionSlideTick % sol.images.length : 0;
+                    setPreviewModal({
+                      title: sol.title,
+                      caption: 'Elingway Community & Institutional Workshop',
+                      images: solImages,
+                      index: activeIdx,
+                    });
+                  }}
+                  aria-label={`Preview foto ${sol.title}`}
+                  className="group/img relative w-28 sm:w-32 rounded-xl overflow-hidden bg-slate-100 shrink-0 cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  {'images' in sol && sol.images ? (
+                    sol.images.map((imgSrc, idx) => (
+                      <img
+                        key={imgSrc}
+                        src={imgSrc}
+                        alt={`${sol.title} ${idx + 1}`}
+                        className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ease-in-out group-hover:scale-105 ${
+                          idx === solutionSlideTick % sol.images.length ? 'opacity-100 scale-100' : 'opacity-0 scale-105'
+                        }`}
+                      />
+                    ))
+                  ) : (
+                    <img
+                      src={sol.image}
+                      alt={sol.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                  )}
+                  <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/65 text-white flex items-center justify-center opacity-0 group-hover/img:opacity-100 transition-opacity pointer-events-none">
+                    <ZoomIn className="w-3.5 h-3.5" />
+                  </span>
+                </button>
                 <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
                   <div>
                     <div className="flex items-start gap-2">
@@ -447,40 +588,87 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
       </section>
 
       {/* Trusted Partners Bar (Seamless directly beneath Solution Cards) */}
-      <section id="partners" className="bg-white border-b border-slate-100 py-5">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-5 text-xs font-bold text-slate-600">
-            <span className="text-[11px] font-semibold text-slate-500 leading-tight max-w-[140px]">
-              Trusted by Educational &amp; Professional Institutions
+      <section id="partners" className="bg-white border-b border-slate-100 py-6">
+        <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10 flex flex-wrap md:flex-nowrap items-center gap-6">
+          <span className="text-xs sm:text-[13px] font-semibold text-slate-600 leading-snug max-w-[190px] shrink-0">
+            Trusted by Educational &amp; Professional Institutions
+          </span>
+
+          <div className="flex-1 min-w-0 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_3%,black_97%,transparent)]">
+            <div className="flex w-max items-center gap-8 animate-partner-marquee">
+              {[...COLLABORATION_PARTNERS, ...COLLABORATION_PARTNERS].map((partner, idx) => (
+                <span
+                  key={`${partner.name}-${idx}`}
+                  className="group/partner inline-flex items-center gap-3 text-sm font-bold text-slate-700 hover:text-slate-900 whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <img
+                    src={partner.logo}
+                    alt={partner.name}
+                    className="w-10 h-10 rounded-full object-contain border border-slate-200/80 bg-white p-1 shrink-0 shadow-2xs grayscale opacity-85 group-hover/partner:grayscale-0 group-hover/partner:opacity-100 transition-all duration-300"
+                  />
+                  <span>{partner.name}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Media Coverage ("As Seen On") */}
+      <section id="media-coverage" className="bg-slate-50/70 border-b border-slate-100 py-5">
+        <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10 flex flex-wrap md:flex-nowrap items-center gap-6">
+          <div className="shrink-0 max-w-[190px]">
+            <span className="block text-[10.5px] font-extrabold uppercase tracking-wider text-blue-700">
+              As Seen On
             </span>
-            <span className="inline-flex items-center gap-2 text-slate-800">
-              <img src="/image/superadmin/inst-ush.png" alt="USH" className="w-7 h-7 rounded-full object-contain border border-slate-100" />
-              Universitas Sugeng Hartono
-            </span>
-            <span className="inline-flex items-center gap-2 text-slate-800">
-              <img src="/image/superadmin/inst-smak-pnk.png" alt="SMAK PNK" className="w-7 h-7 rounded-full object-contain border border-slate-100" />
-              SMAK Pelita Nusantara Kasih
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-slate-500 font-semibold">
-              <Building2 className="w-4 h-4" /> Schools • Universities • Companies • Language Centers
+            <span className="text-xs sm:text-[13px] font-semibold text-slate-600 leading-snug">
+              Media Coverage &amp; Press Clippings
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setVerifyCodeInput('');
-              setIsVerifyPromptOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-50 text-emerald-800 text-xs font-bold cursor-pointer shrink-0 transition-colors"
-          >
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>Verify Official Certificate</span>
-          </button>
+
+          <div className="flex-1 min-w-0 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_3%,black_97%,transparent)]">
+            <div className="flex w-max items-center gap-5 animate-media-marquee">
+              {[...MEDIA_COVERAGES, ...MEDIA_COVERAGES].map((media, idx) => {
+                const realIdx = idx % MEDIA_COVERAGES.length;
+                return (
+                  <button
+                    key={`${media.image}-${idx}`}
+                    type="button"
+                    onClick={() =>
+                      setPreviewModal({
+                        title: `As Seen On — ${media.name}`,
+                        caption: 'Elingway Soft Launch & Media Coverage',
+                        images: MEDIA_COVERAGES.map((m) => m.image),
+                        index: realIdx,
+                      })
+                    }
+                    className="group/media inline-flex items-center gap-3 px-3 py-2 rounded-2xl bg-white border border-slate-200/80 hover:border-blue-300 hover:shadow-sm transition-all cursor-pointer shrink-0"
+                  >
+                    <div className="w-14 h-10 rounded-lg overflow-hidden border border-slate-100 bg-slate-50 shrink-0">
+                      <img
+                        src={media.image}
+                        alt={`Liputan ${media.name}`}
+                        className="w-full h-full object-cover object-top group-hover/media:scale-105 transition-transform duration-300"
+                      />
+                    </div>
+                    <div className="text-left pr-1">
+                      <span className="block text-xs font-extrabold text-[#111C4E] whitespace-nowrap">
+                        {media.name}
+                      </span>
+                      <span className="block text-[10px] font-medium text-slate-500 whitespace-nowrap">
+                        Lihat kliping
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </section>
 
       {/* Platform Capability Highlights */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 w-full">
+      <section className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10 pt-10 w-full">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           {[
             { value: '4 Programs', label: 'SHINE, GLORY, TRIUMPH & EXCLUSIVE tracks', accent: 'text-blue-700' },
@@ -504,7 +692,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
       </section>
 
       {/* 4 Canonical Programs */}
-      <section id="programs" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 w-full space-y-6">
+      <section id="programs" className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10 py-12 w-full space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-[11px] font-extrabold uppercase tracking-wider text-blue-600">
@@ -564,7 +752,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
       </section>
 
       {/* How Implementation Works (4 Steps) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 w-full space-y-5">
+      <section className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10 pb-12 w-full space-y-5">
         <div className="max-w-2xl">
           <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700">
             Fast Campus Onboarding
@@ -615,7 +803,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
       </section>
 
       {/* SMF Approach Banner */}
-      <section id="smf" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 w-full">
+      <section id="smf" className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10 pb-12 w-full">
         <div className="rounded-3xl bg-[#111C4E] text-white p-6 sm:p-8 grid grid-cols-1 md:grid-cols-3 gap-5 items-center">
           <div className="md:col-span-1 space-y-2">
             <span className="px-2.5 py-1 rounded-full bg-white/10 text-amber-300 text-[10px] font-extrabold uppercase">
@@ -643,11 +831,11 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
 
       {/* Enterprise Footer */}
       <footer className="mt-auto border-t border-slate-200 bg-white pt-10 pb-6">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-10 space-y-8">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 text-xs">
             <div className="space-y-2.5">
               <div className="flex items-center gap-2">
-                <img src="/image/logo-1-new.png" alt="Elingway" className="h-8 w-auto object-contain" />
+                <img src="/image/brand/logo-icon.png" alt="Elingway" className="h-8 w-auto object-contain" />
                 <span className="text-sm font-black text-[#111C4E]">ELINGWAY</span>
               </div>
               <p className="text-slate-500 leading-relaxed">
@@ -967,6 +1155,87 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Large Image Preview Lightbox */}
+      {previewModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={previewModal.title}
+          onClick={() => setPreviewModal(null)}
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-4xl w-full flex flex-col items-center gap-3"
+          >
+            <div className="w-full flex items-center justify-between text-white px-1">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-sm font-bold">{previewModal.title}</span>
+                  {previewModal.images.length > 1 && (
+                    <span className="px-2 py-0.5 rounded-full bg-white/15 text-[11px] font-semibold">
+                      {previewModal.index + 1} / {previewModal.images.length}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-300">{previewModal.caption}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewModal(null)}
+                aria-label="Tutup preview"
+                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="relative w-full flex items-center justify-center">
+              {previewModal.images.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreviewModal((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            index: (prev.index - 1 + prev.images.length) % prev.images.length,
+                          }
+                        : null
+                    )
+                  }
+                  aria-label="Foto sebelumnya"
+                  className="absolute left-2 sm:left-4 z-10 p-2.5 rounded-full bg-slate-900/70 hover:bg-slate-900 text-white border border-white/15 cursor-pointer transition-colors"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+              )}
+
+              <img
+                src={previewModal.images[previewModal.index]}
+                alt={`${previewModal.title} ${previewModal.index + 1}`}
+                className="max-h-[80vh] max-w-full rounded-2xl object-contain shadow-2xl bg-slate-900/40"
+              />
+
+              {previewModal.images.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPreviewModal((prev) =>
+                      prev ? { ...prev, index: (prev.index + 1) % prev.images.length } : null
+                    )
+                  }
+                  aria-label="Foto berikutnya"
+                  className="absolute right-2 sm:right-4 z-10 p-2.5 rounded-full bg-slate-900/70 hover:bg-slate-900 text-white border border-white/15 cursor-pointer transition-colors"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

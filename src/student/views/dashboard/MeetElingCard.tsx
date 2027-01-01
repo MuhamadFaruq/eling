@@ -27,7 +27,7 @@ export const MeetElingCard: React.FC<MeetElingCardProps> = ({ studentName = 'Stu
         {/* Header with Robot Avatar */}
         <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100/80">
           <img
-            src="/image/logo-icon-ai.jpeg"
+            src="/image/brand/mascot-pose-01.webp"
             alt="Eling Robot"
             className="w-10 h-10 object-cover rounded-xl shrink-0"
           />

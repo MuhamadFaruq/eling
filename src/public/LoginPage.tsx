@@ -137,7 +137,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           <div className="flex items-center gap-3 pt-2">
             <img
-              src="/image/logo-1-new.png"
+              src="/image/brand/logo-icon.png"
               alt="Elingway"
               className="h-11 w-auto object-contain"
             />
@@ -201,7 +201,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         <div className="relative pt-8 flex items-center justify-between text-xs text-slate-400">
           <span className="font-bold italic text-slate-500">Learning Beyond Boundaries</span>
           <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/95 border border-slate-200 text-slate-600 font-semibold shadow-sm">
-            <img src="/image/meet-eling-robot.png" alt="Eling AI" className="w-6 h-6 object-contain" />
+            <img src="/image/brand/mascot-eling.png" alt="Eling AI" className="w-6 h-6 object-contain" />
             <span>Eling AI is here to support your journey!</span>
           </div>
         </div>

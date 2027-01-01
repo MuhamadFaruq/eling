@@ -28,12 +28,11 @@ export const MeetElingHero: React.FC = () => {
       {/* 3. Foreground Content: Avatar + Title & Description */}
       <div className="relative z-10 w-full p-4 sm:p-5 lg:p-6 flex items-center">
         <div className="flex items-center gap-3.5 sm:gap-4.5 max-w-xl z-10">
-          {/* Circular Robot Avatar Badge matching design */}
-          <div className="w-13 h-13 sm:w-16 sm:h-16 rounded-full overflow-hidden border-2 border-white shadow-md bg-sky-500 shrink-0">
+          <div className="w-14 h-14 sm:w-16 sm:h-16 shrink-0 flex items-center justify-center">
             <img
-              src="/image/logo-icon-ai.jpeg"
+              src="/image/brand/mascot-pose-01.webp"
               alt="Eling AI Icon"
-              className="w-full h-full object-cover scale-105"
+              className="w-full h-full object-contain drop-shadow-sm"
             />
           </div>
 

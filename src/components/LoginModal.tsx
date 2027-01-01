@@ -264,7 +264,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
           <div className="w-12 h-12 mx-auto bg-white rounded-2xl p-2 shadow-md flex items-center justify-center mb-3">
             <img
-              src="/image/logo-1-new.png"
+              src="/image/brand/logo-icon.png"
               alt="Elingways Logo"
               className="w-full h-full object-contain"
             />
