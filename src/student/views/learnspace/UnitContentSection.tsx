@@ -14,6 +14,7 @@ import {
   Printer,
   Sparkles,
 } from 'lucide-react';
+import { VideoPlayer } from '../../../components/VideoPlayer';
 
 export interface StudentUnitContentItem {
   id: string;
@@ -68,7 +69,7 @@ function getYouTubeThumbnailUrl(rawUrl: string): string | null {
 }
 
 function isDirectVideoFile(url: string): boolean {
-  return /\.(mp4|webm|ogg)(\?.*)?$/i.test(url);
+  return /\.(mp4|webm|ogg)(\?.*)?$/i.test(url) || url.startsWith('/api/files/');
 }
 
 function isDirectAudioFile(url: string): boolean {
@@ -92,7 +93,7 @@ const EmbeddedMediaPlayer: React.FC<{ videoUrl: string; title: string }> = ({ vi
   }
   if (isDirectVideoFile(videoUrl)) {
     return (
-      <video
+      <VideoPlayer
         src={videoUrl}
         controls
         className="w-full aspect-video rounded-xl bg-slate-900 border border-slate-200"
