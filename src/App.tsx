@@ -975,26 +975,82 @@ function AppShell() {
 
   const elingEnabled = (import.meta as any)?.env?.VITE_ELING_ENABLED !== 'false';
 
+  const sanitizeElingText = useCallback((text: string) => {
+    return text
+      .replace(/\*\*(.*?)\*\*/g, '$1')
+      .replace(/\s*[—–]\s*/g, ', ')
+      .replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }, []);
+
   const handleElingSendMessage = useCallback<ElingSendHandler>(async (request, callbacks) => {
     const response = await fetch('/api/eling/chat', {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify(request),
     });
-    if (!response.ok) {
-      throw new Error(`Eling chat endpoint ${response.status}`);
+
+    if (response.ok) {
+      const data = (await response.json()) as Record<string, unknown>;
+      const text = sanitizeElingText(String(data.reply ?? data.text ?? data.message ?? ''));
+      if (!text) throw new Error('Eling chat endpoint returned no reply');
+      callbacks.onToken?.(text);
+      const rawMood = data.mood;
+      const mood =
+        rawMood === 'talk' || rawMood === 'happy' || rawMood === 'confused' || rawMood === 'sleep'
+          ? rawMood
+          : 'talk';
+      return { text, mood };
     }
-    const data = (await response.json()) as Record<string, unknown>;
-    const text = String(data.reply ?? data.text ?? data.message ?? '');
-    if (!text) throw new Error('Eling chat endpoint returned no reply');
-    callbacks.onToken?.(text);
-    const rawMood = data.mood;
-    const mood =
-      rawMood === 'talk' || rawMood === 'happy' || rawMood === 'confused' || rawMood === 'sleep'
-        ? rawMood
-        : 'talk';
-    return { text, mood };
-  }, []);
+
+    // Graceful fallback if backend deployment has not yet picked up /api/eling/chat (HTTP 404)
+    if (response.status === 404) {
+      if (appScreen === 'portal' && currentRole === 'student' && currentUser) {
+        const studentRes = await fetch('/api/student/ai-chat', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          body: JSON.stringify({
+            message: request.message,
+            contextModule: request.context.page || 'meet-eling',
+            unitTitle: request.context.unit,
+          }),
+        });
+        if (studentRes.ok) {
+          const json = (await studentRes.json()) as { data?: { aiReply?: string } };
+          const text = sanitizeElingText(String(json?.data?.aiReply || ''));
+          if (text) {
+            callbacks.onToken?.(text);
+            return { text, mood: 'talk' };
+          }
+        }
+      }
+
+      const mappedHistory = request.history.slice(-8).map((h) => ({
+        sender: h.role === 'user' ? 'visitor' : 'eling',
+        text: h.content.slice(0, 600),
+      }));
+      const publicRes = await fetch('/api/public/ai-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: request.message.slice(0, 400),
+          history: mappedHistory,
+        }),
+      });
+      if (publicRes.ok) {
+        const json = (await publicRes.json()) as { data?: { reply?: string } };
+        const text = sanitizeElingText(String(json?.data?.reply || ''));
+        if (text) {
+          callbacks.onToken?.(text);
+          return { text, mood: 'talk' };
+        }
+      }
+    }
+
+    throw new Error(`Eling chat endpoint ${response.status}`);
+  }, [appScreen, currentRole, currentUser, sanitizeElingText]);
 
   const renderScreen = () => {
     if (appScreen === 'public') {

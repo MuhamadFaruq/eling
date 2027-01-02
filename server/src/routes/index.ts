@@ -200,6 +200,16 @@ async function retrievePublicLiveRag(): Promise<PublicLiveRagData> {
   return data;
 }
 
+function humanizeAiReply(text: string): string {
+  return String(text || '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\s*[—–]\s*/g, ', ')
+    .replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function buildPublicFallbackReply(message: string, live: PublicLiveRagData): string {
   const q = message.toLowerCase();
   const isId =
@@ -210,8 +220,8 @@ function buildPublicFallbackReply(message: string, live: PublicLiveRagData): str
   // 1. Mahasiswa S1 / Kuliah / Akademik
   if (/\b(s1|s2|kuliah|mahasiswa|skripsi|semester|universitas|undergraduate|college)\b/i.test(q)) {
     return isId
-      ? 'Untuk Anda yang sedang kuliah S1, ada 2 pilihan paling cocok:\n• SHINE — jika ingin memperkuat speaking, writing, dan komunikasi akademik sehari-hari.\n• TRIUMPH — jika sedang mengejar skor TOEFL ITP/IELTS untuk syarat wisuda, magang, atau beasiswa.\n\nSaat ini target utama Anda lebih ke kelancaran kuliah atau persiapan skor TOEFL/IELTS?'
-      : 'For undergraduate (S1) students, two tracks fit best:\n• SHINE — to build strong academic speaking, writing, and everyday fluency.\n• TRIUMPH — if you need a TOEFL ITP/IELTS score for graduation, internships, or scholarships.\n\nAre you focusing on daily fluency or test preparation right now?';
+      ? 'Untuk mahasiswa S1, biasanya ada 2 pilihan yang paling pas:\n- SHINE: cocok kalau mau melatih speaking, writing, dan komunikasi akademik sehari-hari.\n- TRIUMPH: pas kalau lagi mengejar skor TOEFL ITP/IELTS untuk syarat wisuda, magang, atau beasiswa.\n\nSaat ini fokus utamanya lebih ke lancar bicara di kuliah atau ngejar skor TOEFL/IELTS?'
+      : 'For undergraduate students, two tracks usually fit best:\n- SHINE: great if you want stronger academic speaking, writing, and everyday fluency.\n- TRIUMPH: ideal if you need a TOEFL ITP or IELTS score for graduation, internships, or scholarships.\n\nAre you focusing more on daily fluency or test scores right now?';
   }
 
   // 2. Harga / Biaya / Diskon (menggunakan data LIVE dari tabel programs)
@@ -268,15 +278,15 @@ function buildPublicFallbackReply(message: string, live: PublicLiveRagData): str
   // 7. TOEFL / IELTS / TOEIC / TRIUMPH
   if (/\b(toefl|ielts|toeic|triumph|ujian|test|cat|beasiswa|wisuda)\b/i.test(q)) {
     return isId
-      ? 'Untuk persiapan TOEFL ITP/iBT, IELTS, atau TOEIC, pilihan terbaiknya adalah program TRIUMPH. Anda akan berlatih dengan simulasi ujian ber-timer, tes adaptif (Adaptive CAT), serta analisis kelemahan per skill agar skor naik lebih terarah.'
-      : 'For TOEFL ITP/iBT, IELTS, or TOEIC preparation, TRIUMPH is our best track — featuring timed simulations, Adaptive CAT exams, and skill-by-skill diagnostics to boost your score faster.';
+      ? 'Untuk persiapan TOEFL ITP/iBT, IELTS, atau TOEIC, pilihan terbaiknya adalah program TRIUMPH. Di sana ada simulasi ujian ber-timer, tes adaptif (Adaptive CAT), dan analisis kelemahan per skill supaya skornya naik lebih terarah.'
+      : 'For TOEFL ITP/iBT, IELTS, or TOEIC preparation, TRIUMPH is our best track, with timed simulations, Adaptive CAT exams, and skill-by-skill diagnostics to raise your score faster.';
   }
 
   // 8. Corporate / Kerja / GLORY
   if (/\b(corp|perusahaan|kantor|business|glory|kerja|karyawan|hrd|profesional|interview|wawancara)\b/i.test(q)) {
     return isId
-      ? 'Untuk kebutuhan kerja, interview, atau tim perusahaan, saya rekomendasikan GLORY (Business & Professional English). Fokusnya pada presentasi, email bisnis, meeting global, dan negosiasi—lengkap dengan laporan progres untuk HRD.'
-      : 'For career growth, interviews, or corporate teams, GLORY (Business & Professional English) is ideal—covering presentations, meetings, business writing, and executive progress reports for HR.';
+      ? 'Untuk kebutuhan kerja, interview, atau tim perusahaan, program GLORY (Business & Professional English) paling cocok. Fokusnya di presentasi, email bisnis, meeting, dan negosiasi, lengkap dengan laporan progres untuk HRD.'
+      : 'For career growth, interviews, or corporate teams, GLORY (Business & Professional English) is ideal, covering presentations, meetings, business writing, and progress reports for HR.';
   }
 
   // 9. Rekomendasi Program / Daftar Course (menggunakan data LIVE jika ada)
@@ -284,15 +294,15 @@ function buildPublicFallbackReply(message: string, live: PublicLiveRagData): str
     if (live.programs.length > 0) {
       const list = live.programs
         .slice(0, 4)
-        .map((p) => `• ${p.code} — ${p.name}${p.tag ? ` (${p.tag})` : ''}`)
+        .map((p) => `- ${p.code}: ${p.name}${p.tag ? ` (${p.tag})` : ''}`)
         .join('\n');
       return isId
-        ? `Berikut program aktif di ELINGWAY saat ini:\n${list}\n\nBoleh tahu saat ini Anda pelajar, mahasiswa S1, atau sudah bekerja? Biar saya bantu pilihkan yang paling pas!`
-        : `Here are our active programs on ELINGWAY:\n${list}\n\nAre you a school student, university undergraduate, or working professional? I can recommend the best fit for you!`;
+        ? `Ini program aktif di ELINGWAY saat ini:\n${list}\n\nKalau boleh tahu, sekarang lagi sekolah, kuliah, atau sudah kerja? Biar saya bantu pilihkan yang paling cocok.`
+        : `Here are our active programs on ELINGWAY:\n${list}\n\nAre you a school student, university undergraduate, or working professional? I can help narrow down the best fit.`;
     }
     return isId
-      ? 'Di ELINGWAY ada 4 program utama yang bisa disesuaikan dengan kebutuhan Anda:\n• SHINE — Bahasa Inggris umum & akademik (Pemula–Mahir)\n• GLORY — Business English & komunikasi dunia kerja\n• TRIUMPH — Persiapan intensif TOEFL, IELTS & TOEIC\n• EXCLUSIVE — Program kustom khusus kampus/instansi\n\nBoleh tahu saat ini Anda pelajar, mahasiswa, atau sudah bekerja? Biar saya bantu pilihkan yang paling pas!'
-      : 'ELINGWAY offers 4 main tracks depending on your goal:\n• SHINE — General & Academic English (Beginner–Advanced)\n• GLORY — Business & Workplace English\n• TRIUMPH — TOEFL, IELTS & TOEIC Test Preparation\n• EXCLUSIVE — Custom institutional programs\n\nAre you a student, university undergraduate, or working professional? I can narrow down the best match for you!';
+      ? 'Di ELINGWAY ada 4 program utama sesuai kebutuhan:\n- SHINE: bahasa Inggris umum dan akademik (pemula sampai mahir)\n- GLORY: bahasa Inggris bisnis dan dunia kerja\n- TRIUMPH: persiapan intensif TOEFL, IELTS, dan TOEIC\n- EXCLUSIVE: program khusus untuk kampus atau instansi\n\nSekarang lagi kuliah, sekolah, atau sudah kerja? Biar saya bantu arahkan yang paling pas.'
+      : 'ELINGWAY offers 4 main tracks depending on your goal:\n- SHINE: General and Academic English (Beginner to Advanced)\n- GLORY: Business and Workplace English\n- TRIUMPH: TOEFL, IELTS, and TOEIC Test Preparation\n- EXCLUSIVE: Custom institutional programs\n\nAre you a student, university undergraduate, or working professional? I can help pick the right one.';
   }
 
   // 10. Sertifikat / QR / Raport
@@ -326,8 +336,8 @@ function buildPublicFallbackReply(message: string, live: PublicLiveRagData): str
   // 14. Greeting
   if (/\b(halo|hai|hello|hi|hey|selamat|pagi|siang|sore|malam)\b/i.test(q)) {
     return isId
-      ? 'Halo! Senang bertemu Anda di ELINGWAY. Saya Eling, siap bantu pilihkan program bahasa Inggris yang cocok, cek informasi biaya, sertifikat QR, atau kerja sama kampus. Ada yang sedang Anda cari hari ini?'
-      : 'Hi there! Welcome to ELINGWAY. I am Eling—happy to help you pick the right English program, check pricing, explain QR certificates, or discuss campus partnerships. What are you looking for today?';
+      ? 'Halo, saya Eling. Ada yang bisa saya bantu soal pilihan program bahasa Inggris, biaya, sertifikat QR, atau kerja sama kampus?'
+      : 'Hi there, I am Eling. Happy to help you pick an English program, check pricing, explain QR certificates, or discuss campus partnerships. What are you looking for today?';
   }
 
   return isId
@@ -382,20 +392,24 @@ async function generatePublicMeetElingReply(
             .join('\n')}\n`
         : '';
 
-    const prompt = `You are Eling, a warm, conversational, and genuinely helpful AI Concierge on the ELINGWAY public landing page.
+    const prompt = `You are Eling, a friendly human academic advisor at ELINGWAY.
 
 LIVE DATABASE KNOWLEDGE (Always prioritize these real, up-to-date facts):
 - Partner Institutions: ${liveInstitutionsBlock}
 - Active Programs & Pricing:
 ${liveProgramsBlock}${liveCoursesBlock ? `\n- Published Courses: ${liveCoursesBlock}` : ''}
-- Learning Model: 100% online or blended with campus classes, accessible on desktop & mobile (HP). 24/7 LearnSpace (Watch & Explore, Gamified Comprehension, SmartBook) + 24/7 Meet Eling AI + Real Human Tutors (MasterFeedback) + 5 Assessment Types & Adaptive CAT + SMF Early Warning (MOELAS, FUSPOEL, OSEL-OSE) + Official 6-Skill Raport & QR-Verified Certificates.
+- Learning Model: 100% online or blended with campus classes, accessible on desktop & mobile (HP). 24/7 LearnSpace (Watch & Explore, Gamified Comprehension, SmartBook) + 24/7 Meet Eling + Real Human Tutors (MasterFeedback) + 5 Assessment Types & Adaptive CAT + SMF Early Warning (MOELAS, FUSPOEL, OSEL-OSE) + Official 6-Skill Raport & QR-Verified Certificates.
 - Onboarding: Enrolled learners sign in via "Log in"; institutions request a demo/quote via "Partner with Elingway"; anyone can verify certificates via "Verify Certificate".
 
-Rules:
+Writing Style (STRICT):
+- Sound like a real, natural human counselor chatting casually and clearly. Avoid robotic AI phrases like "Tentu!", "Sebagai asisten AI", or overly formal templates.
+- NEVER use emojis of any kind.
+- NEVER use long dashes (— or –). Use commas, periods, or colons instead.
+- NEVER use markdown bold (**asterisks**). Write clean plain text.
 - Directly answer the visitor's specific question using the LIVE DATABASE KNOWLEDGE above (quote real prices/programs/partners when asked).
-- If the visitor asks something completely unrelated to English learning or ELINGWAY (e.g., car prices like Innova, weather, politics), politely and warmly clarify in 1 friendly sentence that you are Eling, an AI assistant specialized in ELINGWAY & English learning, and invite them to ask about English programs or study tips instead.
-- Match the visitor's language naturally (warm, friendly Indonesian if they write in Indonesian; friendly English if they write in English).
-- Keep it concise (2–4 short sentences or 2–3 brief bullet points using "•"), write in plain text (avoid markdown **asterisks**), and end with 1 helpful follow-up question.${historyBlock}
+- If the visitor asks something unrelated to English learning or ELINGWAY, politely clarify in 1 relaxed sentence that you only handle questions around ELINGWAY and English learning, then ask what they'd like to explore.
+- Default to natural English unless the visitor clearly writes in Bahasa Indonesia, in which case reply in natural, casual-polite Indonesian.
+- Keep it brief (2-4 short sentences, or a short list using "- "), and end with 1 simple follow-up question.${historyBlock}
 Visitor message: ${message}`;
 
     const candidateModels = Array.from(
@@ -434,7 +448,7 @@ Visitor message: ${message}`;
     }
   }
 
-  return { reply, provider };
+  return { reply: humanizeAiReply(reply), provider };
 }
 
 // Public AI Concierge for Landing Page (Rate-limited, Live DB RAG + Gemini Interactions API + Flash fallback + smart bilingual concierge)
@@ -518,7 +532,7 @@ router.post('/eling/chat', authIpLimiter, optionalAuth, async (req, res, next) =
     if (assessmentVerifiedByServer || context.assessment === true) {
       res.json({
         reply:
-          'Saya lagi tidur selama Assessment 💤 Selesaikan dulu ujiannya — setelah itu saya bantu bahas hasilnya. Saya tidak membantu menjawab soal ujian.',
+          'I am resting during your assessment. Finish the test first, and I will gladly help you review the results afterward.',
         mood: 'sleep',
       });
       return;

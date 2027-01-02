@@ -481,9 +481,9 @@ export function ElingAssistant(props: ElingAssistantProps) {
     poseFor(3400, "wave");
     say(
       locale === "id" ? (
-        <>Halo! Saya <b>Eling</b>, teman belajar AI kamu. Ketuk saya dan mari ngobrol — program, TOEFL, sertifikat, apa saja!</>
+        <>Halo, saya <b>Eling</b>. Klik saya kalau mau ngobrol soal program, TOEFL, sertifikat, atau apa saja.</>
       ) : (
-        <>Hi there! I’m <b>Eling</b>, your AI learning buddy. Tap me and let’s chat — programs, TOEFL, certificates, anything!</>
+        <>Hi, I’m <b>Eling</b>. Tap me anytime if you want to chat about programs, TOEFL, certificates, or anything else.</>
       ),
       [
         { label: locale === "id" ? "Chat dengan Eling" : "Chat with Eling", primary: true, onClick: () => apiRef.current.openChat() },
@@ -514,7 +514,7 @@ export function ElingAssistant(props: ElingAssistantProps) {
         setThinking(false);
         setMessages((prev) => [...prev, {
           role: "assistant",
-          content: "Saya lagi tidur selama Assessment 💤 Selesaikan dulu ujiannya — setelah itu saya bantu bahas hasilnya. Saya tidak membantu menjawab soal ujian.",
+          content: "I am resting during your assessment. Finish the test first, and I will gladly help you review the results afterward.",
         }]);
         setPose("sleep");
       }, 700);
@@ -587,8 +587,8 @@ export function ElingAssistant(props: ElingAssistantProps) {
       setMessages((prev) => [...prev, {
         role: "assistant",
         content: demoMode
-          ? "Demo chat sedang bermasalah. Coba lagi sebentar ya."
-          : "I couldn’t reach Meet Eling just now. Please try again in a moment — if it keeps happening, the chat endpoint may not be connected yet.",
+          ? "Demo chat ran into a quick issue. Please try again in a moment."
+          : "Sorry, I lost connection for a moment. Please send your question again in a second.",
       }]);
       poseFor(2600, "confused");
       setStatus("Hmm, let me point you to the team");
@@ -621,7 +621,7 @@ export function ElingAssistant(props: ElingAssistantProps) {
       chatOpenedRef.current = true;
       setMessages([{
         role: "assistant",
-        content: "Hi! I’m Eling 👋 Ask me anything in Bahasa Indonesia or English — programs, TOEFL prep, QR certificates, or how SMF monitoring works.",
+        content: "Hi, I am Eling. Feel free to ask me anything about our programs, TOEFL prep, QR certificates, or how SMF monitoring works. You can write in English or Bahasa Indonesia.",
       }]);
     }
     if (s.assessment) {
@@ -783,7 +783,7 @@ export function ElingAssistant(props: ElingAssistantProps) {
         setPos(homePos());
         setFaceLeft(true);
         say(
-          "Assessment mode: I’ll sleep down here and won’t help with the questions. Good luck! 💤",
+          "Assessment mode is active. I will rest down here and cannot help with exam questions. Good luck.",
           [{ label: "Got it", primary: true }],
           6000,
         );
@@ -927,7 +927,7 @@ export function ElingAssistant(props: ElingAssistantProps) {
       typingTimerRef.current = setTimeout(() => {
         if (!stateRef.current.chatOpen || stateRef.current.assessment) return;
         setEyes({ x: 0.5, y: -1.2 });
-        setStatus("Take your time — I’m listening");
+        setStatus("Take your time, I’m listening");
       }, 1500);
     } else {
       setEyes({ x: 0, y: 1.5 });
@@ -1066,7 +1066,7 @@ export function ElingAssistant(props: ElingAssistantProps) {
           onClick={() => openChat()}
           {...hoverProps}
         >
-          💬 Ask Eling
+          Ask Eling
         </button>
 
         <button

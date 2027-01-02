@@ -30,10 +30,10 @@ export interface ElingChatRoomProps {
 }
 
 const CHIPS: Array<[string, string]> = [
-  ["🎓 Pilih Program", "Program apa yang cocok untuk saya?"],
-  ["💼 TOEFL & Kerja", "Saya mau persiapan TOEFL untuk kerja"],
-  ["🛡️ Sertifikat QR", "Bagaimana cara verifikasi sertifikat QR?"],
-  ["💰 Biaya", "Berapa biayanya?"],
+  ["Choose Program", "Which English program fits me best?"],
+  ["TOEFL & Work", "I want to prepare for TOEFL and workplace English"],
+  ["QR Certificate", "How can I verify an official QR certificate?"],
+  ["Pricing", "How does program pricing work?"],
 ];
 
 let caretCanvas: CanvasRenderingContext2D | null = null;

@@ -420,8 +420,18 @@ function buildFallbackReply(ctx: AiTutorContext, retrieved: RetrievedChunk[]): s
       : 'Easy grammar rule: use Simple Past for finished actions at a specific time ("Yesterday I attended class") and Present Perfect for ongoing experience ("I have practiced this skill all week"). Send me one sentence and let us check it together!';
   }
   return isIndonesian
-    ? `Halo! Eling siap bantu kamu di ${ctx.program}. Kamu bisa tanya penjelasan materi, minta contoh kalimat, cek grammar, atau latihan percakapan — tulis saja pertanyaanmu di sini ya!`
-    : `Hi! I am here to help with ${ctx.program}. You can ask for clear explanations, sentence examples, grammar checks, or a friendly practice conversation — just type your question anytime!`;
+    ? `Halo, Eling siap bantu kamu di ${ctx.program}. Kamu bisa tanya penjelasan materi, minta contoh kalimat, cek grammar, atau latihan percakapan. Tulis saja pertanyaanmu di sini ya.`
+    : `Hi, I am here to help with ${ctx.program}. You can ask for clear explanations, sentence examples, grammar checks, or a casual practice conversation. Just type your question anytime.`;
+}
+
+function humanizeTutorReply(text: string): string {
+  return String(text || '')
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\s*[—–]\s*/g, ', ')
+    .replace(/[\p{Extended_Pictographic}\uFE0F]/gu, '')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 export const aiTutorService = {
@@ -475,10 +485,13 @@ export const aiTutorService = {
             .join('\n')}`
         : '';
     const systemPrompt = `${studioInstruction}
-Tone & Formatting Rules:
-- Be warm, supportive, clear, and user-friendly (avoid robotic jargon).
-- Match the student's language: if the student writes in Indonesian, explain warmly in Indonesian with clear English examples; if in English, reply in friendly, easy-to-follow English.
-- Keep answers concise (3–5 short sentences or 2–3 clear bullet points), include 1 practical example, and end with 1 short encouraging next step.
+Tone & Writing Style (STRICT):
+- Sound like a real, friendly human English tutor chatting naturally. Avoid robotic AI phrasing like "Tentu!" or "Sebagai asisten AI".
+- NEVER use emojis of any kind.
+- NEVER use long dashes (— or –). Use commas, periods, or colons instead.
+- NEVER use markdown bold (**asterisks**). Write clean plain text.
+- Default to friendly, easy-to-follow English unless the student clearly writes in Bahasa Indonesia, in which case explain naturally in Indonesian with clear English examples.
+- Keep answers concise (3-5 short sentences or 2-3 brief points using "- "), include 1 practical example, and end with 1 short encouraging next step.
 Learner Context: ${learningContext}.${ragBlock}${historyBlock}`;
 
     const extractInteractionsText = (interJson: any): string => {
@@ -560,7 +573,7 @@ Learner Context: ${learningContext}.${ragBlock}${historyBlock}`;
             const candidate = extractInteractionsText(interJson);
             if (candidate.length > 5) {
               return {
-                reply: candidate,
+                reply: humanizeTutorReply(candidate),
                 provider: 'gemini',
                 quotaRemaining,
                 dailyLimit,
@@ -658,7 +671,7 @@ Learner Context: ${learningContext}.${ragBlock}${historyBlock}`;
     }
 
     return {
-      reply: fallbackReply,
+      reply: humanizeTutorReply(fallbackReply),
       provider: 'pedagogical-fallback',
       quotaRemaining,
       dailyLimit,

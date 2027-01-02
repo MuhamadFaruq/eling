@@ -1079,7 +1079,7 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                   type="button"
                   onClick={() =>
                     askElingFromModal(
-                      `Ceritakan detail kurikulum dan keunggulan program ${selectedProgram.code} (${selectedProgram.level}).`
+                      `Tell me about the curriculum and key outcomes of the ${selectedProgram.code} (${selectedProgram.level}) program.`
                     )
                   }
                   className="min-h-[44px] px-4 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold cursor-pointer transition-colors"
